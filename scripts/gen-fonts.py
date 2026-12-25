@@ -7,7 +7,6 @@ own so that they never collide with a copy of Inter installed on the user's mach
 usage: gen-fonts.py <ui-components checkout with node_modules>   (needs fonttools and brotli)
 """
 import pathlib, sys
-from fontTools.merge import Merger
 from fontTools.ttLib import TTFont
 from fontTools.varLib import instancer
 
@@ -23,16 +22,10 @@ NAMES = {300: "Light", 400: "Regular", 500: "Medium", 600: "SemiBold", 700: "Bol
 
 for package, family, postscript, weights in FONTS:
     for weight in weights:
-        parts = []
-        for subset in ("latin", "latin-ext"):
-            path = SOURCES / package / f"files/{package}-{subset}-wght-normal.woff2"
-            font = instancer.instantiateVariableFont(TTFont(path), {"wght": weight}, updateFontNames=False)
-            font.flavor = None
-            part = OUT / f".{postscript}-{weight}-{subset}.ttf"
-            font.save(part)
-            parts.append(part)
-        # The Latin file alone keeps the exact metrics and features Chromium uses for Latin text.
-        font = TTFont(parts[0])
+        # The Latin file alone: Chromium takes other letters from another font, and so does GPUI.
+        path = SOURCES / package / f"files/{package}-latin-wght-normal.woff2"
+        font = instancer.instantiateVariableFont(TTFont(path), {"wght": weight}, updateFontNames=False)
+        font.flavor = None
         style = NAMES[weight]
         for record in font["name"].names:
             text = {1: family, 2: "Regular", 4: f"{family} {style}", 6: f"{postscript}-{style}", 16: family, 17: style}
@@ -43,6 +36,4 @@ for package, family, postscript, weights in FONTS:
             font["name"].setName(text, name_id, 1, 0, 0)
         font["OS/2"].usWeightClass = weight
         font.save(OUT / f"{postscript}-{style}.ttf")
-        for part in parts:
-            part.unlink()
 print(sorted(p.name for p in OUT.iterdir()))

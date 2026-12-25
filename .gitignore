@@ -1,6 +1,3 @@
 /target
 /target-*
-/parity/web/node_modules
-/parity/upstream
-/parity/out
 .DS_Store

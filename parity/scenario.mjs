@@ -1,0 +1,8 @@
+import { existsSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+
+export function loadScenario(story) {
+  const file = join(import.meta.dirname, "scenarios", `${story}.json`);
+  if (!existsSync(file)) throw new Error(`no scenario ${file}`);
+  return { size: [640, 480], themes: ["light", "dark"], time: "2026-12-25T09:41:00Z", ...JSON.parse(readFileSync(file, "utf8")) };
+}

@@ -1,0 +1,133 @@
+// Plays a scenario against beUI in Chrome: node parity/chrome.mjs <story> [out dir]
+// The page's clock is frozen and moves in 16ms steps, the same ones the GPUI player takes.
+import { chromium } from "playwright-core";
+import { mkdirSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { loadScenario } from "./scenario.mjs";
+
+const STEP = 16;
+const story = process.argv[2];
+const scenario = loadScenario(story);
+const out = process.argv[3] ?? join(import.meta.dirname, "out", story);
+const base = process.env.PARITY_URL ?? "http://127.0.0.1:4173";
+
+const browser = await chromium.launch({ channel: "chrome", args: ["--hide-scrollbars", "--force-color-profile=srgb"] });
+try {
+  for (const theme of scenario.themes) await play(theme);
+} finally {
+  await browser.close();
+}
+
+async function play(theme) {
+  const [width, height] = scenario.size;
+  const page = await browser.newPage({
+    viewport: { width, height },
+    deviceScaleFactor: 2,
+    reducedMotion: scenario.reducedMotion ? "reduce" : "no-preference",
+    permissions: ["clipboard-read", "clipboard-write"],
+    locale: "en-US",
+    timezoneId: "UTC",
+  });
+  page.on("pageerror", (error) => console.error(`[page] ${error.message}`));
+  // Installing alone would let the clock run in real time. Fake animation frames come every 16ms
+  // from here, so starting a whole number of them early makes each step land on one.
+  const time = new Date(scenario.time);
+  await page.clock.install({ time: new Date(time.getTime() - 63 * STEP) });
+  await page.clock.pauseAt(time);
+  await page.addInitScript((seed) => {
+    // `motion` hands work to the browser's own animations when it can, which no fake clock
+    // reaches. Without this method it animates from requestAnimationFrame.
+    delete Element.prototype.animate;
+    // Same generator as beui's `random` in the GPUI player.
+    let state = seed;
+    Math.random = () => {
+      state = (Math.imul(state, 1664525) + 1013904223) >>> 0;
+      return state / 4294967296;
+    };
+  }, 1);
+  await page.goto(`${base}/index.html?story=${encodeURIComponent(story)}&theme=${theme}`);
+  await until(page, () => document.getElementById("stage")?.querySelector("*") != null);
+  await page.evaluate(() => document.fonts.ready);
+
+  let pointer = [0, 0];
+  const settle = () => page.evaluate(() => new Promise((done) => {
+    // React schedules work on a message channel, which stays real.
+    let turns = 4;
+    const channel = new MessageChannel();
+    channel.port1.onmessage = () => (turns-- ? channel.port2.postMessage(0) : done());
+    channel.port2.postMessage(0);
+  }));
+  // CSS transitions and animations run on the browser's timeline, so they are stepped by hand.
+  const css = (ms) => page.evaluate((ms) => {
+    const seen = (window.__css ??= new WeakSet());
+    for (const animation of document.getAnimations()) {
+      if (!seen.has(animation)) {
+        seen.add(animation);
+        animation.pause();
+        animation.currentTime = 0;
+        continue;
+      }
+      const end = animation.effect?.getComputedTiming().endTime ?? 0;
+      const next = Number(animation.currentTime ?? 0) + ms;
+      if (next >= end) animation.finish();
+      else animation.currentTime = next;
+    }
+  }, ms);
+  const wait = async (ms) => {
+    for (let passed = 0; passed < ms; passed += STEP) {
+      await page.clock.runFor(STEP);
+      await settle();
+      await css(STEP);
+    }
+  };
+  const shoot = async (name) => {
+    await css(0);
+    mkdirSync(join(out, theme), { recursive: true });
+    writeFileSync(join(out, theme, `${name}.chrome.png`), await page.screenshot({ animations: "allow", caret: "hide" }));
+  };
+
+  await settle();
+  await css(0);
+  for (const step of scenario.steps) {
+    const [action, value] = Object.entries(step)[0];
+    switch (action) {
+      case "wait": await wait(value); break;
+      case "shot": await shoot(value); break;
+      case "move": pointer = value; await page.mouse.move(...value); break;
+      case "down": await page.mouse.down({ button: value === "right" ? "right" : "left" }); break;
+      case "up": await page.mouse.up({ button: value === "right" ? "right" : "left" }); break;
+      case "click": pointer = value; await page.mouse.move(...value); await page.mouse.down(); await page.mouse.up(); break;
+      case "drag": {
+        const { to, ms = 160 } = value;
+        const from = pointer, count = Math.ceil(ms / STEP);
+        for (let i = 1; i <= count; i++) {
+          await page.mouse.move(...from.map((v, k) => v + ((to[k] - v) * i) / count));
+          await wait(STEP);
+        }
+        pointer = to;
+        break;
+      }
+      case "scroll": await page.mouse.wheel(...value); break;
+      case "key": await page.keyboard.press(value); break;
+      case "type": await page.keyboard.type(value); break;
+      default: throw new Error(`unknown step ${action}`);
+    }
+    // Transitions that an event starts have to be caught now, or their first step is lost.
+    if (!["wait", "shot"].includes(action)) {
+      await settle();
+      await css(0);
+    }
+  }
+  await page.close();
+}
+
+// React needs a few timers to show a lazy story, and Playwright's own waiting would hang on the
+// frozen clock.
+async function until(page, condition) {
+  for (let i = 0; i < 400; i++) {
+    if (await page.evaluate(condition)) return;
+    await new Promise((resolve) => setTimeout(resolve, 25));
+    await page.clock.runFor(STEP);
+  }
+  throw new Error("the story never rendered");
+}

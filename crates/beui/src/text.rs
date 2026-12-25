@@ -1,0 +1,611 @@
+//! Text laid out by Chromium's rules, so that lines break and sit where beUI's do.
+
+use beui_enhance::without_font_smoothing;
+use gpui::{
+    App, Bounds, Element, ElementId, FontFeatures, FontId, FontWeight, GlobalElementId, GlyphId,
+    Hsla, InspectorElementId, LayoutId, Pixels, SharedString, Size, Style, TextAlign, TextRun,
+    TextStyle, UnderlineStyle, Window, point, px, size,
+};
+use std::{cell::RefCell, panic::Location, rc::Rc, sync::Arc};
+use unicode_segmentation::UnicodeSegmentation as _;
+
+/// Text in the style of the element around it, like a string child of a `div`. Use this instead
+/// of a bare string everywhere in beUI: GPUI's own text layout rounds differently from Chromium
+/// and has no letter spacing.
+pub fn text(content: impl Into<SharedString>) -> Text {
+    rich_text([span(content)])
+}
+
+/// Text whose parts differ in color, weight or font but wrap as one.
+pub fn rich_text(spans: impl IntoIterator<Item = Span>) -> Text {
+    Text {
+        spans: spans.into_iter().collect(),
+        tracking: Tracking::Px(0.),
+        max_lines: None,
+        ellipsis: false,
+        nowrap: false,
+        balance: false,
+        tabular: false,
+    }
+}
+
+/// A part of a [`rich_text`].
+#[derive(Clone, Debug, PartialEq)]
+pub struct Span {
+    text: SharedString,
+    color: Option<Hsla>,
+    weight: Option<FontWeight>,
+    family: Option<SharedString>,
+    underline: Option<Option<Hsla>>,
+}
+
+pub fn span(text: impl Into<SharedString>) -> Span {
+    Span {
+        text: text.into(),
+        color: None,
+        weight: None,
+        family: None,
+        underline: None,
+    }
+}
+
+impl Span {
+    pub fn color(mut self, color: impl Into<Hsla>) -> Self {
+        self.color = Some(color.into());
+        self
+    }
+
+    pub fn weight(mut self, weight: FontWeight) -> Self {
+        self.weight = Some(weight);
+        self
+    }
+
+    pub fn family(mut self, family: impl Into<SharedString>) -> Self {
+        self.family = Some(family.into());
+        self
+    }
+
+    /// Underlined in the given color, or the text's.
+    pub fn underline(mut self, color: Option<Hsla>) -> Self {
+        self.underline = Some(color);
+        self
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Tracking {
+    Px(f32),
+    Em(f32),
+}
+
+pub struct Text {
+    spans: Vec<Span>,
+    tracking: Tracking,
+    max_lines: Option<usize>,
+    ellipsis: bool,
+    nowrap: bool,
+    balance: bool,
+    tabular: bool,
+}
+
+/// Tailwind's `tracking-*` classes, in em.
+pub mod tracking {
+    pub const TIGHTER: f32 = -0.05;
+    pub const TIGHT: f32 = -0.025;
+    pub const WIDE: f32 = 0.025;
+    pub const WIDER: f32 = 0.05;
+    pub const WIDEST: f32 = 0.1;
+}
+
+impl Text {
+    /// CSS `letter-spacing` in em. See [`tracking`] for Tailwind's names.
+    pub fn tracking(mut self, em: f32) -> Self {
+        self.tracking = Tracking::Em(em);
+        self
+    }
+
+    /// CSS `letter-spacing` in pixels.
+    pub fn tracking_px(mut self, spacing: f32) -> Self {
+        self.tracking = Tracking::Px(spacing);
+        self
+    }
+
+    /// Tailwind's `truncate`: one line, cut with an ellipsis.
+    pub fn truncate(mut self) -> Self {
+        self.nowrap = true;
+        self.ellipsis = true;
+        self.max_lines = Some(1);
+        self
+    }
+
+    /// Tailwind's `line-clamp-*`.
+    pub fn line_clamp(mut self, lines: usize) -> Self {
+        self.ellipsis = true;
+        self.max_lines = Some(lines.max(1));
+        self
+    }
+
+    pub fn nowrap(mut self) -> Self {
+        self.nowrap = true;
+        self
+    }
+
+    /// CSS `text-wrap: balance`: lines of about the same width.
+    pub fn balance(mut self) -> Self {
+        self.balance = true;
+        self
+    }
+
+    /// Tailwind's `tabular-nums`.
+    pub fn tabular(mut self) -> Self {
+        self.tabular = true;
+        self
+    }
+
+    pub(crate) fn shape(&self, style: &TextStyle, window: &mut Window) -> Shaped {
+        let font_size = style.font_size.to_pixels(window.rem_size());
+        let line_height = f32::from(style.line_height_in_pixels(window.rem_size()));
+        let mut content = String::new();
+        let mut runs = Vec::new();
+        let mut paints = Vec::new();
+        for span in &self.spans {
+            let mut font = style.font();
+            if let Some(weight) = span.weight {
+                font.weight = weight;
+            }
+            if let Some(family) = &span.family {
+                font.family = family.clone();
+            }
+            if self.tabular {
+                let mut features = font.features.0.as_ref().clone();
+                features.push(("tnum".into(), 1));
+                font.features = FontFeatures(Arc::new(features));
+            }
+            // Line breaks are handled here, and shaping expects none.
+            let part = span.text.replace('\n', " ");
+            if part.is_empty() {
+                continue;
+            }
+            runs.push(TextRun {
+                len: part.len(),
+                font,
+                color: style.color,
+                background_color: None,
+                underline: None,
+                strikethrough: None,
+            });
+            content.push_str(&part);
+            paints.push(SpanPaint {
+                end: content.len(),
+                color: span.color,
+                underline: span.underline,
+            });
+        }
+        let source: String = self.spans.iter().map(|span| span.text.as_ref()).collect();
+        let tracking = match self.tracking {
+            Tracking::Px(spacing) => spacing,
+            Tracking::Em(em) => em * f32::from(font_size),
+        };
+
+        let line = window
+            .text_system()
+            .shape_line(content.clone().into(), font_size, &runs, None);
+        let mut glyphs = Vec::new();
+        for run in &line.runs {
+            for glyph in &run.glyphs {
+                glyphs.push(Glyph {
+                    font: run.font_id,
+                    id: glyph.id,
+                    x: f32::from(glyph.position.x),
+                    y: f32::from(glyph.position.y),
+                    index: glyph.index,
+                    emoji: glyph.is_emoji,
+                });
+            }
+        }
+        glyphs.sort_by_key(|glyph| glyph.index);
+
+        // Letter spacing goes after each grapheme, the last included.
+        let mut clusters = Vec::new();
+        let mut glyph = 0;
+        for (nth, (start, grapheme)) in content.grapheme_indices(true).enumerate() {
+            let end = start + grapheme.len();
+            let first = glyph;
+            while glyphs.get(glyph).is_some_and(|g| g.index < end) {
+                glyph += 1;
+            }
+            clusters.push(Cluster {
+                start,
+                end,
+                glyphs: (first, glyph),
+                x: f32::from(line.x_for_index(start)) + tracking * nth as f32,
+                right: f32::from(line.x_for_index(end)) + tracking * (nth + 1) as f32,
+                shift: tracking * nth as f32,
+                blank: grapheme.chars().all(|c| c == ' ' || c == '\t'),
+            });
+        }
+
+        let font_id = window.text_system().resolve_font(&style.font());
+        // Chromium rounds both to whole CSS pixels before it places the baseline.
+        let ascent = f32::from(window.text_system().ascent(font_id, font_size)).round();
+        let descent = f32::from(window.text_system().descent(font_id, font_size)).abs().round();
+        Shaped {
+            clusters,
+            glyphs,
+            breaks: break_opportunities(&source),
+            paints,
+            font_size,
+            line_height,
+            baseline: ((line_height - ascent - descent) / 2.).floor() + ascent,
+            ellipsis: self.ellipsis.then(|| {
+                let run = TextRun {
+                    len: '…'.len_utf8(),
+                    font: style.font(),
+                    color: style.color,
+                    background_color: None,
+                    underline: None,
+                    strikethrough: None,
+                };
+                window
+                    .text_system()
+                    .shape_line("…".into(), font_size, &[run], None)
+            }),
+        }
+    }
+}
+
+pub(crate) struct Glyph {
+    font: FontId,
+    id: GlyphId,
+    x: f32,
+    y: f32,
+    index: usize,
+    emoji: bool,
+}
+
+/// A grapheme and where it is in the unwrapped line.
+pub(crate) struct Cluster {
+    pub start: usize,
+    pub end: usize,
+    glyphs: (usize, usize),
+    pub x: f32,
+    pub right: f32,
+    /// How far letter spacing moved it.
+    shift: f32,
+    blank: bool,
+}
+
+pub(crate) struct SpanPaint {
+    end: usize,
+    color: Option<Hsla>,
+    underline: Option<Option<Hsla>>,
+}
+
+pub(crate) struct Shaped {
+    pub clusters: Vec<Cluster>,
+    glyphs: Vec<Glyph>,
+    /// Byte offsets where a line may start, and whether it must.
+    breaks: Vec<(usize, bool)>,
+    paints: Vec<SpanPaint>,
+    pub font_size: Pixels,
+    pub line_height: f32,
+    pub baseline: f32,
+    ellipsis: Option<gpui::ShapedLine>,
+}
+
+/// Clusters of one line and its width without trailing spaces.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct Line {
+    pub start: usize,
+    pub end: usize,
+    pub width: f32,
+    pub ellipsis: bool,
+}
+
+fn break_opportunities(text: &str) -> Vec<(usize, bool)> {
+    unicode_linebreak::linebreaks(text)
+        .filter(|(at, _)| *at < text.len())
+        .map(|(at, kind)| (at, kind == unicode_linebreak::BreakOpportunity::Mandatory))
+        .collect()
+}
+
+/// Chromium measures in 1/64 pixel units and rounds text up to one.
+fn layout_unit(width: f32) -> f32 {
+    (width * 64.).ceil() / 64.
+}
+
+impl Shaped {
+    fn line(&self, start: usize, end: usize) -> Line {
+        let mut last = end;
+        while last > start && self.clusters[last - 1].blank {
+            last -= 1;
+        }
+        let width = if last > start {
+            self.clusters[last - 1].right - self.clusters[start].x
+        } else {
+            0.
+        };
+        Line {
+            start,
+            end,
+            width: layout_unit(width),
+            ellipsis: false,
+        }
+    }
+
+    pub(crate) fn wrap(&self, width: Option<f32>, max_lines: Option<usize>) -> Vec<Line> {
+        let mut lines = Vec::new();
+        let count = self.clusters.len();
+        let mut start = 0;
+        // The last place this line could end, as a cluster index.
+        let mut candidate = None;
+        let mut breaks = self.breaks.iter().peekable();
+        for index in 0..count {
+            let cluster = &self.clusters[index];
+            if let Some(&&(at, mandatory)) = breaks.peek()
+                && cluster.start >= at
+            {
+                breaks.next();
+                if mandatory {
+                    lines.push(self.line(start, index));
+                    start = index;
+                    candidate = None;
+                } else {
+                    candidate = Some(index);
+                }
+            }
+            let Some(width) = width else { continue };
+            let too_wide = !cluster.blank
+                && cluster.right - self.clusters[start].x > width + 1. / 64.
+                && index > start;
+            if too_wide && let Some(at) = candidate.take() {
+                lines.push(self.line(start, at));
+                start = at;
+            }
+        }
+        if start < count || lines.is_empty() {
+            lines.push(self.line(start, count));
+        }
+        if let Some(max) = max_lines {
+            let hidden = lines.len() > max;
+            lines.truncate(max);
+            if let (Some(width), Some(last), Some(dots)) = (width, lines.last_mut(), &self.ellipsis)
+                && (hidden || last.width > width + 1. / 64.)
+            {
+                self.cut(last, width, layout_unit(f32::from(dots.width())), hidden);
+            }
+        }
+        lines
+    }
+
+    /// Makes room for an ellipsis at the end of `line`.
+    fn cut(&self, line: &mut Line, width: f32, dots: f32, hidden: bool) {
+        // A clamped line runs on into the text that is hidden.
+        let mut end = if hidden { self.clusters.len() } else { line.end };
+        let left = self.clusters[line.start].x;
+        while end > line.start && self.clusters[end - 1].right - left + dots > width {
+            end -= 1;
+        }
+        line.end = end;
+        line.ellipsis = true;
+        let kept = if end > line.start { self.clusters[end - 1].right - left } else { 0. };
+        line.width = layout_unit(kept + dots);
+    }
+
+    /// The narrowest width that needs no more lines than `width` does.
+    fn balanced(&self, width: f32) -> f32 {
+        let lines = self.wrap(Some(width), None).len();
+        if lines < 2 {
+            return width;
+        }
+        let (mut low, mut high) = (width / 2., width);
+        while high - low > 0.5 {
+            let middle = (low + high) / 2.;
+            if self.wrap(Some(middle), None).len() > lines {
+                low = middle;
+            } else {
+                high = middle;
+            }
+        }
+        high
+    }
+}
+
+/// What [`Text`] keeps between measuring and painting.
+pub struct TextLayout(Rc<RefCell<(Shaped, Vec<Line>)>>);
+
+impl Element for Text {
+    type RequestLayoutState = TextLayout;
+    type PrepaintState = ();
+
+    fn id(&self) -> Option<ElementId> {
+        None
+    }
+
+    fn source_location(&self) -> Option<&'static Location<'static>> {
+        None
+    }
+
+    fn request_layout(
+        &mut self,
+        _: Option<&GlobalElementId>,
+        _: Option<&InspectorElementId>,
+        window: &mut Window,
+        _: &mut App,
+    ) -> (LayoutId, TextLayout) {
+        let shaped = self.shape(&window.text_style(), window);
+        let layout = Rc::new(RefCell::new((shaped, Vec::new())));
+        let (nowrap, max_lines, balance) = (self.nowrap, self.max_lines, self.balance);
+        let scale = window.scale_factor();
+        // GPUI rounds measured sizes up to device pixels, which makes a row of texts wider than
+        // Chromium's. Rounding to the nearest one here cancels out on average. Text laid out again
+        // at a width it reported gets its exact width back, or it would wrap.
+        let reported = RefCell::new(Vec::<(f32, f32)>::new());
+        let id = window.request_measured_layout(Style::default(), {
+            let layout = layout.clone();
+            move |known, available, _, _| -> Size<Pixels> {
+                let mut layout = layout.borrow_mut();
+                let (shaped, lines) = &mut *layout;
+                let width = known.width.or(match available.width {
+                    gpui::AvailableSpace::Definite(width) => Some(width),
+                    // As narrow as possible: every break is taken.
+                    gpui::AvailableSpace::MinContent => Some(px(0.)),
+                    gpui::AvailableSpace::MaxContent => None,
+                });
+                let width = width.map(f32::from).map(|width| {
+                    reported
+                        .borrow()
+                        .iter()
+                        .find(|(rounded, _)| (rounded - width).abs() < 1e-3)
+                        .map_or(width, |(_, exact)| exact.max(width))
+                });
+                *lines = if nowrap {
+                    // Without wrapping only the ellipsis depends on the width.
+                    let mut one = vec![shaped.line(0, shaped.clusters.len())];
+                    if let (Some(width), Some(dots)) = (width, &shaped.ellipsis)
+                        && one[0].width > width + 1. / 64.
+                        && width > 0.
+                    {
+                        shaped.cut(&mut one[0], width, layout_unit(f32::from(dots.width())), false);
+                    }
+                    one
+                } else {
+                    let width = match width {
+                        Some(width) if balance => Some(shaped.balanced(width)),
+                        width => width,
+                    };
+                    shaped.wrap(width, max_lines)
+                };
+                let widest = lines.iter().map(|line| line.width).fold(0., f32::max);
+                let rounded = (widest * scale).round() / scale;
+                reported.borrow_mut().push((rounded, widest));
+                size(px(rounded), px(shaped.line_height * lines.len() as f32))
+            }
+        });
+        (id, TextLayout(layout))
+    }
+
+    fn prepaint(
+        &mut self,
+        _: Option<&GlobalElementId>,
+        _: Option<&InspectorElementId>,
+        _: Bounds<Pixels>,
+        _: &mut TextLayout,
+        _: &mut Window,
+        _: &mut App,
+    ) {
+    }
+
+    fn paint(
+        &mut self,
+        _: Option<&GlobalElementId>,
+        _: Option<&InspectorElementId>,
+        bounds: Bounds<Pixels>,
+        layout: &mut TextLayout,
+        _: &mut (),
+        window: &mut Window,
+        _: &mut App,
+    ) {
+        let layout = layout.0.borrow();
+        let (shaped, lines) = &*layout;
+        let style = window.text_style();
+        without_font_smoothing(|| {
+            for (nth, line) in lines.iter().enumerate() {
+                let free = f32::from(bounds.size.width) - line.width;
+                let indent = match style.text_align {
+                    TextAlign::Left => 0.,
+                    TextAlign::Center => free / 2.,
+                    TextAlign::Right => free,
+                };
+                let origin = bounds.origin
+                    + point(px(indent), px(shaped.line_height * nth as f32 + shaped.baseline));
+                paint_line(shaped, line, origin, &style, window);
+            }
+        });
+    }
+}
+
+pub(crate) fn paint_line(
+    shaped: &Shaped,
+    line: &Line,
+    origin: gpui::Point<Pixels>,
+    style: &TextStyle,
+    window: &mut Window,
+) {
+    let clusters = &shaped.clusters[line.start..line.end];
+    let Some(first) = clusters.first() else {
+        return;
+    };
+    let paint_at = |index: usize| {
+        let at = shaped.paints.partition_point(|paint| paint.end <= index);
+        shaped.paints.get(at)
+    };
+    for cluster in clusters {
+        let color = paint_at(cluster.start)
+            .and_then(|paint| paint.color)
+            .unwrap_or(style.color);
+        for glyph in &shaped.glyphs[cluster.glyphs.0..cluster.glyphs.1] {
+            let at = origin + point(px(glyph.x + cluster.shift - first.x), px(glyph.y));
+            let painted = if glyph.emoji {
+                window.paint_emoji(at, glyph.font, glyph.id, shaped.font_size)
+            } else {
+                window.paint_glyph(at, glyph.font, glyph.id, shaped.font_size, color)
+            };
+            // A glyph that can't be drawn is left out, like a missing one.
+            painted.ok();
+        }
+    }
+    if line.ellipsis
+        && let Some(dots) = &shaped.ellipsis
+    {
+        let x = clusters.last().map_or(0., |last| last.right - first.x);
+        let color = clusters
+            .last()
+            .and_then(|last| paint_at(last.start)?.color)
+            .unwrap_or(style.color);
+        for run in &dots.runs {
+            for glyph in &run.glyphs {
+                let at = origin + point(px(x) + glyph.position.x, glyph.position.y);
+                window
+                    .paint_glyph(at, run.font_id, glyph.id, shaped.font_size, color)
+                    .ok();
+            }
+        }
+    }
+    paint_underlines(shaped, clusters, first.x, origin, style, window);
+}
+
+fn paint_underlines(
+    shaped: &Shaped,
+    clusters: &[Cluster],
+    left: f32,
+    origin: gpui::Point<Pixels>,
+    style: &TextStyle,
+    window: &mut Window,
+) {
+    let mut start = 0;
+    for paint in &shaped.paints {
+        let (from, to) = (start, paint.end);
+        start = paint.end;
+        let color = match (paint.underline, &style.underline) {
+            (Some(color), _) => color.or(paint.color).unwrap_or(style.color),
+            (None, Some(inherited)) => inherited.color.or(paint.color).unwrap_or(style.color),
+            (None, None) => continue,
+        };
+        let mut covered = clusters
+            .iter()
+            .filter(|cluster| cluster.start >= from && cluster.end <= to);
+        let Some(first) = covered.next() else { continue };
+        let last = covered.next_back().unwrap_or(first);
+        let thickness = (f32::from(shaped.font_size) / 16.).max(1.).round();
+        window.paint_underline(
+            origin + point(px(first.x - left), px((f32::from(shaped.font_size) * 0.1).round())),
+            px(last.right - first.x),
+            &UnderlineStyle {
+                thickness: px(thickness),
+                color: Some(color),
+                wavy: false,
+            },
+        );
+    }
+}

@@ -1,0 +1,74 @@
+//! beUI's animated components for GPUI.
+
+pub mod color;
+mod components;
+pub mod env;
+pub mod field;
+pub mod icon;
+pub mod interaction;
+pub mod motion;
+#[cfg(test)]
+mod motion_reference;
+pub mod overlay;
+pub mod palette;
+pub mod shadow;
+pub mod sound;
+mod style;
+pub mod text;
+mod theme;
+pub mod vector;
+
+pub use beui_enhance::{
+    BlendMode, Effect, Filter, ShaderElement, Transform, application, effect, platform, shader,
+};
+pub use components::*;
+pub use style::TailwindExt;
+pub use theme::{ActiveTheme, Theme};
+
+use gpui::App;
+use std::borrow::Cow;
+
+/// The font families beUI draws with.
+pub mod font {
+    pub const SANS: &str = "beUI Sans";
+    pub const MONO: &str = "beUI Mono";
+    pub const DISPLAY: &str = "beUI Display";
+}
+
+/// Loads beUI's fonts and sets its theme from the system's appearance. Call it once, before
+/// opening a window.
+pub fn init(cx: &mut App) {
+    macro_rules! fonts {
+        ($($file:literal)*) => {
+            vec![$(Cow::Borrowed(include_bytes!(concat!("../assets/fonts/", $file, ".ttf")).as_slice())),*]
+        };
+    }
+    let fonts = fonts!(
+        "BeuiSans-Light" "BeuiSans-Regular" "BeuiSans-Medium" "BeuiSans-SemiBold" "BeuiSans-Bold"
+        "BeuiMono-Regular" "BeuiMono-Medium" "BeuiMono-SemiBold" "BeuiMono-Bold"
+        "BeuiDisplay-Medium" "BeuiDisplay-SemiBold" "BeuiDisplay-Bold"
+    );
+    cx.text_system()
+        .add_fonts(fonts)
+        .expect("beUI's embedded fonts are valid");
+    overlay::init(cx);
+    Theme::for_appearance(cx.window_appearance()).set(cx);
+}
+
+/// What components and stories import.
+pub mod prelude {
+    pub use crate::{
+        ActiveTheme as _, TailwindExt as _,
+        color::{alpha, mix},
+        effect,
+        icon::{Icon, lucide},
+        interaction::{bounds_tracker, pointer},
+        motion::{self, Ease, Transition, animated, animated_from, presence},
+        shadow::{box_shadow, ring, shadow},
+        text::{rich_text, span, text},
+    };
+    pub use gpui::{
+        AnyElement, App, ElementId, Hsla, IntoElement, Pixels, RenderOnce, SharedString,
+        StyleRefinement, Window, div, point, prelude::*, px, rgb, size,
+    };
+}

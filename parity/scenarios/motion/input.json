@@ -1,0 +1,28 @@
+{
+  "size": [480, 420],
+  "steps": [
+    { "wait": 640 },
+    { "shot": "rest" },
+    { "click": [240, 110] },
+    { "wait": 320 },
+    { "shot": "focused" },
+    { "type": "ada" },
+    { "wait": 112 },
+    { "shot": "shake-112ms" },
+    { "wait": 640 },
+    { "shot": "error" },
+    { "key": "ArrowLeft" },
+    { "key": "Shift+ArrowLeft" },
+    { "wait": 96 },
+    { "shot": "selection" },
+    { "key": "End" },
+    { "type": "@b.co" },
+    { "wait": 96 },
+    { "shot": "message-leaving" },
+    { "wait": 400 },
+    { "shot": "fixed" },
+    { "click": [380, 215] },
+    { "wait": 320 },
+    { "shot": "revealed" }
+  ]
+}

@@ -1,0 +1,18 @@
+{
+  "size": [640, 360],
+  "steps": [
+    { "wait": 400 },
+    { "shot": "rest" },
+    { "move": [165, 100] },
+    { "wait": 300 },
+    { "shot": "hover" },
+    { "down": true },
+    { "wait": 64 },
+    { "shot": "press-64ms" },
+    { "wait": 400 },
+    { "shot": "pressed" },
+    { "up": true },
+    { "wait": 80 },
+    { "shot": "release-80ms" }
+  ]
+}

@@ -1,0 +1,4 @@
+@import "../upstream/src/styles/globals.css";
+@source "../upstream/components";
+@source "../upstream/lib";
+@source "../stories";

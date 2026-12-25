@@ -10,7 +10,7 @@ repository = "https://github.com/HenryXiaoYang/beui-for-gpui"
 
 [workspace.dependencies]
 anyhow = "1"
-beui = { path = "crates/beui" }
+beui = { path = "crates/beui", default-features = false }
 beui-enhance = { path = "crates/enhance" }
 gpui = "=0.3.0"
 gpui_platform = { version = "=0.3.0", features = ["font-kit"] }
