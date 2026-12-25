@@ -1,0 +1,26 @@
+//! Layer effects for unmodified GPUI.
+//!
+//! GPUI paints flat primitives and has no way to transform, blur, mask or blend an element as a
+//! whole. This crate adds that without patching GPUI. [`effect`] paints invisible marker sprites
+//! around its child through GPUI's public API, and [`platform`] wraps the real platform so that a
+//! renderer which understands the markers draws the finished scene.
+//!
+//! On the stock platform, and on systems without an effects renderer yet, the markers draw as
+//! fully transparent sprites: the app works and only the effects are missing.
+
+mod effect;
+mod marker;
+#[cfg(target_os = "macos")]
+mod metal;
+mod platform;
+mod scene_tree;
+mod shader;
+mod transform;
+
+pub use effect::{BlendMode, Effect, Filter, effect};
+pub use marker::effects_available;
+#[cfg(feature = "test-support")]
+pub use platform::{headless_app, headless_renderer};
+pub use platform::{application, platform, without_font_smoothing};
+pub use shader::{ShaderElement, shader};
+pub use transform::Transform;

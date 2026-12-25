@@ -1,7 +1,0 @@
-patched/
-out/
-target/
-Cargo.lock
-package/
-*.tgz
-BeInter.ttf

@@ -1,0 +1,46 @@
+[package]
+name = "beui-enhance"
+description = "Layer effects for unmodified GPUI: transforms, filters, backdrop filters, masks, blend modes and custom shaders"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+license = "Apache-2.0"
+
+[features]
+default = []
+# Headless rendering with effects, for screenshots in tests.
+test-support = ["gpui/test-support", "gpui_platform/test-support", "dep:gpui_platform_apple"]
+
+[dependencies]
+accesskit = "0.24"
+anyhow.workspace = true
+bytemuck = { version = "1", features = ["derive"] }
+gpui.workspace = true
+gpui_platform.workspace = true
+image.workspace = true
+futures = "0.3"
+log.workspace = true
+raw-window-handle = "0.6"
+serde_json.workspace = true
+smallvec.workspace = true
+
+[target.'cfg(target_os = "macos")'.dependencies]
+block2 = "0.6"
+dispatch2 = { version = "0.3", default-features = false, features = ["std", "block2"] }
+etagere = "0.2"
+gpui_platform_apple = { version = "=0.3.0", features = ["font-kit"], optional = true }
+naga = { version = "31", default-features = false, features = ["wgsl-in", "msl-out"] }
+objc2 = "0.6"
+objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "NSResponder", "NSView", "objc2-quartz-core"] }
+objc2-core-foundation = { version = "0.3.2", default-features = false, features = ["std", "CFData", "CFDictionary", "CFString", "CFNumber", "CFBase", "CFCGTypes"] }
+objc2-core-graphics = { version = "0.3.2", default-features = false, features = ["std", "CGColorSpace"] }
+objc2-core-video = { version = "0.3.2", default-features = false, features = ["std", "CVBase", "CVBuffer", "CVImageBuffer", "CVPixelBuffer", "CVMetalTexture", "CVMetalTextureCache", "CVReturn", "objc2", "objc2-metal"] }
+objc2-foundation = { version = "0.3.2", default-features = false, features = ["std", "NSRange", "NSString", "NSError"] }
+objc2-metal = { version = "0.3.2", default-features = false, features = ["std", "block2", "dispatch2", "objc2-core-foundation", "MTLAllocation", "MTLBlitCommandEncoder", "MTLBuffer", "MTLCommandBuffer", "MTLCommandEncoder", "MTLCommandQueue", "MTLDepthStencil", "MTLDevice", "MTLDrawable", "MTLLibrary", "MTLPixelFormat", "MTLRenderCommandEncoder", "MTLRenderPass", "MTLRenderPipeline", "MTLResource", "MTLSampler", "MTLTexture", "MTLTypes"] }
+objc2-quartz-core = { version = "0.3.2", default-features = false, features = ["std", "CALayer", "CAMetalLayer", "objc2-core-foundation", "objc2-core-graphics", "objc2-metal"] }
+parking_lot.workspace = true
+
+[target.'cfg(target_os = "macos")'.build-dependencies]
+cbindgen = { version = "0.28.0", default-features = false }
+serde_json = "1"
