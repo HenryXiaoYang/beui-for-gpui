@@ -153,11 +153,15 @@ impl Text {
     pub(crate) fn shape(&self, style: &TextStyle, window: &mut Window) -> Shaped {
         let font_size = style.font_size.to_pixels(window.rem_size());
         // GPUI's own conversion rounds to whole pixels, and `text-[11px]` has lines of 16.5.
-        let line_height =
-            f32::from(style.line_height.to_pixels(style.font_size, window.rem_size()));
+        let line_height = f32::from(
+            style
+                .line_height
+                .to_pixels(style.font_size, window.rem_size()),
+        );
         let mut content = String::new();
         let mut runs = Vec::new();
         let mut paints = Vec::new();
+        let mut headings = Vec::new();
         for span in &self.spans {
             let mut font = style.font();
             if let Some(weight) = span.weight {
@@ -176,6 +180,7 @@ impl Text {
             if part.is_empty() {
                 continue;
             }
+            headings.push(font.family.as_ref() == crate::font::DISPLAY);
             runs.push(TextRun {
                 len: part.len(),
                 font,
@@ -215,8 +220,11 @@ impl Text {
         }
         glyphs.sort_by_key(|glyph| glyph.index);
 
-        // Letter spacing goes after each grapheme, the last included.
+        // Letter spacing goes after each grapheme, the last included. Wherever beUI uses the display
+        // font it also has `word-spacing: 0.08em`, because the font's own spaces are narrow.
+        let word_spacing = 0.08 * f32::from(font_size);
         let mut clusters = Vec::new();
+        let mut spaces = 0.;
         let mut glyph = 0;
         for (nth, (start, grapheme)) in content.grapheme_indices(true).enumerate() {
             let end = start + grapheme.len();
@@ -224,13 +232,18 @@ impl Text {
             while glyphs.get(glyph).is_some_and(|g| g.index < end) {
                 glyph += 1;
             }
+            let shift = tracking * nth as f32 + spaces;
+            let span = paints.partition_point(|paint: &SpanPaint| paint.end <= start);
+            if matches!(grapheme, " " | "\u{a0}") && headings[span] {
+                spaces += word_spacing;
+            }
             clusters.push(Cluster {
                 start,
                 end,
                 glyphs: (first, glyph),
-                x: f32::from(line.x_for_index(start)) + tracking * nth as f32,
-                right: f32::from(line.x_for_index(end)) + tracking * (nth + 1) as f32,
-                shift: tracking * nth as f32,
+                x: f32::from(line.x_for_index(start)) + shift,
+                right: f32::from(line.x_for_index(end)) + tracking * (nth + 1) as f32 + spaces,
+                shift,
                 blank: grapheme.chars().all(|c| c == ' ' || c == '\t'),
             });
         }
@@ -285,7 +298,7 @@ pub(crate) struct Cluster {
     glyphs: (usize, usize),
     pub x: f32,
     pub right: f32,
-    /// How far letter spacing moved it.
+    /// How far letter and word spacing moved it.
     shift: f32,
     blank: bool,
 }
