@@ -79,6 +79,8 @@ Both players start at the same clock time with the same random seed, and step 16
 
 Previews that load pictures from the web work in both players: `gpui::img("https://..")` with the URL beUI uses gives the same file Chrome gets, from `parity/photos` (filled on first use, not committed), and it is there in the first frame. Photos measure a `mean` around 1 where they are scaled or centred, because the two resample differently. Look at the image instead of the number there.
 
+If beUI itself has a bug, meaning it does something its own code or comments say it shouldn't, port what was meant and report the difference with the shots it affects. Confirm it in plain Chrome with a real clock first, because it may come from our player. Anything that only looks odd is part of the design: copy it.
+
 ## Done means
 
 - Every shot matches when you look at it: same elements, same place to within half a pixel, same colors, same moment of the animation. As a guide, `over 64` stays under about 8 where there is only text and small shapes, and under 30 on dense scenes. Input averages 0.02 and Tooltip 0.08, so a much higher `mean` means something is off by half a pixel or a frame. A `box` that covers something other than text and curve edges is a mismatch to fix. If a number stays high for a reason you can prove, report the reason.
