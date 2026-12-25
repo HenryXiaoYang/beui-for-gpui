@@ -38,6 +38,7 @@ pub(crate) mod shimmer;
 pub(crate) mod tick;
 #[cfg(any(
     feature = "bar-chart",
+    feature = "bump-chart",
     feature = "candlestick-chart",
     feature = "dot-histogram",
     feature = "line-chart",

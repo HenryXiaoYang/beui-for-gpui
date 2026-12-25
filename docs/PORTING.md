@@ -28,7 +28,7 @@ The build turns on only your unit's feature and what it depends on, so another u
 1. `crates/beui/src/components/button.rs` and `input.rs` with their stories and scenarios: the model to follow.
 2. The doc comments of the core modules you need:
    - `motion.rs`: `animated`, `animated_from`, `presence`, `presence_list`, `keyframes`, `elapsed`, `Transition`, `Ease`, beUI's springs.
-   - `text.rs`: `text(..)`, `rich_text`, `.tracking(em)`, `.truncate()`, `.tabular()`. Glyphs the font lacks, such as ⌘, fall back as in CSS. Every string goes through it. Never pass a bare string as a child. beUI's stylesheet gives every `h1`, `h2`, `h3` and `.font-display` the display font: use `.font_family(font::DISPLAY)` there, and `text(..)` adds the wider spaces that go with it.
+   - `text.rs`: `text(..)`, `rich_text`, `.tracking(em)`, `.truncate()`, `.tabular()`. Glyphs the font lacks, such as ⌘ or ✕, and emoji come out as in Chrome, so don't set fonts for them. Every string goes through it. Never pass a bare string as a child. beUI's stylesheet gives every `h1`, `h2`, `h3` and `.font-display` the display font: use `.font_family(font::DISPLAY)` there, and `text(..)` adds the wider spaces that go with it.
    - `style.rs`: `type_sm()` and friends set size and line height as Tailwind does. `medium()`, `semibold()`, `mono()`, `cover()`.
    - `theme.rs`: `cx.theme()`. `palette.rs`: Tailwind's colors. `color.rs`: `alpha(color, 0.6)` is Tailwind's `/60`, `mix`, `oklch`.
    - `shadow.rs`: `box_shadow`, `ring`. `icon.rs`: `lucide::NAME` (Lucide renamed some icons, such as Home to `HOUSE`; `parity/upstream/node_modules/lucide-react/dist/esm/lucide-react.mjs` says which file an old name exports), `Icon::paths` for animating strokes.
@@ -64,6 +64,8 @@ The build turns on only your unit's feature and what it depends on, so another u
 - `.tab_index(0)` does nothing together with `.track_focus(&handle)`. Pass `&handle.tab_stop(true)`.
 - Focus rings that are `focus-visible` in CSS use `interaction::focus_visible`.
 - Popups that beUI places with Floating UI use `overlay::place`.
+- `BoundsTracker::probe` covers the padding box. In an element with a border, wrap it in `div().absolute().inset(px(-1.))` to get the border box.
+- `beui_enhance::glyph_mask` gives a glyph's coverage as numbers, for effects that sample text.
 - `field(..)` takes `.tracking(em)`. Add `.snug()` when beUI's `<input>` is as high as its line, not counting padding (`py-*` rather than `h-*`): Chromium puts the text half a pixel higher there.
 - `height: "auto"` animations use `crate::reveal::reveal`, which opens a box to the measured height of its content without a first-frame jump.
 - `layout` and `layoutId` animations with `SPRING_LAYOUT` use `motion::SPRING_LAYOUT_FROM_REST`, because `motion` drops the velocity there.

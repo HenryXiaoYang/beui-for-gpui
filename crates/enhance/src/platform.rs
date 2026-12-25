@@ -3,23 +3,26 @@
 mod delegate;
 
 use gpui::{
-    AnyWindowHandle, Application, Hsla, Platform, PlatformAtlas, PlatformTextSystem,
-    PlatformWindow, Scene, WindowParams,
+    AnyWindowHandle, Application, FontId, GlyphId, Hsla, Pixels, Platform, PlatformAtlas,
+    PlatformTextSystem, PlatformWindow, Point, RenderGlyphParams, RenderImage, Scene, WindowParams,
 };
 use raw_window_handle::{
     DisplayHandle, HandleError, HasDisplayHandle, HasWindowHandle, WindowHandle,
 };
-use std::{cell::Cell, rc::Rc, sync::Arc};
+use std::{
+    cell::{Cell, RefCell},
+    rc::Rc,
+    sync::Arc,
+};
 
 #[cfg(target_os = "macos")]
 use crate::metal::MetalRenderer;
-#[cfg(target_os = "macos")]
-use std::cell::RefCell;
 
 /// GPUI's platform for this system, with windows that draw effects where there is a renderer for
 /// them. Pass it to [`Application::with_platform`].
 pub fn platform() -> Rc<dyn Platform> {
     let inner = gpui_platform::current_platform(false);
+    TEXT_SYSTEM.set(Some(inner.text_system()));
     if cfg!(target_os = "macos") {
         Rc::new(EffectsPlatform { inner })
     } else {
@@ -41,6 +44,7 @@ pub(crate) struct EffectsTextSystem(Arc<dyn PlatformTextSystem>);
 
 thread_local! {
     static SMOOTHS_FONTS: Cell<bool> = const { Cell::new(true) };
+    static TEXT_SYSTEM: RefCell<Option<Arc<dyn PlatformTextSystem>>> = const { RefCell::new(None) };
 }
 
 impl EffectsTextSystem {
@@ -60,6 +64,74 @@ pub fn without_font_smoothing<R>(paint: impl FnOnce() -> R) -> R {
     let result = paint();
     SMOOTHS_FONTS.set(before);
     result
+}
+
+/// How much of each device pixel a glyph covers, from [`glyph_mask`].
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct GlyphMask {
+    /// The top left pixel, from the glyph's origin on the baseline.
+    pub origin: [i32; 2],
+    /// Width and height in pixels.
+    pub size: [usize; 2],
+    /// Rows from the top, 0 to 255.
+    pub coverage: Vec<u8>,
+}
+
+/// Draws a glyph into memory, for effects that need its shape. `scale` is the number of device
+/// pixels per pixel. `None` for glyphs that can't be drawn, and in apps that don't run on
+/// [`platform`] from this crate.
+pub fn glyph_mask(font: FontId, glyph: GlyphId, size: Pixels, scale: f32) -> Option<GlyphMask> {
+    let (origin, size, coverage) = rasterize(font, glyph, size, scale, false)?;
+    (coverage.len() == size[0] * size[1]).then_some(GlyphMask {
+        origin,
+        size,
+        coverage,
+    })
+}
+
+/// An emoji as a picture `size` pixels high, and where its top left pixel is from the origin on the
+/// baseline. `None` in the same cases as [`glyph_mask`].
+pub fn emoji_image(
+    font: FontId,
+    glyph: GlyphId,
+    size: Pixels,
+) -> Option<([i32; 2], Arc<RenderImage>)> {
+    let (origin, [width, height], bytes) = rasterize(font, glyph, size, 1., true)?;
+    // GPUI's pictures and emoji have the same byte order, whatever this type calls it.
+    let buffer = image::RgbaImage::from_raw(width as u32, height as u32, bytes)?;
+    Some((
+        origin,
+        Arc::new(RenderImage::new([image::Frame::new(buffer)])),
+    ))
+}
+
+fn rasterize(
+    font_id: FontId,
+    glyph_id: GlyphId,
+    font_size: Pixels,
+    scale_factor: f32,
+    is_emoji: bool,
+) -> Option<([i32; 2], [usize; 2], Vec<u8>)> {
+    let text = TEXT_SYSTEM.with_borrow(Clone::clone)?;
+    let params = RenderGlyphParams {
+        font_id,
+        glyph_id,
+        font_size,
+        subpixel_variant: Point::default(),
+        scale_factor,
+        is_emoji,
+        subpixel_rendering: false,
+        dilation: 0,
+    };
+    let bounds = text.glyph_raster_bounds(&params).ok()?;
+    let origin = [bounds.origin.x.0, bounds.origin.y.0];
+    if bounds.size.width.0 <= 0 || bounds.size.height.0 <= 0 {
+        // A space.
+        return Some((origin, [0, 0], Vec::new()));
+    }
+    let (size, bytes) = text.rasterize_glyph(&params, bounds).ok()?;
+    let size = [size.width.0, size.height.0].map(|side| side.max(0) as usize);
+    Some((origin, size, bytes))
 }
 
 pub(crate) struct EffectsWindow {
@@ -180,6 +252,7 @@ pub fn headless_app(assets: Arc<dyn gpui::AssetSource>) -> gpui::HeadlessAppCont
     let text: Arc<dyn PlatformTextSystem> = Arc::new(gpui_platform_apple::AppleTextSystem::new());
     #[cfg(not(target_os = "macos"))]
     let text = gpui_platform::current_platform(true).text_system();
+    TEXT_SYSTEM.set(Some(text.clone()));
     gpui::HeadlessAppContext::with_platform(
         Arc::new(EffectsTextSystem(text)),
         assets,

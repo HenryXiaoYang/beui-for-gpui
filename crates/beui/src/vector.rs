@@ -216,7 +216,7 @@ impl SvgPath {
     }
 
     /// Each subpath as a polyline fine enough to measure and cut.
-    fn flatten(&self) -> Vec<Vec<[f32; 2]>> {
+    pub(crate) fn flatten(&self) -> Vec<Vec<[f32; 2]>> {
         let mut lines: Vec<Vec<[f32; 2]>> = Vec::new();
         for command in self.0.iter() {
             match *command {

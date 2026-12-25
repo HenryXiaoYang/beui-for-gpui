@@ -716,6 +716,8 @@ impl RenderOnce for FieldElement {
             .min_w_0()
             .overflow_hidden()
             .track_focus(&focus.tab_index(0).tab_stop(!disabled))
+            // What other GPUI text fields use, so that single-key shortcuts can tell someone types.
+            .key_context("Input")
             .role(if multiline {
                 gpui::Role::MultilineTextInput
             } else {

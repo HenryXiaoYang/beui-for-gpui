@@ -419,6 +419,13 @@ pub fn animated_from<T: Animatable>(
     cx: &mut App,
 ) -> T {
     let now = now(cx);
+    // beUI's stylesheet turns CSS transitions off then. What `motion` moves is up to the component.
+    let (transition, now) = match transition {
+        Transition::Tween { css: true, .. } if reduced_motion(cx) => (Transition::NONE, now),
+        // `motion` counts from the change itself, CSS from the frame that shows it.
+        Transition::Tween { css: true, .. } => (transition, crate::env::frame_time(now, cx)),
+        _ => (transition, now),
+    };
     let state = window.use_keyed_state(id, cx, |_, _| Animated {
         epoch: now,
         trip: Trip::at_rest(initial),

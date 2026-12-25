@@ -2,11 +2,11 @@
 
 use beui_enhance::without_font_smoothing;
 use gpui::{
-    App, Bounds, Element, ElementId, FontFeatures, FontId, FontWeight, GlobalElementId, GlyphId,
-    Hsla, InspectorElementId, LayoutId, Pixels, SharedString, Size, Style, TextAlign, TextRun,
-    TextStyle, UnderlineStyle, Window, point, px, size,
+    App, Bounds, Element, ElementId, Font, FontFeatures, FontId, FontWeight, GlobalElementId,
+    GlyphId, Hsla, InspectorElementId, LayoutId, Pixels, SharedString, Size, Style, TextAlign,
+    TextRun, TextStyle, UnderlineStyle, Window, point, px, size,
 };
-use std::{cell::RefCell, panic::Location, rc::Rc, sync::Arc};
+use std::{cell::RefCell, collections::HashMap, panic::Location, rc::Rc, sync::Arc};
 use unicode_segmentation::UnicodeSegmentation as _;
 
 /// Text in the style of the element around it, like a string child of a `div`. Use this instead
@@ -170,17 +170,6 @@ impl Text {
             if let Some(family) = &span.family {
                 font.family = family.clone();
             }
-            // What CSS falls back to for glyphs the font lacks, such as ⌘. GPUI picks other fonts.
-            #[cfg(target_os = "macos")]
-            if font.fallbacks.is_none() {
-                thread_local! {
-                    static SYSTEM: [gpui::FontFallbacks; 2] = ["Menlo", ".AppleSystemUIFont"]
-                        .map(|name| gpui::FontFallbacks::from_fonts(vec![name.into()]));
-                }
-                let mono = font.family.as_ref() == crate::font::MONO;
-                font.fallbacks =
-                    Some(SYSTEM.with(|[code, text]| if mono { code } else { text }.clone()));
-            }
             if self.tabular {
                 let mut features = font.features.0.as_ref().clone();
                 features.push(("tnum".into(), 1));
@@ -192,14 +181,16 @@ impl Text {
                 continue;
             }
             headings.push(font.family.as_ref() == crate::font::DISPLAY);
-            runs.push(TextRun {
-                len: part.len(),
-                font,
-                color: style.color,
-                background_color: None,
-                underline: None,
-                strikethrough: None,
-            });
+            for (len, font) in with_system_glyphs(&part, font, window) {
+                runs.push(TextRun {
+                    len,
+                    font,
+                    color: style.color,
+                    background_color: None,
+                    underline: None,
+                    strikethrough: None,
+                });
+            }
             content.push_str(&part);
             paints.push(SpanPaint {
                 end: content.len(),
@@ -231,11 +222,12 @@ impl Text {
         }
         glyphs.sort_by_key(|glyph| glyph.index);
 
+        let font = style.font();
         // Letter spacing goes after each grapheme, the last included. Wherever beUI uses the display
         // font it also has `word-spacing: 0.08em`, because the font's own spaces are narrow.
         let word_spacing = 0.08 * f32::from(font_size);
         let mut clusters = Vec::new();
-        let mut spaces = 0.;
+        let mut extra = 0.;
         let mut glyph = 0;
         for (nth, (start, grapheme)) in content.grapheme_indices(true).enumerate() {
             let end = start + grapheme.len();
@@ -243,17 +235,21 @@ impl Text {
             while glyphs.get(glyph).is_some_and(|g| g.index < end) {
                 glyph += 1;
             }
-            let shift = tracking * nth as f32 + spaces;
+            let shift = tracking * nth as f32 + extra;
             let span = paints.partition_point(|paint: &SpanPaint| paint.end <= start);
             if matches!(grapheme, " " | "\u{a0}") && headings[span] {
-                spaces += word_spacing;
+                extra += word_spacing;
+            }
+            if glyphs[first..glyph].iter().any(|glyph| glyph.emoji) {
+                let width = f32::from(line.x_for_index(end) - line.x_for_index(start));
+                extra += emoji_width(grapheme, font_size, &font, window) - width;
             }
             clusters.push(Cluster {
                 start,
                 end,
                 glyphs: (first, glyph),
                 x: f32::from(line.x_for_index(start)) + shift,
-                right: f32::from(line.x_for_index(end)) + tracking * (nth + 1) as f32 + spaces,
+                right: f32::from(line.x_for_index(end)) + tracking * (nth + 1) as f32 + extra,
                 shift,
                 blank: grapheme.chars().all(|c| c == ' ' || c == '\t'),
             });
@@ -291,6 +287,43 @@ impl Text {
             }),
         }
     }
+}
+
+/// Splits `text` where glyphs that `font` lacks have to come from the system's font, such as ⌘.
+/// Chromium takes them from there if it has them and otherwise from the same font as GPUI does.
+fn with_system_glyphs(text: &str, font: Font, window: &Window) -> Vec<(usize, Font)> {
+    if !cfg!(target_os = "macos") || text.is_ascii() || font.fallbacks.is_some() {
+        return vec![(text.len(), font)];
+    }
+    let name = if font.family.as_ref() == crate::font::MONO {
+        "Menlo"
+    } else {
+        ".AppleSystemUIFont"
+    };
+    let texts = window.text_system();
+    let own = texts.resolve_font(&font);
+    // A font of its own and not a fallback, which CoreText only finds at the regular weight.
+    let system_font = Font {
+        family: name.into(),
+        ..font.clone()
+    };
+    let system = texts.resolve_font(&system_font);
+    let has = |id: FontId, c: char| texts.advance(id, px(16.), c).is_ok();
+    let mut parts: Vec<(usize, bool)> = Vec::new();
+    for grapheme in text.graphemes(true) {
+        let c = grapheme.chars().next().unwrap_or_default();
+        // The selector asks for an emoji.
+        let system =
+            !c.is_ascii() && !grapheme.contains('\u{fe0f}') && !has(own, c) && has(system, c);
+        match parts.last_mut() {
+            Some((len, kind)) if *kind == system => *len += grapheme.len(),
+            _ => parts.push((grapheme.len(), system)),
+        }
+    }
+    parts
+        .into_iter()
+        .map(|(len, system)| (len, if system { &system_font } else { &font }.clone()))
+        .collect()
 }
 
 pub(crate) struct Glyph {
@@ -615,13 +648,14 @@ pub(crate) fn paint_line(
             .unwrap_or(style.color);
         for glyph in &shaped.glyphs[cluster.glyphs.0..cluster.glyphs.1] {
             let at = origin + point(px(glyph.x + cluster.shift - first.x), px(glyph.y));
-            let painted = if glyph.emoji {
-                window.paint_emoji(at, glyph.font, glyph.id, shaped.font_size)
-            } else {
-                window.paint_glyph(at, glyph.font, glyph.id, shaped.font_size, color)
-            };
             // A glyph that can't be drawn is left out, like a missing one.
-            painted.ok();
+            if glyph.emoji {
+                paint_emoji(at, glyph, shaped.font_size, window);
+            } else {
+                window
+                    .paint_glyph(at, glyph.font, glyph.id, shaped.font_size, color)
+                    .ok();
+            }
         }
     }
     if line.ellipsis
@@ -642,6 +676,54 @@ pub(crate) fn paint_line(
         }
     }
     paint_underlines(shaped, clusters, first.x, origin, style, window);
+}
+
+/// CoreText enlarges emoji below about 25px. Chromium asks for them in device pixels, so on a Retina
+/// screen it hardly happens there, and GPUI asks in logical ones. This does as Chromium.
+fn emoji_width(emoji: &str, size: Pixels, font: &Font, window: &Window) -> f32 {
+    let scale = window.scale_factor();
+    let run = TextRun {
+        len: emoji.len(),
+        font: font.clone(),
+        color: Hsla::default(),
+        background_color: None,
+        underline: None,
+        strikethrough: None,
+    };
+    let line = window
+        .text_system()
+        .shape_line(emoji.to_owned().into(), size * scale, &[run], None);
+    f32::from(line.width()) / scale
+}
+
+fn paint_emoji(at: gpui::Point<Pixels>, glyph: &Glyph, size: Pixels, window: &mut Window) {
+    type Images = HashMap<(FontId, GlyphId, u32), Option<([i32; 2], Arc<gpui::RenderImage>)>>;
+    thread_local! {
+        // shortcut: kept for good, at some 10 KB per emoji and size; drop old ones if an app shows
+        // thousands of different ones.
+        static IMAGES: RefCell<Images> = RefCell::default();
+    }
+    let scale = window.scale_factor();
+    let key = (glyph.font, glyph.id, f32::from(size * scale).to_bits());
+    let image = IMAGES.with_borrow_mut(|images| {
+        images
+            .entry(key)
+            .or_insert_with(|| beui_enhance::emoji_image(glyph.font, glyph.id, size * scale))
+            .clone()
+    });
+    let Some(([x, y], image)) = image else {
+        window.paint_emoji(at, glyph.font, glyph.id, size).ok();
+        return;
+    };
+    let pixel =
+        |value: Pixels, by: i32| px(((f32::from(value) * scale).round() + by as f32) / scale);
+    let bounds = Bounds::new(
+        point(pixel(at.x, x), pixel(at.y, y)),
+        image.size(0).map(|side| px(side.0 as f32 / scale)),
+    );
+    window
+        .paint_image(bounds, bounds, Default::default(), image, 0, false)
+        .ok();
 }
 
 fn paint_underlines(

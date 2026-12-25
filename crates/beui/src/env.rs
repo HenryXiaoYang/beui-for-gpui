@@ -35,7 +35,18 @@ pub fn now(cx: &App) -> Zoned {
     }
 }
 
-/// Makes [`random`] and [`now`] repeatable, for screenshots. The date moves with the app's clock.
+/// The time of the frame that shows what happens at `time`. A browser draws what a timer changed in
+/// its next frame, but GPUI's test clock lets it be drawn at once.
+pub(crate) fn frame_time(time: f64, cx: &App) -> f64 {
+    const FRAME: f64 = 0.016;
+    match cx.try_global::<Env>().and_then(|env| env.now.as_ref()) {
+        Some((_, at)) => at + ((time - at) / FRAME - 1e-3).ceil() * FRAME,
+        None => time,
+    }
+}
+
+/// Makes [`random`] and [`now`] repeatable, for screenshots. The date moves with the app's clock,
+/// and CSS transitions start on frames 16ms apart from here.
 pub fn pin(seed: u32, date: Zoned, cx: &mut App) {
     let at = crate::motion::now(cx);
     let env = cx.default_global::<Env>();
