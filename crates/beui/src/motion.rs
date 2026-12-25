@@ -82,6 +82,16 @@ pub const SPRING_SWAP: Transition = Transition::spring(460., 30., 0.55);
 pub const SPRING_PANEL: Transition = Transition::spring(420., 40., 0.5);
 /// Shared-layout glides: pills, indicators and panels morphing between positions.
 pub const SPRING_LAYOUT: Transition = Transition::spring(360., 32., 0.6);
+/// [`SPRING_LAYOUT`] as `motion` plays it for `layout`, `layoutId` and CSS strings such as
+/// `"rotate(..)"`: from rest, even when it interrupts another trip. It has settled to a millionth
+/// after the second.
+pub const SPRING_LAYOUT_FROM_REST: Transition = Transition::Spring {
+    stiffness: 360.,
+    damping: 32.,
+    mass: 0.6,
+    delay: 0.,
+    cutoff: Some(1.),
+};
 /// Cursor-follow physics for decorative mouse tracking.
 pub const SPRING_MOUSE: Transition = Transition::spring(200., 15., 0.3);
 /// Dragged handles and fills: critically damped, so they never rebound off an end.
@@ -192,7 +202,10 @@ impl Transition {
                 cutoff,
             },
             Self::Tween {
-                duration, ease, css, ..
+                duration,
+                ease,
+                css,
+                ..
             } => Self::Tween {
                 duration,
                 ease,

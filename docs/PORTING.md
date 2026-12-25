@@ -64,6 +64,8 @@ The build turns on only your unit's feature and what it depends on, so another u
 - `.tab_index(0)` does nothing together with `.track_focus(&handle)`. Pass `&handle.tab_stop(true)`.
 - Focus rings that are `focus-visible` in CSS use `interaction::focus_visible`.
 - Popups that beUI places with Floating UI use `overlay::place`.
+- `height: "auto"` animations use `crate::reveal::reveal`, which opens a box to the measured height of its content without a first-frame jump.
+- `layout` and `layoutId` animations with `SPRING_LAYOUT` use `motion::SPRING_LAYOUT_FROM_REST`, because `motion` drops the velocity there.
 - Ids must be unique among siblings. `animated` only moves when asked again next frame, which it does by itself; the component must call it on every render, also while closed.
 
 ## Scenarios
@@ -73,6 +75,8 @@ The build turns on only your unit's feature and what it depends on, so another u
 Images and diffs land in `parity/out/<category>/<story>/<theme>/`. Look at them with the Read tool; numbers alone hide things. `parity/zoom.py <path without .chrome.png> x y w h` enlarges a region, `parity/edges.py <path> row|col <position>` prints where edges are.
 
 Both players start at the same clock time with the same random seed, and step 16ms frames, so any frame may be compared. The first render of a story is at time zero.
+
+Previews that load pictures from the web work in both players: `gpui::img("https://..")` with the URL beUI uses gives the same file Chrome gets, from `parity/photos` (filled on first use, not committed), and it is there in the first frame. Photos measure a `mean` around 1 where they are scaled or centred, because the two resample differently. Look at the image instead of the number there.
 
 ## Done means
 

@@ -5,9 +5,10 @@ use crate::{Story, parity};
 use anyhow::{Context as _, Result};
 use beui::{ActiveTheme as _, TailwindExt as _, Theme};
 use gpui::{
-    AnyWindowHandle, Context, HeadlessAppContext, IntoElement, KeyUpEvent, Keystroke, Modifiers, MouseButton,
-    MouseDownEvent, MouseMoveEvent, MouseUpEvent, ParentElement as _, Pixels, PlatformInput, Point,
-    Render, ScrollDelta, ScrollEvent, Styled as _, Window, div, point, prelude::*, px, size,
+    AnyWindowHandle, Context, HeadlessAppContext, IntoElement, KeyUpEvent, Keystroke, Modifiers,
+    MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, ParentElement as _, Pixels,
+    PlatformInput, Point, Render, ScrollDelta, ScrollEvent, Styled as _, Window, div, point,
+    prelude::*, px, size,
 };
 use serde::Deserialize;
 use std::{fs, sync::Arc, time::Duration};
@@ -129,6 +130,7 @@ impl Player {
     fn new(story: &'static Story, scenario: &Scenario, theme: &str) -> Result<Self> {
         let mut cx = beui_enhance::headless_app(Arc::new(()));
         cx.update(|cx| {
+            cx.set_http_client(Arc::new(crate::photos::Photos));
             beui::init(cx);
             beui::env::pin(1, scenario.time.to_zoned(jiff::tz::TimeZone::UTC), cx);
             beui::field::set_caret_visible(false);

@@ -8,6 +8,7 @@
 
 mod browser;
 mod compare;
+mod photos;
 mod player;
 mod stories;
 

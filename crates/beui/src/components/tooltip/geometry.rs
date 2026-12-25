@@ -2,13 +2,16 @@
 //! `@floating-ui/dom` with the options beUI gives it.
 
 use crate::{
-    overlay::{ARROW_SIZE, ARROW_REACH, BORDER, Side, edge},
+    overlay::{ARROW_SIZE, BORDER, Side, edge},
     vector::SvgPath,
 };
 use gpui::{Axis, Bounds, Pixels, Point, Size, px};
 
 /// The room kept between a tooltip and the edge of the window.
 pub(super) const MARGIN: Pixels = px(8.);
+/// How far the arrow's tip reaches past the border's inner edge.
+const ARROW_REACH: f32 = 6.;
+
 /// How far a rounded edge has curved in from its straight line at `position` along it.
 fn curve_depth(position: f32, length: f32, radius: f32) -> f32 {
     let offset = (radius - position).max(position - (length - radius));

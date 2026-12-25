@@ -11,6 +11,7 @@ struct Browser {
 
 pub fn open(first: Option<&'static Story>) {
     beui::application().run(move |cx| {
+        cx.set_http_client(std::sync::Arc::new(crate::photos::Photos));
         beui::init(cx);
         let bounds = Bounds::centered(None, size(px(1200.), px(800.)), cx);
         let options = WindowOptions {

@@ -1,7 +1,7 @@
 // Plays a scenario against beUI in Chrome: node parity/chrome.mjs <story> [out dir]
 // The page's clock is frozen and moves in 16ms steps, the same ones the GPUI player takes.
 import { chromium } from "playwright-core";
-import { existsSync, mkdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { loadScenario } from "./scenario.mjs";
 
@@ -18,6 +18,21 @@ try {
   for (const theme of scenario.themes) await play(theme);
 } finally {
   await browser.close();
+}
+
+async function photo(url) {
+  const folder = join(import.meta.dirname, "photos");
+  // The same rule as in crates/gallery/src/photos.rs.
+  const file = join(folder, url.replace(/[^a-zA-Z0-9]/g, "_"));
+  if (!existsSync(file)) {
+    const response = await fetch(url, { headers: { accept: "image/jpeg,image/png,image/svg+xml" } });
+    if (!response.ok) throw new Error(`${response.status} from ${url}`);
+    mkdirSync(folder, { recursive: true });
+    const part = `${file}.${process.pid}.part`;
+    writeFileSync(part, Buffer.from(await response.arrayBuffer()));
+    renameSync(part, file);
+  }
+  return readFileSync(file);
 }
 
 async function play(theme) {
@@ -67,12 +82,37 @@ async function play(theme) {
       return state / 4294967296;
     };
   }, 1);
-  await page.goto(`${base}/index.html?story=${encodeURIComponent(story)}&theme=${theme}${existsSync(join(import.meta.dirname, "stories", `${story}.tsx`)) ? "&custom" : ""}`);
+  // Pictures from the web are kept in parity/photos, so that both players show the same bytes.
+  const loading = new Set();
+  await page.route((url) => /^https?:$/.test(url.protocol) && url.origin !== new URL(base).origin, (route) => {
+    const answer = photo(route.request().url()).then(
+      (body) => route.fulfill({
+        body,
+        contentType: body.subarray(0, 300).includes("<svg") ? "image/svg+xml" : undefined,
+        headers: { "access-control-allow-origin": "*" },
+      }),
+      (error) => {
+        console.error(`[photo] ${error.message}`);
+        return route.abort();
+      },
+    ).finally(() => loading.delete(answer));
+    loading.add(answer);
+  });
+  const custom = join(import.meta.dirname, "stories", `${story}.tsx`);
+  const query = new URLSearchParams({ story, theme, ...(existsSync(custom) && { custom }) });
+  await page.goto(`${base}/index.html?${query}`);
   await until(page, () => window.__ready?.());
   await page.evaluate(() => document.fonts.ready);
 
   let pointer = [0, 0];
-  const settle = () => page.evaluate(async () => {
+  const settle = async () => {
+    await react();
+    while (loading.size) {
+      await Promise.all(loading);
+      await react();
+    }
+  };
+  const react = () => page.evaluate(async () => {
     const turns = async () => {
       // React schedules work on a message channel, which stays real.
       for (let i = 0; i < 4; i++) {
@@ -84,6 +124,18 @@ async function play(theme) {
       }
     };
     await turns();
+    const pending = [...document.images].filter((image) => {
+      const box = image.getBoundingClientRect();
+      const seen = box.bottom > 0 && box.right > 0 && box.top < innerHeight && box.left < innerWidth;
+      return !image.complete && (seen || image.loading !== "lazy");
+    });
+    if (pending.length) {
+      await Promise.all(pending.map((image) => new Promise((done) => {
+        image.addEventListener("load", done);
+        image.addEventListener("error", done);
+      })));
+      await turns();
+    }
     // Resize and intersection observers report at the end of a real frame, after its callbacks.
     // What they change can move something else they watch.
     for (let i = 0; i < 5 && window.__observers.made; i++) {

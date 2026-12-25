@@ -11,6 +11,7 @@ pub mod motion;
 mod motion_reference;
 pub mod overlay;
 pub mod palette;
+mod reveal;
 pub mod shadow;
 mod shared;
 pub mod sound;

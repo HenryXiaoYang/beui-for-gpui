@@ -10,3 +10,6 @@ when	area	decision	why	evidence
 2026-12-26	parity	Chrome runs with a real device scale factor of 2	the page setting alone rounds boxes to whole CSS pixels; Input fell from 0.18 to 0.02	parity/chrome.mjs, found by the loader agent
 2026-12-26	text	font metrics round in device pixels, and up inside an input	measured over 86 and 140 size and line height pairs in Chrome	crates/beui/src/text.rs
 2026-12-26	placement	overlay::place is Floating UI's algorithm	beUI places its popups with it; written and tested by the tooltip agent	crates/beui/src/overlay.rs
+2026-12-26	parity	pictures from the web are answered from one local folder in both players	stories keep the URLs beUI uses, Chrome no longer depends on the network, and no third-party photo is committed	crates/gallery/src/photos.rs, parity/chrome.mjs
+2026-12-26	motion	SPRING_LAYOUT_FROM_REST and reveal are core	three agents had written the same spring, and two components need the height animation	crates/beui/src/motion.rs, crates/beui/src/reveal.rs
+2026-12-26	licence	shader-background is translated from @paper-design/shaders 0.0.77	beUI pins 0.0.76, which is under PolyForm Shield (no competing use); 0.0.77 has the same code under Apache-2.0	crates/beui/src/components/shader_background

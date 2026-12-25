@@ -2,8 +2,8 @@
 
 use crate::{interaction::BoundsTracker, style::TailwindExt as _};
 use gpui::{
-    AnyElement, App, Along as _, Axis, Bounds, ElementId, FocusHandle, Global, Pixels, Point, Size, Subscription, WeakEntity,
-    Window, WindowId, anchored, deferred, div, point, prelude::*, px,
+    Along as _, AnyElement, App, Axis, Bounds, ElementId, FocusHandle, Global, Pixels, Point, Size,
+    Subscription, WeakEntity, Window, WindowId, anchored, deferred, div, point, prelude::*, px,
 };
 use std::rc::Rc;
 
@@ -280,10 +280,8 @@ pub fn place(
 
 /// An arrow's box, which is centred on the anchor.
 pub(crate) const ARROW_SIZE: f32 = 12.;
-/// How far the tip reaches past the border's inner edge.
-pub(crate) const ARROW_REACH: f32 = 6.;
 /// The nearest the arrow's box comes to the ends of its edge.
-pub(crate) const ARROW_PADDING: f32 = 10.;
+const ARROW_PADDING: f32 = 10.;
 pub(crate) const BORDER: f32 = 1.;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
