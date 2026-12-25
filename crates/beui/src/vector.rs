@@ -1,8 +1,8 @@
 //! SVG paths, drawn with GPUI's path renderer.
 
 use gpui::{
-    App, Background, Bounds, FillOptions, FillRule, LineCap, LineJoin, PathBuilder, PathStyle, Pixels, Point, StrokeOptions,
-    Window, point, px,
+    App, Background, Bounds, FillOptions, FillRule, LineCap, LineJoin, PathBuilder, PathStyle,
+    Pixels, Point, StrokeOptions, Window, point, px,
 };
 use std::{cell::RefCell, collections::HashMap, rc::Rc};
 
@@ -86,7 +86,8 @@ impl Placement {
     /// Fits a `width` by `height` view box into `bounds`, centred, like SVG's default
     /// `preserveAspectRatio`.
     pub fn fit(bounds: Bounds<Pixels>, width: f32, height: f32) -> Self {
-        let scale = (f32::from(bounds.size.width) / width).min(f32::from(bounds.size.height) / height);
+        let scale =
+            (f32::from(bounds.size.width) / width).min(f32::from(bounds.size.height) / height);
         let origin = bounds.center() - point(px(width * scale / 2.), px(height * scale / 2.));
         Self {
             pivot: [width / 2., height / 2.],
@@ -137,7 +138,13 @@ impl SvgPath {
         paint(builder, color, window);
     }
 
-    pub fn stroke(&self, stroke: Stroke, at: Placement, color: impl Into<Background>, window: &mut Window) {
+    pub fn stroke(
+        &self,
+        stroke: Stroke,
+        at: Placement,
+        color: impl Into<Background>,
+        window: &mut Window,
+    ) {
         let (start, end) = stroke.trim;
         if end <= start || stroke.width <= 0. {
             return;
@@ -183,7 +190,9 @@ impl SvgPath {
             if step == 0. {
                 continue;
             }
-            let angle = (pair[1][1] - pair[0][1]).atan2(pair[1][0] - pair[0][0]).to_degrees();
+            let angle = (pair[1][1] - pair[0][1])
+                .atan2(pair[1][0] - pair[0][0])
+                .to_degrees();
             if left <= step {
                 return Some((lerp(pair[0], pair[1], left / step), angle));
             }
@@ -198,7 +207,9 @@ impl SvgPath {
             match *command {
                 Command::Move(to) => builder.move_to(at.map(to)),
                 Command::Line(to) => builder.line_to(at.map(to)),
-                Command::Cubic(a, b, to) => builder.cubic_bezier_to(at.map(to), at.map(a), at.map(b)),
+                Command::Cubic(a, b, to) => {
+                    builder.cubic_bezier_to(at.map(to), at.map(a), at.map(b))
+                }
                 Command::Close => builder.close(),
             }
         }
@@ -216,7 +227,9 @@ impl SvgPath {
                     }
                 }
                 Command::Cubic(a, b, to) => {
-                    let Some(line) = lines.last_mut() else { continue };
+                    let Some(line) = lines.last_mut() else {
+                        continue;
+                    };
                     let Some(&from) = line.last() else { continue };
                     let reach = distance(from, a) + distance(a, b) + distance(b, to);
                     let steps = (reach * 2.).ceil().clamp(8., 128.) as usize;
@@ -362,7 +375,10 @@ impl SvgPathBuilder {
 pub fn drawing(
     paint: impl FnOnce(Bounds<Pixels>, &mut Window, &mut App) + 'static,
 ) -> gpui::Canvas<()> {
-    gpui::canvas(|_, _, _| (), move |bounds, _, window, cx| paint(bounds, window, cx))
+    gpui::canvas(
+        |_, _, _| (),
+        move |bounds, _, window, cx| paint(bounds, window, cx),
+    )
 }
 
 fn parse(data: &str) -> Vec<Command> {
@@ -505,7 +521,9 @@ fn arc(
     } else if !sweep && sweep_angle > 0. {
         sweep_angle -= full;
     }
-    let parts = (sweep_angle.abs() / std::f32::consts::FRAC_PI_2 - 1e-3).ceil().max(1.);
+    let parts = (sweep_angle.abs() / std::f32::consts::FRAC_PI_2 - 1e-3)
+        .ceil()
+        .max(1.);
     let step = sweep_angle / parts;
     let handle = 4. / 3. * (step / 4.).tan();
     let place = |x: f32, y: f32| {
@@ -517,7 +535,11 @@ fn arc(
     for i in 0..parts as usize {
         let (s0, c0) = (begin + step * i as f32).sin_cos();
         let (s1, c1) = (begin + step * (i + 1) as f32).sin_cos();
-        let end = if i + 1 == parts as usize { to } else { place(c1, s1) };
+        let end = if i + 1 == parts as usize {
+            to
+        } else {
+            place(c1, s1)
+        };
         out.push(Command::Cubic(
             place(c0 - handle * s0, s0 + handle * c0),
             place(c1 + handle * s1, s1 - handle * c1),
@@ -575,7 +597,10 @@ impl Scanner<'_> {
             .ok()
             .and_then(|number| number.parse().ok())
             .unwrap_or_else(|| {
-                panic!("expected a number at {start} in {:?}", String::from_utf8_lossy(self.bytes))
+                panic!(
+                    "expected a number at {start} in {:?}",
+                    String::from_utf8_lossy(self.bytes)
+                )
             })
     }
 
@@ -601,7 +626,11 @@ mod tests {
         let path = parse("m12 5 7 7-7 7");
         assert_eq!(
             path,
-            [Command::Move([12., 5.]), Command::Line([19., 12.]), Command::Line([12., 19.])]
+            [
+                Command::Move([12., 5.]),
+                Command::Line([19., 12.]),
+                Command::Line([12., 19.])
+            ]
         );
     }
 
@@ -625,7 +654,10 @@ mod tests {
     #[test]
     fn trimming_keeps_the_middle() {
         let line = SvgPath::parse("M0 0H10V10");
-        assert_eq!(line.trimmed(0.25, 0.75).flatten(), [vec![[5., 0.], [10., 0.], [10., 5.]]]);
+        assert_eq!(
+            line.trimmed(0.25, 0.75).flatten(),
+            [vec![[5., 0.], [10., 0.], [10., 5.]]]
+        );
     }
 
     #[test]
@@ -633,13 +665,20 @@ mod tests {
         let line = SvgPath::parse("M0 0H10");
         assert_eq!(
             line.dashed([2., 3.], 1.).flatten(),
-            [vec![[0., 0.], [1., 0.]], vec![[4., 0.], [6., 0.]], vec![[9., 0.], [10., 0.]]]
+            [
+                vec![[0., 0.], [1., 0.]],
+                vec![[4., 0.], [6., 0.]],
+                vec![[9., 0.], [10., 0.]]
+            ]
         );
     }
 
     #[test]
     fn every_icon_parses() {
-        for icon in crate::icon::lucide::ALL.iter().flat_map(|paths| paths.iter()) {
+        for icon in crate::icon::lucide::ALL
+            .iter()
+            .flat_map(|paths| paths.iter())
+        {
             assert!(!parse(icon).is_empty());
         }
     }

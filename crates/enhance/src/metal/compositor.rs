@@ -134,7 +134,8 @@ impl Compositor {
             return Ok(pipeline.clone());
         }
         let pipeline = build_pipeline(device, &self.library, fragment, blending)?;
-        self.pipelines.insert((fragment, blending), pipeline.clone());
+        self.pipelines
+            .insert((fragment, blending), pipeline.clone());
         Ok(pipeline)
     }
 
@@ -164,8 +165,11 @@ impl Compositor {
 
     fn texture(&mut self, device: &ProtocolObject<dyn MTLDevice>, rect: [f32; 4]) -> Result<Tile> {
         // Metal devices take textures of at least 16384 on a side, larger than any screen.
-        let [width, height] = [rect[2], rect[3]]
-            .map(|side| (side.max(1.) as usize).next_multiple_of(SIZE_STEP).min(16384));
+        let [width, height] = [rect[2], rect[3]].map(|side| {
+            (side.max(1.) as usize)
+                .next_multiple_of(SIZE_STEP)
+                .min(16384)
+        });
         if let Some(index) = self
             .free
             .iter()
@@ -245,9 +249,27 @@ fn quad(transform: &Transform, rect: [f32; 4], dest: [f32; 4]) -> QuadUniforms {
 fn color_matrix(filter: &Filter) -> Option<[[f32; 5]; 4]> {
     let saturate = |s: f32| {
         [
-            [0.213 + 0.787 * s, 0.715 - 0.715 * s, 0.072 - 0.072 * s, 0., 0.],
-            [0.213 - 0.213 * s, 0.715 + 0.285 * s, 0.072 - 0.072 * s, 0., 0.],
-            [0.213 - 0.213 * s, 0.715 - 0.715 * s, 0.072 + 0.928 * s, 0., 0.],
+            [
+                0.213 + 0.787 * s,
+                0.715 - 0.715 * s,
+                0.072 - 0.072 * s,
+                0.,
+                0.,
+            ],
+            [
+                0.213 - 0.213 * s,
+                0.715 + 0.285 * s,
+                0.072 - 0.072 * s,
+                0.,
+                0.,
+            ],
+            [
+                0.213 - 0.213 * s,
+                0.715 - 0.715 * s,
+                0.072 + 0.928 * s,
+                0.,
+                0.,
+            ],
             [0., 0., 0., 1., 0.],
         ]
     };
@@ -267,27 +289,81 @@ fn color_matrix(filter: &Filter) -> Option<[[f32; 5]; 4]> {
         Filter::Grayscale(v) => {
             let s = 1. - v.min(1.);
             [
-                [0.2126 + 0.7874 * s, 0.7152 - 0.7152 * s, 0.0722 - 0.0722 * s, 0., 0.],
-                [0.2126 - 0.2126 * s, 0.7152 + 0.2848 * s, 0.0722 - 0.0722 * s, 0., 0.],
-                [0.2126 - 0.2126 * s, 0.7152 - 0.7152 * s, 0.0722 + 0.9278 * s, 0., 0.],
+                [
+                    0.2126 + 0.7874 * s,
+                    0.7152 - 0.7152 * s,
+                    0.0722 - 0.0722 * s,
+                    0.,
+                    0.,
+                ],
+                [
+                    0.2126 - 0.2126 * s,
+                    0.7152 + 0.2848 * s,
+                    0.0722 - 0.0722 * s,
+                    0.,
+                    0.,
+                ],
+                [
+                    0.2126 - 0.2126 * s,
+                    0.7152 - 0.7152 * s,
+                    0.0722 + 0.9278 * s,
+                    0.,
+                    0.,
+                ],
                 [0., 0., 0., 1., 0.],
             ]
         }
         Filter::Sepia(v) => {
             let s = 1. - v.min(1.);
             [
-                [0.393 + 0.607 * s, 0.769 - 0.769 * s, 0.189 - 0.189 * s, 0., 0.],
-                [0.349 - 0.349 * s, 0.686 + 0.314 * s, 0.168 - 0.168 * s, 0., 0.],
-                [0.272 - 0.272 * s, 0.534 - 0.534 * s, 0.131 + 0.869 * s, 0., 0.],
+                [
+                    0.393 + 0.607 * s,
+                    0.769 - 0.769 * s,
+                    0.189 - 0.189 * s,
+                    0.,
+                    0.,
+                ],
+                [
+                    0.349 - 0.349 * s,
+                    0.686 + 0.314 * s,
+                    0.168 - 0.168 * s,
+                    0.,
+                    0.,
+                ],
+                [
+                    0.272 - 0.272 * s,
+                    0.534 - 0.534 * s,
+                    0.131 + 0.869 * s,
+                    0.,
+                    0.,
+                ],
                 [0., 0., 0., 1., 0.],
             ]
         }
         Filter::HueRotate(degrees) => {
             let (s, c) = degrees.to_radians().sin_cos();
             [
-                [0.213 + c * 0.787 - s * 0.213, 0.715 - c * 0.715 - s * 0.715, 0.072 - c * 0.072 + s * 0.928, 0., 0.],
-                [0.213 - c * 0.213 + s * 0.143, 0.715 + c * 0.285 + s * 0.140, 0.072 - c * 0.072 - s * 0.283, 0., 0.],
-                [0.213 - c * 0.213 - s * 0.787, 0.715 - c * 0.715 + s * 0.715, 0.072 + c * 0.928 + s * 0.072, 0., 0.],
+                [
+                    0.213 + c * 0.787 - s * 0.213,
+                    0.715 - c * 0.715 - s * 0.715,
+                    0.072 - c * 0.072 + s * 0.928,
+                    0.,
+                    0.,
+                ],
+                [
+                    0.213 - c * 0.213 + s * 0.143,
+                    0.715 + c * 0.285 + s * 0.140,
+                    0.072 - c * 0.072 - s * 0.283,
+                    0.,
+                    0.,
+                ],
+                [
+                    0.213 - c * 0.213 - s * 0.787,
+                    0.715 - c * 0.715 + s * 0.715,
+                    0.072 + c * 0.928 + s * 0.072,
+                    0.,
+                    0.,
+                ],
                 [0., 0., 0., 1., 0.],
             ]
         }
@@ -414,10 +490,7 @@ impl MetalRenderer {
             None => None,
         };
 
-        let mut drawn = scene_tree::union(
-            &layer.content_extent(),
-            &[0.; 4],
-        );
+        let mut drawn = scene_tree::union(&layer.content_extent(), &[0.; 4]);
         let backdrop = if layer.reads_parent() {
             let [x, y, w, h] = params.shape;
             let area = if params.backdrop.is_empty() {
@@ -434,8 +507,14 @@ impl MetalRenderer {
 
         let uniforms = PassUniforms {
             source: content.placement(),
-            mask: mask.as_ref().map(Tile::placement).unwrap_or([0., 0., 1., 1.]),
-            backdrop: backdrop.as_ref().map(Tile::placement).unwrap_or([0., 0., 1., 1.]),
+            mask: mask
+                .as_ref()
+                .map(Tile::placement)
+                .unwrap_or([0., 0., 1., 1.]),
+            backdrop: backdrop
+                .as_ref()
+                .map(Tile::placement)
+                .unwrap_or([0., 0., 1., 1.]),
             shape: params.shape,
             radii: params.radii,
             layer: [
@@ -537,7 +616,15 @@ impl MetalRenderer {
                 offset: matrix.map(|row| row[4]),
                 ..Default::default()
             };
-            let out = self.pass(compositor, frame, "color_matrix", &uniforms, &source, None, source.rect)?;
+            let out = self.pass(
+                compositor,
+                frame,
+                "color_matrix",
+                &uniforms,
+                &source,
+                None,
+                source.rect,
+            )?;
             compositor.recycle(source);
             return Ok(out);
         }
@@ -548,11 +635,24 @@ impl MetalRenderer {
                 let uniforms = PassUniforms {
                     source: source.placement(),
                     offset: [x, y, 0., 0.],
-                    matrix: [[color.r, color.g, color.b, color.a], [0.; 4], [0.; 4], [0.; 4]],
+                    matrix: [
+                        [color.r, color.g, color.b, color.a],
+                        [0.; 4],
+                        [0.; 4],
+                        [0.; 4],
+                    ],
                     ..Default::default()
                 };
                 let mask = blurred.as_ref().unwrap_or(&source);
-                let out = self.pass(compositor, frame, "drop_shadow", &uniforms, &source, Some(mask), source.rect)?;
+                let out = self.pass(
+                    compositor,
+                    frame,
+                    "drop_shadow",
+                    &uniforms,
+                    &source,
+                    Some(mask),
+                    source.rect,
+                )?;
                 for tile in [Some(source), blurred].into_iter().flatten() {
                     compositor.recycle(tile);
                 }
@@ -585,13 +685,20 @@ impl MetalRenderer {
         let mut levels = 0;
         let mut current = source.clone();
         while sigma > MAX_SIGMA && current.rect[2] >= 16. && current.rect[3] >= 16. {
-            let half = [0., 0., (current.rect[2] / 2.).ceil(), (current.rect[3] / 2.).ceil()];
+            let half = [
+                0.,
+                0.,
+                (current.rect[2] / 2.).ceil(),
+                (current.rect[3] / 2.).ceil(),
+            ];
             let uniforms = PassUniforms {
                 source: current.placement(),
                 extra: [2., 0., 0., 0.],
                 ..Default::default()
             };
-            let next = self.pass(compositor, frame, "resample", &uniforms, &current, None, half)?;
+            let next = self.pass(
+                compositor, frame, "resample", &uniforms, &current, None, half,
+            )?;
             if levels > 0 {
                 compositor.recycle(current);
             }
@@ -608,7 +715,15 @@ impl MetalRenderer {
                 mirror: [mirror as u32 as f32, 0., 0., 0.],
                 ..Default::default()
             };
-            let next = self.pass(compositor, frame, "blur", &uniforms, &current, None, current.rect)?;
+            let next = self.pass(
+                compositor,
+                frame,
+                "blur",
+                &uniforms,
+                &current,
+                None,
+                current.rect,
+            )?;
             if index > 0 || levels > 0 {
                 compositor.recycle(current);
             }
@@ -620,7 +735,15 @@ impl MetalRenderer {
                 extra: [0.5f32.powi(levels), 0., 0., 0.],
                 ..Default::default()
             };
-            let next = self.pass(compositor, frame, "resample", &uniforms, &current, None, source.rect)?;
+            let next = self.pass(
+                compositor,
+                frame,
+                "resample",
+                &uniforms,
+                &current,
+                None,
+                source.rect,
+            )?;
             compositor.recycle(current);
             current = next;
         }
@@ -698,7 +821,12 @@ impl MetalRenderer {
     ) -> Result<()> {
         let size = [target.texture.width(), target.texture.height()];
         let scissor = match draw.scissor {
-            None => MTLScissorRect { x: 0, y: 0, width: size[0], height: size[1] },
+            None => MTLScissorRect {
+                x: 0,
+                y: 0,
+                width: size[0],
+                height: size[1],
+            },
             Some(clip) => {
                 let [x, y] = [target.rect[0], target.rect[1]];
                 let clip = [clip[0] - x, clip[1] - y, clip[2] - x, clip[3] - y];
@@ -743,7 +871,8 @@ impl MetalRenderer {
             ] {
                 encoder.setFragmentTexture_atIndex(texture, slot);
             }
-            encoder.setFragmentSamplerState_atIndex(Some(&compositor.sampler), wgsl::LINEAR_SAMPLER);
+            encoder
+                .setFragmentSamplerState_atIndex(Some(&compositor.sampler), wgsl::LINEAR_SAMPLER);
             encoder.drawPrimitives_vertexStart_vertexCount(MTLPrimitiveType::TriangleStrip, 0, 4);
         }
         encoder.endEncoding();
@@ -778,7 +907,12 @@ fn color_pass(
     match clear_alpha {
         Some(alpha) => {
             color.setLoadAction(MTLLoadAction::Clear);
-            color.setClearColor(MTLClearColor { red: 0., green: 0., blue: 0., alpha });
+            color.setClearColor(MTLClearColor {
+                red: 0.,
+                green: 0.,
+                blue: 0.,
+                alpha,
+            });
         }
         None => color.setLoadAction(MTLLoadAction::Load),
     }

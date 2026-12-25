@@ -3,7 +3,9 @@
 pub mod lucide;
 
 use crate::vector::{Placement, Stroke, SvgPath, drawing};
-use gpui::{App, Hsla, IntoElement, Pixels, RenderOnce, StyleRefinement, Styled, Window, prelude::*, px};
+use gpui::{
+    App, Hsla, IntoElement, Pixels, RenderOnce, StyleRefinement, Styled, Window, prelude::*, px,
+};
 
 /// Outlines in a 24 by 24 box, as Lucide draws its icons. All of Lucide is in [`lucide`]; make
 /// your own with [`Icon::new`].
@@ -126,7 +128,12 @@ impl RenderOnce for IconElement {
                 if let Some(fill) = fill {
                     path.fill(at, fill, window);
                 }
-                path.stroke(Stroke::round(stroke).trim(trim.0, trim.1), at, color, window);
+                path.stroke(
+                    Stroke::round(stroke).trim(trim.0, trim.1),
+                    at,
+                    color,
+                    window,
+                );
             }
         })
         .flex_none()

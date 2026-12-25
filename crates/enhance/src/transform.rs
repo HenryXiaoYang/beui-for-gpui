@@ -149,13 +149,22 @@ mod tests {
 
     fn close(a: Option<(f32, f32)>, b: (f32, f32)) {
         let a = a.expect("in front of the viewer");
-        assert!((a.0 - b.0).abs() < 1e-3 && (a.1 - b.1).abs() < 1e-3, "{a:?} != {b:?}");
+        assert!(
+            (a.0 - b.0).abs() < 1e-3 && (a.1 - b.1).abs() < 1e-3,
+            "{a:?} != {b:?}"
+        );
     }
 
     #[test]
     fn functions_apply_in_css_order() {
-        close(Transform::new().translate(10., 0.).scale(2.).apply(1., 1.), (12., 2.));
-        close(Transform::new().scale(2.).translate(10., 0.).apply(1., 1.), (22., 2.));
+        close(
+            Transform::new().translate(10., 0.).scale(2.).apply(1., 1.),
+            (12., 2.),
+        );
+        close(
+            Transform::new().scale(2.).translate(10., 0.).apply(1., 1.),
+            (22., 2.),
+        );
         close(Transform::new().rotate(90.).apply(1., 0.), (0., 1.));
     }
 

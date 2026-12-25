@@ -1,7 +1,7 @@
 use crate::{Transform, marker, marker::Marker};
 use gpui::{
-    AnyElement, App, AvailableSpace, Bounds, Corners, Element, ElementId, GlobalElementId,
-    Hsla, InspectorElementId, IntoElement, LayoutId, Pixels, Window,
+    AnyElement, App, AvailableSpace, Bounds, Corners, Element, ElementId, GlobalElementId, Hsla,
+    InspectorElementId, IntoElement, LayoutId, Pixels, Window,
 };
 use std::{panic::Location, rc::Rc};
 
@@ -265,7 +265,12 @@ impl Element for Effect {
     ) {
         self.child.prepaint(window, cx);
         if let Some(mask) = &mut self.mask {
-            mask.prepaint_as_root(bounds.origin, bounds.size.map(AvailableSpace::Definite), window, cx);
+            mask.prepaint_as_root(
+                bounds.origin,
+                bounds.size.map(AvailableSpace::Definite),
+                window,
+                cx,
+            );
         }
     }
 

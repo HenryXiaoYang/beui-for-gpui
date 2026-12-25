@@ -169,7 +169,11 @@ impl Field {
         cx.notify();
     }
 
-    pub fn set_placeholder(&mut self, placeholder: impl Into<SharedString>, cx: &mut Context<Self>) {
+    pub fn set_placeholder(
+        &mut self,
+        placeholder: impl Into<SharedString>,
+        cx: &mut Context<Self>,
+    ) {
         let placeholder = placeholder.into();
         if self.placeholder != placeholder {
             self.placeholder = placeholder;
@@ -247,7 +251,8 @@ impl Field {
         if new.is_empty() && (range.is_empty() || !text.is_empty()) {
             return;
         }
-        let typed = range.is_empty() && new.chars().count() == 1 && !new.contains(char::is_whitespace);
+        let typed =
+            range.is_empty() && new.chars().count() == 1 && !new.contains(char::is_whitespace);
         if !(typed && self.typing) {
             self.undo.push((self.text.clone(), self.anchor, self.head));
             if self.undo.len() > 200 {
@@ -271,7 +276,11 @@ impl Field {
         let Some((text, anchor, head)) = from.pop() else {
             return;
         };
-        to.push((std::mem::replace(&mut self.text, text), self.anchor, self.head));
+        to.push((
+            std::mem::replace(&mut self.text, text),
+            self.anchor,
+            self.head,
+        ));
         (self.anchor, self.head) = (anchor, head);
         self.typing = false;
         cx.emit(FieldEvent::Change);
@@ -279,11 +288,17 @@ impl Field {
     }
 
     fn before(&self, at: usize) -> usize {
-        self.text[..at].grapheme_indices(true).next_back().map_or(0, |(i, _)| i)
+        self.text[..at]
+            .grapheme_indices(true)
+            .next_back()
+            .map_or(0, |(i, _)| i)
     }
 
     fn after(&self, at: usize) -> usize {
-        self.text[at..].graphemes(true).next().map_or(at, |g| at + g.len())
+        self.text[at..]
+            .graphemes(true)
+            .next()
+            .map_or(at, |g| at + g.len())
     }
 
     fn word_before(&self, at: usize) -> usize {
@@ -311,7 +326,7 @@ impl Field {
         let Some(layout) = &self.layout else {
             return (0, 0, self.text.len());
         };
-        let index = layout.line_at(self.to_shown(at));
+        let index = layout.line_at(self.shown_offset(at));
         let line = layout.lines[index];
         let start = layout.offset(line.start);
         let mut end = layout.offset(line.end);
@@ -319,11 +334,11 @@ impl Field {
         if index + 1 < layout.lines.len() && end > start {
             end = layout.shaped.clusters[line.end - 1].start;
         }
-        (index, self.from_shown(start), self.from_shown(end))
+        (index, self.real_offset(start), self.real_offset(end))
     }
 
     /// Offsets in the shown text, which differs from the real one when it is masked.
-    fn to_shown(&self, at: usize) -> usize {
+    fn shown_offset(&self, at: usize) -> usize {
         if self.masked {
             self.text[..at].graphemes(true).count() * BULLET.len()
         } else {
@@ -331,7 +346,7 @@ impl Field {
         }
     }
 
-    fn from_shown(&self, at: usize) -> usize {
+    fn real_offset(&self, at: usize) -> usize {
         if self.masked {
             self.text
                 .grapheme_indices(true)
@@ -345,10 +360,14 @@ impl Field {
     fn vertical(&mut self, down: bool, select: bool, cx: &mut Context<Self>) {
         let (index, ..) = self.line_of(self.head);
         let target = self.layout.as_ref().and_then(|layout| {
-            let next = if down { index + 1 } else { index.checked_sub(1)? };
+            let next = if down {
+                index + 1
+            } else {
+                index.checked_sub(1)?
+            };
             layout.lines.get(next)?;
-            let x = layout.x(index, self.to_shown(self.head));
-            Some(self.from_shown(layout.index_at(next, x)))
+            let x = layout.x(index, self.shown_offset(self.head));
+            Some(self.real_offset(layout.index_at(next, x)))
         });
         let end = if down { self.text.len() } else { 0 };
         self.move_head(target.unwrap_or(end), select, cx);
@@ -361,7 +380,7 @@ impl Field {
         let local = position - layout.bounds.origin + self.scroll;
         let line = (f32::from(local.y) / layout.shaped.line_height).max(0.) as usize;
         let line = line.min(layout.lines.len() - 1);
-        self.from_shown(layout.index_at(line, f32::from(local.x)))
+        self.real_offset(layout.index_at(line, f32::from(local.x)))
     }
 
     fn copy(&self, cx: &mut App) {
@@ -379,13 +398,21 @@ impl Field {
         } else {
             (keys.control, false)
         };
-        let command = if cfg!(target_os = "macos") { keys.platform } else { keys.control };
+        let command = if cfg!(target_os = "macos") {
+            keys.platform
+        } else {
+            keys.control
+        };
         let select = keys.shift;
         let selection = self.selection();
         match event.keystroke.key.as_str() {
             "left" | "right" if !select && !selection.is_empty() && !word && !jump => {
                 let left = event.keystroke.key == "left";
-                self.move_head(if left { selection.start } else { selection.end }, false, cx);
+                self.move_head(
+                    if left { selection.start } else { selection.end },
+                    false,
+                    cx,
+                );
             }
             "left" => {
                 let to = match (jump, word) {
@@ -404,7 +431,11 @@ impl Field {
                 self.move_head(to, select, cx);
             }
             "up" | "down" if jump || (cfg!(target_os = "macos") && !self.multiline) => {
-                let end = if event.keystroke.key == "up" { 0 } else { self.text.len() };
+                let end = if event.keystroke.key == "up" {
+                    0
+                } else {
+                    self.text.len()
+                };
                 self.move_head(end, select, cx);
             }
             "up" if self.multiline => self.vertical(false, select, cx),
@@ -450,7 +481,7 @@ impl Field {
         true
     }
 
-    fn from_utf16(&self, at: usize) -> usize {
+    fn byte_at_utf16(&self, at: usize) -> usize {
         let mut units = 0;
         for (i, c) in self.text.char_indices() {
             if units >= at {
@@ -467,7 +498,7 @@ impl Field {
     }
 
     fn range_from_utf16(&self, range: Range<usize>) -> Range<usize> {
-        self.from_utf16(range.start)..self.from_utf16(range.end)
+        self.byte_at_utf16(range.start)..self.byte_at_utf16(range.end)
     }
 }
 
@@ -598,10 +629,11 @@ impl EntityInputHandler for Field {
         _: &mut Context<Self>,
     ) -> Option<Bounds<Pixels>> {
         let layout = self.layout.as_ref()?;
-        let at = self.to_shown(self.from_utf16(range.start));
+        let at = self.shown_offset(self.byte_at_utf16(range.start));
         let line = layout.line_at(at);
         let height = px(layout.shaped.line_height);
-        let origin = bounds.origin - self.scroll + point(px(layout.x(line, at)), height * line as f32);
+        let origin =
+            bounds.origin - self.scroll + point(px(layout.x(line, at)), height * line as f32);
         Some(Bounds::new(origin, size(px(1.), height)))
     }
 
@@ -653,7 +685,9 @@ impl Styled for FieldElement {
 
 impl RenderOnce for FieldElement {
     fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
-        let color = self.placeholder_color.unwrap_or(cx.theme().muted_foreground);
+        let color = self
+            .placeholder_color
+            .unwrap_or(cx.theme().muted_foreground);
         let (focus, disabled, multiline) = {
             let field = self.state.read(cx);
             (field.focus.clone(), field.disabled, field.multiline)
@@ -728,7 +762,12 @@ impl gpui::Element for FieldText {
             let mut lines = shaped.wrap(width, None);
             if trailing_break {
                 let end = shaped.clusters.len();
-                lines.push(Line { start: end, end, width: 0., ellipsis: false });
+                lines.push(Line {
+                    start: end,
+                    end,
+                    width: 0.,
+                    ellipsis: false,
+                });
             }
             lines
         };
@@ -752,7 +791,10 @@ impl gpui::Element for FieldText {
                 };
                 *lines = wrap(shaped, width.map(f32::from));
                 let widest = lines.iter().map(|line| line.width).fold(0., f32::max);
-                size(width.unwrap_or(px(widest)), px(line_height * lines.len() as f32))
+                size(
+                    width.unwrap_or(px(widest)),
+                    px(line_height * lines.len() as f32),
+                )
             }
         });
         (id, FieldMeasure(measured))
@@ -772,13 +814,17 @@ impl gpui::Element for FieldText {
             return hitbox;
         };
         self.state.update(cx, |field, _| {
-            let layout = FieldLayout { shaped, lines, bounds };
+            let layout = FieldLayout {
+                shaped,
+                lines,
+                bounds,
+            };
             // One line scrolls sideways to keep the caret in view.
             if !field.multiline {
                 let x = if field.text.is_empty() {
                     px(0.)
                 } else {
-                    px(layout.x(0, field.to_shown(field.head)))
+                    px(layout.x(0, field.shown_offset(field.head)))
                 };
                 let visible = bounds.size.width - px(1.);
                 let content = px(layout.lines[0].width);
@@ -802,7 +848,11 @@ impl gpui::Element for FieldText {
         cx: &mut App,
     ) {
         let focus = self.state.read(cx).focus.clone();
-        window.handle_input(&focus, ElementInputHandler::new(bounds, self.state.clone()), cx);
+        window.handle_input(
+            &focus,
+            ElementInputHandler::new(bounds, self.state.clone()),
+            cx,
+        );
         window.set_cursor_style(CursorStyle::IBeam, hitbox);
         self.listen(hitbox, window);
 
@@ -823,7 +873,10 @@ impl gpui::Element for FieldText {
         }
 
         let selection = field.selection();
-        let (from, to) = (field.to_shown(selection.start), field.to_shown(selection.end));
+        let (from, to) = (
+            field.shown_offset(selection.start),
+            field.shown_offset(selection.end),
+        );
         window.with_content_mask(Some(gpui::ContentMask { bounds }), |window| {
             for (i, line) in layout.lines.iter().enumerate() {
                 let top = origin + point(px(0.), height * i as f32);
@@ -831,7 +884,10 @@ impl gpui::Element for FieldText {
                 if focused && !empty && from < end && to > start {
                     let left = layout.x(i, from.max(start));
                     let right = layout.x(i, to.min(end));
-                    let area = Bounds::new(top + point(px(left), px(0.)), size(px(right - left), height));
+                    let area = Bounds::new(
+                        top + point(px(left), px(0.)),
+                        size(px(right - left), height),
+                    );
                     window.paint_quad(fill(area, selection_color));
                 }
                 let indent = match style.text_align {
@@ -851,8 +907,10 @@ impl gpui::Element for FieldText {
         // Lit for half a second at a time, as in Chromium.
         let since = (now - field.moved_at) as f32;
         if since % 1. < 0.5 {
-            let at = field.to_shown(field.head);
-            let (line, x) = if empty { (0, 0.) } else {
+            let at = field.shown_offset(field.head);
+            let (line, x) = if empty {
+                (0, 0.)
+            } else {
                 let line = layout.line_at(at);
                 (line, layout.x(line, at))
             };
@@ -902,7 +960,10 @@ impl FieldText {
                     2 => {
                         let words = field.text.split_word_bound_indices();
                         let word = words.map(|(i, word)| i..i + word.len());
-                        let word = word.clone().find(|word| word.contains(&at)).or(word.last());
+                        let word = word
+                            .clone()
+                            .find(|word| word.contains(&at))
+                            .or_else(|| word.clone().next_back());
                         if let Some(word) = word {
                             field.anchor = word.start;
                             field.move_head(word.end, true, cx);

@@ -1,8 +1,7 @@
 use crate::{marker, marker::Marker};
 use gpui::{
-    App, Bounds, Element, ElementId, GlobalElementId, InspectorElementId, LayoutId,
-    Pixels, SharedString, Style, StyleRefinement, Styled, Window,
-    prelude::Refineable as _,
+    App, Bounds, Element, ElementId, GlobalElementId, InspectorElementId, LayoutId, Pixels,
+    SharedString, Style, StyleRefinement, Styled, Window, prelude::Refineable as _,
 };
 use std::{panic::Location, rc::Rc};
 
@@ -48,7 +47,10 @@ impl ShaderElement {
     /// At most 200 values.
     pub fn uniforms(mut self, uniforms: impl IntoIterator<Item = [f32; 4]>) -> Self {
         self.uniforms = uniforms.into_iter().collect();
-        assert!(self.uniforms.len() <= MAX_UNIFORMS, "a shader takes at most {MAX_UNIFORMS} uniforms");
+        assert!(
+            self.uniforms.len() <= MAX_UNIFORMS,
+            "a shader takes at most {MAX_UNIFORMS} uniforms"
+        );
         self
     }
 

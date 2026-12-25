@@ -14,7 +14,10 @@ use std::fs;
 /// large differences are, in CSS pixels.
 pub fn compare(key: &str) -> Result<()> {
     let out = parity().join("out").join(key);
-    println!("{:<34} {:>7} {:>8} {:>8}  box over 64", "image", "mean", "over 24", "over 64");
+    println!(
+        "{:<34} {:>7} {:>8} {:>8}  box over 64",
+        "image", "mean", "over 24", "over 64"
+    );
     let mut count = 0;
     for theme in ["light", "dark"] {
         let Ok(entries) = fs::read_dir(out.join(theme)) else {

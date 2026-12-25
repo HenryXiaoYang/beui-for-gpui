@@ -110,8 +110,9 @@ mod tests {
 
     #[test]
     fn a_broken_custom_shader_reports_where() {
-        let error = super::custom("fn pixel(p: vec2<f32>, size: vec2<f32>) -> vec4<f32> { return nope; }")
-            .unwrap_err();
+        let error =
+            super::custom("fn pixel(p: vec2<f32>, size: vec2<f32>) -> vec4<f32> { return nope; }")
+                .unwrap_err();
         assert!(error.to_string().contains("nope"), "{error}");
     }
 }

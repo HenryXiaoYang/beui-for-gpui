@@ -156,18 +156,34 @@ impl RenderOnce for Button {
             let hovered = pointer.hovered && !self.disabled;
             let (background, color, border) = match self.variant {
                 ButtonVariant::Primary => (
-                    if hovered { alpha(theme.primary, 0.9) } else { theme.primary },
+                    if hovered {
+                        alpha(theme.primary, 0.9)
+                    } else {
+                        theme.primary
+                    },
                     theme.primary_foreground,
                     None,
                 ),
                 ButtonVariant::Secondary => (theme.card, theme.foreground, Some(theme.border)),
                 ButtonVariant::Ghost => (
-                    if hovered { alpha(theme.muted, 0.6) } else { clear },
-                    if hovered { theme.foreground } else { theme.muted_foreground },
+                    if hovered {
+                        alpha(theme.muted, 0.6)
+                    } else {
+                        clear
+                    },
+                    if hovered {
+                        theme.foreground
+                    } else {
+                        theme.muted_foreground
+                    },
                     None,
                 ),
                 ButtonVariant::Outline => (
-                    if hovered { alpha(theme.muted, 0.6) } else { clear },
+                    if hovered {
+                        alpha(theme.muted, 0.6)
+                    } else {
+                        clear
+                    },
                     theme.foreground,
                     Some(theme.border),
                 ),
@@ -207,7 +223,10 @@ impl RenderOnce for Button {
             };
             button.style().refine(&self.style);
             if !self.disabled {
-                button = pointer.track(button).tab_index(0).cursor(CursorStyle::PointingHand);
+                button = pointer
+                    .track(button)
+                    .tab_index(0)
+                    .cursor(CursorStyle::PointingHand);
                 if self.sound {
                     button = button.on_mouse_down(gpui::MouseButton::Left, |_, _, cx| {
                         crate::sounds::PRESS.play(cx)
@@ -277,7 +296,10 @@ impl Ripples {
             layer.into_any_element()
         } else {
             let radius = button.height / 2.;
-            div().cover().child(effect(layer.size_full()).rounded(radius).clip()).into_any_element()
+            div()
+                .cover()
+                .child(effect(layer.size_full()).rounded(radius).clip())
+                .into_any_element()
         };
         Self {
             layer,

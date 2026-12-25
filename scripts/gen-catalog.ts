@@ -52,18 +52,35 @@ for (const unit of units) if (!owner.has(unit.files[0])) owner.set(unit.files[0]
 for (const unit of units) for (const file of unit.files) if (!owner.has(file)) owner.set(file, unit.slug);
 function imports(file: string): string[] {
   const source = readFileSync(join(upstream, file), "utf8");
-  return [...source.matchAll(/from "([@.][^"]+)"/g)].flatMap(([, path]) => {
+  return [...source.matchAll(/(?:from|import\()\s*"([@.][^"]+)"/g)].flatMap(([, path]) => {
     const base = path.startsWith("@/") ? path.slice(2) : relative(upstream, resolve(upstream, dirname(file), path));
     return [`${base}.tsx`, `${base}.ts`, `${base}/index.tsx`, `${base}/index.ts`].filter(exists).slice(0, 1);
   });
 }
+// Helpers that everything uses, or that this library's core stands in for.
+const core = /^lib\/(utils|ease|i18n|layers|touch|presence-gate|focusable|merge-refs|scroll-lock|dev-warn|audio-context|sound)\.tsx?$|^lib\/hooks\/|^lib\/sounds\//;
+const sharedBy = new Map<string, Set<string>>();
 for (const unit of units) {
-  unit.lines = unit.files.reduce((n, f) => n + readFileSync(join(upstream, f), "utf8").split("\n").length, 0);
   const uses = new Set<string>();
-  for (const file of unit.files) if (exists(file)) for (const dep of imports(file)) if (owner.has(dep)) uses.add(owner.get(dep)!);
-  uses.delete(unit.slug);
+  const files = [...unit.files];
+  for (const file of files) {
+    if (!exists(file)) continue;
+    for (const dep of imports(file)) {
+      if (files.includes(dep)) continue;
+      const by = owner.get(dep);
+      if (by && by !== unit.slug) uses.add(by);
+      else if (!core.test(dep)) {
+        files.push(dep);
+        if (!by) (sharedBy.get(dep) ?? sharedBy.set(dep, new Set()).get(dep)!).add(unit.slug);
+      }
+    }
+  }
+  unit.files = files;
+  unit.lines = files.reduce((n, f) => n + readFileSync(join(upstream, f), "utf8").split("\n").length, 0);
   unit.uses = [...uses].sort();
 }
+// Files more than one unit needs, which live once in crates/beui/src/shared/.
+const shared = Object.fromEntries([...sharedBy].filter(([, by]) => by.size > 1).map(([file, by]) => [file, [...by]]));
 const storyUses = (unit: Unit, story: Story) =>
   [...new Set((exists(story.file) ? imports(story.file) : []).map((f) => owner.get(f)).filter((s) => s && s !== unit.slug))] as string[];
 
@@ -111,5 +128,5 @@ for (const unit of units) {
       write(path, `use gpui::{AnyElement, App, Window};\n\npub fn story(_: &mut Window, _: &mut App) -> AnyElement {\n    crate::not_ported("${story.key}")\n}\n`);
   }
 }
-write(join(root, "docs/catalog.json"), `${JSON.stringify(units, null, 1)}\n`);
+write(join(root, "docs/catalog.json"), `${JSON.stringify({ units, shared }, null, 1)}\n`);
 console.log(`${units.length} units, ${units.reduce((n, u) => n + u.stories.length, 0)} stories, ${stubs} new stubs`);

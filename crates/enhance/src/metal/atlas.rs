@@ -528,4 +528,3 @@ fn point_from_etagere(value: etagere::Point) -> Point<DevicePixels> {
         y: DevicePixels::from(value.y),
     }
 }
-

@@ -1,8 +1,8 @@
 //! CSS `box-shadow` and Tailwind's rings.
 
 use gpui::{
-    App, Bounds, Corners, Hsla, IntoElement, Pixels, RenderOnce, Rgba, Window, point, px,
-    quad, size,
+    App, Bounds, Corners, Hsla, IntoElement, Pixels, RenderOnce, Rgba, Window, point, px, quad,
+    size,
 };
 
 /// One shadow of a CSS `box-shadow` list, in pixels.
@@ -147,15 +147,18 @@ impl RenderOnce for BoxShadows {
         crate::vector::drawing(move |bounds, window, _| {
             let bounds = bounds.dilate(px(border));
             let radii = radii.clamp_radii_for_quad_size(bounds.size);
-            let is_ring = |s: &Shadow| {
-                !s.inset && s.spread > 0. && (s.x, s.y, s.blur) == (0., 0., 0.)
-            };
+            let is_ring =
+                |s: &Shadow| !s.inset && s.spread > 0. && (s.x, s.y, s.blur) == (0., 0., 0.);
             // Rings are plain borders, which every renderer can draw. The first shadow is on top.
             let soft: Vec<Shadow> = shadows.iter().filter(|s| !is_ring(s)).copied().collect();
             paint_soft(bounds, radii, &soft, window);
             for ring in shadows.iter().rev().filter(|s| is_ring(s)) {
                 let grow = |radius: Pixels| {
-                    if radius > px(0.) { radius + px(ring.spread) } else { radius }
+                    if radius > px(0.) {
+                        radius + px(ring.spread)
+                    } else {
+                        radius
+                    }
                 };
                 window.paint_quad(quad(
                     bounds.dilate(px(ring.spread)),
@@ -171,7 +174,12 @@ impl RenderOnce for BoxShadows {
     }
 }
 
-fn paint_soft(bounds: Bounds<Pixels>, radii: Corners<Pixels>, shadows: &[Shadow], window: &mut Window) {
+fn paint_soft(
+    bounds: Bounds<Pixels>,
+    radii: Corners<Pixels>,
+    shadows: &[Shadow],
+    window: &mut Window,
+) {
     let shadows = &shadows[..shadows.len().min(MAX)];
     if shadows.is_empty() {
         return;
@@ -187,7 +195,12 @@ fn paint_soft(bounds: Bounds<Pixels>, radii: Corners<Pixels>, shadows: &[Shadow]
         bounds.size + size(px(reach * 2.), px(reach * 2.)),
     );
     let mut uniforms = vec![
-        [reach, reach, bounds.size.width.into(), bounds.size.height.into()],
+        [
+            reach,
+            reach,
+            bounds.size.width.into(),
+            bounds.size.height.into(),
+        ],
         [
             radii.top_left.into(),
             radii.top_right.into(),
@@ -202,5 +215,7 @@ fn paint_soft(bounds: Bounds<Pixels>, radii: Corners<Pixels>, shadows: &[Shadow]
         uniforms.push([color.r, color.g, color.b, color.a]);
         uniforms.push([f32::from(u8::from(shadow.inset)), 0., 0., 0.]);
     }
-    crate::shader(SHADER).uniforms(uniforms).paint_at(canvas, window);
+    crate::shader(SHADER)
+        .uniforms(uniforms)
+        .paint_at(canvas, window);
 }

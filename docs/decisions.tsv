@@ -1,0 +1,8 @@
+when	area	decision	why	evidence
+2026-12-26	platform	effects live in crates/enhance, on standard gpui 0.3.0 from crates.io	the owner wants no patched GPUI in apps; the platform trait is public, so a wrapped platform can draw effects from invisible marker sprites	crates/enhance/tests/effects.rs, 10 pixel tests pass
+2026-12-26	platform	macOS first; other systems run without effects	the renderer is a copy of GPUI's Metal one; the shaders are WGSL so the wgpu and Direct3D copies can share them	crates/enhance/src/metal/passes.wgsl
+2026-12-26	text	own text element with Chromium's line breaking and rounding	GPUI rounds measured text up, which moved rows by a pixel; difference in Button fell from 1.06 to 0.41	crates/beui/src/text.rs
+2026-12-26	motion	springs and keyframes ported from the motion package's source	values must match mid-animation, not only at the end	crates/beui/src/motion_reference.rs, within 0.02 of 100
+2026-12-26	parity	Chrome's clock is paused and stepped in 16ms frames, the same as GPUI's	without pausing, animations in Chrome ran in real time and nothing in motion could be compared	parity/chrome.mjs
+2026-12-26	structure	modules, features and stories are generated from beUI's registry	161 units would not stay in step by hand	scripts/gen-catalog.ts, docs/catalog.json
+2026-12-26	swarm	agents share one tree, own separate files, and build in their own target folder	161 worktrees would each rebuild GPUI; features keep one unit's broken file from breaking another	docs/PORTING.md, parity/lane.sh

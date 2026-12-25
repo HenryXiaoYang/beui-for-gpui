@@ -6,7 +6,7 @@ use anyhow::{Context as _, Result};
 use beui::{ActiveTheme as _, TailwindExt as _, Theme};
 use gpui::{
     AnyWindowHandle, Context, HeadlessAppContext, IntoElement, Keystroke, Modifiers, MouseButton,
-    MouseDownEvent, MouseMoveEvent, MouseUpEvent, ParentElement as _, PlatformInput, Pixels, Point,
+    MouseDownEvent, MouseMoveEvent, MouseUpEvent, ParentElement as _, Pixels, PlatformInput, Point,
     Render, ScrollDelta, ScrollEvent, Styled as _, Window, div, point, prelude::*, px, size,
 };
 use serde::Deserialize;
@@ -132,15 +132,24 @@ impl Player {
             beui::init(cx);
             beui::env::pin(1, scenario.time.to_zoned(jiff::tz::TimeZone::UTC), cx);
             beui::field::set_caret_visible(false);
-            let sound = beui::sound::SoundSettings { enabled: false, volume: 1. };
+            let sound = beui::sound::SoundSettings {
+                enabled: false,
+                volume: 1.,
+            };
             sound.set(cx);
-            let theme = if theme == "dark" { Theme::dark() } else { Theme::light() };
+            let theme = if theme == "dark" {
+                Theme::dark()
+            } else {
+                Theme::light()
+            };
             theme.set(cx);
             cx.set_reduce_motion(scenario.reduced_motion);
         });
         let [width, height] = scenario.size;
         let window: AnyWindowHandle = cx
-            .open_window(size(px(width), px(height)), |_, cx| cx.new(|_| Stage(story)))?
+            .open_window(size(px(width), px(height)), |_, cx| {
+                cx.new(|_| Stage(story))
+            })?
             .into();
         cx.simulate_window_scale_factor_change(window, 2.);
         cx.update_window(window, |_, window, _| window.activate_window())?;
@@ -301,7 +310,6 @@ impl Player {
             modifiers,
             key: key.to_lowercase(),
             key_char: character.or_else(|| (key == "space").then(|| " ".into())),
-            ..Default::default()
         };
         self.cx.update_window(self.window, |_, window, cx| {
             window.dispatch_keystroke(keystroke, cx);

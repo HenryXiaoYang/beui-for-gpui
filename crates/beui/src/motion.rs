@@ -281,8 +281,11 @@ impl<T: Animatable> Trip<T> {
                 let distance = self.from.distance(&self.to);
                 // `motion` stops springs at these speeds and distances, with the finer pair for
                 // trips shorter than 5 units.
-                let (rest_speed, rest_distance) =
-                    if distance < 5. { (0.01, 0.005) } else { (2., 0.5) };
+                let (rest_speed, rest_distance) = if distance < 5. {
+                    (0.01, 0.005)
+                } else {
+                    (2., 0.5)
+                };
                 let settled = cutoff.is_none()
                     && elapsed >= delay
                     && t > 0.
@@ -314,7 +317,10 @@ fn spring(stiffness: f32, damping: f32, mass: f32, velocity: f32, t: f32) -> (f3
         let a = (velocity + fast) / (slow - fast);
         let b = -1. - a;
         let (slow_term, fast_term) = (a * (slow * t).exp(), b * (fast * t).exp());
-        (1. + slow_term + fast_term, slow * slow_term + fast * fast_term)
+        (
+            1. + slow_term + fast_term,
+            slow * slow_term + fast * fast_term,
+        )
     } else {
         let envelope = (-natural * t).exp();
         let b = velocity - natural;
@@ -398,8 +404,8 @@ impl<T: Animatable> Animated<T> {
             } else {
                 self.trip.from.between(&self.trip.to, progress)
             };
-            let interrupts = !arrived
-                && matches!(transition, Transition::Spring { cutoff: None, .. });
+            let interrupts =
+                !arrived && matches!(transition, Transition::Spring { cutoff: None, .. });
             let speed = if interrupts { speed } else { 0. };
             let velocity = self.carried_speed(&current, &target, speed);
             self.epoch = now;

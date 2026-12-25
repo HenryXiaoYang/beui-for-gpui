@@ -228,7 +228,9 @@ impl Text {
         let font_id = window.text_system().resolve_font(&style.font());
         // Chromium rounds both to whole CSS pixels before it places the baseline.
         let ascent = f32::from(window.text_system().ascent(font_id, font_size)).round();
-        let descent = f32::from(window.text_system().descent(font_id, font_size)).abs().round();
+        let descent = f32::from(window.text_system().descent(font_id, font_size))
+            .abs()
+            .round();
         Shaped {
             clusters,
             glyphs,
@@ -381,14 +383,22 @@ impl Shaped {
     /// Makes room for an ellipsis at the end of `line`.
     fn cut(&self, line: &mut Line, width: f32, dots: f32, hidden: bool) {
         // A clamped line runs on into the text that is hidden.
-        let mut end = if hidden { self.clusters.len() } else { line.end };
+        let mut end = if hidden {
+            self.clusters.len()
+        } else {
+            line.end
+        };
         let left = self.clusters[line.start].x;
         while end > line.start && self.clusters[end - 1].right - left + dots > width {
             end -= 1;
         }
         line.end = end;
         line.ellipsis = true;
-        let kept = if end > line.start { self.clusters[end - 1].right - left } else { 0. };
+        let kept = if end > line.start {
+            self.clusters[end - 1].right - left
+        } else {
+            0.
+        };
         line.width = layout_unit(kept + dots);
     }
 
@@ -466,7 +476,12 @@ impl Element for Text {
                         && one[0].width > width + 1. / 64.
                         && width > 0.
                     {
-                        shaped.cut(&mut one[0], width, layout_unit(f32::from(dots.width())), false);
+                        shaped.cut(
+                            &mut one[0],
+                            width,
+                            layout_unit(f32::from(dots.width())),
+                            false,
+                        );
                     }
                     one
                 } else {
@@ -518,7 +533,10 @@ impl Element for Text {
                     TextAlign::Right => free,
                 };
                 let origin = bounds.origin
-                    + point(px(indent), px(shaped.line_height * nth as f32 + shaped.baseline));
+                    + point(
+                        px(indent),
+                        px(shaped.line_height * nth as f32 + shaped.baseline),
+                    );
                 paint_line(shaped, line, origin, &style, window);
             }
         });
@@ -595,11 +613,17 @@ fn paint_underlines(
         let mut covered = clusters
             .iter()
             .filter(|cluster| cluster.start >= from && cluster.end <= to);
-        let Some(first) = covered.next() else { continue };
+        let Some(first) = covered.next() else {
+            continue;
+        };
         let last = covered.next_back().unwrap_or(first);
         let thickness = (f32::from(shaped.font_size) / 16.).max(1.).round();
         window.paint_underline(
-            origin + point(px(first.x - left), px((f32::from(shaped.font_size) * 0.1).round())),
+            origin
+                + point(
+                    px(first.x - left),
+                    px((f32::from(shaped.font_size) * 0.1).round()),
+                ),
             px(last.right - first.x),
             &UnderlineStyle {
                 thickness: px(thickness),

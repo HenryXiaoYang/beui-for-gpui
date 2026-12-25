@@ -2,8 +2,8 @@
 
 use crate::{interaction::BoundsTracker, style::TailwindExt as _};
 use gpui::{
-    AnyElement, App, Bounds, ElementId, FocusHandle, Global, Pixels, Subscription, Window,
-    WeakEntity, WindowId, anchored, deferred, div, point, prelude::*, px,
+    AnyElement, App, Bounds, ElementId, FocusHandle, Global, Pixels, Subscription, WeakEntity,
+    Window, WindowId, anchored, deferred, div, point, prelude::*, px,
 };
 use std::rc::Rc;
 
@@ -99,7 +99,11 @@ impl Global for Layers {}
 fn open_layers(window: WindowId, cx: &mut App) -> Vec<gpui::Entity<Layer>> {
     let layers = cx.default_global::<Layers>();
     layers.open.retain(|layer| layer.upgrade().is_some());
-    let open: Vec<_> = layers.open.iter().filter_map(|layer| layer.upgrade()).collect();
+    let open: Vec<_> = layers
+        .open
+        .iter()
+        .filter_map(|layer| layer.upgrade())
+        .collect();
     open.into_iter()
         .filter(|layer| layer.read(cx).window == window)
         .collect()
@@ -194,7 +198,10 @@ impl RenderOnce for Overlay {
                                 let above = open_layers(window_id, cx)
                                     .into_iter()
                                     .rev()
-                                    .take_while(|layer| Some(layer.entity_id()) != this.upgrade().map(|l| l.entity_id()))
+                                    .take_while(|layer| {
+                                        Some(layer.entity_id())
+                                            != this.upgrade().map(|l| l.entity_id())
+                                    })
                                     .any(|layer| layer.read(cx).on_dismiss.is_some());
                                 if above
                                     || inside(&panel, cx)
@@ -211,23 +218,25 @@ impl RenderOnce for Overlay {
             );
         }
         if let Some(focus) = modal_focus {
-            root = root.track_focus(&focus).on_key_down(move |event, window, cx| {
-                if event.keystroke.key != "tab" {
-                    return;
-                }
-                cx.stop_propagation();
-                // Walk on until focus is back inside, which is at most one lap.
-                for _ in 0..1000 {
-                    if event.keystroke.modifiers.shift {
-                        window.focus_prev(cx);
-                    } else {
-                        window.focus_next(cx);
+            root = root
+                .track_focus(&focus)
+                .on_key_down(move |event, window, cx| {
+                    if event.keystroke.key != "tab" {
+                        return;
                     }
-                    if focus.contains_focused(window, cx) {
-                        break;
+                    cx.stop_propagation();
+                    // Walk on until focus is back inside, which is at most one lap.
+                    for _ in 0..1000 {
+                        if event.keystroke.modifiers.shift {
+                            window.focus_prev(cx);
+                        } else {
+                            window.focus_next(cx);
+                        }
+                        if focus.contains_focused(window, cx) {
+                            break;
+                        }
                     }
-                }
-            });
+                });
         }
         deferred(anchored().position(point(px(0.), px(0.))).child(root)).with_priority(1)
     }
@@ -289,18 +298,27 @@ pub fn place(
     let (x, y) = match side {
         Side::Top | Side::Bottom => (
             along(anchor.left(), anchor.size.width, panel.width),
-            if side == Side::Top { anchor.top() - gap - panel.height } else { anchor.bottom() + gap },
+            if side == Side::Top {
+                anchor.top() - gap - panel.height
+            } else {
+                anchor.bottom() + gap
+            },
         ),
         Side::Left | Side::Right => (
-            if side == Side::Left { anchor.left() - gap - panel.width } else { anchor.right() + gap },
+            if side == Side::Left {
+                anchor.left() - gap - panel.width
+            } else {
+                anchor.right() + gap
+            },
             along(anchor.top(), anchor.size.height, panel.height),
         ),
     };
-    let keep = |at: Pixels, panel: Pixels, view: Pixels| {
-        at.min(view - margin - panel).max(margin)
-    };
+    let keep = |at: Pixels, panel: Pixels, view: Pixels| at.min(view - margin - panel).max(margin);
     (
-        point(keep(x, panel.width, view.width), keep(y, panel.height, view.height)),
+        point(
+            keep(x, panel.width, view.width),
+            keep(y, panel.height, view.height),
+        ),
         side,
     )
 }

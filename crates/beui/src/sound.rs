@@ -83,7 +83,10 @@ impl Sound {
 
     /// `volume` is 0 to 1 and `pitch` multiplies the designed pitch.
     pub fn play_with(&self, volume: f32, pitch: f32, cx: &mut App) {
-        let settings = cx.try_global::<SoundSettings>().copied().unwrap_or_default();
+        let settings = cx
+            .try_global::<SoundSettings>()
+            .copied()
+            .unwrap_or_default();
         let volume = volume * settings.volume.clamp(0., 1.);
         if !settings.enabled || volume <= 0. {
             return;
@@ -342,7 +345,11 @@ impl Voice {
         self.add(burst.at, length + 0.02, |t, noise| {
             // The sweep is slow next to 16 samples, and coefficients are the costly part.
             if count % 16 == 0 && (count == 0 || to.is_some()) {
-                filter.tune(burst.filter, to.map_or(freq, |to| ramp(freq, to, t / length)), burst.q);
+                filter.tune(
+                    burst.filter,
+                    to.map_or(freq, |to| ramp(freq, to, t / length)),
+                    burst.q,
+                );
             }
             count += 1;
             filter.next(noise.next()) * envelope(t, burst.attack, burst.decay, burst.gain)
@@ -590,7 +597,12 @@ mod tests {
     use super::*;
 
     const DRY: Sound = Sound::new("Dry", 0.1, |v| {
-        v.tone(Tone { freq: 1000., decay: 0.1, gain: 0.5, ..Default::default() });
+        v.tone(Tone {
+            freq: 1000.,
+            decay: 0.1,
+            gain: 0.5,
+            ..Default::default()
+        });
     })
     .room(0.);
 
@@ -603,7 +615,7 @@ mod tests {
     fn a_tone_has_its_pitch_and_level() {
         let samples = DRY.render(1., 1., 1);
         // 1000 Hz for the first 50 ms.
-        assert_eq!(crossings(&samples[..4800]).abs_diff(50) <= 1, true);
+        assert!(crossings(&samples[..4800]).abs_diff(50) <= 1);
         let peak = samples.iter().fold(0f32, |a, b| a.max(b.abs()));
         assert!((peak - 0.5 * MASTER_GAIN).abs() < 0.01, "peak {peak}");
         let octave = crossings(&DRY.render(1., 2., 1)[..4800]);
@@ -617,6 +629,10 @@ mod tests {
         assert!(wet.len() > dry.len());
         let level = |s: &[f32]| (s.iter().map(|v| v * v).sum::<f32>() / s.len() as f32).sqrt();
         let tail = level(&wet[dry.len()..dry.len() + 4800]);
-        assert!(tail > 0. && tail < level(&dry) * 0.2, "{tail} next to {}", level(&dry));
+        assert!(
+            tail > 0. && tail < level(&dry) * 0.2,
+            "{tail} next to {}",
+            level(&dry)
+        );
     }
 }

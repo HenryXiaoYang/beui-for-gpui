@@ -160,11 +160,21 @@ impl RenderOnce for Input {
                 .items_center()
                 .type_base()
                 .text_color(theme.foreground)
-                .map(|this| if self.left.is_some() { this.pl_10() } else { this.pl_3p5() })
-                .map(|this| if right.is_some() { this.pr_10() } else { this.pr_3p5() })
-                .child(
-                    field(&self.field).placeholder_color(alpha(theme.muted_foreground, 0.6)),
-                );
+                .map(|this| {
+                    if self.left.is_some() {
+                        this.pl_10()
+                    } else {
+                        this.pl_3p5()
+                    }
+                })
+                .map(|this| {
+                    if right.is_some() {
+                        this.pr_10()
+                    } else {
+                        this.pr_3p5()
+                    }
+                })
+                .child(field(&self.field).placeholder_color(alpha(theme.muted_foreground, 0.6)));
             let left = self.left.map(|icon| {
                 div()
                     .absolute()
@@ -210,11 +220,19 @@ impl RenderOnce for Input {
                     .type_xs()
                     .text_color(theme.destructive)
                     .child(text(last));
-                let shift = if reduce { 0. } else { -4. * (1. - presence.progress) };
+                let shift = if reduce {
+                    0.
+                } else {
+                    -4. * (1. - presence.progress)
+                };
                 effect(line)
                     .opacity(presence.progress)
                     .transform(crate::Transform::new().translate(0., shift))
-                    .blur(if reduce { 0. } else { 4. * (1. - presence.progress) })
+                    .blur(if reduce {
+                        0.
+                    } else {
+                        4. * (1. - presence.progress)
+                    })
             });
 
             let mut root = div()
@@ -249,7 +267,14 @@ fn check(color: Hsla, reduce: bool, window: &mut Window, cx: &mut App) -> impl I
     let drawn = if reduce {
         1.
     } else {
-        animated_from("check", 0., 1., Transition::tween(0.35, Ease::OUT), window, cx)
+        animated_from(
+            "check",
+            0.,
+            1.,
+            Transition::tween(0.35, Ease::OUT),
+            window,
+            cx,
+        )
     };
     div()
         .absolute()

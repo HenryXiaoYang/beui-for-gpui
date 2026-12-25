@@ -6,7 +6,9 @@ use gpui::{
     AnyWindowHandle, Application, Hsla, Platform, PlatformAtlas, PlatformTextSystem,
     PlatformWindow, Scene, WindowParams,
 };
-use raw_window_handle::{DisplayHandle, HandleError, HasDisplayHandle, HasWindowHandle, WindowHandle};
+use raw_window_handle::{
+    DisplayHandle, HandleError, HasDisplayHandle, HasWindowHandle, WindowHandle,
+};
 use std::{cell::Cell, rc::Rc, sync::Arc};
 
 #[cfg(target_os = "macos")]
@@ -178,5 +180,9 @@ pub fn headless_app(assets: Arc<dyn gpui::AssetSource>) -> gpui::HeadlessAppCont
     let text: Arc<dyn PlatformTextSystem> = Arc::new(gpui_platform_apple::AppleTextSystem::new());
     #[cfg(not(target_os = "macos"))]
     let text = gpui_platform::current_platform(true).text_system();
-    gpui::HeadlessAppContext::with_platform(Arc::new(EffectsTextSystem(text)), assets, headless_renderer)
+    gpui::HeadlessAppContext::with_platform(
+        Arc::new(EffectsTextSystem(text)),
+        assets,
+        headless_renderer,
+    )
 }

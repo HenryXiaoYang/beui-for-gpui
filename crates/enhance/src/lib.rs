@@ -19,8 +19,8 @@ mod transform;
 
 pub use effect::{BlendMode, Effect, Filter, effect};
 pub use marker::effects_available;
+pub use platform::{application, platform, without_font_smoothing};
 #[cfg(feature = "test-support")]
 pub use platform::{headless_app, headless_renderer};
-pub use platform::{application, platform, without_font_smoothing};
 pub use shader::{ShaderElement, shader};
 pub use transform::Transform;

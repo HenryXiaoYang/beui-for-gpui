@@ -42,7 +42,12 @@ impl Render for Browser {
             if story.category != category {
                 category = story.category;
                 let title = text(category).tracking(0.05);
-                let row = div().px_3().pt_4().pb_1().type_xs().text_color(theme.muted_foreground);
+                let row = div()
+                    .px_3()
+                    .pt_4()
+                    .pb_1()
+                    .type_xs()
+                    .text_color(theme.muted_foreground);
                 rows.push(row.child(title).into_any_element());
             }
             let selected = story.key == self.story.key;
@@ -71,9 +76,17 @@ impl Render for Browser {
             .py_2()
             .type_sm()
             .cursor_pointer()
-            .child(text(if theme.dark { "Light mode" } else { "Dark mode" }))
+            .child(text(if theme.dark {
+                "Light mode"
+            } else {
+                "Dark mode"
+            }))
             .on_click(|_, _, cx| {
-                let next = if cx.theme().dark { Theme::light() } else { Theme::dark() };
+                let next = if cx.theme().dark {
+                    Theme::light()
+                } else {
+                    Theme::dark()
+                };
                 next.set(cx);
             });
         div()
@@ -90,7 +103,14 @@ impl Render for Browser {
                     .flex_col()
                     .border_r_1()
                     .border_color(theme.border)
-                    .child(div().id("stories").flex_1().overflow_y_scroll().p_2().children(rows))
+                    .child(
+                        div()
+                            .id("stories")
+                            .flex_1()
+                            .overflow_y_scroll()
+                            .p_2()
+                            .children(rows),
+                    )
                     .child(toggle),
             )
             .child(div().flex_1().h_full().child(self.stage.clone()))

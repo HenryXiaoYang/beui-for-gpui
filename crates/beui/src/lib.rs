@@ -12,6 +12,7 @@ mod motion_reference;
 pub mod overlay;
 pub mod palette;
 pub mod shadow;
+mod shared;
 pub mod sound;
 mod style;
 pub mod text;

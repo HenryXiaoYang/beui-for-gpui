@@ -15,7 +15,8 @@ pub fn story(window: &mut Window, cx: &mut App) -> AnyElement {
     pass.update(cx, |pass, cx| pass.set_masked(!shown, cx));
 
     let address = email.read(cx).text();
-    let error = (!address.is_empty() && !address.contains('@')).then_some("Enter a valid email address.");
+    let error =
+        (!address.is_empty() && !address.contains('@')).then_some("Enter a valid email address.");
     let found = query.read(cx).text().chars().count() > 1;
     let toggle = div()
         .id("toggle")
@@ -26,7 +27,11 @@ pub fn story(window: &mut Window, cx: &mut App) -> AnyElement {
         .cursor_pointer()
         .tab_index(0)
         .role(gpui::Role::Button)
-        .aria_label(if shown { "Hide password" } else { "Show password" })
+        .aria_label(if shown {
+            "Hide password"
+        } else {
+            "Show password"
+        })
         .on_click(move |_, _, cx| {
             show.update(cx, |show, cx| {
                 *show = !*show;
@@ -47,7 +52,12 @@ pub fn story(window: &mut Window, cx: &mut App) -> AnyElement {
                 .error(error)
                 .reserve_error_line(),
         )
-        .child(Input::new(&pass).label("Password").right_icon(toggle).reserve_error_line())
+        .child(
+            Input::new(&pass)
+                .label("Password")
+                .right_icon(toggle)
+                .reserve_error_line(),
+        )
         .child(
             Input::new(&query)
                 .label("Search")

@@ -2,420 +2,238 @@
 
 use crate::Story;
 
-#[cfg(feature = "bookshelf")]
-mod bookshelf;
-#[cfg(feature = "dropdown-menu")]
-mod dropdown_menu;
-#[cfg(feature = "before-after-slider")]
-mod before_after_slider;
-#[cfg(feature = "timeline")]
-mod timeline;
+#[cfg(feature = "action-swap")]
+mod action_swap_blur;
+#[cfg(feature = "action-swap")]
+mod action_swap_cascade;
+#[cfg(feature = "action-swap")]
+mod action_swap_roll;
+#[cfg(feature = "adaptive-stepper")]
+mod adaptive_stepper;
+#[cfg(feature = "add-to-cart")]
+mod add_to_cart;
+#[cfg(feature = "agent-activity")]
+mod agent_activity_mixed;
+#[cfg(feature = "agent-activity")]
+mod agent_activity_search;
+#[cfg(feature = "agent-activity")]
+mod agent_activity_steps;
+#[cfg(feature = "agent-activity")]
+mod agent_activity_text;
+#[cfg(feature = "agent-activity")]
+mod agent_activity_tools;
+#[cfg(feature = "loading-states")]
+mod agent_progress;
+#[cfg(feature = "agent-activity")]
+mod agent_trace;
+#[cfg(feature = "ai-sidebar")]
+mod ai_sidebar;
 #[cfg(feature = "alert")]
 mod alert;
-#[cfg(feature = "collapsible")]
-mod collapsible;
-#[cfg(feature = "aspect-ratio")]
-mod aspect_ratio;
+#[cfg(feature = "animated-badge")]
+mod animated_badge;
+#[cfg(feature = "number")]
+mod animated_number;
+#[cfg(feature = "animated-sidebar")]
+mod animated_sidebar;
+#[cfg(feature = "animated-toast-stack")]
+mod animated_toast_stack;
+#[cfg(feature = "approval-card")]
+mod approval_card_question;
+#[cfg(feature = "approval-card")]
+mod approval_card_review;
 #[cfg(feature = "arc-picker")]
 mod arc_picker;
-#[cfg(feature = "sortable-stack")]
-mod sortable_stack;
-#[cfg(feature = "image-viewer")]
-mod morphing_lightbox;
-#[cfg(feature = "date-range-picker")]
-mod date_range_picker;
-#[cfg(feature = "card")]
-mod card;
-#[cfg(feature = "color-picker")]
-mod color_picker;
-#[cfg(feature = "color-selector")]
-mod color_selector;
-#[cfg(feature = "pagination")]
-mod pagination;
+#[cfg(feature = "aspect-ratio")]
+mod aspect_ratio;
+#[cfg(feature = "file-upload")]
+mod attachment_upload;
+#[cfg(feature = "availability-scheduler")]
+mod availability_scheduler;
 #[cfg(feature = "avatar-group")]
 mod avatar_group;
+#[cfg(feature = "back-to-top")]
+mod back_to_top;
+#[cfg(feature = "bar-chart")]
+mod bar_chart;
+#[cfg(feature = "before-after-slider")]
+mod before_after_slider;
+#[cfg(feature = "bloom-menu")]
+mod bloom_menu;
+#[cfg(feature = "bookmark-button")]
+mod bookmark_button;
+#[cfg(feature = "bookshelf")]
+mod bookshelf;
+#[cfg(feature = "bottom-sheet")]
+mod bottom_sheet;
+#[cfg(feature = "bounce-sidebar")]
+mod bounce_sidebar;
+#[cfg(feature = "bouncy-accordion")]
+mod bouncy_accordion;
 #[cfg(feature = "breadcrumb")]
 mod breadcrumb;
-#[cfg(feature = "tilt-card")]
-mod tilt_card;
-#[cfg(feature = "button")]
-mod button_metallic;
+#[cfg(feature = "bump-chart")]
+mod bump_chart;
 #[cfg(feature = "button")]
 mod button_base;
 #[cfg(feature = "button")]
-mod button_stateful;
-#[cfg(feature = "button")]
 mod button_magnetic;
-#[cfg(feature = "expanding-arrow-button")]
-mod expanding_arrow_button;
-#[cfg(feature = "expanding-arrow-button")]
-mod hold_action_button;
-#[cfg(feature = "expanding-arrow-button")]
-mod slide_action_button;
-#[cfg(feature = "expandable-control")]
-mod expandable_control;
-#[cfg(feature = "adaptive-stepper")]
-mod adaptive_stepper;
-#[cfg(feature = "marquee")]
-mod marquee;
-#[cfg(feature = "tabs")]
-mod tabs;
-#[cfg(feature = "switch")]
-mod switch;
-#[cfg(feature = "input")]
-mod input;
-#[cfg(feature = "select")]
-mod select;
-#[cfg(feature = "select")]
-mod select_morph;
-#[cfg(feature = "combobox")]
-mod combobox;
-#[cfg(feature = "multi-select")]
-mod multi_select;
+#[cfg(feature = "button")]
+mod button_metallic;
+#[cfg(feature = "button")]
+mod button_stateful;
+#[cfg(feature = "candlestick-chart")]
+mod candlestick_chart;
+#[cfg(feature = "card")]
+mod card;
+#[cfg(feature = "card-dealer")]
+mod card_dealer;
+#[cfg(feature = "card-folder")]
+mod card_folder;
+#[cfg(feature = "center-morph-modal")]
+mod center_morph_modal;
+#[cfg(feature = "chat-app")]
+mod chat_app;
 #[cfg(feature = "checkbox")]
 mod checkbox;
 #[cfg(feature = "checkbox")]
 mod checkbox_description;
-#[cfg(feature = "radio")]
-mod radio;
-#[cfg(feature = "radio")]
-mod radio_required;
-#[cfg(feature = "radio")]
-mod radio_description;
-#[cfg(feature = "bottom-sheet")]
-mod bottom_sheet;
-#[cfg(feature = "pull-to-refresh")]
-mod pull_to_refresh;
-#[cfg(feature = "shared-layout-bg")]
-mod shared_layout_bg;
-#[cfg(feature = "bounce-sidebar")]
-mod bounce_sidebar;
-#[cfg(feature = "animated-sidebar")]
-mod animated_sidebar;
-#[cfg(feature = "file-tree")]
-mod file_tree;
-#[cfg(feature = "preview-rail")]
-mod preview_rail;
-#[cfg(feature = "dock")]
-mod dock;
-#[cfg(feature = "tooltip")]
-mod tooltip;
-#[cfg(feature = "tooltip")]
-mod tooltip_toolbar;
-#[cfg(feature = "context-menu")]
-mod context_menu;
-#[cfg(feature = "popover")]
-mod popover;
-#[cfg(feature = "popover")]
-mod popover_morph;
-#[cfg(feature = "morphing-modal")]
-mod morphing_modal;
-#[cfg(feature = "center-morph-modal")]
-mod center_morph_modal;
-#[cfg(feature = "text-animation")]
-mod text_scramble;
 #[cfg(feature = "text-animation")]
 mod chromatic_text_reveal;
-#[cfg(feature = "text-animation")]
-mod text_reveal;
-#[cfg(feature = "text-animation")]
-mod text_shimmer;
-#[cfg(feature = "text-animation")]
-mod text_cascade;
-#[cfg(feature = "number")]
-mod digit_swap;
-#[cfg(feature = "number")]
-mod number_ticker;
-#[cfg(feature = "number")]
-mod animated_number;
-#[cfg(feature = "animated-badge")]
-mod animated_badge;
-#[cfg(feature = "action-swap")]
-mod action_swap_cascade;
-#[cfg(feature = "action-swap")]
-mod action_swap_blur;
-#[cfg(feature = "action-swap")]
-mod action_swap_roll;
-#[cfg(feature = "animated-toast-stack")]
-mod animated_toast_stack;
-#[cfg(feature = "theme-toggle")]
-mod theme_toggle;
-#[cfg(feature = "wave-reveal")]
-mod wave_reveal;
-#[cfg(feature = "qr-code")]
-mod qr_code;
-#[cfg(feature = "split-flap")]
-mod split_flap;
-#[cfg(feature = "particle-morph")]
-mod particle_morph;
-#[cfg(feature = "bouncy-accordion")]
-mod bouncy_accordion;
-#[cfg(feature = "drawer")]
-mod drawer;
-#[cfg(feature = "scroll-animation")]
-mod smooth_scroll;
-#[cfg(feature = "scroll-animation")]
-mod scroll_progress;
-#[cfg(feature = "scroll-animation")]
-mod parallax;
-#[cfg(feature = "scroll-animation")]
-mod scroll_to;
-#[cfg(feature = "scroll-animation")]
-mod scroll_reveal;
-#[cfg(feature = "range-slider")]
-mod range_slider_inline;
-#[cfg(feature = "range-slider")]
-mod range_slider;
-#[cfg(feature = "range-slider")]
-mod range_slider_fluid;
-#[cfg(feature = "range-slider")]
-mod range_slider_wave;
-#[cfg(feature = "range-slider")]
-mod range_slider_bubble;
-#[cfg(feature = "range-slider")]
-mod range_slider_ruler;
-#[cfg(feature = "wheel-picker")]
-mod wheel_picker;
-#[cfg(feature = "table")]
-mod table;
-#[cfg(feature = "table")]
-mod table_editable;
-#[cfg(feature = "table")]
-mod table_async;
-#[cfg(feature = "shader-background")]
-mod shader_background;
-#[cfg(feature = "cylinder-carousel")]
-mod cylinder_carousel;
-#[cfg(feature = "loader")]
-mod loader;
-#[cfg(feature = "dot-histogram")]
-mod dot_histogram;
-#[cfg(feature = "line-chart")]
-mod line_chart;
-#[cfg(feature = "bar-chart")]
-mod bar_chart;
-#[cfg(feature = "sparkline")]
-mod sparkline;
-#[cfg(feature = "sankey-chart")]
-mod sankey_chart;
-#[cfg(feature = "treemap")]
-mod treemap;
-#[cfg(feature = "candlestick-chart")]
-mod candlestick_chart;
-#[cfg(feature = "donut-chart")]
-mod donut_chart;
-#[cfg(feature = "volume-profile")]
-mod volume_profile;
-#[cfg(feature = "status-bar")]
-mod status_bar;
+#[cfg(feature = "citations")]
+mod citations;
+#[cfg(feature = "clap-button")]
+mod clap_button;
+#[cfg(feature = "click-burst")]
+mod click_burst;
+#[cfg(feature = "code-block")]
+mod code_block;
+#[cfg(feature = "collapsible")]
+mod collapsible;
+#[cfg(feature = "color-picker")]
+mod color_picker;
+#[cfg(feature = "color-selector")]
+mod color_selector;
+#[cfg(feature = "combobox")]
+mod combobox;
+#[cfg(feature = "command-palette")]
+mod command_palette;
 #[cfg(feature = "composition-chart")]
 mod composition_chart;
-#[cfg(feature = "funnel-chart")]
-mod funnel_chart;
-#[cfg(feature = "liquidity-heatmap")]
-mod liquidity_heatmap;
-#[cfg(feature = "bump-chart")]
-mod bump_chart;
-#[cfg(feature = "order-book")]
-mod order_book;
-#[cfg(feature = "heat-calendar")]
-mod heat_calendar;
-#[cfg(feature = "returns-calendar")]
-mod returns_calendar;
-#[cfg(feature = "price-target-fan")]
-mod price_target_fan;
+#[cfg(feature = "confetti")]
+mod confetti;
+#[cfg(feature = "context-menu")]
+mod context_menu;
+#[cfg(feature = "context-meter")]
+mod context_meter;
+#[cfg(feature = "copy-button")]
+mod copy_button;
 #[cfg(feature = "crash")]
 mod crash;
 #[cfg(feature = "crash")]
 mod crash_balloon;
 #[cfg(feature = "crash")]
 mod crash_tower;
-#[cfg(feature = "mines")]
-mod mines;
-#[cfg(feature = "plinko")]
-mod plinko;
-#[cfg(feature = "slide-game")]
-mod slide_game;
-#[cfg(feature = "like-button")]
-mod like_button;
-#[cfg(feature = "bookmark-button")]
-mod bookmark_button;
-#[cfg(feature = "upvote-button")]
-mod upvote_button;
-#[cfg(feature = "copy-button")]
-mod copy_button;
-#[cfg(feature = "text-morph")]
-mod text_morph;
-#[cfg(feature = "follow-button")]
-mod follow_button;
-#[cfg(feature = "star-rating")]
-mod star_rating;
-#[cfg(feature = "add-to-cart")]
-mod add_to_cart;
+#[cfg(feature = "cylinder-carousel")]
+mod cylinder_carousel;
+#[cfg(feature = "date-range-picker")]
+mod date_range_picker;
 #[cfg(feature = "delete-button")]
 mod delete_button;
+#[cfg(feature = "number")]
+mod digit_swap;
+#[cfg(feature = "dock")]
+mod dock;
+#[cfg(feature = "donut-chart")]
+mod donut_chart;
+#[cfg(feature = "dot-histogram")]
+mod dot_histogram;
 #[cfg(feature = "download-button")]
 mod download_button;
-#[cfg(feature = "send-button")]
-mod send_button;
-#[cfg(feature = "refresh-button")]
-mod refresh_button;
-#[cfg(feature = "message-status")]
-mod message_status;
-#[cfg(feature = "notification-bell")]
-mod notification_bell;
-#[cfg(feature = "reaction-picker")]
-mod reaction_picker;
-#[cfg(feature = "share-button")]
-mod share_button;
-#[cfg(feature = "mute-toggle")]
-mod mute_toggle;
+#[cfg(feature = "drawer")]
+mod drawer;
+#[cfg(feature = "dropdown-menu")]
+mod dropdown_menu;
+#[cfg(feature = "dynamic-island")]
+mod dynamic_island;
+#[cfg(feature = "expandable-action-bar")]
+mod expandable_action_bar;
+#[cfg(feature = "expandable-control")]
+mod expandable_control;
+#[cfg(feature = "expandable-tabs")]
+mod expandable_tabs;
+#[cfg(feature = "expanding-arrow-button")]
+mod expanding_arrow_button;
+#[cfg(feature = "feedback-widget")]
+mod feedback_widget;
+#[cfg(feature = "file-diff")]
+mod file_diff;
+#[cfg(feature = "file-tree")]
+mod file_tree;
+#[cfg(feature = "file-upload")]
+mod file_upload;
+#[cfg(feature = "flight-seat-map")]
+mod flight_seat_map;
+#[cfg(feature = "follow-button")]
+mod follow_button;
+#[cfg(feature = "funnel-chart")]
+mod funnel_chart;
+#[cfg(feature = "heat-calendar")]
+mod heat_calendar;
+#[cfg(feature = "expanding-arrow-button")]
+mod hold_action_button;
+#[cfg(feature = "image-generation")]
+mod image_generation;
+#[cfg(feature = "infinite-masonry")]
+mod infinite_masonry;
+#[cfg(feature = "input")]
+mod input;
+#[cfg(feature = "knockout-bracket")]
+mod knockout_bracket;
+#[cfg(feature = "knockout-bracket")]
+mod knockout_wheel;
+#[cfg(feature = "like-button")]
+mod like_button;
+#[cfg(feature = "line-chart")]
+mod line_chart;
+#[cfg(feature = "liquid-action-menu")]
+mod liquid_action_menu;
+#[cfg(feature = "liquidity-heatmap")]
+mod liquidity_heatmap;
+#[cfg(feature = "loader")]
+mod loader;
 #[cfg(feature = "lock-toggle")]
 mod lock_toggle;
-#[cfg(feature = "poll-vote")]
-mod poll_vote;
-#[cfg(feature = "status-icon")]
-mod status_icon;
-#[cfg(feature = "confetti")]
-mod confetti;
-#[cfg(feature = "click-burst")]
-mod click_burst;
-#[cfg(feature = "clap-button")]
-mod clap_button;
-#[cfg(feature = "password-reveal")]
-mod password_reveal;
-#[cfg(feature = "task-check")]
-mod task_check;
-#[cfg(feature = "resend-button")]
-mod resend_button;
-#[cfg(feature = "pin-button")]
-mod pin_button;
-#[cfg(feature = "back-to-top")]
-mod back_to_top;
-#[cfg(feature = "sounds")]
-mod sound_kit;
-#[cfg(feature = "voice-orb")]
-mod voice_orb;
-#[cfg(feature = "voice-note")]
-mod voice_note;
-#[cfg(feature = "context-meter")]
-mod context_meter;
+#[cfg(feature = "marquee")]
+mod marquee;
+#[cfg(feature = "message")]
+mod message;
 #[cfg(feature = "message-bubble")]
 mod message_bubble;
 #[cfg(feature = "message-bubble")]
 mod message_bubble_avatars;
 #[cfg(feature = "message-bubble")]
 mod message_bubble_collapsible;
-#[cfg(feature = "message")]
-mod message;
 #[cfg(feature = "message-scroller")]
 mod message_scroller;
-#[cfg(feature = "prompt-input")]
-mod prompt_input;
-#[cfg(feature = "todo-list")]
-mod todo_list;
-#[cfg(feature = "code-block")]
-mod code_block;
-#[cfg(feature = "approval-card")]
-mod approval_card_question;
-#[cfg(feature = "approval-card")]
-mod approval_card_review;
-#[cfg(feature = "file-diff")]
-mod file_diff;
-#[cfg(feature = "tool-result")]
-mod tool_result_terminal;
-#[cfg(feature = "tool-result")]
-mod tool_result_request;
-#[cfg(feature = "streaming-response")]
-mod streaming_response;
-#[cfg(feature = "image-generation")]
-mod image_generation;
-#[cfg(feature = "tool-approval")]
-mod tool_approval;
-#[cfg(feature = "citations")]
-mod citations;
-#[cfg(feature = "agent-activity")]
-mod agent_activity_text;
-#[cfg(feature = "agent-activity")]
-mod agent_activity_steps;
-#[cfg(feature = "agent-activity")]
-mod agent_activity_search;
-#[cfg(feature = "agent-activity")]
-mod agent_activity_tools;
-#[cfg(feature = "agent-activity")]
-mod agent_activity_mixed;
-#[cfg(feature = "agent-activity")]
-mod agent_trace;
-#[cfg(feature = "loading-states")]
-mod reasoning_text;
-#[cfg(feature = "loading-states")]
-mod thinking_shimmer;
-#[cfg(feature = "loading-states")]
-mod agent_progress;
-#[cfg(feature = "ai-sidebar")]
-mod ai_sidebar;
-#[cfg(feature = "chat-app")]
-mod chat_app;
-#[cfg(feature = "infinite-masonry")]
-mod infinite_masonry;
-#[cfg(feature = "notification-stack")]
-mod notification_stack;
-#[cfg(feature = "project-folder")]
-mod project_folder;
-#[cfg(feature = "card-folder")]
-mod card_folder;
-#[cfg(feature = "knockout-bracket")]
-mod knockout_wheel;
-#[cfg(feature = "knockout-bracket")]
-mod knockout_bracket;
-#[cfg(feature = "availability-scheduler")]
-mod availability_scheduler;
-#[cfg(feature = "flight-seat-map")]
-mod flight_seat_map;
-#[cfg(feature = "swap")]
-mod swap;
-#[cfg(feature = "dynamic-island")]
-mod dynamic_island;
-#[cfg(feature = "command-palette")]
-mod command_palette;
-#[cfg(feature = "morphing-search")]
-mod morphing_search_chips;
+#[cfg(feature = "message-status")]
+mod message_status;
+#[cfg(feature = "mines")]
+mod mines;
+#[cfg(feature = "image-viewer")]
+mod morphing_lightbox;
+#[cfg(feature = "morphing-modal")]
+mod morphing_modal;
 #[cfg(feature = "morphing-search")]
 mod morphing_search;
-#[cfg(feature = "expandable-action-bar")]
-mod expandable_action_bar;
-#[cfg(feature = "overflow-actions")]
-mod overflow_actions;
-#[cfg(feature = "expandable-tabs")]
-mod expandable_tabs;
+#[cfg(feature = "morphing-search")]
+mod morphing_search_chips;
 #[cfg(feature = "morphing-tabs")]
 mod morphing_tabs;
-#[cfg(feature = "swipe-deck")]
-mod swipe_deck;
-#[cfg(feature = "swipeable-list")]
-mod swipeable_list;
-#[cfg(feature = "file-upload")]
-mod attachment_upload;
-#[cfg(feature = "file-upload")]
-mod file_upload;
-#[cfg(feature = "prediction-market")]
-mod prediction_market_card;
-#[cfg(feature = "prediction-market")]
-mod prediction_market;
-#[cfg(feature = "wallet-card")]
-mod wallet_card;
-#[cfg(feature = "otp-input")]
-mod otp_input;
-#[cfg(feature = "signup-form")]
-mod signup_form;
-#[cfg(feature = "card-dealer")]
-mod card_dealer;
-#[cfg(feature = "bloom-menu")]
-mod bloom_menu;
-#[cfg(feature = "liquid-action-menu")]
-mod liquid_action_menu;
-#[cfg(feature = "feedback-widget")]
-mod feedback_widget;
+#[cfg(feature = "multi-select")]
+mod multi_select;
+#[cfg(feature = "mute-toggle")]
+mod mute_toggle;
 #[cfg(feature = "not-found")]
 mod not_found_glitch;
 #[cfg(feature = "not-found")]
@@ -426,430 +244,1884 @@ mod not_found_spotlight;
 mod not_found_stacked;
 #[cfg(feature = "not-found")]
 mod not_found_terminal;
+#[cfg(feature = "notification-bell")]
+mod notification_bell;
+#[cfg(feature = "notification-stack")]
+mod notification_stack;
+#[cfg(feature = "number")]
+mod number_ticker;
+#[cfg(feature = "order-book")]
+mod order_book;
+#[cfg(feature = "otp-input")]
+mod otp_input;
+#[cfg(feature = "overflow-actions")]
+mod overflow_actions;
+#[cfg(feature = "pagination")]
+mod pagination;
+#[cfg(feature = "scroll-animation")]
+mod parallax;
+#[cfg(feature = "particle-morph")]
+mod particle_morph;
+#[cfg(feature = "password-reveal")]
+mod password_reveal;
+#[cfg(feature = "pin-button")]
+mod pin_button;
+#[cfg(feature = "plinko")]
+mod plinko;
+#[cfg(feature = "poll-vote")]
+mod poll_vote;
+#[cfg(feature = "popover")]
+mod popover;
+#[cfg(feature = "popover")]
+mod popover_morph;
+#[cfg(feature = "prediction-market")]
+mod prediction_market;
+#[cfg(feature = "prediction-market")]
+mod prediction_market_card;
+#[cfg(feature = "preview-rail")]
+mod preview_rail;
+#[cfg(feature = "price-target-fan")]
+mod price_target_fan;
+#[cfg(feature = "project-folder")]
+mod project_folder;
+#[cfg(feature = "prompt-input")]
+mod prompt_input;
+#[cfg(feature = "pull-to-refresh")]
+mod pull_to_refresh;
+#[cfg(feature = "qr-code")]
+mod qr_code;
+#[cfg(feature = "radio")]
+mod radio;
+#[cfg(feature = "radio")]
+mod radio_description;
+#[cfg(feature = "radio")]
+mod radio_required;
+#[cfg(feature = "range-slider")]
+mod range_slider;
+#[cfg(feature = "range-slider")]
+mod range_slider_bubble;
+#[cfg(feature = "range-slider")]
+mod range_slider_fluid;
+#[cfg(feature = "range-slider")]
+mod range_slider_inline;
+#[cfg(feature = "range-slider")]
+mod range_slider_ruler;
+#[cfg(feature = "range-slider")]
+mod range_slider_wave;
+#[cfg(feature = "reaction-picker")]
+mod reaction_picker;
+#[cfg(feature = "loading-states")]
+mod reasoning_text;
+#[cfg(feature = "refresh-button")]
+mod refresh_button;
+#[cfg(feature = "resend-button")]
+mod resend_button;
+#[cfg(feature = "returns-calendar")]
+mod returns_calendar;
+#[cfg(feature = "sankey-chart")]
+mod sankey_chart;
+#[cfg(feature = "scroll-animation")]
+mod scroll_progress;
+#[cfg(feature = "scroll-animation")]
+mod scroll_reveal;
+#[cfg(feature = "scroll-animation")]
+mod scroll_to;
+#[cfg(feature = "select")]
+mod select;
+#[cfg(feature = "select")]
+mod select_morph;
+#[cfg(feature = "send-button")]
+mod send_button;
+#[cfg(feature = "shader-background")]
+mod shader_background;
+#[cfg(feature = "share-button")]
+mod share_button;
+#[cfg(feature = "shared-layout-bg")]
+mod shared_layout_bg;
+#[cfg(feature = "signup-form")]
+mod signup_form;
+#[cfg(feature = "expanding-arrow-button")]
+mod slide_action_button;
+#[cfg(feature = "slide-game")]
+mod slide_game;
+#[cfg(feature = "scroll-animation")]
+mod smooth_scroll;
+#[cfg(feature = "sortable-stack")]
+mod sortable_stack;
+#[cfg(feature = "sounds")]
+mod sound_kit;
+#[cfg(feature = "sparkline")]
+mod sparkline;
+#[cfg(feature = "split-flap")]
+mod split_flap;
+#[cfg(feature = "star-rating")]
+mod star_rating;
+#[cfg(feature = "status-bar")]
+mod status_bar;
+#[cfg(feature = "status-icon")]
+mod status_icon;
+#[cfg(feature = "streaming-response")]
+mod streaming_response;
+#[cfg(feature = "swap")]
+mod swap;
+#[cfg(feature = "swipe-deck")]
+mod swipe_deck;
+#[cfg(feature = "swipeable-list")]
+mod swipeable_list;
+#[cfg(feature = "switch")]
+mod switch;
+#[cfg(feature = "table")]
+mod table;
+#[cfg(feature = "table")]
+mod table_async;
+#[cfg(feature = "table")]
+mod table_editable;
+#[cfg(feature = "tabs")]
+mod tabs;
+#[cfg(feature = "task-check")]
+mod task_check;
+#[cfg(feature = "text-animation")]
+mod text_cascade;
+#[cfg(feature = "text-morph")]
+mod text_morph;
+#[cfg(feature = "text-animation")]
+mod text_reveal;
+#[cfg(feature = "text-animation")]
+mod text_scramble;
+#[cfg(feature = "text-animation")]
+mod text_shimmer;
+#[cfg(feature = "theme-toggle")]
+mod theme_toggle;
+#[cfg(feature = "loading-states")]
+mod thinking_shimmer;
+#[cfg(feature = "tilt-card")]
+mod tilt_card;
+#[cfg(feature = "timeline")]
+mod timeline;
+#[cfg(feature = "todo-list")]
+mod todo_list;
+#[cfg(feature = "tool-approval")]
+mod tool_approval;
+#[cfg(feature = "tool-result")]
+mod tool_result_request;
+#[cfg(feature = "tool-result")]
+mod tool_result_terminal;
+#[cfg(feature = "tooltip")]
+mod tooltip;
+#[cfg(feature = "tooltip")]
+mod tooltip_toolbar;
+#[cfg(feature = "treemap")]
+mod treemap;
+#[cfg(feature = "upvote-button")]
+mod upvote_button;
+#[cfg(feature = "voice-note")]
+mod voice_note;
+#[cfg(feature = "voice-orb")]
+mod voice_orb;
+#[cfg(feature = "volume-profile")]
+mod volume_profile;
+#[cfg(feature = "wallet-card")]
+mod wallet_card;
+#[cfg(feature = "wave-reveal")]
+mod wave_reveal;
+#[cfg(feature = "wheel-picker")]
+mod wheel_picker;
 
 pub const STORIES: &[Story] = &[
     #[cfg(feature = "bookshelf")]
-    Story { key: "motion/bookshelf", unit: "bookshelf", category: "motion", name: "Bookshelf", render: bookshelf::story },
+    Story {
+        key: "motion/bookshelf",
+        unit: "bookshelf",
+        category: "motion",
+        name: "Bookshelf",
+        render: bookshelf::story,
+    },
     #[cfg(feature = "dropdown-menu")]
-    Story { key: "motion/dropdown-menu", unit: "dropdown-menu", category: "motion", name: "Dropdown Menu", render: dropdown_menu::story },
+    Story {
+        key: "motion/dropdown-menu",
+        unit: "dropdown-menu",
+        category: "motion",
+        name: "Dropdown Menu",
+        render: dropdown_menu::story,
+    },
     #[cfg(feature = "before-after-slider")]
-    Story { key: "motion/before-after-slider", unit: "before-after-slider", category: "motion", name: "Before After Slider", render: before_after_slider::story },
+    Story {
+        key: "motion/before-after-slider",
+        unit: "before-after-slider",
+        category: "motion",
+        name: "Before After Slider",
+        render: before_after_slider::story,
+    },
     #[cfg(feature = "timeline")]
-    Story { key: "motion/timeline", unit: "timeline", category: "motion", name: "Timeline", render: timeline::story },
+    Story {
+        key: "motion/timeline",
+        unit: "timeline",
+        category: "motion",
+        name: "Timeline",
+        render: timeline::story,
+    },
     #[cfg(feature = "alert")]
-    Story { key: "motion/alert", unit: "alert", category: "motion", name: "Animated Alert", render: alert::story },
+    Story {
+        key: "motion/alert",
+        unit: "alert",
+        category: "motion",
+        name: "Animated Alert",
+        render: alert::story,
+    },
     #[cfg(feature = "collapsible")]
-    Story { key: "motion/collapsible", unit: "collapsible", category: "motion", name: "Animated Collapsible", render: collapsible::story },
+    Story {
+        key: "motion/collapsible",
+        unit: "collapsible",
+        category: "motion",
+        name: "Animated Collapsible",
+        render: collapsible::story,
+    },
     #[cfg(feature = "aspect-ratio")]
-    Story { key: "motion/aspect-ratio", unit: "aspect-ratio", category: "motion", name: "Aspect Ratio", render: aspect_ratio::story },
+    Story {
+        key: "motion/aspect-ratio",
+        unit: "aspect-ratio",
+        category: "motion",
+        name: "Aspect Ratio",
+        render: aspect_ratio::story,
+    },
     #[cfg(feature = "arc-picker")]
-    Story { key: "motion/arc-picker", unit: "arc-picker", category: "motion", name: "Arc Picker", render: arc_picker::story },
+    Story {
+        key: "motion/arc-picker",
+        unit: "arc-picker",
+        category: "motion",
+        name: "Arc Picker",
+        render: arc_picker::story,
+    },
     #[cfg(feature = "sortable-stack")]
-    Story { key: "motion/sortable-stack", unit: "sortable-stack", category: "motion", name: "Sortable List", render: sortable_stack::story },
+    Story {
+        key: "motion/sortable-stack",
+        unit: "sortable-stack",
+        category: "motion",
+        name: "Sortable List",
+        render: sortable_stack::story,
+    },
     #[cfg(feature = "image-viewer")]
-    Story { key: "motion/morphing-lightbox", unit: "image-viewer", category: "motion", name: "Morphing", render: morphing_lightbox::story },
+    Story {
+        key: "motion/morphing-lightbox",
+        unit: "image-viewer",
+        category: "motion",
+        name: "Morphing",
+        render: morphing_lightbox::story,
+    },
     #[cfg(feature = "date-range-picker")]
-    Story { key: "motion/date-range-picker", unit: "date-range-picker", category: "motion", name: "Date Range Picker", render: date_range_picker::story },
+    Story {
+        key: "motion/date-range-picker",
+        unit: "date-range-picker",
+        category: "motion",
+        name: "Date Range Picker",
+        render: date_range_picker::story,
+    },
     #[cfg(feature = "card")]
-    Story { key: "motion/card", unit: "card", category: "motion", name: "Card", render: card::story },
+    Story {
+        key: "motion/card",
+        unit: "card",
+        category: "motion",
+        name: "Card",
+        render: card::story,
+    },
     #[cfg(feature = "color-picker")]
-    Story { key: "motion/color-picker", unit: "color-picker", category: "motion", name: "Color Picker", render: color_picker::story },
+    Story {
+        key: "motion/color-picker",
+        unit: "color-picker",
+        category: "motion",
+        name: "Color Picker",
+        render: color_picker::story,
+    },
     #[cfg(feature = "color-selector")]
-    Story { key: "motion/color-selector", unit: "color-selector", category: "motion", name: "Animated Color Selector", render: color_selector::story },
+    Story {
+        key: "motion/color-selector",
+        unit: "color-selector",
+        category: "motion",
+        name: "Animated Color Selector",
+        render: color_selector::story,
+    },
     #[cfg(feature = "pagination")]
-    Story { key: "motion/pagination", unit: "pagination", category: "motion", name: "Animated Pagination", render: pagination::story },
+    Story {
+        key: "motion/pagination",
+        unit: "pagination",
+        category: "motion",
+        name: "Animated Pagination",
+        render: pagination::story,
+    },
     #[cfg(feature = "avatar-group")]
-    Story { key: "motion/avatar-group", unit: "avatar-group", category: "motion", name: "Animated Avatar Group", render: avatar_group::story },
+    Story {
+        key: "motion/avatar-group",
+        unit: "avatar-group",
+        category: "motion",
+        name: "Animated Avatar Group",
+        render: avatar_group::story,
+    },
     #[cfg(feature = "breadcrumb")]
-    Story { key: "motion/breadcrumb", unit: "breadcrumb", category: "motion", name: "Animated Breadcrumb", render: breadcrumb::story },
+    Story {
+        key: "motion/breadcrumb",
+        unit: "breadcrumb",
+        category: "motion",
+        name: "Animated Breadcrumb",
+        render: breadcrumb::story,
+    },
     #[cfg(feature = "tilt-card")]
-    Story { key: "motion/tilt-card", unit: "tilt-card", category: "motion", name: "Tilt Card", render: tilt_card::story },
+    Story {
+        key: "motion/tilt-card",
+        unit: "tilt-card",
+        category: "motion",
+        name: "Tilt Card",
+        render: tilt_card::story,
+    },
     #[cfg(feature = "button")]
-    Story { key: "motion/button-metallic", unit: "button", category: "motion", name: "Metallic Button", render: button_metallic::story },
+    Story {
+        key: "motion/button-metallic",
+        unit: "button",
+        category: "motion",
+        name: "Metallic Button",
+        render: button_metallic::story,
+    },
     #[cfg(feature = "button")]
-    Story { key: "motion/button-base", unit: "button", category: "motion", name: "Button", render: button_base::story },
+    Story {
+        key: "motion/button-base",
+        unit: "button",
+        category: "motion",
+        name: "Button",
+        render: button_base::story,
+    },
     #[cfg(feature = "button")]
-    Story { key: "motion/button-stateful", unit: "button", category: "motion", name: "Stateful Button", render: button_stateful::story },
+    Story {
+        key: "motion/button-stateful",
+        unit: "button",
+        category: "motion",
+        name: "Stateful Button",
+        render: button_stateful::story,
+    },
     #[cfg(feature = "button")]
-    Story { key: "motion/button-magnetic", unit: "button", category: "motion", name: "Magnetic Button", render: button_magnetic::story },
+    Story {
+        key: "motion/button-magnetic",
+        unit: "button",
+        category: "motion",
+        name: "Magnetic Button",
+        render: button_magnetic::story,
+    },
     #[cfg(feature = "expanding-arrow-button")]
-    Story { key: "motion/expanding-arrow-button", unit: "expanding-arrow-button", category: "motion", name: "Expanding Arrow Button", render: expanding_arrow_button::story },
+    Story {
+        key: "motion/expanding-arrow-button",
+        unit: "expanding-arrow-button",
+        category: "motion",
+        name: "Expanding Arrow Button",
+        render: expanding_arrow_button::story,
+    },
     #[cfg(feature = "expanding-arrow-button")]
-    Story { key: "motion/hold-action-button", unit: "expanding-arrow-button", category: "motion", name: "Hold Action Button", render: hold_action_button::story },
+    Story {
+        key: "motion/hold-action-button",
+        unit: "expanding-arrow-button",
+        category: "motion",
+        name: "Hold Action Button",
+        render: hold_action_button::story,
+    },
     #[cfg(feature = "expanding-arrow-button")]
-    Story { key: "motion/slide-action-button", unit: "expanding-arrow-button", category: "motion", name: "Slide Action Button", render: slide_action_button::story },
+    Story {
+        key: "motion/slide-action-button",
+        unit: "expanding-arrow-button",
+        category: "motion",
+        name: "Slide Action Button",
+        render: slide_action_button::story,
+    },
     #[cfg(feature = "expandable-control")]
-    Story { key: "motion/expandable-control", unit: "expandable-control", category: "motion", name: "Expandable Control", render: expandable_control::story },
+    Story {
+        key: "motion/expandable-control",
+        unit: "expandable-control",
+        category: "motion",
+        name: "Expandable Control",
+        render: expandable_control::story,
+    },
     #[cfg(feature = "adaptive-stepper")]
-    Story { key: "motion/adaptive-stepper", unit: "adaptive-stepper", category: "motion", name: "Adaptive Stepper", render: adaptive_stepper::story },
+    Story {
+        key: "motion/adaptive-stepper",
+        unit: "adaptive-stepper",
+        category: "motion",
+        name: "Adaptive Stepper",
+        render: adaptive_stepper::story,
+    },
     #[cfg(feature = "marquee")]
-    Story { key: "motion/marquee", unit: "marquee", category: "motion", name: "Marquee", render: marquee::story },
+    Story {
+        key: "motion/marquee",
+        unit: "marquee",
+        category: "motion",
+        name: "Marquee",
+        render: marquee::story,
+    },
     #[cfg(feature = "tabs")]
-    Story { key: "motion/tabs", unit: "tabs", category: "motion", name: "Tabs", render: tabs::story },
+    Story {
+        key: "motion/tabs",
+        unit: "tabs",
+        category: "motion",
+        name: "Tabs",
+        render: tabs::story,
+    },
     #[cfg(feature = "switch")]
-    Story { key: "motion/switch", unit: "switch", category: "motion", name: "Switch", render: switch::story },
+    Story {
+        key: "motion/switch",
+        unit: "switch",
+        category: "motion",
+        name: "Switch",
+        render: switch::story,
+    },
     #[cfg(feature = "input")]
-    Story { key: "motion/input", unit: "input", category: "motion", name: "Input", render: input::story },
+    Story {
+        key: "motion/input",
+        unit: "input",
+        category: "motion",
+        name: "Input",
+        render: input::story,
+    },
     #[cfg(feature = "select")]
-    Story { key: "motion/select", unit: "select", category: "motion", name: "Select", render: select::story },
+    Story {
+        key: "motion/select",
+        unit: "select",
+        category: "motion",
+        name: "Select",
+        render: select::story,
+    },
     #[cfg(feature = "select")]
-    Story { key: "motion/select-morph", unit: "select", category: "motion", name: "Morph Select", render: select_morph::story },
+    Story {
+        key: "motion/select-morph",
+        unit: "select",
+        category: "motion",
+        name: "Morph Select",
+        render: select_morph::story,
+    },
     #[cfg(feature = "combobox")]
-    Story { key: "motion/combobox", unit: "combobox", category: "motion", name: "Combobox", render: combobox::story },
+    Story {
+        key: "motion/combobox",
+        unit: "combobox",
+        category: "motion",
+        name: "Combobox",
+        render: combobox::story,
+    },
     #[cfg(feature = "multi-select")]
-    Story { key: "motion/multi-select", unit: "multi-select", category: "motion", name: "Multi Select", render: multi_select::story },
+    Story {
+        key: "motion/multi-select",
+        unit: "multi-select",
+        category: "motion",
+        name: "Multi Select",
+        render: multi_select::story,
+    },
     #[cfg(feature = "checkbox")]
-    Story { key: "motion/checkbox", unit: "checkbox", category: "motion", name: "Checkbox", render: checkbox::story },
+    Story {
+        key: "motion/checkbox",
+        unit: "checkbox",
+        category: "motion",
+        name: "Checkbox",
+        render: checkbox::story,
+    },
     #[cfg(feature = "checkbox")]
-    Story { key: "motion/checkbox-description", unit: "checkbox", category: "motion", name: "With Description", render: checkbox_description::story },
+    Story {
+        key: "motion/checkbox-description",
+        unit: "checkbox",
+        category: "motion",
+        name: "With Description",
+        render: checkbox_description::story,
+    },
     #[cfg(feature = "radio")]
-    Story { key: "motion/radio", unit: "radio", category: "motion", name: "Radio Group", render: radio::story },
+    Story {
+        key: "motion/radio",
+        unit: "radio",
+        category: "motion",
+        name: "Radio Group",
+        render: radio::story,
+    },
     #[cfg(feature = "radio")]
-    Story { key: "motion/radio-required", unit: "radio", category: "motion", name: "Required", render: radio_required::story },
+    Story {
+        key: "motion/radio-required",
+        unit: "radio",
+        category: "motion",
+        name: "Required",
+        render: radio_required::story,
+    },
     #[cfg(feature = "radio")]
-    Story { key: "motion/radio-description", unit: "radio", category: "motion", name: "With Description", render: radio_description::story },
+    Story {
+        key: "motion/radio-description",
+        unit: "radio",
+        category: "motion",
+        name: "With Description",
+        render: radio_description::story,
+    },
     #[cfg(feature = "bottom-sheet")]
-    Story { key: "motion/bottom-sheet", unit: "bottom-sheet", category: "motion", name: "Bottom Sheet", render: bottom_sheet::story },
+    Story {
+        key: "motion/bottom-sheet",
+        unit: "bottom-sheet",
+        category: "motion",
+        name: "Bottom Sheet",
+        render: bottom_sheet::story,
+    },
     #[cfg(feature = "pull-to-refresh")]
-    Story { key: "motion/pull-to-refresh", unit: "pull-to-refresh", category: "motion", name: "Pull to Refresh", render: pull_to_refresh::story },
+    Story {
+        key: "motion/pull-to-refresh",
+        unit: "pull-to-refresh",
+        category: "motion",
+        name: "Pull to Refresh",
+        render: pull_to_refresh::story,
+    },
     #[cfg(feature = "shared-layout-bg")]
-    Story { key: "motion/shared-layout-bg", unit: "shared-layout-bg", category: "motion", name: "Shared Layout Background", render: shared_layout_bg::story },
+    Story {
+        key: "motion/shared-layout-bg",
+        unit: "shared-layout-bg",
+        category: "motion",
+        name: "Shared Layout Background",
+        render: shared_layout_bg::story,
+    },
     #[cfg(feature = "bounce-sidebar")]
-    Story { key: "motion/bounce-sidebar", unit: "bounce-sidebar", category: "motion", name: "Bounce Sidebar", render: bounce_sidebar::story },
+    Story {
+        key: "motion/bounce-sidebar",
+        unit: "bounce-sidebar",
+        category: "motion",
+        name: "Bounce Sidebar",
+        render: bounce_sidebar::story,
+    },
     #[cfg(feature = "animated-sidebar")]
-    Story { key: "motion/animated-sidebar", unit: "animated-sidebar", category: "motion", name: "Animated Sidebar", render: animated_sidebar::story },
+    Story {
+        key: "motion/animated-sidebar",
+        unit: "animated-sidebar",
+        category: "motion",
+        name: "Animated Sidebar",
+        render: animated_sidebar::story,
+    },
     #[cfg(feature = "file-tree")]
-    Story { key: "motion/file-tree", unit: "file-tree", category: "motion", name: "File Tree", render: file_tree::story },
+    Story {
+        key: "motion/file-tree",
+        unit: "file-tree",
+        category: "motion",
+        name: "File Tree",
+        render: file_tree::story,
+    },
     #[cfg(feature = "preview-rail")]
-    Story { key: "motion/preview-rail", unit: "preview-rail", category: "motion", name: "Preview Rail", render: preview_rail::story },
+    Story {
+        key: "motion/preview-rail",
+        unit: "preview-rail",
+        category: "motion",
+        name: "Preview Rail",
+        render: preview_rail::story,
+    },
     #[cfg(feature = "dock")]
-    Story { key: "motion/dock", unit: "dock", category: "motion", name: "Dock", render: dock::story },
+    Story {
+        key: "motion/dock",
+        unit: "dock",
+        category: "motion",
+        name: "Dock",
+        render: dock::story,
+    },
     #[cfg(feature = "tooltip")]
-    Story { key: "motion/tooltip", unit: "tooltip", category: "motion", name: "Tooltip", render: tooltip::story },
+    Story {
+        key: "motion/tooltip",
+        unit: "tooltip",
+        category: "motion",
+        name: "Tooltip",
+        render: tooltip::story,
+    },
     #[cfg(feature = "tooltip")]
-    Story { key: "motion/tooltip-toolbar", unit: "tooltip", category: "motion", name: "Toolbar", render: tooltip_toolbar::story },
+    Story {
+        key: "motion/tooltip-toolbar",
+        unit: "tooltip",
+        category: "motion",
+        name: "Toolbar",
+        render: tooltip_toolbar::story,
+    },
     #[cfg(feature = "context-menu")]
-    Story { key: "motion/context-menu", unit: "context-menu", category: "motion", name: "Animated Context Menu", render: context_menu::story },
+    Story {
+        key: "motion/context-menu",
+        unit: "context-menu",
+        category: "motion",
+        name: "Animated Context Menu",
+        render: context_menu::story,
+    },
     #[cfg(feature = "popover")]
-    Story { key: "motion/popover", unit: "popover", category: "motion", name: "Gooey Popover", render: popover::story },
+    Story {
+        key: "motion/popover",
+        unit: "popover",
+        category: "motion",
+        name: "Gooey Popover",
+        render: popover::story,
+    },
     #[cfg(feature = "popover")]
-    Story { key: "motion/popover-morph", unit: "popover", category: "motion", name: "Morph Popover", render: popover_morph::story },
+    Story {
+        key: "motion/popover-morph",
+        unit: "popover",
+        category: "motion",
+        name: "Morph Popover",
+        render: popover_morph::story,
+    },
     #[cfg(feature = "morphing-modal")]
-    Story { key: "motion/morphing-modal", unit: "morphing-modal", category: "motion", name: "Morphing Modal", render: morphing_modal::story },
+    Story {
+        key: "motion/morphing-modal",
+        unit: "morphing-modal",
+        category: "motion",
+        name: "Morphing Modal",
+        render: morphing_modal::story,
+    },
     #[cfg(feature = "center-morph-modal")]
-    Story { key: "motion/center-morph-modal", unit: "center-morph-modal", category: "motion", name: "Center Morph Modal", render: center_morph_modal::story },
+    Story {
+        key: "motion/center-morph-modal",
+        unit: "center-morph-modal",
+        category: "motion",
+        name: "Center Morph Modal",
+        render: center_morph_modal::story,
+    },
     #[cfg(feature = "text-animation")]
-    Story { key: "motion/text-scramble", unit: "text-animation", category: "motion", name: "Text Scramble", render: text_scramble::story },
+    Story {
+        key: "motion/text-scramble",
+        unit: "text-animation",
+        category: "motion",
+        name: "Text Scramble",
+        render: text_scramble::story,
+    },
     #[cfg(feature = "text-animation")]
-    Story { key: "motion/chromatic-text-reveal", unit: "text-animation", category: "motion", name: "Dia Text Animation", render: chromatic_text_reveal::story },
+    Story {
+        key: "motion/chromatic-text-reveal",
+        unit: "text-animation",
+        category: "motion",
+        name: "Dia Text Animation",
+        render: chromatic_text_reveal::story,
+    },
     #[cfg(feature = "text-animation")]
-    Story { key: "motion/text-reveal", unit: "text-animation", category: "motion", name: "Text Reveal", render: text_reveal::story },
+    Story {
+        key: "motion/text-reveal",
+        unit: "text-animation",
+        category: "motion",
+        name: "Text Reveal",
+        render: text_reveal::story,
+    },
     #[cfg(feature = "text-animation")]
-    Story { key: "motion/text-shimmer", unit: "text-animation", category: "motion", name: "Text Shimmer", render: text_shimmer::story },
+    Story {
+        key: "motion/text-shimmer",
+        unit: "text-animation",
+        category: "motion",
+        name: "Text Shimmer",
+        render: text_shimmer::story,
+    },
     #[cfg(feature = "text-animation")]
-    Story { key: "motion/text-cascade", unit: "text-animation", category: "motion", name: "Text Cascade", render: text_cascade::story },
+    Story {
+        key: "motion/text-cascade",
+        unit: "text-animation",
+        category: "motion",
+        name: "Text Cascade",
+        render: text_cascade::story,
+    },
     #[cfg(feature = "number")]
-    Story { key: "motion/digit-swap", unit: "number", category: "motion", name: "Digit Swap", render: digit_swap::story },
+    Story {
+        key: "motion/digit-swap",
+        unit: "number",
+        category: "motion",
+        name: "Digit Swap",
+        render: digit_swap::story,
+    },
     #[cfg(feature = "number")]
-    Story { key: "motion/number-ticker", unit: "number", category: "motion", name: "Number Ticker", render: number_ticker::story },
+    Story {
+        key: "motion/number-ticker",
+        unit: "number",
+        category: "motion",
+        name: "Number Ticker",
+        render: number_ticker::story,
+    },
     #[cfg(feature = "number")]
-    Story { key: "motion/animated-number", unit: "number", category: "motion", name: "Animated Number", render: animated_number::story },
+    Story {
+        key: "motion/animated-number",
+        unit: "number",
+        category: "motion",
+        name: "Animated Number",
+        render: animated_number::story,
+    },
     #[cfg(feature = "animated-badge")]
-    Story { key: "motion/animated-badge", unit: "animated-badge", category: "motion", name: "Animated Badge", render: animated_badge::story },
+    Story {
+        key: "motion/animated-badge",
+        unit: "animated-badge",
+        category: "motion",
+        name: "Animated Badge",
+        render: animated_badge::story,
+    },
     #[cfg(feature = "action-swap")]
-    Story { key: "motion/action-swap-cascade", unit: "action-swap", category: "motion", name: "Cascade", render: action_swap_cascade::story },
+    Story {
+        key: "motion/action-swap-cascade",
+        unit: "action-swap",
+        category: "motion",
+        name: "Cascade",
+        render: action_swap_cascade::story,
+    },
     #[cfg(feature = "action-swap")]
-    Story { key: "motion/action-swap-blur", unit: "action-swap", category: "motion", name: "Blur", render: action_swap_blur::story },
+    Story {
+        key: "motion/action-swap-blur",
+        unit: "action-swap",
+        category: "motion",
+        name: "Blur",
+        render: action_swap_blur::story,
+    },
     #[cfg(feature = "action-swap")]
-    Story { key: "motion/action-swap-roll", unit: "action-swap", category: "motion", name: "Roll", render: action_swap_roll::story },
+    Story {
+        key: "motion/action-swap-roll",
+        unit: "action-swap",
+        category: "motion",
+        name: "Roll",
+        render: action_swap_roll::story,
+    },
     #[cfg(feature = "animated-toast-stack")]
-    Story { key: "motion/animated-toast-stack", unit: "animated-toast-stack", category: "motion", name: "Animated Toast Stack", render: animated_toast_stack::story },
+    Story {
+        key: "motion/animated-toast-stack",
+        unit: "animated-toast-stack",
+        category: "motion",
+        name: "Animated Toast Stack",
+        render: animated_toast_stack::story,
+    },
     #[cfg(feature = "theme-toggle")]
-    Story { key: "motion/theme-toggle", unit: "theme-toggle", category: "motion", name: "Theme Toggle", render: theme_toggle::story },
+    Story {
+        key: "motion/theme-toggle",
+        unit: "theme-toggle",
+        category: "motion",
+        name: "Theme Toggle",
+        render: theme_toggle::story,
+    },
     #[cfg(feature = "wave-reveal")]
-    Story { key: "motion/wave-reveal", unit: "wave-reveal", category: "motion", name: "Wave Reveal", render: wave_reveal::story },
+    Story {
+        key: "motion/wave-reveal",
+        unit: "wave-reveal",
+        category: "motion",
+        name: "Wave Reveal",
+        render: wave_reveal::story,
+    },
     #[cfg(feature = "qr-code")]
-    Story { key: "motion/qr-code", unit: "qr-code", category: "motion", name: "QR Code", render: qr_code::story },
+    Story {
+        key: "motion/qr-code",
+        unit: "qr-code",
+        category: "motion",
+        name: "QR Code",
+        render: qr_code::story,
+    },
     #[cfg(feature = "split-flap")]
-    Story { key: "motion/split-flap", unit: "split-flap", category: "motion", name: "Split-Flap", render: split_flap::story },
+    Story {
+        key: "motion/split-flap",
+        unit: "split-flap",
+        category: "motion",
+        name: "Split-Flap",
+        render: split_flap::story,
+    },
     #[cfg(feature = "particle-morph")]
-    Story { key: "motion/particle-morph", unit: "particle-morph", category: "motion", name: "Particle Morph", render: particle_morph::story },
+    Story {
+        key: "motion/particle-morph",
+        unit: "particle-morph",
+        category: "motion",
+        name: "Particle Morph",
+        render: particle_morph::story,
+    },
     #[cfg(feature = "bouncy-accordion")]
-    Story { key: "motion/bouncy-accordion", unit: "bouncy-accordion", category: "motion", name: "Bouncy Accordion", render: bouncy_accordion::story },
+    Story {
+        key: "motion/bouncy-accordion",
+        unit: "bouncy-accordion",
+        category: "motion",
+        name: "Bouncy Accordion",
+        render: bouncy_accordion::story,
+    },
     #[cfg(feature = "drawer")]
-    Story { key: "motion/drawer", unit: "drawer", category: "motion", name: "Drawer", render: drawer::story },
+    Story {
+        key: "motion/drawer",
+        unit: "drawer",
+        category: "motion",
+        name: "Drawer",
+        render: drawer::story,
+    },
     #[cfg(feature = "scroll-animation")]
-    Story { key: "motion/smooth-scroll", unit: "scroll-animation", category: "motion", name: "Smooth Scroll", render: smooth_scroll::story },
+    Story {
+        key: "motion/smooth-scroll",
+        unit: "scroll-animation",
+        category: "motion",
+        name: "Smooth Scroll",
+        render: smooth_scroll::story,
+    },
     #[cfg(feature = "scroll-animation")]
-    Story { key: "motion/scroll-progress", unit: "scroll-animation", category: "motion", name: "Scroll Progress", render: scroll_progress::story },
+    Story {
+        key: "motion/scroll-progress",
+        unit: "scroll-animation",
+        category: "motion",
+        name: "Scroll Progress",
+        render: scroll_progress::story,
+    },
     #[cfg(feature = "scroll-animation")]
-    Story { key: "motion/parallax", unit: "scroll-animation", category: "motion", name: "Parallax", render: parallax::story },
+    Story {
+        key: "motion/parallax",
+        unit: "scroll-animation",
+        category: "motion",
+        name: "Parallax",
+        render: parallax::story,
+    },
     #[cfg(feature = "scroll-animation")]
-    Story { key: "motion/scroll-to", unit: "scroll-animation", category: "motion", name: "Scroll To", render: scroll_to::story },
+    Story {
+        key: "motion/scroll-to",
+        unit: "scroll-animation",
+        category: "motion",
+        name: "Scroll To",
+        render: scroll_to::story,
+    },
     #[cfg(feature = "scroll-animation")]
-    Story { key: "motion/scroll-reveal", unit: "scroll-animation", category: "motion", name: "Scroll Reveal", render: scroll_reveal::story },
+    Story {
+        key: "motion/scroll-reveal",
+        unit: "scroll-animation",
+        category: "motion",
+        name: "Scroll Reveal",
+        render: scroll_reveal::story,
+    },
     #[cfg(feature = "range-slider")]
-    Story { key: "motion/range-slider-inline", unit: "range-slider", category: "motion", name: "Inline Slider", render: range_slider_inline::story },
+    Story {
+        key: "motion/range-slider-inline",
+        unit: "range-slider",
+        category: "motion",
+        name: "Inline Slider",
+        render: range_slider_inline::story,
+    },
     #[cfg(feature = "range-slider")]
-    Story { key: "motion/range-slider", unit: "range-slider", category: "motion", name: "Range Slider", render: range_slider::story },
+    Story {
+        key: "motion/range-slider",
+        unit: "range-slider",
+        category: "motion",
+        name: "Range Slider",
+        render: range_slider::story,
+    },
     #[cfg(feature = "range-slider")]
-    Story { key: "motion/range-slider-fluid", unit: "range-slider", category: "motion", name: "Fluid Slider", render: range_slider_fluid::story },
+    Story {
+        key: "motion/range-slider-fluid",
+        unit: "range-slider",
+        category: "motion",
+        name: "Fluid Slider",
+        render: range_slider_fluid::story,
+    },
     #[cfg(feature = "range-slider")]
-    Story { key: "motion/range-slider-wave", unit: "range-slider", category: "motion", name: "Wave Slider", render: range_slider_wave::story },
+    Story {
+        key: "motion/range-slider-wave",
+        unit: "range-slider",
+        category: "motion",
+        name: "Wave Slider",
+        render: range_slider_wave::story,
+    },
     #[cfg(feature = "range-slider")]
-    Story { key: "motion/range-slider-bubble", unit: "range-slider", category: "motion", name: "Bubble Slider", render: range_slider_bubble::story },
+    Story {
+        key: "motion/range-slider-bubble",
+        unit: "range-slider",
+        category: "motion",
+        name: "Bubble Slider",
+        render: range_slider_bubble::story,
+    },
     #[cfg(feature = "range-slider")]
-    Story { key: "motion/range-slider-ruler", unit: "range-slider", category: "motion", name: "Ruler Slider", render: range_slider_ruler::story },
+    Story {
+        key: "motion/range-slider-ruler",
+        unit: "range-slider",
+        category: "motion",
+        name: "Ruler Slider",
+        render: range_slider_ruler::story,
+    },
     #[cfg(feature = "wheel-picker")]
-    Story { key: "motion/wheel-picker", unit: "wheel-picker", category: "motion", name: "Wheel Picker", render: wheel_picker::story },
+    Story {
+        key: "motion/wheel-picker",
+        unit: "wheel-picker",
+        category: "motion",
+        name: "Wheel Picker",
+        render: wheel_picker::story,
+    },
     #[cfg(feature = "table")]
-    Story { key: "motion/table", unit: "table", category: "motion", name: "Data Table", render: table::story },
+    Story {
+        key: "motion/table",
+        unit: "table",
+        category: "motion",
+        name: "Data Table",
+        render: table::story,
+    },
     #[cfg(feature = "table")]
-    Story { key: "motion/table-editable", unit: "table", category: "motion", name: "Editable Table", render: table_editable::story },
+    Story {
+        key: "motion/table-editable",
+        unit: "table",
+        category: "motion",
+        name: "Editable Table",
+        render: table_editable::story,
+    },
     #[cfg(feature = "table")]
-    Story { key: "motion/table-async", unit: "table", category: "motion", name: "Async Table", render: table_async::story },
+    Story {
+        key: "motion/table-async",
+        unit: "table",
+        category: "motion",
+        name: "Async Table",
+        render: table_async::story,
+    },
     #[cfg(feature = "shader-background")]
-    Story { key: "motion/shader-background", unit: "shader-background", category: "motion", name: "Shader Background", render: shader_background::story },
+    Story {
+        key: "motion/shader-background",
+        unit: "shader-background",
+        category: "motion",
+        name: "Shader Background",
+        render: shader_background::story,
+    },
     #[cfg(feature = "cylinder-carousel")]
-    Story { key: "motion/cylinder-carousel", unit: "cylinder-carousel", category: "motion", name: "Cylinder Carousel", render: cylinder_carousel::story },
+    Story {
+        key: "motion/cylinder-carousel",
+        unit: "cylinder-carousel",
+        category: "motion",
+        name: "Cylinder Carousel",
+        render: cylinder_carousel::story,
+    },
     #[cfg(feature = "loader")]
-    Story { key: "motion/loader", unit: "loader", category: "motion", name: "Loader", render: loader::story },
+    Story {
+        key: "motion/loader",
+        unit: "loader",
+        category: "motion",
+        name: "Loader",
+        render: loader::story,
+    },
     #[cfg(feature = "dot-histogram")]
-    Story { key: "charts/dot-histogram", unit: "dot-histogram", category: "charts", name: "Dot Histogram", render: dot_histogram::story },
+    Story {
+        key: "charts/dot-histogram",
+        unit: "dot-histogram",
+        category: "charts",
+        name: "Dot Histogram",
+        render: dot_histogram::story,
+    },
     #[cfg(feature = "line-chart")]
-    Story { key: "charts/line-chart", unit: "line-chart", category: "charts", name: "Line Chart", render: line_chart::story },
+    Story {
+        key: "charts/line-chart",
+        unit: "line-chart",
+        category: "charts",
+        name: "Line Chart",
+        render: line_chart::story,
+    },
     #[cfg(feature = "bar-chart")]
-    Story { key: "charts/bar-chart", unit: "bar-chart", category: "charts", name: "Bar Chart", render: bar_chart::story },
+    Story {
+        key: "charts/bar-chart",
+        unit: "bar-chart",
+        category: "charts",
+        name: "Bar Chart",
+        render: bar_chart::story,
+    },
     #[cfg(feature = "sparkline")]
-    Story { key: "charts/sparkline", unit: "sparkline", category: "charts", name: "Sparkline", render: sparkline::story },
+    Story {
+        key: "charts/sparkline",
+        unit: "sparkline",
+        category: "charts",
+        name: "Sparkline",
+        render: sparkline::story,
+    },
     #[cfg(feature = "sankey-chart")]
-    Story { key: "charts/sankey-chart", unit: "sankey-chart", category: "charts", name: "Sankey Chart", render: sankey_chart::story },
+    Story {
+        key: "charts/sankey-chart",
+        unit: "sankey-chart",
+        category: "charts",
+        name: "Sankey Chart",
+        render: sankey_chart::story,
+    },
     #[cfg(feature = "treemap")]
-    Story { key: "charts/treemap", unit: "treemap", category: "charts", name: "Treemap", render: treemap::story },
+    Story {
+        key: "charts/treemap",
+        unit: "treemap",
+        category: "charts",
+        name: "Treemap",
+        render: treemap::story,
+    },
     #[cfg(feature = "candlestick-chart")]
-    Story { key: "charts/candlestick-chart", unit: "candlestick-chart", category: "charts", name: "Candlestick Chart", render: candlestick_chart::story },
+    Story {
+        key: "charts/candlestick-chart",
+        unit: "candlestick-chart",
+        category: "charts",
+        name: "Candlestick Chart",
+        render: candlestick_chart::story,
+    },
     #[cfg(feature = "donut-chart")]
-    Story { key: "charts/donut-chart", unit: "donut-chart", category: "charts", name: "Donut Chart", render: donut_chart::story },
+    Story {
+        key: "charts/donut-chart",
+        unit: "donut-chart",
+        category: "charts",
+        name: "Donut Chart",
+        render: donut_chart::story,
+    },
     #[cfg(feature = "volume-profile")]
-    Story { key: "charts/volume-profile", unit: "volume-profile", category: "charts", name: "Volume Profile", render: volume_profile::story },
+    Story {
+        key: "charts/volume-profile",
+        unit: "volume-profile",
+        category: "charts",
+        name: "Volume Profile",
+        render: volume_profile::story,
+    },
     #[cfg(feature = "status-bar")]
-    Story { key: "charts/status-bar", unit: "status-bar", category: "charts", name: "Status Bar", render: status_bar::story },
+    Story {
+        key: "charts/status-bar",
+        unit: "status-bar",
+        category: "charts",
+        name: "Status Bar",
+        render: status_bar::story,
+    },
     #[cfg(feature = "composition-chart")]
-    Story { key: "charts/composition-chart", unit: "composition-chart", category: "charts", name: "Composition Chart", render: composition_chart::story },
+    Story {
+        key: "charts/composition-chart",
+        unit: "composition-chart",
+        category: "charts",
+        name: "Composition Chart",
+        render: composition_chart::story,
+    },
     #[cfg(feature = "funnel-chart")]
-    Story { key: "charts/funnel-chart", unit: "funnel-chart", category: "charts", name: "Funnel Chart", render: funnel_chart::story },
+    Story {
+        key: "charts/funnel-chart",
+        unit: "funnel-chart",
+        category: "charts",
+        name: "Funnel Chart",
+        render: funnel_chart::story,
+    },
     #[cfg(feature = "liquidity-heatmap")]
-    Story { key: "charts/liquidity-heatmap", unit: "liquidity-heatmap", category: "charts", name: "Liquidity Heatmap", render: liquidity_heatmap::story },
+    Story {
+        key: "charts/liquidity-heatmap",
+        unit: "liquidity-heatmap",
+        category: "charts",
+        name: "Liquidity Heatmap",
+        render: liquidity_heatmap::story,
+    },
     #[cfg(feature = "bump-chart")]
-    Story { key: "charts/bump-chart", unit: "bump-chart", category: "charts", name: "Bump Chart", render: bump_chart::story },
+    Story {
+        key: "charts/bump-chart",
+        unit: "bump-chart",
+        category: "charts",
+        name: "Bump Chart",
+        render: bump_chart::story,
+    },
     #[cfg(feature = "order-book")]
-    Story { key: "charts/order-book", unit: "order-book", category: "charts", name: "Order Book", render: order_book::story },
+    Story {
+        key: "charts/order-book",
+        unit: "order-book",
+        category: "charts",
+        name: "Order Book",
+        render: order_book::story,
+    },
     #[cfg(feature = "heat-calendar")]
-    Story { key: "charts/heat-calendar", unit: "heat-calendar", category: "charts", name: "Heat Calendar", render: heat_calendar::story },
+    Story {
+        key: "charts/heat-calendar",
+        unit: "heat-calendar",
+        category: "charts",
+        name: "Heat Calendar",
+        render: heat_calendar::story,
+    },
     #[cfg(feature = "returns-calendar")]
-    Story { key: "charts/returns-calendar", unit: "returns-calendar", category: "charts", name: "Returns Calendar", render: returns_calendar::story },
+    Story {
+        key: "charts/returns-calendar",
+        unit: "returns-calendar",
+        category: "charts",
+        name: "Returns Calendar",
+        render: returns_calendar::story,
+    },
     #[cfg(feature = "price-target-fan")]
-    Story { key: "charts/price-target-fan", unit: "price-target-fan", category: "charts", name: "Price Target Fan", render: price_target_fan::story },
+    Story {
+        key: "charts/price-target-fan",
+        unit: "price-target-fan",
+        category: "charts",
+        name: "Price Target Fan",
+        render: price_target_fan::story,
+    },
     #[cfg(feature = "crash")]
-    Story { key: "casino/crash", unit: "crash", category: "casino", name: "Plane", render: crash::story },
+    Story {
+        key: "casino/crash",
+        unit: "crash",
+        category: "casino",
+        name: "Plane",
+        render: crash::story,
+    },
     #[cfg(feature = "crash")]
-    Story { key: "casino/crash-balloon", unit: "crash", category: "casino", name: "Balloon", render: crash_balloon::story },
+    Story {
+        key: "casino/crash-balloon",
+        unit: "crash",
+        category: "casino",
+        name: "Balloon",
+        render: crash_balloon::story,
+    },
     #[cfg(feature = "crash")]
-    Story { key: "casino/crash-tower", unit: "crash", category: "casino", name: "Tower", render: crash_tower::story },
+    Story {
+        key: "casino/crash-tower",
+        unit: "crash",
+        category: "casino",
+        name: "Tower",
+        render: crash_tower::story,
+    },
     #[cfg(feature = "mines")]
-    Story { key: "casino/mines", unit: "mines", category: "casino", name: "Mines", render: mines::story },
+    Story {
+        key: "casino/mines",
+        unit: "mines",
+        category: "casino",
+        name: "Mines",
+        render: mines::story,
+    },
     #[cfg(feature = "plinko")]
-    Story { key: "casino/plinko", unit: "plinko", category: "casino", name: "Plinko", render: plinko::story },
+    Story {
+        key: "casino/plinko",
+        unit: "plinko",
+        category: "casino",
+        name: "Plinko",
+        render: plinko::story,
+    },
     #[cfg(feature = "slide-game")]
-    Story { key: "casino/slide-game", unit: "slide-game", category: "casino", name: "Slide", render: slide_game::story },
+    Story {
+        key: "casino/slide-game",
+        unit: "slide-game",
+        category: "casino",
+        name: "Slide",
+        render: slide_game::story,
+    },
     #[cfg(feature = "like-button")]
-    Story { key: "micro-interactions/like-button", unit: "like-button", category: "micro-interactions", name: "Like Button", render: like_button::story },
+    Story {
+        key: "micro-interactions/like-button",
+        unit: "like-button",
+        category: "micro-interactions",
+        name: "Like Button",
+        render: like_button::story,
+    },
     #[cfg(feature = "bookmark-button")]
-    Story { key: "micro-interactions/bookmark-button", unit: "bookmark-button", category: "micro-interactions", name: "Bookmark Button", render: bookmark_button::story },
+    Story {
+        key: "micro-interactions/bookmark-button",
+        unit: "bookmark-button",
+        category: "micro-interactions",
+        name: "Bookmark Button",
+        render: bookmark_button::story,
+    },
     #[cfg(feature = "upvote-button")]
-    Story { key: "micro-interactions/upvote-button", unit: "upvote-button", category: "micro-interactions", name: "Upvote Button", render: upvote_button::story },
+    Story {
+        key: "micro-interactions/upvote-button",
+        unit: "upvote-button",
+        category: "micro-interactions",
+        name: "Upvote Button",
+        render: upvote_button::story,
+    },
     #[cfg(feature = "copy-button")]
-    Story { key: "micro-interactions/copy-button", unit: "copy-button", category: "micro-interactions", name: "Copy Button", render: copy_button::story },
+    Story {
+        key: "micro-interactions/copy-button",
+        unit: "copy-button",
+        category: "micro-interactions",
+        name: "Copy Button",
+        render: copy_button::story,
+    },
     #[cfg(feature = "text-morph")]
-    Story { key: "micro-interactions/text-morph", unit: "text-morph", category: "micro-interactions", name: "Text Morph", render: text_morph::story },
+    Story {
+        key: "micro-interactions/text-morph",
+        unit: "text-morph",
+        category: "micro-interactions",
+        name: "Text Morph",
+        render: text_morph::story,
+    },
     #[cfg(feature = "follow-button")]
-    Story { key: "micro-interactions/follow-button", unit: "follow-button", category: "micro-interactions", name: "Follow Button", render: follow_button::story },
+    Story {
+        key: "micro-interactions/follow-button",
+        unit: "follow-button",
+        category: "micro-interactions",
+        name: "Follow Button",
+        render: follow_button::story,
+    },
     #[cfg(feature = "star-rating")]
-    Story { key: "micro-interactions/star-rating", unit: "star-rating", category: "micro-interactions", name: "Star Rating", render: star_rating::story },
+    Story {
+        key: "micro-interactions/star-rating",
+        unit: "star-rating",
+        category: "micro-interactions",
+        name: "Star Rating",
+        render: star_rating::story,
+    },
     #[cfg(feature = "add-to-cart")]
-    Story { key: "micro-interactions/add-to-cart", unit: "add-to-cart", category: "micro-interactions", name: "Add to Cart", render: add_to_cart::story },
+    Story {
+        key: "micro-interactions/add-to-cart",
+        unit: "add-to-cart",
+        category: "micro-interactions",
+        name: "Add to Cart",
+        render: add_to_cart::story,
+    },
     #[cfg(feature = "delete-button")]
-    Story { key: "micro-interactions/delete-button", unit: "delete-button", category: "micro-interactions", name: "Delete Button", render: delete_button::story },
+    Story {
+        key: "micro-interactions/delete-button",
+        unit: "delete-button",
+        category: "micro-interactions",
+        name: "Delete Button",
+        render: delete_button::story,
+    },
     #[cfg(feature = "download-button")]
-    Story { key: "micro-interactions/download-button", unit: "download-button", category: "micro-interactions", name: "Download Button", render: download_button::story },
+    Story {
+        key: "micro-interactions/download-button",
+        unit: "download-button",
+        category: "micro-interactions",
+        name: "Download Button",
+        render: download_button::story,
+    },
     #[cfg(feature = "send-button")]
-    Story { key: "micro-interactions/send-button", unit: "send-button", category: "micro-interactions", name: "Send Button", render: send_button::story },
+    Story {
+        key: "micro-interactions/send-button",
+        unit: "send-button",
+        category: "micro-interactions",
+        name: "Send Button",
+        render: send_button::story,
+    },
     #[cfg(feature = "refresh-button")]
-    Story { key: "micro-interactions/refresh-button", unit: "refresh-button", category: "micro-interactions", name: "Refresh Button", render: refresh_button::story },
+    Story {
+        key: "micro-interactions/refresh-button",
+        unit: "refresh-button",
+        category: "micro-interactions",
+        name: "Refresh Button",
+        render: refresh_button::story,
+    },
     #[cfg(feature = "message-status")]
-    Story { key: "micro-interactions/message-status", unit: "message-status", category: "micro-interactions", name: "Message Status", render: message_status::story },
+    Story {
+        key: "micro-interactions/message-status",
+        unit: "message-status",
+        category: "micro-interactions",
+        name: "Message Status",
+        render: message_status::story,
+    },
     #[cfg(feature = "notification-bell")]
-    Story { key: "micro-interactions/notification-bell", unit: "notification-bell", category: "micro-interactions", name: "Notification Bell", render: notification_bell::story },
+    Story {
+        key: "micro-interactions/notification-bell",
+        unit: "notification-bell",
+        category: "micro-interactions",
+        name: "Notification Bell",
+        render: notification_bell::story,
+    },
     #[cfg(feature = "reaction-picker")]
-    Story { key: "micro-interactions/reaction-picker", unit: "reaction-picker", category: "micro-interactions", name: "Reaction Picker", render: reaction_picker::story },
+    Story {
+        key: "micro-interactions/reaction-picker",
+        unit: "reaction-picker",
+        category: "micro-interactions",
+        name: "Reaction Picker",
+        render: reaction_picker::story,
+    },
     #[cfg(feature = "share-button")]
-    Story { key: "micro-interactions/share-button", unit: "share-button", category: "micro-interactions", name: "Share Button", render: share_button::story },
+    Story {
+        key: "micro-interactions/share-button",
+        unit: "share-button",
+        category: "micro-interactions",
+        name: "Share Button",
+        render: share_button::story,
+    },
     #[cfg(feature = "mute-toggle")]
-    Story { key: "micro-interactions/mute-toggle", unit: "mute-toggle", category: "micro-interactions", name: "Mute Toggle", render: mute_toggle::story },
+    Story {
+        key: "micro-interactions/mute-toggle",
+        unit: "mute-toggle",
+        category: "micro-interactions",
+        name: "Mute Toggle",
+        render: mute_toggle::story,
+    },
     #[cfg(feature = "lock-toggle")]
-    Story { key: "micro-interactions/lock-toggle", unit: "lock-toggle", category: "micro-interactions", name: "Lock Toggle", render: lock_toggle::story },
+    Story {
+        key: "micro-interactions/lock-toggle",
+        unit: "lock-toggle",
+        category: "micro-interactions",
+        name: "Lock Toggle",
+        render: lock_toggle::story,
+    },
     #[cfg(feature = "poll-vote")]
-    Story { key: "micro-interactions/poll-vote", unit: "poll-vote", category: "micro-interactions", name: "Poll Vote", render: poll_vote::story },
+    Story {
+        key: "micro-interactions/poll-vote",
+        unit: "poll-vote",
+        category: "micro-interactions",
+        name: "Poll Vote",
+        render: poll_vote::story,
+    },
     #[cfg(feature = "status-icon")]
-    Story { key: "micro-interactions/status-icon", unit: "status-icon", category: "micro-interactions", name: "Status Icon", render: status_icon::story },
+    Story {
+        key: "micro-interactions/status-icon",
+        unit: "status-icon",
+        category: "micro-interactions",
+        name: "Status Icon",
+        render: status_icon::story,
+    },
     #[cfg(feature = "confetti")]
-    Story { key: "micro-interactions/confetti", unit: "confetti", category: "micro-interactions", name: "Confetti", render: confetti::story },
+    Story {
+        key: "micro-interactions/confetti",
+        unit: "confetti",
+        category: "micro-interactions",
+        name: "Confetti",
+        render: confetti::story,
+    },
     #[cfg(feature = "click-burst")]
-    Story { key: "micro-interactions/click-burst", unit: "click-burst", category: "micro-interactions", name: "Click Burst", render: click_burst::story },
+    Story {
+        key: "micro-interactions/click-burst",
+        unit: "click-burst",
+        category: "micro-interactions",
+        name: "Click Burst",
+        render: click_burst::story,
+    },
     #[cfg(feature = "clap-button")]
-    Story { key: "micro-interactions/clap-button", unit: "clap-button", category: "micro-interactions", name: "Clap Button", render: clap_button::story },
+    Story {
+        key: "micro-interactions/clap-button",
+        unit: "clap-button",
+        category: "micro-interactions",
+        name: "Clap Button",
+        render: clap_button::story,
+    },
     #[cfg(feature = "password-reveal")]
-    Story { key: "micro-interactions/password-reveal", unit: "password-reveal", category: "micro-interactions", name: "Password Reveal", render: password_reveal::story },
+    Story {
+        key: "micro-interactions/password-reveal",
+        unit: "password-reveal",
+        category: "micro-interactions",
+        name: "Password Reveal",
+        render: password_reveal::story,
+    },
     #[cfg(feature = "task-check")]
-    Story { key: "micro-interactions/task-check", unit: "task-check", category: "micro-interactions", name: "Task Check", render: task_check::story },
+    Story {
+        key: "micro-interactions/task-check",
+        unit: "task-check",
+        category: "micro-interactions",
+        name: "Task Check",
+        render: task_check::story,
+    },
     #[cfg(feature = "resend-button")]
-    Story { key: "micro-interactions/resend-button", unit: "resend-button", category: "micro-interactions", name: "Resend Button", render: resend_button::story },
+    Story {
+        key: "micro-interactions/resend-button",
+        unit: "resend-button",
+        category: "micro-interactions",
+        name: "Resend Button",
+        render: resend_button::story,
+    },
     #[cfg(feature = "pin-button")]
-    Story { key: "micro-interactions/pin-button", unit: "pin-button", category: "micro-interactions", name: "Pin Button", render: pin_button::story },
+    Story {
+        key: "micro-interactions/pin-button",
+        unit: "pin-button",
+        category: "micro-interactions",
+        name: "Pin Button",
+        render: pin_button::story,
+    },
     #[cfg(feature = "back-to-top")]
-    Story { key: "micro-interactions/back-to-top", unit: "back-to-top", category: "micro-interactions", name: "Back To Top", render: back_to_top::story },
+    Story {
+        key: "micro-interactions/back-to-top",
+        unit: "back-to-top",
+        category: "micro-interactions",
+        name: "Back To Top",
+        render: back_to_top::story,
+    },
     #[cfg(feature = "sounds")]
-    Story { key: "sounds/sound-kit", unit: "sounds", category: "sounds", name: "Sound Kit", render: sound_kit::story },
+    Story {
+        key: "sounds/sound-kit",
+        unit: "sounds",
+        category: "sounds",
+        name: "Sound Kit",
+        render: sound_kit::story,
+    },
     #[cfg(feature = "voice-orb")]
-    Story { key: "agents/voice-orb", unit: "voice-orb", category: "agents", name: "Voice Orb", render: voice_orb::story },
+    Story {
+        key: "agents/voice-orb",
+        unit: "voice-orb",
+        category: "agents",
+        name: "Voice Orb",
+        render: voice_orb::story,
+    },
     #[cfg(feature = "voice-note")]
-    Story { key: "agents/voice-note", unit: "voice-note", category: "agents", name: "Voice Note", render: voice_note::story },
+    Story {
+        key: "agents/voice-note",
+        unit: "voice-note",
+        category: "agents",
+        name: "Voice Note",
+        render: voice_note::story,
+    },
     #[cfg(feature = "context-meter")]
-    Story { key: "agents/context-meter", unit: "context-meter", category: "agents", name: "Context Meter", render: context_meter::story },
+    Story {
+        key: "agents/context-meter",
+        unit: "context-meter",
+        category: "agents",
+        name: "Context Meter",
+        render: context_meter::story,
+    },
     #[cfg(feature = "message-bubble")]
-    Story { key: "agents/message-bubble", unit: "message-bubble", category: "agents", name: "Animated Surfaces", render: message_bubble::story },
+    Story {
+        key: "agents/message-bubble",
+        unit: "message-bubble",
+        category: "agents",
+        name: "Animated Surfaces",
+        render: message_bubble::story,
+    },
     #[cfg(feature = "message-bubble")]
-    Story { key: "agents/message-bubble-avatars", unit: "message-bubble", category: "agents", name: "With Avatars", render: message_bubble_avatars::story },
+    Story {
+        key: "agents/message-bubble-avatars",
+        unit: "message-bubble",
+        category: "agents",
+        name: "With Avatars",
+        render: message_bubble_avatars::story,
+    },
     #[cfg(feature = "message-bubble")]
-    Story { key: "agents/message-bubble-collapsible", unit: "message-bubble", category: "agents", name: "Show More", render: message_bubble_collapsible::story },
+    Story {
+        key: "agents/message-bubble-collapsible",
+        unit: "message-bubble",
+        category: "agents",
+        name: "Show More",
+        render: message_bubble_collapsible::story,
+    },
     #[cfg(feature = "message")]
-    Story { key: "agents/message", unit: "message", category: "agents", name: "Message", render: message::story },
+    Story {
+        key: "agents/message",
+        unit: "message",
+        category: "agents",
+        name: "Message",
+        render: message::story,
+    },
     #[cfg(feature = "message-scroller")]
-    Story { key: "agents/message-scroller", unit: "message-scroller", category: "agents", name: "Message Scroller", render: message_scroller::story },
+    Story {
+        key: "agents/message-scroller",
+        unit: "message-scroller",
+        category: "agents",
+        name: "Message Scroller",
+        render: message_scroller::story,
+    },
     #[cfg(feature = "prompt-input")]
-    Story { key: "agents/prompt-input", unit: "prompt-input", category: "agents", name: "Prompt Input", render: prompt_input::story },
+    Story {
+        key: "agents/prompt-input",
+        unit: "prompt-input",
+        category: "agents",
+        name: "Prompt Input",
+        render: prompt_input::story,
+    },
     #[cfg(feature = "todo-list")]
-    Story { key: "agents/todo-list", unit: "todo-list", category: "agents", name: "Todo List", render: todo_list::story },
+    Story {
+        key: "agents/todo-list",
+        unit: "todo-list",
+        category: "agents",
+        name: "Todo List",
+        render: todo_list::story,
+    },
     #[cfg(feature = "code-block")]
-    Story { key: "agents/code-block", unit: "code-block", category: "agents", name: "Code Block", render: code_block::story },
+    Story {
+        key: "agents/code-block",
+        unit: "code-block",
+        category: "agents",
+        name: "Code Block",
+        render: code_block::story,
+    },
     #[cfg(feature = "approval-card")]
-    Story { key: "agents/approval-card-question", unit: "approval-card", category: "agents", name: "Questions", render: approval_card_question::story },
+    Story {
+        key: "agents/approval-card-question",
+        unit: "approval-card",
+        category: "agents",
+        name: "Questions",
+        render: approval_card_question::story,
+    },
     #[cfg(feature = "approval-card")]
-    Story { key: "agents/approval-card-review", unit: "approval-card", category: "agents", name: "Review and Approve", render: approval_card_review::story },
+    Story {
+        key: "agents/approval-card-review",
+        unit: "approval-card",
+        category: "agents",
+        name: "Review and Approve",
+        render: approval_card_review::story,
+    },
     #[cfg(feature = "file-diff")]
-    Story { key: "agents/file-diff", unit: "file-diff", category: "agents", name: "File Diff", render: file_diff::story },
+    Story {
+        key: "agents/file-diff",
+        unit: "file-diff",
+        category: "agents",
+        name: "File Diff",
+        render: file_diff::story,
+    },
     #[cfg(feature = "tool-result")]
-    Story { key: "agents/tool-result-terminal", unit: "tool-result", category: "agents", name: "Terminal Output", render: tool_result_terminal::story },
+    Story {
+        key: "agents/tool-result-terminal",
+        unit: "tool-result",
+        category: "agents",
+        name: "Terminal Output",
+        render: tool_result_terminal::story,
+    },
     #[cfg(feature = "tool-result")]
-    Story { key: "agents/tool-result-request", unit: "tool-result", category: "agents", name: "Request Result", render: tool_result_request::story },
+    Story {
+        key: "agents/tool-result-request",
+        unit: "tool-result",
+        category: "agents",
+        name: "Request Result",
+        render: tool_result_request::story,
+    },
     #[cfg(feature = "streaming-response")]
-    Story { key: "agents/streaming-response", unit: "streaming-response", category: "agents", name: "Streaming Response", render: streaming_response::story },
+    Story {
+        key: "agents/streaming-response",
+        unit: "streaming-response",
+        category: "agents",
+        name: "Streaming Response",
+        render: streaming_response::story,
+    },
     #[cfg(feature = "image-generation")]
-    Story { key: "agents/image-generation", unit: "image-generation", category: "agents", name: "Image Generation", render: image_generation::story },
+    Story {
+        key: "agents/image-generation",
+        unit: "image-generation",
+        category: "agents",
+        name: "Image Generation",
+        render: image_generation::story,
+    },
     #[cfg(feature = "tool-approval")]
-    Story { key: "agents/tool-approval", unit: "tool-approval", category: "agents", name: "Tool Approval", render: tool_approval::story },
+    Story {
+        key: "agents/tool-approval",
+        unit: "tool-approval",
+        category: "agents",
+        name: "Tool Approval",
+        render: tool_approval::story,
+    },
     #[cfg(feature = "citations")]
-    Story { key: "agents/citations", unit: "citations", category: "agents", name: "Citations", render: citations::story },
+    Story {
+        key: "agents/citations",
+        unit: "citations",
+        category: "agents",
+        name: "Citations",
+        render: citations::story,
+    },
     #[cfg(feature = "agent-activity")]
-    Story { key: "agents/agent-activity-text", unit: "agent-activity", category: "agents", name: "Streaming Text", render: agent_activity_text::story },
+    Story {
+        key: "agents/agent-activity-text",
+        unit: "agent-activity",
+        category: "agents",
+        name: "Streaming Text",
+        render: agent_activity_text::story,
+    },
     #[cfg(feature = "agent-activity")]
-    Story { key: "agents/agent-activity-steps", unit: "agent-activity", category: "agents", name: "Reasoning Steps", render: agent_activity_steps::story },
+    Story {
+        key: "agents/agent-activity-steps",
+        unit: "agent-activity",
+        category: "agents",
+        name: "Reasoning Steps",
+        render: agent_activity_steps::story,
+    },
     #[cfg(feature = "agent-activity")]
-    Story { key: "agents/agent-activity-search", unit: "agent-activity", category: "agents", name: "Web Search", render: agent_activity_search::story },
+    Story {
+        key: "agents/agent-activity-search",
+        unit: "agent-activity",
+        category: "agents",
+        name: "Web Search",
+        render: agent_activity_search::story,
+    },
     #[cfg(feature = "agent-activity")]
-    Story { key: "agents/agent-activity-tools", unit: "agent-activity", category: "agents", name: "Tool Calls", render: agent_activity_tools::story },
+    Story {
+        key: "agents/agent-activity-tools",
+        unit: "agent-activity",
+        category: "agents",
+        name: "Tool Calls",
+        render: agent_activity_tools::story,
+    },
     #[cfg(feature = "agent-activity")]
-    Story { key: "agents/agent-activity-mixed", unit: "agent-activity", category: "agents", name: "Mixed Activity", render: agent_activity_mixed::story },
+    Story {
+        key: "agents/agent-activity-mixed",
+        unit: "agent-activity",
+        category: "agents",
+        name: "Mixed Activity",
+        render: agent_activity_mixed::story,
+    },
     #[cfg(feature = "agent-activity")]
-    Story { key: "agents/agent-trace", unit: "agent-activity", category: "agents", name: "Agent Trace", render: agent_trace::story },
+    Story {
+        key: "agents/agent-trace",
+        unit: "agent-activity",
+        category: "agents",
+        name: "Agent Trace",
+        render: agent_trace::story,
+    },
     #[cfg(feature = "loading-states")]
-    Story { key: "agents/reasoning-text", unit: "loading-states", category: "agents", name: "Reasoning Text", render: reasoning_text::story },
+    Story {
+        key: "agents/reasoning-text",
+        unit: "loading-states",
+        category: "agents",
+        name: "Reasoning Text",
+        render: reasoning_text::story,
+    },
     #[cfg(feature = "loading-states")]
-    Story { key: "agents/thinking-shimmer", unit: "loading-states", category: "agents", name: "Thinking Shimmer", render: thinking_shimmer::story },
+    Story {
+        key: "agents/thinking-shimmer",
+        unit: "loading-states",
+        category: "agents",
+        name: "Thinking Shimmer",
+        render: thinking_shimmer::story,
+    },
     #[cfg(feature = "loading-states")]
-    Story { key: "agents/agent-progress", unit: "loading-states", category: "agents", name: "Agent Progress", render: agent_progress::story },
+    Story {
+        key: "agents/agent-progress",
+        unit: "loading-states",
+        category: "agents",
+        name: "Agent Progress",
+        render: agent_progress::story,
+    },
     #[cfg(feature = "ai-sidebar")]
-    Story { key: "agents/ai-sidebar", unit: "ai-sidebar", category: "agents", name: "AI Sidebar", render: ai_sidebar::story },
+    Story {
+        key: "agents/ai-sidebar",
+        unit: "ai-sidebar",
+        category: "agents",
+        name: "AI Sidebar",
+        render: ai_sidebar::story,
+    },
     #[cfg(feature = "chat-app")]
-    Story { key: "agents/chat-app", unit: "chat-app", category: "agents", name: "Chat App", render: chat_app::story },
+    Story {
+        key: "agents/chat-app",
+        unit: "chat-app",
+        category: "agents",
+        name: "Chat App",
+        render: chat_app::story,
+    },
     #[cfg(feature = "infinite-masonry")]
-    Story { key: "blocks/infinite-masonry", unit: "infinite-masonry", category: "blocks", name: "Infinite Masonry", render: infinite_masonry::story },
+    Story {
+        key: "blocks/infinite-masonry",
+        unit: "infinite-masonry",
+        category: "blocks",
+        name: "Infinite Masonry",
+        render: infinite_masonry::story,
+    },
     #[cfg(feature = "notification-stack")]
-    Story { key: "blocks/notification-stack", unit: "notification-stack", category: "blocks", name: "Notification Stack", render: notification_stack::story },
+    Story {
+        key: "blocks/notification-stack",
+        unit: "notification-stack",
+        category: "blocks",
+        name: "Notification Stack",
+        render: notification_stack::story,
+    },
     #[cfg(feature = "project-folder")]
-    Story { key: "blocks/project-folder", unit: "project-folder", category: "blocks", name: "Project Folder", render: project_folder::story },
+    Story {
+        key: "blocks/project-folder",
+        unit: "project-folder",
+        category: "blocks",
+        name: "Project Folder",
+        render: project_folder::story,
+    },
     #[cfg(feature = "card-folder")]
-    Story { key: "blocks/card-folder", unit: "card-folder", category: "blocks", name: "Card Folder", render: card_folder::story },
+    Story {
+        key: "blocks/card-folder",
+        unit: "card-folder",
+        category: "blocks",
+        name: "Card Folder",
+        render: card_folder::story,
+    },
     #[cfg(feature = "knockout-bracket")]
-    Story { key: "blocks/knockout-wheel", unit: "knockout-bracket", category: "blocks", name: "Knockout Wheel", render: knockout_wheel::story },
+    Story {
+        key: "blocks/knockout-wheel",
+        unit: "knockout-bracket",
+        category: "blocks",
+        name: "Knockout Wheel",
+        render: knockout_wheel::story,
+    },
     #[cfg(feature = "knockout-bracket")]
-    Story { key: "blocks/knockout-bracket", unit: "knockout-bracket", category: "blocks", name: "Knockout Bracket", render: knockout_bracket::story },
+    Story {
+        key: "blocks/knockout-bracket",
+        unit: "knockout-bracket",
+        category: "blocks",
+        name: "Knockout Bracket",
+        render: knockout_bracket::story,
+    },
     #[cfg(feature = "availability-scheduler")]
-    Story { key: "blocks/availability-scheduler", unit: "availability-scheduler", category: "blocks", name: "Availability Scheduler", render: availability_scheduler::story },
+    Story {
+        key: "blocks/availability-scheduler",
+        unit: "availability-scheduler",
+        category: "blocks",
+        name: "Availability Scheduler",
+        render: availability_scheduler::story,
+    },
     #[cfg(feature = "flight-seat-map")]
-    Story { key: "blocks/flight-seat-map", unit: "flight-seat-map", category: "blocks", name: "Flight Seat Map", render: flight_seat_map::story },
+    Story {
+        key: "blocks/flight-seat-map",
+        unit: "flight-seat-map",
+        category: "blocks",
+        name: "Flight Seat Map",
+        render: flight_seat_map::story,
+    },
     #[cfg(feature = "swap")]
-    Story { key: "blocks/swap", unit: "swap", category: "blocks", name: "Multi-chain Swap", render: swap::story },
+    Story {
+        key: "blocks/swap",
+        unit: "swap",
+        category: "blocks",
+        name: "Multi-chain Swap",
+        render: swap::story,
+    },
     #[cfg(feature = "dynamic-island")]
-    Story { key: "blocks/dynamic-island", unit: "dynamic-island", category: "blocks", name: "Dynamic Island", render: dynamic_island::story },
+    Story {
+        key: "blocks/dynamic-island",
+        unit: "dynamic-island",
+        category: "blocks",
+        name: "Dynamic Island",
+        render: dynamic_island::story,
+    },
     #[cfg(feature = "command-palette")]
-    Story { key: "blocks/command-palette", unit: "command-palette", category: "blocks", name: "Command Palette", render: command_palette::story },
+    Story {
+        key: "blocks/command-palette",
+        unit: "command-palette",
+        category: "blocks",
+        name: "Command Palette",
+        render: command_palette::story,
+    },
     #[cfg(feature = "morphing-search")]
-    Story { key: "blocks/morphing-search-chips", unit: "morphing-search", category: "blocks", name: "Chip Search", render: morphing_search_chips::story },
+    Story {
+        key: "blocks/morphing-search-chips",
+        unit: "morphing-search",
+        category: "blocks",
+        name: "Chip Search",
+        render: morphing_search_chips::story,
+    },
     #[cfg(feature = "morphing-search")]
-    Story { key: "blocks/morphing-search", unit: "morphing-search", category: "blocks", name: "Morphing Search", render: morphing_search::story },
+    Story {
+        key: "blocks/morphing-search",
+        unit: "morphing-search",
+        category: "blocks",
+        name: "Morphing Search",
+        render: morphing_search::story,
+    },
     #[cfg(feature = "expandable-action-bar")]
-    Story { key: "blocks/expandable-action-bar", unit: "expandable-action-bar", category: "blocks", name: "Expandable Action Bar", render: expandable_action_bar::story },
+    Story {
+        key: "blocks/expandable-action-bar",
+        unit: "expandable-action-bar",
+        category: "blocks",
+        name: "Expandable Action Bar",
+        render: expandable_action_bar::story,
+    },
     #[cfg(feature = "overflow-actions")]
-    Story { key: "blocks/overflow-actions", unit: "overflow-actions", category: "blocks", name: "Overflow Actions", render: overflow_actions::story },
+    Story {
+        key: "blocks/overflow-actions",
+        unit: "overflow-actions",
+        category: "blocks",
+        name: "Overflow Actions",
+        render: overflow_actions::story,
+    },
     #[cfg(feature = "expandable-tabs")]
-    Story { key: "blocks/expandable-tabs", unit: "expandable-tabs", category: "blocks", name: "Expandable Tabs", render: expandable_tabs::story },
+    Story {
+        key: "blocks/expandable-tabs",
+        unit: "expandable-tabs",
+        category: "blocks",
+        name: "Expandable Tabs",
+        render: expandable_tabs::story,
+    },
     #[cfg(feature = "morphing-tabs")]
-    Story { key: "blocks/morphing-tabs", unit: "morphing-tabs", category: "blocks", name: "Morphing Tabs", render: morphing_tabs::story },
+    Story {
+        key: "blocks/morphing-tabs",
+        unit: "morphing-tabs",
+        category: "blocks",
+        name: "Morphing Tabs",
+        render: morphing_tabs::story,
+    },
     #[cfg(feature = "swipe-deck")]
-    Story { key: "blocks/swipe-deck", unit: "swipe-deck", category: "blocks", name: "Swipe Deck", render: swipe_deck::story },
+    Story {
+        key: "blocks/swipe-deck",
+        unit: "swipe-deck",
+        category: "blocks",
+        name: "Swipe Deck",
+        render: swipe_deck::story,
+    },
     #[cfg(feature = "swipeable-list")]
-    Story { key: "blocks/swipeable-list", unit: "swipeable-list", category: "blocks", name: "Swipeable List", render: swipeable_list::story },
+    Story {
+        key: "blocks/swipeable-list",
+        unit: "swipeable-list",
+        category: "blocks",
+        name: "Swipeable List",
+        render: swipeable_list::story,
+    },
     #[cfg(feature = "file-upload")]
-    Story { key: "blocks/attachment-upload", unit: "file-upload", category: "blocks", name: "Attachment Upload", render: attachment_upload::story },
+    Story {
+        key: "blocks/attachment-upload",
+        unit: "file-upload",
+        category: "blocks",
+        name: "Attachment Upload",
+        render: attachment_upload::story,
+    },
     #[cfg(feature = "file-upload")]
-    Story { key: "blocks/file-upload", unit: "file-upload", category: "blocks", name: "Upload Queue", render: file_upload::story },
+    Story {
+        key: "blocks/file-upload",
+        unit: "file-upload",
+        category: "blocks",
+        name: "Upload Queue",
+        render: file_upload::story,
+    },
     #[cfg(feature = "prediction-market")]
-    Story { key: "blocks/prediction-market-card", unit: "prediction-market", category: "blocks", name: "Market Cards", render: prediction_market_card::story },
+    Story {
+        key: "blocks/prediction-market-card",
+        unit: "prediction-market",
+        category: "blocks",
+        name: "Market Cards",
+        render: prediction_market_card::story,
+    },
     #[cfg(feature = "prediction-market")]
-    Story { key: "blocks/prediction-market", unit: "prediction-market", category: "blocks", name: "Trade Ticket", render: prediction_market::story },
+    Story {
+        key: "blocks/prediction-market",
+        unit: "prediction-market",
+        category: "blocks",
+        name: "Trade Ticket",
+        render: prediction_market::story,
+    },
     #[cfg(feature = "wallet-card")]
-    Story { key: "blocks/wallet-card", unit: "wallet-card", category: "blocks", name: "Wallet Card", render: wallet_card::story },
+    Story {
+        key: "blocks/wallet-card",
+        unit: "wallet-card",
+        category: "blocks",
+        name: "Wallet Card",
+        render: wallet_card::story,
+    },
     #[cfg(feature = "otp-input")]
-    Story { key: "blocks/otp-input", unit: "otp-input", category: "blocks", name: "OTP Input", render: otp_input::story },
+    Story {
+        key: "blocks/otp-input",
+        unit: "otp-input",
+        category: "blocks",
+        name: "OTP Input",
+        render: otp_input::story,
+    },
     #[cfg(feature = "signup-form")]
-    Story { key: "blocks/signup-form", unit: "signup-form", category: "blocks", name: "Sign Up Form", render: signup_form::story },
+    Story {
+        key: "blocks/signup-form",
+        unit: "signup-form",
+        category: "blocks",
+        name: "Sign Up Form",
+        render: signup_form::story,
+    },
     #[cfg(feature = "card-dealer")]
-    Story { key: "blocks/card-dealer", unit: "card-dealer", category: "blocks", name: "Card Dealer", render: card_dealer::story },
+    Story {
+        key: "blocks/card-dealer",
+        unit: "card-dealer",
+        category: "blocks",
+        name: "Card Dealer",
+        render: card_dealer::story,
+    },
     #[cfg(feature = "bloom-menu")]
-    Story { key: "blocks/bloom-menu", unit: "bloom-menu", category: "blocks", name: "Bloom Menu", render: bloom_menu::story },
+    Story {
+        key: "blocks/bloom-menu",
+        unit: "bloom-menu",
+        category: "blocks",
+        name: "Bloom Menu",
+        render: bloom_menu::story,
+    },
     #[cfg(feature = "liquid-action-menu")]
-    Story { key: "blocks/liquid-action-menu", unit: "liquid-action-menu", category: "blocks", name: "Liquid Action Menu", render: liquid_action_menu::story },
+    Story {
+        key: "blocks/liquid-action-menu",
+        unit: "liquid-action-menu",
+        category: "blocks",
+        name: "Liquid Action Menu",
+        render: liquid_action_menu::story,
+    },
     #[cfg(feature = "feedback-widget")]
-    Story { key: "blocks/feedback-widget", unit: "feedback-widget", category: "blocks", name: "Feedback Widget", render: feedback_widget::story },
+    Story {
+        key: "blocks/feedback-widget",
+        unit: "feedback-widget",
+        category: "blocks",
+        name: "Feedback Widget",
+        render: feedback_widget::story,
+    },
     #[cfg(feature = "not-found")]
-    Story { key: "blocks/not-found-glitch", unit: "not-found", category: "blocks", name: "Glitch", render: not_found_glitch::story },
+    Story {
+        key: "blocks/not-found-glitch",
+        unit: "not-found",
+        category: "blocks",
+        name: "Glitch",
+        render: not_found_glitch::story,
+    },
     #[cfg(feature = "not-found")]
-    Story { key: "blocks/not-found-magnetic", unit: "not-found", category: "blocks", name: "Magnetic", render: not_found_magnetic::story },
+    Story {
+        key: "blocks/not-found-magnetic",
+        unit: "not-found",
+        category: "blocks",
+        name: "Magnetic",
+        render: not_found_magnetic::story,
+    },
     #[cfg(feature = "not-found")]
-    Story { key: "blocks/not-found-spotlight", unit: "not-found", category: "blocks", name: "Spotlight", render: not_found_spotlight::story },
+    Story {
+        key: "blocks/not-found-spotlight",
+        unit: "not-found",
+        category: "blocks",
+        name: "Spotlight",
+        render: not_found_spotlight::story,
+    },
     #[cfg(feature = "not-found")]
-    Story { key: "blocks/not-found-stacked", unit: "not-found", category: "blocks", name: "Stacked", render: not_found_stacked::story },
+    Story {
+        key: "blocks/not-found-stacked",
+        unit: "not-found",
+        category: "blocks",
+        name: "Stacked",
+        render: not_found_stacked::story,
+    },
     #[cfg(feature = "not-found")]
-    Story { key: "blocks/not-found-terminal", unit: "not-found", category: "blocks", name: "Terminal", render: not_found_terminal::story },
+    Story {
+        key: "blocks/not-found-terminal",
+        unit: "not-found",
+        category: "blocks",
+        name: "Terminal",
+        render: not_found_terminal::story,
+    },
 ];

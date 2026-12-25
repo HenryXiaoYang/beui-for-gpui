@@ -6,12 +6,12 @@
 mod compositor;
 
 use super::{atlas::MetalAtlas, layout::*};
-use compositor::Compositor;
 use anyhow::{Context as _, Result};
 use block2::RcBlock;
+use compositor::Compositor;
 use gpui::{
-    AtlasTextureId, Bounds, ContentMask, DevicePixels, PaintSurface, PaintedPath, PrimitiveBatch,
-    MonochromeSprite, PolychromeSprite, Quad, ScaledPixels, Scene, Shadow, Size, Underline,
+    AtlasTextureId, Bounds, ContentMask, DevicePixels, MonochromeSprite, PaintSurface, PaintedPath,
+    PolychromeSprite, PrimitiveBatch, Quad, ScaledPixels, Scene, Shadow, Size, Underline,
     quad_depth, quad_depth_scale, size,
 };
 #[cfg(feature = "test-support")]
@@ -24,23 +24,24 @@ use objc2_core_video::{
     CVPixelBufferGetWidthOfPlane, kCVPixelFormatType_420YpCbCr8BiPlanarFullRange, kCVReturnSuccess,
 };
 use objc2_foundation::{NSRange, NSString};
-#[cfg(target_os = "macos")]
-use objc2_metal::MTLCopyAllDevices;
 use objc2_metal::{
     MTLBlendFactor, MTLBlendOperation, MTLBuffer, MTLClearColor, MTLCommandBuffer,
-    MTLCommandEncoder, MTLCommandQueue, MTLCompareFunction, MTLCreateSystemDefaultDevice,
-    MTLDepthStencilDescriptor, MTLDepthStencilState, MTLDevice, MTLDrawable, MTLGPUFamily,
-    MTLLibrary, MTLLoadAction, MTLPixelFormat, MTLPrimitiveType, MTLRenderCommandEncoder,
-    MTLRenderPassDescriptor, MTLRenderPipelineDescriptor, MTLRenderPipelineState,
-    MTLResourceOptions, MTLStorageMode, MTLStoreAction, MTLTexture, MTLTextureDescriptor,
-    MTLTextureUsage, MTLViewport,
+    MTLCommandEncoder, MTLCommandQueue, MTLCompareFunction, MTLDepthStencilDescriptor,
+    MTLDepthStencilState, MTLDevice, MTLDrawable, MTLGPUFamily, MTLLibrary, MTLLoadAction,
+    MTLPixelFormat, MTLPrimitiveType, MTLRenderCommandEncoder, MTLRenderPassDescriptor,
+    MTLRenderPipelineDescriptor, MTLRenderPipelineState, MTLResourceOptions, MTLStorageMode,
+    MTLStoreAction, MTLTexture, MTLTextureDescriptor, MTLTextureUsage, MTLViewport,
 };
 #[cfg(feature = "test-support")]
 use objc2_metal::{MTLBlitCommandEncoder, MTLOrigin, MTLRegion, MTLSize};
+#[cfg(feature = "test-support")]
+use objc2_metal::{MTLCopyAllDevices, MTLCreateSystemDefaultDevice};
 use objc2_quartz_core::{CAMetalDrawable, CAMetalLayer};
 use parking_lot::Mutex;
 
-use std::{cell::Cell, collections::HashMap, mem, mem::MaybeUninit, ops::Range, ptr, slice, sync::Arc};
+use std::{
+    cell::Cell, collections::HashMap, mem, mem::MaybeUninit, ops::Range, ptr, slice, sync::Arc,
+};
 
 const SHADERS_METALLIB: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/shaders.metallib"));
 /// Metal requires the offset a buffer is bound at to be 256-byte aligned.
@@ -142,7 +143,9 @@ impl MetalRenderer {
     /// Creates a renderer that draws to the layer of an existing GPUI window. The window keeps
     /// configuring the layer: its size, opacity, color space and presentation mode.
     pub fn for_window_layer(layer: Retained<CAMetalLayer>) -> Result<Self> {
-        let device = layer.device().context("the window's layer has no Metal device")?;
+        let device = layer
+            .device()
+            .context("the window's layer has no Metal device")?;
         let opaque = layer.isOpaque();
         Self::new_internal(device, Some(layer), opaque, Default::default())
     }
@@ -157,7 +160,7 @@ impl MetalRenderer {
         Self::new_internal(device, None, true, instance_buffer_pool)
     }
 
-    #[cfg(target_os = "macos")]
+    #[cfg(feature = "test-support")]
     fn create_device() -> Result<Retained<ProtocolObject<dyn MTLDevice>>> {
         // Prefer low‐power integrated GPUs on Intel Mac. On Apple
         // Silicon, there is only ever one GPU, so this is equivalent to
@@ -177,11 +180,7 @@ impl MetalRenderer {
         }
     }
 
-    #[cfg(target_os = "ios")]
-    fn create_device() -> Result<Retained<ProtocolObject<dyn MTLDevice>>> {
-        Self::system_default_device()
-    }
-
+    #[cfg(feature = "test-support")]
     fn system_default_device() -> Result<Retained<ProtocolObject<dyn MTLDevice>>> {
         MTLCreateSystemDefaultDevice().context("accessing a compatible Metal device")
     }
@@ -601,8 +600,10 @@ impl MetalRenderer {
                 scene.surfaces.len(),
             )
         })?;
-        let viewport_size: Size<DevicePixels> =
-            size((texture.width() as i32).into(), (texture.height() as i32).into());
+        let viewport_size: Size<DevicePixels> = size(
+            (texture.width() as i32).into(),
+            (texture.height() as i32).into(),
+        );
         let depth_texture = self.depth_texture_matching(texture)?;
         let command_encoder = new_command_encoder_for_texture(
             frame.command_buffer,
@@ -1569,9 +1570,7 @@ impl MetalHeadlessRenderer {
     pub fn new() -> Result<Self> {
         let instance_buffer_pool = Arc::new(Mutex::new(InstanceBufferPool::default()));
         let renderer = MetalRenderer::new_headless(instance_buffer_pool)?;
-        Ok(Self {
-            renderer,
-        })
+        Ok(Self { renderer })
     }
 }
 
@@ -1594,6 +1593,4 @@ impl gpui::PlatformHeadlessRenderer for MetalHeadlessRenderer {
     fn sprite_atlas(&self) -> Arc<dyn gpui::PlatformAtlas> {
         self.renderer.sprite_atlas().clone()
     }
-
 }
-

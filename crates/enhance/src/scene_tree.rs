@@ -15,9 +15,15 @@ use std::{collections::HashSet, rc::Rc};
 pub(crate) type Extent = [f32; 4];
 
 pub(crate) enum Item {
-    Primitives { scene: Scene, extent: Extent },
+    Primitives {
+        scene: Box<Scene>,
+        extent: Extent,
+    },
     Layer(Layer),
-    Shader { params: Rc<ShaderParams>, clip: Extent },
+    Shader {
+        params: Rc<ShaderParams>,
+        clip: Extent,
+    },
 }
 
 pub(crate) struct Layer {
@@ -78,7 +84,7 @@ impl OpenLayers {
             *all = union(all, &extent);
             add(scene);
         } else {
-            let mut scene = Scene::default();
+            let mut scene = Box::new(Scene::default());
             add(&mut scene);
             items.push(Item::Primitives { scene, extent });
         }
@@ -220,7 +226,10 @@ fn extent_of(bounds: &Bounds<ScaledPixels>) -> Extent {
     [x, y, x + w, y + h]
 }
 
-fn transformed(bounds: Bounds<ScaledPixels>, matrix: &TransformationMatrix) -> Bounds<ScaledPixels> {
+fn transformed(
+    bounds: Bounds<ScaledPixels>,
+    matrix: &TransformationMatrix,
+) -> Bounds<ScaledPixels> {
     if *matrix == TransformationMatrix::unit() {
         return bounds;
     }
@@ -248,19 +257,34 @@ pub(crate) fn is_empty(extent: &Extent) -> bool {
 }
 
 pub(crate) fn intersect(a: &Extent, b: &Extent) -> Extent {
-    [a[0].max(b[0]), a[1].max(b[1]), a[2].min(b[2]), a[3].min(b[3])]
+    [
+        a[0].max(b[0]),
+        a[1].max(b[1]),
+        a[2].min(b[2]),
+        a[3].min(b[3]),
+    ]
 }
 
 pub(crate) fn union(a: &Extent, b: &Extent) -> Extent {
     match (is_empty(a), is_empty(b)) {
         (true, _) => *b,
         (_, true) => *a,
-        _ => [a[0].min(b[0]), a[1].min(b[1]), a[2].max(b[2]), a[3].max(b[3])],
+        _ => [
+            a[0].min(b[0]),
+            a[1].min(b[1]),
+            a[2].max(b[2]),
+            a[3].max(b[3]),
+        ],
     }
 }
 
 fn dilate(extent: &Extent, by: f32) -> Extent {
-    [extent[0] - by, extent[1] - by, extent[2] + by, extent[3] + by]
+    [
+        extent[0] - by,
+        extent[1] - by,
+        extent[2] + by,
+        extent[3] + by,
+    ]
 }
 
 /// Everything the items paint, in the space they are painted in.
@@ -285,7 +309,12 @@ impl Layer {
         if is_empty(&content) {
             return content;
         }
-        let reach: f32 = self.params.filters.iter().map(|filter| filter.reach()).sum();
+        let reach: f32 = self
+            .params
+            .filters
+            .iter()
+            .map(|filter| filter.reach())
+            .sum();
         // One transparent pixel around the content antialiases its edges when it is transformed.
         dilate(&content, reach + 1.)
     }
@@ -297,7 +326,10 @@ impl Layer {
             let [x, y, w, h] = self.params.shape;
             source = union(&source, &[x, y, x + w, y + h]);
         }
-        intersect(&transform_extent(&self.params.transform, &source), &self.clip)
+        intersect(
+            &transform_extent(&self.params.transform, &source),
+            &self.clip,
+        )
     }
 
     pub fn is_invisible(&self) -> bool {

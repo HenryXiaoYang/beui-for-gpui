@@ -27,7 +27,9 @@ pub struct Story {
 
 /// What a story that nobody has ported shows.
 pub fn not_ported(key: &'static str) -> AnyElement {
-    div().child(format!("{key} is not ported")).into_any_element()
+    div()
+        .child(format!("{key} is not ported"))
+        .into_any_element()
 }
 
 fn story(key: &str) -> anyhow::Result<&'static Story> {
