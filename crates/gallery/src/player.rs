@@ -89,7 +89,7 @@ impl Render for Stage {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = *cx.theme();
         let story = (self.0.render)(window, cx);
-        div()
+        let root = div()
             .size_full()
             .flex()
             .items_center()
@@ -99,8 +99,8 @@ impl Render for Stage {
             .text_color(theme.foreground)
             .font_family(beui::font::SANS)
             .type_base()
-            .child(story)
-            .map(beui::interaction::browser_focus)
+            .child(story);
+        beui::interaction::browser_focus(root, window, cx)
     }
 }
 

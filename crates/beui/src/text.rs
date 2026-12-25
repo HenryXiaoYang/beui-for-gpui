@@ -26,6 +26,7 @@ pub fn rich_text(spans: impl IntoIterator<Item = Span>) -> Text {
         nowrap: false,
         balance: false,
         tabular: false,
+        break_words: false,
     }
 }
 
@@ -86,6 +87,7 @@ pub struct Text {
     nowrap: bool,
     balance: bool,
     tabular: bool,
+    break_words: bool,
 }
 
 /// Tailwind's `tracking-*` classes, in em.
@@ -133,6 +135,12 @@ impl Text {
     /// CSS `text-wrap: balance`: lines of about the same width.
     pub fn balance(mut self) -> Self {
         self.balance = true;
+        self
+    }
+
+    /// Tailwind's `break-words`: a word too long for its line is broken anywhere.
+    pub fn break_words(mut self) -> Self {
+        self.break_words = true;
         self
     }
 
@@ -228,19 +236,22 @@ impl Text {
         }
 
         let font_id = window.text_system().resolve_font(&style.font());
-        // Chromium rounds both to whole CSS pixels before it places the baseline.
-        let ascent = f32::from(window.text_system().ascent(font_id, font_size)).round();
-        let descent = f32::from(window.text_system().descent(font_id, font_size))
-            .abs()
-            .round();
+        // Chromium rounds both to device pixels, and the space above them down.
+        let scale = window.scale_factor();
+        let text_system = window.text_system();
+        let ascent = (f32::from(text_system.ascent(font_id, font_size)) * scale).round();
+        let descent = (f32::from(text_system.descent(font_id, font_size)).abs() * scale).round();
+        let leading = (line_height * scale - ascent - descent) / 2.;
         Shaped {
+            break_words: self.break_words,
             clusters,
             glyphs,
             breaks: break_opportunities(&source),
             paints,
             font_size,
             line_height,
-            baseline: ((line_height - ascent - descent) / 2.).floor() + ascent,
+            baseline: (leading.floor() + ascent) / scale,
+            input_baseline: (leading.ceil() + ascent) / scale,
             ellipsis: self.ellipsis.then(|| {
                 let run = TextRun {
                     len: '…'.len_utf8(),
@@ -294,7 +305,10 @@ pub(crate) struct Shaped {
     pub font_size: Pixels,
     pub line_height: f32,
     pub baseline: f32,
+    /// Where Chromium puts it in an `<input>` that is taller than its line.
+    pub input_baseline: f32,
     ellipsis: Option<gpui::ShapedLine>,
+    break_words: bool,
 }
 
 /// Clusters of one line and its width without trailing spaces.
@@ -365,6 +379,13 @@ impl Shaped {
             if too_wide && let Some(at) = candidate.take() {
                 lines.push(self.line(start, at));
                 start = at;
+            }
+            let still_too_wide = cluster.right - self.clusters[start].x > width + 1. / 64.;
+            // At width zero the text is asked for its narrowest, which this must not affect.
+            if self.break_words && still_too_wide && !cluster.blank && index > start && width > 0. {
+                lines.push(self.line(start, index));
+                start = index;
+                candidate = None;
             }
         }
         if start < count || lines.is_empty() {

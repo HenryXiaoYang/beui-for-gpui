@@ -1,7 +1,7 @@
 // Plays a scenario against beUI in Chrome: node parity/chrome.mjs <story> [out dir]
 // The page's clock is frozen and moves in 16ms steps, the same ones the GPUI player takes.
 import { chromium } from "playwright-core";
-import { mkdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { loadScenario } from "./scenario.mjs";
 
@@ -11,7 +11,9 @@ const scenario = loadScenario(story);
 const out = process.argv[3] ?? join(import.meta.dirname, "out", story);
 const base = process.env.PARITY_URL ?? "http://127.0.0.1:4173";
 
-const browser = await chromium.launch({ channel: "chrome", args: ["--hide-scrollbars", "--force-color-profile=srgb"] });
+// The page's own scale factor below only enlarges. The browser's makes it place boxes on device
+// pixels, as on a Retina screen.
+const browser = await chromium.launch({ channel: "chrome", args: ["--hide-scrollbars", "--force-color-profile=srgb", "--force-device-scale-factor=2"] });
 try {
   for (const theme of scenario.themes) await play(theme);
 } finally {
@@ -65,7 +67,7 @@ async function play(theme) {
       return state / 4294967296;
     };
   }, 1);
-  await page.goto(`${base}/index.html?story=${encodeURIComponent(story)}&theme=${theme}`);
+  await page.goto(`${base}/index.html?story=${encodeURIComponent(story)}&theme=${theme}${existsSync(join(import.meta.dirname, "stories", `${story}.tsx`)) ? "&custom" : ""}`);
   await until(page, () => window.__ready?.());
   await page.evaluate(() => document.fonts.ready);
 
@@ -97,6 +99,12 @@ async function play(theme) {
     for (const animation of document.getAnimations()) {
       if (!seen.has(animation)) {
         seen.add(animation);
+        // With reduced motion beUI's stylesheet makes every transition 0.01ms long. Held at its
+        // start, one would hide whatever `motion` writes.
+        if (Number(animation.effect?.getComputedTiming().endTime) < 1) {
+          animation.finish();
+          continue;
+        }
         animation.pause();
         animation.currentTime = 0;
         continue;

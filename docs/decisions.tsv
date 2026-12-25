@@ -7,3 +7,6 @@ when	area	decision	why	evidence
 2026-12-26	structure	modules, features and stories are generated from beUI's registry	161 units would not stay in step by hand	scripts/gen-catalog.ts, docs/catalog.json
 2026-12-26	swarm	agents share one tree, own separate files, and build in their own target folder	161 worktrees would each rebuild GPUI; features keep one unit's broken file from breaking another	docs/PORTING.md, parity/lane.sh
 2026-12-26	parity	stories are mounted on demand in Chrome, and observers get a real frame per step	the same run gave up to three different images; now 12 of 12 are identical, four at a time	parity/chrome.mjs
+2026-12-26	parity	Chrome runs with a real device scale factor of 2	the page setting alone rounds boxes to whole CSS pixels; Input fell from 0.18 to 0.02	parity/chrome.mjs, found by the loader agent
+2026-12-26	text	font metrics round in device pixels, and up inside an input	measured over 86 and 140 size and line height pairs in Chrome	crates/beui/src/text.rs
+2026-12-26	placement	overlay::place is Floating UI's algorithm	beUI places its popups with it; written and tested by the tooltip agent	crates/beui/src/overlay.rs

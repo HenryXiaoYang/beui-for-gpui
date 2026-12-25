@@ -894,7 +894,12 @@ impl gpui::Element for FieldText {
                     TextAlign::Center => (bounds.size.width - px(line.width)).max(px(0.)) / 2.,
                     _ => px(0.),
                 };
-                let baseline = top + point(indent, px(layout.shaped.baseline));
+                let baseline = if field.multiline {
+                    layout.shaped.baseline
+                } else {
+                    layout.shaped.input_baseline
+                };
+                let baseline = top + point(indent, px(baseline));
                 without_font_smoothing(|| {
                     paint_line(&layout.shaped, line, baseline, &style, window)
                 });

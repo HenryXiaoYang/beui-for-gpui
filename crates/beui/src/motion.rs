@@ -67,6 +67,8 @@ pub enum Transition {
         duration: f32,
         ease: Ease,
         delay: f32,
+        /// Whether it is a CSS transition, which takes less time when it is reversed halfway.
+        css: bool,
     },
 }
 
@@ -153,6 +155,17 @@ impl Transition {
             duration,
             ease,
             delay: 0.,
+            css: false,
+        }
+    }
+
+    /// A CSS transition, such as Tailwind's `transition-* duration-*`. `duration` in seconds.
+    pub const fn css(duration: f32, ease: Ease) -> Self {
+        Self::Tween {
+            duration,
+            ease,
+            delay: 0.,
+            css: true,
         }
     }
 
@@ -161,7 +174,7 @@ impl Transition {
 
     /// Tailwind's `transition-colors` and friends, which last 150ms unless a `duration-*` class
     /// says otherwise.
-    pub const CSS: Self = Self::tween(0.15, Ease::TAILWIND);
+    pub const CSS: Self = Self::css(0.15, Ease::TAILWIND);
 
     pub const fn delay(self, seconds: f32) -> Self {
         match self {
@@ -178,10 +191,13 @@ impl Transition {
                 delay: seconds,
                 cutoff,
             },
-            Self::Tween { duration, ease, .. } => Self::Tween {
+            Self::Tween {
+                duration, ease, css, ..
+            } => Self::Tween {
                 duration,
                 ease,
                 delay: seconds,
+                css,
             },
         }
     }
@@ -248,6 +264,25 @@ struct Trip<T> {
     transition: Transition,
     /// Progress per second carried over from the trip this one interrupted.
     velocity: f32,
+    /// What a CSS transition would have to go back to for the way back to be shortened, and how
+    /// much of a full trip this one is: the specification's reversing-adjusted start value and
+    /// reversing shortening factor.
+    home: T,
+    factor: f32,
+}
+
+impl<T: Clone> Trip<T> {
+    fn at_rest(at: T) -> Self {
+        Self {
+            from: at.clone(),
+            to: at.clone(),
+            since: 0.,
+            transition: Transition::NONE,
+            velocity: 0.,
+            home: at,
+            factor: 1.,
+        }
+    }
 }
 
 impl<T: Animatable> Trip<T> {
@@ -259,6 +294,7 @@ impl<T: Animatable> Trip<T> {
                 duration,
                 ease,
                 delay,
+                ..
             } => {
                 let elapsed = elapsed - delay;
                 if elapsed >= duration {
@@ -372,13 +408,7 @@ pub fn animated_from<T: Animatable>(
     let now = now(cx);
     let state = window.use_keyed_state(id, cx, |_, _| Animated {
         epoch: now,
-        trip: Trip {
-            from: initial.clone(),
-            to: initial,
-            since: 0.,
-            transition: Transition::NONE,
-            velocity: 0.,
-        },
+        trip: Trip::at_rest(initial),
     });
     // Nothing observes this entity, and the caller is rendering already, so no notification.
     let (value, arrived) = state.update(cx, |state, _| state.step(target, transition, now));
@@ -408,6 +438,22 @@ impl<T: Animatable> Animated<T> {
                 !arrived && matches!(transition, Transition::Spring { cutoff: None, .. });
             let speed = if interrupts { speed } else { 0. };
             let velocity = self.carried_speed(&current, &target, speed);
+            let mut transition = transition;
+            let (mut home, mut factor) = (current.clone(), 1.);
+            if let Transition::Tween {
+                duration,
+                css: true,
+                ..
+            } = &mut transition
+                && !arrived
+                && matches!(self.trip.transition, Transition::Tween { css: true, .. })
+                && target == self.trip.home
+            {
+                factor = progress * self.trip.factor + 1. - self.trip.factor;
+                factor = factor.clamp(0., 1.);
+                *duration *= factor;
+                home = self.trip.to.clone();
+            }
             self.epoch = now;
             self.trip = Trip {
                 from: current,
@@ -415,6 +461,8 @@ impl<T: Animatable> Animated<T> {
                 since: 0.,
                 transition,
                 velocity,
+                home,
+                factor,
             };
         }
         let clock = (now - self.epoch) as f32;
@@ -562,13 +610,7 @@ pub fn presence_list<K: Clone + PartialEq + 'static>(
                 initial,
                 animated: Animated {
                     epoch: now,
-                    trip: Trip {
-                        from: 0.,
-                        to: 0.,
-                        since: 0.,
-                        transition: Transition::NONE,
-                        velocity: 0.,
-                    },
+                    trip: Trip::at_rest(0.),
                 },
             }));
         }
@@ -611,13 +653,7 @@ mod tests {
     fn trip(transition: Transition) -> Animated<f32> {
         let mut animated = Animated {
             epoch: 0.,
-            trip: Trip {
-                from: 0.,
-                to: 0.,
-                since: 0.,
-                transition: Transition::NONE,
-                velocity: 0.,
-            },
+            trip: Trip::at_rest(0.),
         };
         animated.step(100., transition, 0.);
         animated
@@ -671,6 +707,20 @@ mod tests {
         let (half, _) = animated.step(100., transition, 0.2);
         assert!((half - 50.).abs() < 0.01);
         assert_eq!(animated.step(100., transition, 0.31), (100., true));
+    }
+
+    /// The CSS Transitions specification's example, with a linear curve.
+    #[test]
+    fn a_reversed_css_transition_takes_as_long_as_it_ran() {
+        for (transition, back) in [
+            (Transition::css(1., Ease::LINEAR), 0.25),
+            (Transition::tween(1., Ease::LINEAR), 1.),
+        ] {
+            let mut animated = trip(transition);
+            animated.step(0., transition, 0.25);
+            assert!(!animated.step(0., transition, 0.25 + back * 0.9).1);
+            assert_eq!(animated.step(0., transition, 0.251 + back), (0., true));
+        }
     }
 
     #[test]

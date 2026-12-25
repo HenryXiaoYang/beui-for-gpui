@@ -218,7 +218,7 @@ impl RenderOnce for Button {
                 })
                 .when_some(border, |this, border| this.border_1().border_color(border));
             button = match &self.focus {
-                Some(focus) => button.track_focus(focus),
+                Some(focus) => button.track_focus(&focus.clone().tab_stop(!self.disabled)),
                 None => button.focusable(),
             };
             button.style().refine(&self.style);

@@ -8,7 +8,7 @@ For each unit `<slug>` (module name is the slug with underscores):
 
 - `crates/beui/src/components/<module>.rs`. Turn it into `<module>.rs` plus a `<module>/` folder of submodules if it passes about 800 lines. A large beUI component with variants (`examples` in the catalog) keeps one module with one type per variant.
 - `crates/gallery/src/stories/<story>.rs` for each of its stories: the same content as beUI's preview file.
-- `parity/scenarios/<category>/<story>.json`, and `parity/stories/<category>/<story>.tsx` only when the preview can't reach a state worth checking.
+- `parity/scenarios/<category>/<story>.json`, and `parity/stories/<category>/<story>.tsx` only when the preview can't reach a state worth checking (style it with classes beUI already uses, or inline).
 
 Do not edit anything else. Not the core modules in `crates/beui/src/*.rs`, not `crates/enhance`, not the generated files (`components.rs`, `stories.rs`, Cargo features), not `parity/*.mjs|sh|py`, not another unit. Other agents work in this same tree at the same time. If the core lacks something or has a bug, write the smallest workaround inside your own module, and report the gap with evidence. Do not run git commands that change anything (no add, commit, stash, checkout, restore). Do not start `cargo` without your lane.
 
@@ -52,7 +52,7 @@ The build turns on only your unit's feature and what it depends on, so another u
 ## Things that differ between Chrome and GPUI
 
 - `motion` defaults: with `transition={{ duration }}` and no `ease` it is `Ease::CSS_OUT`. With no transition at all it is `spring(500, 25, 1)` for x/y/rotate, `spring(550, 30, 1)` for scale, `tween(0.3, Ease(0.25, 0.1, 0.35, 1.))` for opacity and colors, and 0.8s keyframes for more than two values. `{ type: "spring", duration, bounce }` is `Transition::spring_for`; `visualDuration` is `spring_visual`.
-- Tailwind `transition-*` is `Transition::CSS` (150ms). `duration-200` is `tween(0.2, Ease::TAILWIND)`. `ease-out` in Tailwind here is `Ease::OUT` only if `globals.css` redefines it; look it up.
+- Tailwind `transition-*` is `Transition::CSS` (150ms). `transition-* duration-200` is `Transition::css(0.2, Ease::TAILWIND)`. Use `css` for everything CSS moves and `tween` for what `motion` moves: only CSS shortens a transition that is reversed halfway. `ease-out` in Tailwind here is `Ease::OUT` only if `globals.css` redefines it; look it up.
 - GPUI flex children shrink like CSS ones. Text in a row usually needs `.flex_none()` or `.nowrap()`.
 - `border` in CSS with `box-sizing: border-box` is what GPUI does too. Absolute children are placed inside the border.
 - GPUI's `overflow_hidden` is a square clip. For rounded overflow use `effect(..).rounded(r).clip()`.
@@ -60,6 +60,10 @@ The build turns on only your unit's feature and what it depends on, so another u
 - `transform` is visual only, also for hit testing. Move things that take clicks far away with `left`/`top` instead.
 - GPUI paints in tree order, so `z-index` means changing the order, or `gpui::deferred`.
 - Layout animations (`layout`, `layoutId`): measure with `bounds_tracker` and animate position and size with `animated` over `[f32; 4]`.
+- `cx.notify()` inside a focus or blur listener is lost, because GPUI is drawing then. Wrap the body in `cx.defer_in(window, ..)`.
+- `.tab_index(0)` does nothing together with `.track_focus(&handle)`. Pass `&handle.tab_stop(true)`.
+- Focus rings that are `focus-visible` in CSS use `interaction::focus_visible`.
+- Popups that beUI places with Floating UI use `overlay::place`.
 - Ids must be unique among siblings. `animated` only moves when asked again next frame, which it does by itself; the component must call it on every render, also while closed.
 
 ## Scenarios
@@ -72,7 +76,7 @@ Both players start at the same clock time with the same random seed, and step 16
 
 ## Done means
 
-- Every shot matches when you look at it: same elements, same place to within half a pixel, same colors, same moment of the animation. As a guide, `over 64` stays under about 15 where there is only text and small shapes, and under 60 on dense scenes. A `box` that covers something other than text and curve edges is a mismatch to fix. If a number stays high for a reason you can prove, report the reason.
+- Every shot matches when you look at it: same elements, same place to within half a pixel, same colors, same moment of the animation. As a guide, `over 64` stays under about 8 where there is only text and small shapes, and under 30 on dense scenes. Input averages 0.02 and Tooltip 0.08, so a much higher `mean` means something is off by half a pixel or a frame. A `box` that covers something other than text and curve edges is a mismatch to fix. If a number stays high for a reason you can prove, report the reason.
 - `cargo clippy -p beui --no-default-features --features <slug> -- -D warnings` and the same for `-p beui-gallery` are clean, and `rustfmt --edition 2024 <your files>` has run.
 - Logic that isn't drawing (parsing, layout maths, state machines, formatting) has a small unit test. `cargo test -p beui --no-default-features --features <slug>` passes, including the doc example.
 - You have tried to break it: empty and long content, rapid clicks, reversing an animation halfway, keyboard only.

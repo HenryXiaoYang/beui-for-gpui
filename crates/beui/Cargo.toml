@@ -17,6 +17,10 @@ smallvec.workspace = true
 unicode-linebreak = "0.1"
 unicode-segmentation = "1"
 
+[dev-dependencies]
+beui-enhance = { workspace = true, features = ["test-support"] }
+gpui = { workspace = true, features = ["test-support"] }
+
 [features]
 default = ["all", "audio"]
 # Plays sounds. On Linux it needs ALSA's development files. Without it sounds are silent.

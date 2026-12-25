@@ -124,7 +124,7 @@ impl RenderOnce for Input {
                 (_, true) => alpha(theme.foreground, 0.4),
                 _ => theme.border,
             };
-            let fade = Transition::tween(0.2, Ease::TAILWIND);
+            let fade = Transition::css(0.2, Ease::TAILWIND);
             let border = animated("border", border, fade, window, cx);
             let ring_color = match (self.error, focused) {
                 (true, _) => Some(alpha(theme.destructive, 0.25)),

@@ -53,6 +53,8 @@ impl PointerTracker {
         let press = set(|pointer, value| pointer.pressed = value);
         let (release, release_out) = (press.clone(), press.clone());
         element
+            // As in a browser, a key press doesn't end a hover.
+            .hover_listener_mode(gpui::HoverListenerMode::InputModalityIndependent)
             .on_hover(move |hovered, _, cx| hover(*hovered, cx))
             .on_mouse_down(MouseButton::Left, move |_, _, cx| press(true, cx))
             .on_mouse_up(MouseButton::Left, move |_, _, cx| release(false, cx))
@@ -212,17 +214,40 @@ pub fn draggable(
         )
 }
 
+/// Whether to show a focus ring on what `focus` tracks: CSS `:focus-visible`. It has to have been
+/// focused with the keyboard; pressing it afterwards doesn't hide the ring.
+pub fn focus_visible(
+    id: impl Into<ElementId>,
+    focus: &gpui::FocusHandle,
+    window: &mut Window,
+    cx: &mut App,
+) -> bool {
+    // Focused, and by keyboard.
+    let state = window.use_keyed_state(id, cx, |_, _| (false, false));
+    let focused = focus.is_focused(window);
+    let by_keyboard = window.last_input_was_keyboard();
+    state.update(cx, |state, _| {
+        if state.0 != focused {
+            *state = (focused, focused && by_keyboard);
+        }
+        state.1
+    })
+}
+
 /// Makes focus behave as in a browser, for the root of a window: Tab and Shift+Tab move it, and a
 /// press on something that can't take it drops it. Leave this out if the app handles those itself,
 /// as gpui-kit does.
-pub fn browser_focus<E: gpui::InteractiveElement>(root: E) -> E {
-    root.on_any_mouse_down(|_, window, cx| {
-        // Elements that take focus on a press prevent the default.
-        if !window.default_prevented() {
-            window.blur(cx);
-        }
-    })
-    .on_key_down(|event, window, cx| {
+pub fn browser_focus(root: Div, window: &mut Window, cx: &mut App) -> Div {
+    // Keys only reach elements on the way to the focused one, so when nothing has focus the root
+    // holds it.
+    let resting = window
+        .use_keyed_state("browser-focus", cx, |_, cx| cx.focus_handle())
+        .read(cx)
+        .clone();
+    if window.focused(cx).is_none() {
+        window.focus(&resting, cx);
+    }
+    root.track_focus(&resting).on_key_down(|event, window, cx| {
         let modifiers = event.keystroke.modifiers;
         if event.keystroke.key == "tab" && !modifiers.control && !modifiers.platform {
             if modifiers.shift {

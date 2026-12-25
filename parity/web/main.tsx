@@ -16,9 +16,10 @@ const story = params.get("story") ?? "";
 if (params.get("theme") === "dark") document.documentElement.classList.add("dark");
 
 // A file in parity/stories replaces the preview, for states the preview can't show.
-const custom = import.meta.glob<{ default: ComponentType }>("../stories/**/*.tsx");
-const load = custom[`../stories/${story}.tsx`];
-const Story = load ? (await load()).default : previews[story];
+// The player says when there is one, because Vite only looks for new files as it starts.
+const Story: ComponentType = params.has("custom")
+  ? (await import(/* @vite-ignore */ `../stories/${story}.tsx`)).default
+  : previews[story];
 if (!Story) throw new Error(`no story ${story}`);
 
 const stage = document.getElementById("stage") as HTMLElement;

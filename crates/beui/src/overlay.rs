@@ -2,7 +2,7 @@
 
 use crate::{interaction::BoundsTracker, style::TailwindExt as _};
 use gpui::{
-    AnyElement, App, Bounds, ElementId, FocusHandle, Global, Pixels, Subscription, WeakEntity,
+    AnyElement, App, Along as _, Axis, Bounds, ElementId, FocusHandle, Global, Pixels, Point, Size, Subscription, WeakEntity,
     Window, WindowId, anchored, deferred, div, point, prelude::*, px,
 };
 use std::rc::Rc;
@@ -20,8 +20,8 @@ type OnDismiss = Rc<dyn Fn(Dismiss, &mut Window, &mut App)>;
 /// A layer over the whole window, painted after everything else. Position its children absolutely
 /// in window coordinates, which [`BoundsTracker::get`] gives.
 ///
-/// Layers stack in the order they opened. Escape and outside presses reach only the topmost one,
-/// so a menu inside a dialog closes before the dialog does.
+/// Layers stack in the order they opened. Escape reaches only the topmost one. An outside press
+/// dismisses every layer it is outside of, where the panels of layers above count as inside.
 pub fn overlay(id: impl Into<ElementId>, child: impl IntoElement) -> Overlay {
     Overlay {
         id: id.into(),
@@ -179,7 +179,7 @@ impl RenderOnce for Overlay {
             .when(self.modal, |this| this.occlude())
             .child(self.child);
         if let (Some(panel), Some(on_dismiss)) = (panel, on_dismiss) {
-            let this = layer.downgrade();
+            let this = layer.entity_id();
             // A listener on the window, since a layer that isn't modal has no area of its own.
             root = root.child(
                 gpui::canvas(
@@ -195,14 +195,15 @@ impl RenderOnce for Overlay {
                                         .get(cx)
                                         .is_some_and(|bounds| bounds.contains(&event.position))
                                 };
+                                // A press in a layer that opened from this one is inside too.
                                 let above = open_layers(window_id, cx)
                                     .into_iter()
                                     .rev()
-                                    .take_while(|layer| {
-                                        Some(layer.entity_id())
-                                            != this.upgrade().map(|l| l.entity_id())
-                                    })
-                                    .any(|layer| layer.read(cx).on_dismiss.is_some());
+                                    .take_while(|layer| layer.entity_id() != this)
+                                    .any(|layer| {
+                                        let panel = layer.read(cx).panel.clone();
+                                        panel.is_some_and(|panel| inside(&panel, cx))
+                                    });
                                 if above
                                     || inside(&panel, cx)
                                     || ignore.iter().any(|tracker| inside(tracker, cx))
@@ -261,64 +262,172 @@ pub enum Align {
     End,
 }
 
-/// Where the top left corner of a panel goes, `gap` away from `anchor`. The panel switches to the
-/// opposite side when only that one has room, and then stays `margin` inside the window.
+/// Where the top left corner of a panel goes, `gap` away from `anchor` in a window of size `view`,
+/// and the side it ends up on. It moves to the other side or the other alignment if that is what
+/// fits, and stays `margin` inside the window.
 pub fn place(
     anchor: Bounds<Pixels>,
-    panel: gpui::Size<Pixels>,
+    panel: Size<Pixels>,
+    view: Size<Pixels>,
     side: Side,
     align: Align,
     gap: Pixels,
     margin: Pixels,
-    window: &Window,
-) -> (gpui::Point<Pixels>, Side) {
-    let view = window.viewport_size();
-    let room = |side: Side| match side {
-        Side::Top => anchor.top() - gap - margin - panel.height,
-        Side::Bottom => view.height - anchor.bottom() - gap - margin - panel.height,
-        Side::Left => anchor.left() - gap - margin - panel.width,
-        Side::Right => view.width - anchor.right() - gap - margin - panel.width,
-    };
-    let opposite = match side {
+) -> (Point<Pixels>, Side, Align) {
+    let placed = position(anchor, panel, view, (side, align), gap, margin, false);
+    (placed.origin, placed.side, placed.align)
+}
+
+/// An arrow's box, which is centred on the anchor.
+pub(crate) const ARROW_SIZE: f32 = 12.;
+/// How far the tip reaches past the border's inner edge.
+pub(crate) const ARROW_REACH: f32 = 6.;
+/// The nearest the arrow's box comes to the ends of its edge.
+pub(crate) const ARROW_PADDING: f32 = 10.;
+pub(crate) const BORDER: f32 = 1.;
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct Placed {
+    pub origin: Point<Pixels>,
+    pub side: Side,
+    pub align: Align,
+    /// How far along its edge the arrow points.
+    pub arrow: f32,
+}
+
+/// The axis along the edge that faces the anchor.
+pub(crate) fn edge(side: Side) -> Axis {
+    match side {
+        Side::Top | Side::Bottom => Axis::Horizontal,
+        Side::Left | Side::Right => Axis::Vertical,
+    }
+}
+
+fn opposite(side: Side) -> Side {
+    match side {
         Side::Top => Side::Bottom,
         Side::Bottom => Side::Top,
         Side::Left => Side::Right,
         Side::Right => Side::Left,
+    }
+}
+
+/// Floating UI's `offset`, `flip`, `shift` and, with an arrow, `arrow`, which is what beUI places
+/// its popups with.
+pub(crate) fn position(
+    anchor: Bounds<Pixels>,
+    panel: Size<Pixels>,
+    view: Size<Pixels>,
+    (side, align): (Side, Align),
+    gap: Pixels,
+    margin: Pixels,
+    arrow: bool,
+) -> Placed {
+    let corner = |side: Side, align: Align| {
+        let axis = edge(side);
+        let (start, slack) = (
+            anchor.origin.along(axis),
+            anchor.size.along(axis) - panel.along(axis),
+        );
+        let along = match align {
+            Align::Start => start,
+            Align::Center => start + slack / 2.,
+            Align::End => start + slack,
+        };
+        let away = match side {
+            Side::Top => anchor.top() - gap - panel.height,
+            Side::Bottom => anchor.bottom() + gap,
+            Side::Left => anchor.left() - gap - panel.width,
+            Side::Right => anchor.right() + gap,
+        };
+        match axis {
+            Axis::Horizontal => point(along, away),
+            Axis::Vertical => point(away, along),
+        }
     };
-    let side = if room(side) < px(0.) && room(opposite) >= px(0.) {
-        opposite
-    } else {
-        side
+    // How far it goes past the margin on the side it is on, and at both ends of the edge.
+    let overflows = |(side, align): (Side, Align)| {
+        let at = corner(side, align);
+        let past = |side| match side {
+            Side::Top => margin - at.y,
+            Side::Bottom => at.y + panel.height + margin - view.height,
+            Side::Left => margin - at.x,
+            Side::Right => at.x + panel.width + margin - view.width,
+        };
+        let axis = edge(side);
+        let first = match axis {
+            Axis::Horizontal if align == Align::Start => Side::Right,
+            Axis::Horizontal => Side::Left,
+            Axis::Vertical if align == Align::Start => Side::Bottom,
+            Axis::Vertical => Side::Top,
+        };
+        let first = if anchor.size.along(axis) > panel.along(axis) {
+            opposite(first)
+        } else {
+            first
+        };
+        [past(side), past(first), past(opposite(first))].map(f32::from)
     };
-    let along = |start: Pixels, length: Pixels, panel: Pixels| match align {
-        Align::Start => start,
-        Align::Center => start + (length - panel) / 2.,
-        Align::End => start + length - panel,
-    };
-    let (x, y) = match side {
-        Side::Top | Side::Bottom => (
-            along(anchor.left(), anchor.size.width, panel.width),
-            if side == Side::Top {
-                anchor.top() - gap - panel.height
+
+    let other = opposite(side);
+    let candidates = match align {
+        Align::Center => vec![(side, align), (other, align)],
+        Align::Start | Align::End => {
+            let swapped = if align == Align::Start {
+                Align::End
             } else {
-                anchor.bottom() + gap
-            },
-        ),
-        Side::Left | Side::Right => (
-            if side == Side::Left {
-                anchor.left() - gap - panel.width
-            } else {
-                anchor.right() + gap
-            },
-            along(anchor.top(), anchor.size.height, panel.height),
-        ),
+                Align::Start
+            };
+            vec![
+                (side, align),
+                (side, swapped),
+                (other, align),
+                (other, swapped),
+            ]
+        }
     };
-    let keep = |at: Pixels, panel: Pixels, view: Pixels| at.min(view - margin - panel).max(margin);
-    (
-        point(
-            keep(x, panel.width, view.width),
-            keep(y, panel.height, view.height),
-        ),
+    let candidates: Vec<_> = candidates.into_iter().map(|c| (c, overflows(c))).collect();
+    let past_ends = |o: &[f32; 3]| o.iter().map(|o| o.max(0.)).sum::<f32>();
+    let (side, align) = candidates
+        .iter()
+        .find(|(_, o)| o.iter().all(|o| *o <= 0.))
+        .or_else(|| {
+            candidates
+                .iter()
+                .filter(|(_, o)| o[0] <= 0.)
+                .min_by(|(_, a), (_, b)| a[1].total_cmp(&b[1]))
+        })
+        .or_else(|| {
+            candidates
+                .iter()
+                .min_by(|(_, a), (_, b)| past_ends(a).total_cmp(&past_ends(b)))
+        })
+        .map_or((side, align), |(placement, _)| *placement);
+
+    let axis = edge(side);
+    let length = panel.along(axis);
+    let keep = |at: Pixels| at.min(view.along(axis) - margin - length).max(margin);
+    let mut origin = corner(side, align).apply_along(axis, keep);
+    let mut tip = 0.;
+    if arrow {
+        let inner = f32::from(length) - 2. * BORDER;
+        let slack = (inner - ARROW_SIZE) / 2.;
+        let padding = ARROW_PADDING.min(slack - 1.);
+        let anchored = anchor.center().along(axis) - origin.along(axis) - length / 2.;
+        let centered = slack + f32::from(anchored);
+        let (min, max) = (padding, inner - ARROW_SIZE - padding);
+        let offset = centered.min(max).max(min);
+        let reach = f32::from(anchor.size.along(axis)) / 2. - padding - ARROW_SIZE / 2.;
+        if align != Align::Center && centered != offset && reach < 0. {
+            // The anchor is so small that the arrow would miss it: move the panel instead.
+            origin = origin.apply_along(axis, |at| keep(at + px(centered - offset)));
+        }
+        tip = offset + ARROW_SIZE / 2.;
+    }
+    Placed {
+        origin,
         side,
-    )
+        align,
+        arrow: tip,
+    }
 }
