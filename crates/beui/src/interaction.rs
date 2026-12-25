@@ -216,6 +216,8 @@ pub fn draggable(
 
 /// Whether to show a focus ring on what `focus` tracks: CSS `:focus-visible`. It has to have been
 /// focused with the keyboard; pressing it afterwards doesn't hide the ring.
+// shortcut: Chrome also shows it when code moves the focus away from something that shows one,
+// after a click; track what the last press focused if a component needs that.
 pub fn focus_visible(
     id: impl Into<ElementId>,
     focus: &gpui::FocusHandle,

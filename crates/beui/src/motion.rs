@@ -438,9 +438,19 @@ struct Animated<T> {
 }
 
 impl<T: Animatable> Animated<T> {
+    /// What `motion` takes for the speed when a spring takes over from any animation of its own:
+    /// how far the value came in the last frame.
+    fn speed(&self, clock: f32, progress: f32) -> f32 {
+        const FRAME: f32 = 0.016;
+        if matches!(self.trip.transition, Transition::Tween { css: true, .. }) {
+            return 0.;
+        }
+        (progress - self.trip.at(clock - FRAME).0) / FRAME
+    }
+
     fn step(&mut self, target: T, transition: Transition, now: f64) -> (T, bool) {
         let clock = (now - self.epoch) as f32;
-        let (progress, speed, arrived) = self.trip.at(clock);
+        let (progress, _, arrived) = self.trip.at(clock);
         if self.trip.to != target {
             let current = if arrived {
                 self.trip.to.clone()
@@ -449,7 +459,11 @@ impl<T: Animatable> Animated<T> {
             };
             let interrupts =
                 !arrived && matches!(transition, Transition::Spring { cutoff: None, .. });
-            let speed = if interrupts { speed } else { 0. };
+            let speed = if interrupts {
+                self.speed(clock, progress)
+            } else {
+                0.
+            };
             let velocity = self.carried_speed(&current, &target, speed);
             let mut transition = transition;
             let (mut home, mut factor) = (current.clone(), 1.);
@@ -700,8 +714,9 @@ mod tests {
     fn interrupting_a_spring_keeps_position_and_speed() {
         let mut animated = trip(SPRING_BOUNCE);
         let (before, _) = animated.step(100., SPRING_BOUNCE, 0.050);
-        let (just_before, _) = animated.step(100., SPRING_BOUNCE, 0.049);
-        let speed = (before - just_before) / 0.001;
+        // `motion` measures the speed over the last frame.
+        let (just_before, _) = animated.step(100., SPRING_BOUNCE, 0.034);
+        let speed = (before - just_before) / 0.016;
         let (at, _) = animated.step(-50., SPRING_BOUNCE, 0.050);
         let (after, _) = animated.step(-50., SPRING_BOUNCE, 0.051);
         assert!((at - before).abs() < 0.01, "jumped from {before} to {at}");
@@ -710,6 +725,19 @@ mod tests {
             (new_speed - speed).abs() < speed.abs() * 0.1,
             "speed went from {speed} to {new_speed}"
         );
+    }
+
+    #[test]
+    fn a_spring_takes_over_the_speed_of_a_tween_but_not_of_css() {
+        for (old, moves_on) in [
+            (Transition::tween(0.2, Ease::LINEAR), true),
+            (Transition::css(0.2, Ease::LINEAR), false),
+        ] {
+            let mut animated = trip(old);
+            let (at, _) = animated.step(0., SPRING_PANEL, 0.1);
+            let (after, _) = animated.step(0., SPRING_PANEL, 0.104);
+            assert_eq!(after > at, moves_on, "{old:?}: {at} to {after}");
+        }
     }
 
     #[test]

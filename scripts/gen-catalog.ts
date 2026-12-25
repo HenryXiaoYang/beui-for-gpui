@@ -71,6 +71,9 @@ for (const unit of units) {
       if (files.includes(dep)) continue;
       const by = owner.get(dep);
       if (by && by !== unit.slug) uses.add(by);
+      else if (dep.startsWith("lib/hooks/")) {
+        for (const inner of imports(dep)) if (inner.startsWith("lib/sounds/")) uses.add("sounds");
+      }
       else if (!core.test(dep)) {
         files.push(dep);
         if (!by) (sharedBy.get(dep) ?? sharedBy.set(dep, new Set()).get(dep)!).add(unit.slug);

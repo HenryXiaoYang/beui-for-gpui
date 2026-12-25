@@ -170,6 +170,17 @@ impl Text {
             if let Some(family) = &span.family {
                 font.family = family.clone();
             }
+            // What CSS falls back to for glyphs the font lacks, such as ⌘. GPUI picks other fonts.
+            #[cfg(target_os = "macos")]
+            if font.fallbacks.is_none() {
+                thread_local! {
+                    static SYSTEM: [gpui::FontFallbacks; 2] = ["Menlo", ".AppleSystemUIFont"]
+                        .map(|name| gpui::FontFallbacks::from_fonts(vec![name.into()]));
+                }
+                let mono = font.family.as_ref() == crate::font::MONO;
+                font.fallbacks =
+                    Some(SYSTEM.with(|[code, text]| if mono { code } else { text }.clone()));
+            }
             if self.tabular {
                 let mut features = font.features.0.as_ref().clone();
                 features.push(("tnum".into(), 1));
@@ -590,6 +601,10 @@ pub(crate) fn paint_line(
     let Some(first) = clusters.first() else {
         return;
     };
+    // Baselines sit on device pixels, halfway ones on the lower. GPUI would take the upper.
+    let scale = window.scale_factor();
+    let y = (f32::from(origin.y) * scale + 0.5 + 1e-3).floor() / scale;
+    let origin = point(origin.x, px(y));
     let paint_at = |index: usize| {
         let at = shaped.paints.partition_point(|paint| paint.end <= index);
         shaped.paints.get(at)

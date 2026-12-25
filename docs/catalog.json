@@ -1375,7 +1375,9 @@
      "file": "components/previews/motion/range-slider-ruler.preview.tsx"
     }
    ],
-   "uses": []
+   "uses": [
+    "sounds"
+   ]
   },
   {
    "slug": "wheel-picker",

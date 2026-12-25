@@ -658,6 +658,8 @@ pub fn field(state: &Entity<Field>) -> FieldElement {
     FieldElement {
         state: state.clone(),
         placeholder_color: None,
+        tracking: 0.,
+        snug: false,
         style: StyleRefinement::default(),
     }
 }
@@ -666,6 +668,8 @@ pub fn field(state: &Entity<Field>) -> FieldElement {
 pub struct FieldElement {
     state: Entity<Field>,
     placeholder_color: Option<Hsla>,
+    tracking: f32,
+    snug: bool,
     style: StyleRefinement,
 }
 
@@ -673,6 +677,19 @@ impl FieldElement {
     /// The muted foreground by default.
     pub fn placeholder_color(mut self, color: impl Into<Hsla>) -> Self {
         self.placeholder_color = Some(color.into());
+        self
+    }
+
+    /// CSS `letter-spacing` in em, as in [`crate::text::tracking`].
+    pub fn tracking(mut self, em: f32) -> Self {
+        self.tracking = em;
+        self
+    }
+
+    /// For an `<input>` that is as high as its line, not counting padding. Chromium puts the text
+    /// half a pixel higher there than in a taller one, such as with Tailwind's `h-9`.
+    pub fn snug(mut self) -> Self {
+        self.snug = true;
         self
     }
 }
@@ -712,6 +729,8 @@ impl RenderOnce for FieldElement {
             .child(FieldText {
                 state: self.state,
                 placeholder_color: color,
+                tracking: self.tracking,
+                snug: self.snug || multiline,
             });
         root.style().refine(&self.style);
         root
@@ -721,6 +740,8 @@ impl RenderOnce for FieldElement {
 struct FieldText {
     state: Entity<Field>,
     placeholder_color: Hsla,
+    tracking: f32,
+    snug: bool,
 }
 
 type Measured = Rc<std::cell::RefCell<Option<(Shaped, Vec<Line>)>>>;
@@ -753,7 +774,9 @@ impl gpui::Element for FieldText {
         };
         let trailing_break = !empty && field.text.ends_with('\n');
         let multiline = field.multiline;
-        let shaped = text(shown).shape(&window.text_style(), window);
+        let shaped = text(shown)
+            .tracking(self.tracking)
+            .shape(&window.text_style(), window);
         let line_height = shaped.line_height;
         let measured: Measured = Rc::new(std::cell::RefCell::new(None));
         let mut style = Style::default();
@@ -894,7 +917,7 @@ impl gpui::Element for FieldText {
                     TextAlign::Center => (bounds.size.width - px(line.width)).max(px(0.)) / 2.,
                     _ => px(0.),
                 };
-                let baseline = if field.multiline {
+                let baseline = if self.snug {
                     layout.shaped.baseline
                 } else {
                     layout.shaped.input_baseline

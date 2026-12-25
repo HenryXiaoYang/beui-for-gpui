@@ -13,3 +13,5 @@ when	area	decision	why	evidence
 2026-12-26	parity	pictures from the web are answered from one local folder in both players	stories keep the URLs beUI uses, Chrome no longer depends on the network, and no third-party photo is committed	crates/gallery/src/photos.rs, parity/chrome.mjs
 2026-12-26	motion	SPRING_LAYOUT_FROM_REST and reveal are core	three agents had written the same spring, and two components need the height animation	crates/beui/src/motion.rs, crates/beui/src/reveal.rs
 2026-12-26	licence	shader-background is translated from @paper-design/shaders 0.0.77	beUI pins 0.0.76, which is under PolyForm Shield (no competing use); 0.0.77 has the same code under Apache-2.0	crates/beui/src/components/shader_background
+2026-12-26	parity	one Chrome per theme, both at once	something outside the project ends every Chrome that Playwright starts after 30 seconds (measured 6 times, whatever the launch timeout); not found, and nothing was stopped	parity/chrome.mjs
+2026-12-26	focus	the ring is not shown when code moves focus after a click on a ringed element	needs press tracking for one rare case; marked as a shortcut	crates/beui/src/interaction.rs

@@ -2,8 +2,9 @@
 
 use crate::{interaction::BoundsTracker, style::TailwindExt as _};
 use gpui::{
-    Along as _, AnyElement, App, Axis, Bounds, ElementId, FocusHandle, Global, Pixels, Point, Size,
-    Subscription, WeakEntity, Window, WindowId, anchored, deferred, div, point, prelude::*, px,
+    Along as _, AnyElement, App, Axis, Bounds, Element, ElementId, FocusHandle, Global,
+    GlobalElementId, InspectorElementId, LayoutId, Pixels, Point, Size, Subscription, WeakEntity,
+    Window, WindowId, deferred, div, point, prelude::*, px,
 };
 use std::rc::Rc;
 
@@ -239,7 +240,65 @@ impl RenderOnce for Overlay {
                     }
                 });
         }
-        deferred(anchored().position(point(px(0.), px(0.))).child(root)).with_priority(1)
+        deferred(
+            div()
+                .absolute()
+                .child(AtWindowOrigin(root.into_any_element())),
+        )
+        .with_priority(1)
+    }
+}
+
+/// Moves its child to the window's top left corner. `anchored()` moves by whole pixels, which
+/// leaves a layer half a pixel off if its component is at a fractional position.
+struct AtWindowOrigin(AnyElement);
+
+impl Element for AtWindowOrigin {
+    type RequestLayoutState = ();
+    type PrepaintState = ();
+
+    fn id(&self) -> Option<ElementId> {
+        None
+    }
+
+    fn source_location(&self) -> Option<&'static std::panic::Location<'static>> {
+        None
+    }
+
+    fn request_layout(
+        &mut self,
+        _: Option<&GlobalElementId>,
+        _: Option<&InspectorElementId>,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> (LayoutId, ()) {
+        (self.0.request_layout(window, cx), ())
+    }
+
+    fn prepaint(
+        &mut self,
+        _: Option<&GlobalElementId>,
+        _: Option<&InspectorElementId>,
+        bounds: Bounds<Pixels>,
+        _: &mut (),
+        window: &mut Window,
+        cx: &mut App,
+    ) {
+        let offset = point(-bounds.origin.x, -bounds.origin.y);
+        window.with_element_offset(offset, |window| self.0.prepaint(window, cx));
+    }
+
+    fn paint(
+        &mut self,
+        _: Option<&GlobalElementId>,
+        _: Option<&InspectorElementId>,
+        _: Bounds<Pixels>,
+        _: &mut (),
+        _: &mut (),
+        window: &mut Window,
+        cx: &mut App,
+    ) {
+        self.0.paint(window, cx);
     }
 }
 

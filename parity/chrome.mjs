@@ -13,12 +13,17 @@ const base = process.env.PARITY_URL ?? "http://127.0.0.1:4173";
 
 // The page's own scale factor below only enlarges. The browser's makes it place boxes on device
 // pixels, as on a Retina screen. Overscrolling must not bounce, which it does in real time.
-const browser = await chromium.launch({ channel: "chrome", args: ["--hide-scrollbars", "--force-color-profile=srgb", "--force-device-scale-factor=2", "--disable-features=ElasticOverscroll"] });
-try {
-  for (const theme of scenario.themes) await play(theme);
-} finally {
-  await browser.close();
-}
+const launch = () => chromium.launch({ channel: "chrome", args: ["--hide-scrollbars", "--force-color-profile=srgb", "--force-device-scale-factor=2", "--disable-features=ElasticOverscroll"] });
+// One browser each, which is quicker, and keeps each short: on some machines Chrome is ended from
+// outside after half a minute.
+await Promise.all(scenario.themes.map(async (theme) => {
+  const browser = await launch();
+  try {
+    await play(browser, theme);
+  } finally {
+    await browser.close();
+  }
+}));
 
 async function photo(url) {
   const folder = join(import.meta.dirname, "photos");
@@ -35,7 +40,7 @@ async function photo(url) {
   return readFileSync(file);
 }
 
-async function play(theme) {
+async function play(browser, theme) {
   const [width, height] = scenario.size;
   const page = await browser.newPage({
     viewport: { width, height },
