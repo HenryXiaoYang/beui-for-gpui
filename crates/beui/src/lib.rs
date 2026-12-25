@@ -4,6 +4,7 @@ pub mod color;
 mod components;
 pub mod env;
 pub mod field;
+pub mod format;
 pub mod icon;
 pub mod interaction;
 pub mod motion;
@@ -48,7 +49,7 @@ pub fn init(cx: &mut App) {
     let fonts = fonts!(
         "BeuiSans-Light" "BeuiSans-Regular" "BeuiSans-Medium" "BeuiSans-SemiBold" "BeuiSans-Bold"
         "BeuiMono-Regular" "BeuiMono-Medium" "BeuiMono-SemiBold" "BeuiMono-Bold"
-        "BeuiDisplay-Medium" "BeuiDisplay-SemiBold" "BeuiDisplay-Bold"
+        "BeuiDisplay-Light" "BeuiDisplay-Medium" "BeuiDisplay-SemiBold" "BeuiDisplay-Bold"
     );
     cx.text_system()
         .add_fonts(fonts)

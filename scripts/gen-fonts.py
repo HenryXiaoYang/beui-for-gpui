@@ -6,7 +6,9 @@ own so that they never collide with a copy of Inter installed on the user's mach
 
 usage: gen-fonts.py <ui-components checkout with node_modules>   (needs fonttools and brotli)
 """
-import pathlib, sys
+import pathlib, sys, tempfile
+from fontTools.merge import Merger
+from fontTools.subset import Options, Subsetter
 from fontTools.ttLib import TTFont
 from fontTools.varLib import instancer
 
@@ -16,16 +18,39 @@ SOURCES = pathlib.Path(sys.argv[1]) / "node_modules/@fontsource-variable"
 FONTS = [
     ("inter", "beUI Sans", "BeuiSans", [300, 400, 500, 600, 700]),
     ("jetbrains-mono", "beUI Mono", "BeuiMono", [400, 500, 600, 700]),
-    ("plus-jakarta-sans", "beUI Display", "BeuiDisplay", [500, 600, 700]),
+    ("plus-jakarta-sans", "beUI Display", "BeuiDisplay", [300, 500, 600, 700]),
 ]
 NAMES = {300: "Light", 400: "Regular", 500: "Medium", 600: "SemiBold", 700: "Bold"}
 
+# The site's fonts come in one file per script. Latin first: where two have a letter, it wins.
+SCRIPTS = ["latin", "latin-ext", "vietnamese", "cyrillic", "cyrillic-ext", "greek", "greek-ext"]
+
+
+def whole_font(package, weight):
+    """All scripts of one weight in one font."""
+    seen, parts = set(), []
+    with tempfile.TemporaryDirectory() as folder:
+        for script in SCRIPTS:
+            path = SOURCES / package / f"files/{package}-{script}-wght-normal.woff2"
+            if not path.exists():
+                continue
+            font = instancer.instantiateVariableFont(TTFont(path), {"wght": weight}, updateFontNames=False)
+            font.flavor = None
+            new = set(font.getBestCmap()) - seen
+            seen |= new
+            if parts:
+                options = Options(layout_features=["*"], notdef_outline=True, hinting=False)
+                subsetter = Subsetter(options)
+                subsetter.populate(unicodes=new)
+                subsetter.subset(font)
+            parts.append(f"{folder}/{script}.ttf")
+            font.save(parts[-1])
+        return Merger().merge(parts)
+
+
 for package, family, postscript, weights in FONTS:
     for weight in weights:
-        # The Latin file alone: Chromium takes other letters from another font, and so does GPUI.
-        path = SOURCES / package / f"files/{package}-latin-wght-normal.woff2"
-        font = instancer.instantiateVariableFont(TTFont(path), {"wght": weight}, updateFontNames=False)
-        font.flavor = None
+        font = whole_font(package, weight)
         style = NAMES[weight]
         for record in font["name"].names:
             text = {1: family, 2: "Regular", 4: f"{family} {style}", 6: f"{postscript}-{style}", 16: family, 17: style}
