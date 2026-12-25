@@ -65,8 +65,11 @@ const dir = join(upstream, "node_modules/lucide-react/dist/esm/icons");
 const icons = [], names = [];
 for (const file of readdirSync(dir).filter((f) => f.endsWith(".mjs") && f !== "index.mjs").sort()) {
   const source = readFileSync(join(dir, file), "utf8");
-  const nodes = source.match(/const __iconNode = (\[[\s\S]*?\n\]);/);
-  if (!nodes) continue; // an alias of another icon
+  const nodes = source.match(/const __iconNode = (\[[\s\S]*?\]);\n/);
+  if (!nodes) {
+    if (!/^export \{ default/m.test(source)) throw new Error(`no shapes found in ${file}`);
+    continue; // an alias of another icon
+  }
   const paths = Function(`return ${nodes[1]}`)().map(toPath);
   let name = snake(file.replace(".mjs", ""));
   if (/^\d/.test(name)) name = `_${name}`;

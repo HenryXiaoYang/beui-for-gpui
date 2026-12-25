@@ -31,7 +31,7 @@ The build turns on only your unit's feature and what it depends on, so another u
    - `text.rs`: `text(..)`, `rich_text`, `.tracking(em)`, `.truncate()`, `.tabular()`. Every string goes through it. Never pass a bare string as a child.
    - `style.rs`: `type_sm()` and friends set size and line height as Tailwind does. `medium()`, `semibold()`, `mono()`, `cover()`.
    - `theme.rs`: `cx.theme()`. `palette.rs`: Tailwind's colors. `color.rs`: `alpha(color, 0.6)` is Tailwind's `/60`, `mix`, `oklch`.
-   - `shadow.rs`: `box_shadow`, `ring`. `icon.rs`: `lucide::NAME`, `Icon::paths` for animating strokes.
+   - `shadow.rs`: `box_shadow`, `ring`. `icon.rs`: `lucide::NAME` (Lucide renamed some icons, such as Home to `HOUSE`; `parity/upstream/node_modules/lucide-react/dist/esm/lucide-react.mjs` says which file an old name exports), `Icon::paths` for animating strokes.
    - `vector.rs`: SVG paths, strokes, dashes, `pathLength` (`Stroke::trim`), `drawing`.
    - `interaction.rs`: `pointer` (hover and press), `bounds_tracker`, `draggable`. `overlay.rs`: `overlay`, `place`. `field.rs`: editable text.
    - `sound.rs` and `components/sounds.rs`. `env.rs`: `random` and `now` replace `Math.random()` and `new Date()`.

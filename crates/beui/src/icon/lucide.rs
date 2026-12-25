@@ -966,6 +966,7 @@ pub const BLUETOOTH_SEARCHING: Icon = Icon::new(&[
     "M20.83 14.83a4 4 0 0 0 0-5.66",
     "M18 12h.01",
 ]);
+pub const BLUETOOTH: Icon = Icon::new(&["m7 7 10 10-5 5V2l5 5L7 17"]);
 pub const BOLD: Icon =
     Icon::new(&["M6 12h9a4 4 0 0 1 0 8H7a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1h7a4 4 0 0 1 0 8"]);
 pub const BOLT: Icon = Icon::new(&[
@@ -1929,6 +1930,7 @@ pub const CHART_SPLINE: Icon = Icon::new(&[
 ]);
 pub const CHECK_CHECK: Icon = Icon::new(&["M18 6 7 17l-5-5", "m22 10-7.5 7.5L13 16"]);
 pub const CHECK_LINE: Icon = Icon::new(&["M20 4L9 15", "M21 19L3 19", "M9 15L4 10"]);
+pub const CHECK: Icon = Icon::new(&["M20 6 9 17l-5-5"]);
 pub const CHEF_HAT: Icon = Icon::new(&[
     "M17 21a1 1 0 0 0 1-1v-5.35c0-.457.316-.844.727-1.041a4 4 0 0 0-2.134-7.589 5 5 0 0 0-9.186 0 4 4 0 0 0-2.134 7.588c.411.198.727.585.727 1.041V20a1 1 0 0 0 1 1Z",
     "M6 17h12",
@@ -1984,8 +1986,12 @@ pub const CHESS_ROOK: Icon = Icon::new(&[
     "M6 4h12",
     "m7 18 1-9",
 ]);
+pub const CHEVRON_DOWN: Icon = Icon::new(&["m6 9 6 6 6-6"]);
 pub const CHEVRON_FIRST: Icon = Icon::new(&["m17 18-6-6 6-6", "M7 6v12"]);
 pub const CHEVRON_LAST: Icon = Icon::new(&["m7 18 6-6-6-6", "M17 6v12"]);
+pub const CHEVRON_LEFT: Icon = Icon::new(&["m15 18-6-6 6-6"]);
+pub const CHEVRON_RIGHT: Icon = Icon::new(&["m9 18 6-6-6-6"]);
+pub const CHEVRON_UP: Icon = Icon::new(&["m18 15-6-6-6 6"]);
 pub const CHEVRONS_DOWN_UP: Icon = Icon::new(&["m7 20 5-5 5 5", "m7 4 5 5 5-5"]);
 pub const CHEVRONS_DOWN: Icon = Icon::new(&["m7 6 5 5 5-5", "m7 13 5 5 5-5"]);
 pub const CHEVRONS_LEFT_RIGHT_ELLIPSIS: Icon = Icon::new(&[
@@ -2213,6 +2219,7 @@ pub const CIRCLE_SLASH_2: Icon =
     Icon::new(&["M2 12a10 10 0 1 0 20 0a10 10 0 1 0 -20 0Z", "M22 2 2 22"]);
 pub const CIRCLE_SLASH: Icon =
     Icon::new(&["M2 12a10 10 0 1 0 20 0a10 10 0 1 0 -20 0Z", "M9 15L15 9"]);
+pub const CIRCLE_SMALL: Icon = Icon::new(&["M6 12a6 6 0 1 0 12 0a6 6 0 1 0 -12 0Z"]);
 pub const CIRCLE_STAR: Icon = Icon::new(&[
     "M2 12a10 10 0 1 0 20 0a10 10 0 1 0 -20 0Z",
     "M11.051 7.616a1 1 0 0 1 1.909.024l.737 1.452a1 1 0 0 0 .737.535l1.634.256a1 1 0 0 1 .588 1.806l-1.172 1.168a1 1 0 0 0-.282.866l.259 1.613a1 1 0 0 1-1.541 1.134l-1.465-.75a1 1 0 0 0-.912 0l-1.465.75a1 1 0 0 1-1.539-1.133l.258-1.613a1 1 0 0 0-.282-.867l-1.156-1.152a1 1 0 0 1 .572-1.822l1.633-.256a1 1 0 0 0 .737-.535z",
@@ -2236,6 +2243,7 @@ pub const CIRCLE_X: Icon = Icon::new(&[
     "m15 9-6 6",
     "m9 9 6 6",
 ]);
+pub const CIRCLE: Icon = Icon::new(&["M2 12a10 10 0 1 0 20 0a10 10 0 1 0 -20 0Z"]);
 pub const CIRCUIT_BOARD: Icon = Icon::new(&[
     "M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1 -2 2h-14a2 2 0 0 1 -2 -2v-14a2 2 0 0 1 2 -2Z",
     "M11 9h4a2 2 0 0 0 2-2V3",
@@ -3065,6 +3073,7 @@ pub const DOOR_OPEN: Icon = Icon::new(&[
     "M14 12h.01",
     "M22 20h-3",
 ]);
+pub const DOT: Icon = Icon::new(&["M11 12a1 1 0 1 0 2 0a1 1 0 1 0 -2 0Z"]);
 pub const DOWNLOAD: Icon = Icon::new(&[
     "M12 15V3",
     "M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4",
@@ -5205,6 +5214,7 @@ pub const LIST: Icon = Icon::new(&[
     "M8 12h13",
     "M8 19h13",
 ]);
+pub const LOADER_CIRCLE: Icon = Icon::new(&["M21 12a9 9 0 1 1-6.219-8.56"]);
 pub const LOADER_PINWHEEL: Icon = Icon::new(&[
     "M22 12a1 1 0 0 1-10 0 1 1 0 0 0-10 0",
     "M7 20.7a1 1 0 1 1 5-8.7 1 1 0 1 0 5-8.6",
@@ -5763,6 +5773,7 @@ pub const MINIMIZE: Icon = Icon::new(&[
     "M3 16h3a2 2 0 0 1 2 2v3",
     "M16 21v-3a2 2 0 0 1 2-2h3",
 ]);
+pub const MINUS: Icon = Icon::new(&["M5 12h14"]);
 pub const MIRROR_RECTANGULAR: Icon = Icon::new(&[
     "M11 6 8 9",
     "m16 7-8 8",
@@ -5899,6 +5910,7 @@ pub const MOUNTAIN_SNOW: Icon = Icon::new(&[
     "m8 3 4 8 5-5 5 15H2L8 3z",
     "M4.14 15.08c2.62-1.57 5.24-1.43 7.86.42 2.74 1.94 5.49 2 8.23.19",
 ]);
+pub const MOUNTAIN: Icon = Icon::new(&["m8 3 4 8 5-5 5 15H2L8 3z"]);
 pub const MOUSE_LEFT: Icon = Icon::new(&[
     "M12 7.318V10",
     "M5 10v5a7 7 0 0 0 14 0V9c0-3.527-2.608-6.515-6-7",
@@ -7704,6 +7716,7 @@ pub const SIGMA: Icon = Icon::new(&[
 pub const SIGNAL_HIGH: Icon = Icon::new(&["M2 20h.01", "M7 20v-4", "M12 20v-8", "M17 20V8"]);
 pub const SIGNAL_LOW: Icon = Icon::new(&["M2 20h.01", "M7 20v-4"]);
 pub const SIGNAL_MEDIUM: Icon = Icon::new(&["M2 20h.01", "M7 20v-4", "M12 20v-8"]);
+pub const SIGNAL_ZERO: Icon = Icon::new(&["M2 20h.01"]);
 pub const SIGNAL: Icon = Icon::new(&["M2 20h.01", "M7 20v-4", "M12 20v-8", "M17 20V8", "M22 4v16"]);
 pub const SIGNATURE: Icon = Icon::new(&[
     "m21 17-2.156-1.868A.5.5 0 0 0 18 15.5v.5a1 1 0 0 1-1 1h-2a1 1 0 0 1-1-1c0-2.545-3.991-3.97-8.5-4a1 1 0 0 0 0 5c4.153 0 4.745-11.295 5.708-13.5a2.5 2.5 0 1 1 3.31 3.284",
@@ -7744,6 +7757,7 @@ pub const SKULL: Icon = Icon::new(&[
     "M14 12a1 1 0 1 0 2 0a1 1 0 1 0 -2 0Z",
     "M8 12a1 1 0 1 0 2 0a1 1 0 1 0 -2 0Z",
 ]);
+pub const SLASH: Icon = Icon::new(&["M22 2 2 22"]);
 pub const SLICE: Icon = Icon::new(&[
     "M11 16.586V19a1 1 0 0 1-1 1H2L18.37 3.63a1 1 0 1 1 3 3l-9.663 9.663a1 1 0 0 1-1.414 0L8 14",
 ]);
@@ -8721,6 +8735,7 @@ pub const TAGS: Icon = Icon::new(&[
     "M2 7v6.172a2 2 0 0 0 .586 1.414l6.71 6.71a2.4 2.4 0 0 0 3.191.193",
     "M10 6.5a0.5 0.5 0 1 0 1 0a0.5 0.5 0 1 0 -1 0Z",
 ]);
+pub const TALLY_1: Icon = Icon::new(&["M4 4v16"]);
 pub const TALLY_2: Icon = Icon::new(&["M4 4v16", "M9 4v16"]);
 pub const TALLY_3: Icon = Icon::new(&["M4 4v16", "M9 4v16", "M14 4v16"]);
 pub const TALLY_4: Icon = Icon::new(&["M4 4v16", "M9 4v16", "M14 4v16", "M19 4v16"]);
@@ -9770,6 +9785,7 @@ pub const WIFI_SYNC: Icon = Icon::new(&[
     "M5 12.86a10 10 0 0 1 3-2.032",
     "M8.5 16.429h.01",
 ]);
+pub const WIFI_ZERO: Icon = Icon::new(&["M12 20h.01"]);
 pub const WIFI: Icon = Icon::new(&[
     "M12 20h.01",
     "M2 8.82a15 15 0 0 1 20 0",
@@ -10086,6 +10102,7 @@ pub(crate) const ALL: &[&[&str]] = &[
     BLUETOOTH_CONNECTED.paths,
     BLUETOOTH_OFF.paths,
     BLUETOOTH_SEARCHING.paths,
+    BLUETOOTH.paths,
     BOLD.paths,
     BOLT.paths,
     BOMB.paths,
@@ -10231,6 +10248,7 @@ pub(crate) const ALL: &[&[&str]] = &[
     CHART_SPLINE.paths,
     CHECK_CHECK.paths,
     CHECK_LINE.paths,
+    CHECK.paths,
     CHEF_HAT.paths,
     CHERRY.paths,
     CHESS_BISHOP.paths,
@@ -10239,8 +10257,12 @@ pub(crate) const ALL: &[&[&str]] = &[
     CHESS_PAWN.paths,
     CHESS_QUEEN.paths,
     CHESS_ROOK.paths,
+    CHEVRON_DOWN.paths,
     CHEVRON_FIRST.paths,
     CHEVRON_LAST.paths,
+    CHEVRON_LEFT.paths,
+    CHEVRON_RIGHT.paths,
+    CHEVRON_UP.paths,
     CHEVRONS_DOWN_UP.paths,
     CHEVRONS_DOWN.paths,
     CHEVRONS_LEFT_RIGHT_ELLIPSIS.paths,
@@ -10293,11 +10315,13 @@ pub(crate) const ALL: &[&[&str]] = &[
     CIRCLE_QUESTION_MARK.paths,
     CIRCLE_SLASH_2.paths,
     CIRCLE_SLASH.paths,
+    CIRCLE_SMALL.paths,
     CIRCLE_STAR.paths,
     CIRCLE_STOP.paths,
     CIRCLE_USER_ROUND.paths,
     CIRCLE_USER.paths,
     CIRCLE_X.paths,
+    CIRCLE.paths,
     CIRCUIT_BOARD.paths,
     CITRUS.paths,
     CLAPPERBOARD.paths,
@@ -10451,6 +10475,7 @@ pub(crate) const ALL: &[&[&str]] = &[
     DOOR_CLOSED_LOCKED.paths,
     DOOR_CLOSED.paths,
     DOOR_OPEN.paths,
+    DOT.paths,
     DOWNLOAD.paths,
     DRAFTING_COMPASS.paths,
     DRAMA.paths,
@@ -10826,6 +10851,7 @@ pub(crate) const ALL: &[&[&str]] = &[
     LIST_VIDEO.paths,
     LIST_X.paths,
     LIST.paths,
+    LOADER_CIRCLE.paths,
     LOADER_PINWHEEL.paths,
     LOADER.paths,
     LOCATE_FIXED.paths,
@@ -10925,6 +10951,7 @@ pub(crate) const ALL: &[&[&str]] = &[
     MILK.paths,
     MINIMIZE_2.paths,
     MINIMIZE.paths,
+    MINUS.paths,
     MIRROR_RECTANGULAR.paths,
     MIRROR_ROUND.paths,
     MONITOR_CHECK.paths,
@@ -10946,6 +10973,7 @@ pub(crate) const ALL: &[&[&str]] = &[
     MOSQUE.paths,
     MOTORBIKE.paths,
     MOUNTAIN_SNOW.paths,
+    MOUNTAIN.paths,
     MOUSE_LEFT.paths,
     MOUSE_OFF.paths,
     MOUSE_POINTER_2_OFF.paths,
@@ -11268,6 +11296,7 @@ pub(crate) const ALL: &[&[&str]] = &[
     SIGNAL_HIGH.paths,
     SIGNAL_LOW.paths,
     SIGNAL_MEDIUM.paths,
+    SIGNAL_ZERO.paths,
     SIGNAL.paths,
     SIGNATURE.paths,
     SIGNPOST_BIG.paths,
@@ -11276,6 +11305,7 @@ pub(crate) const ALL: &[&[&str]] = &[
     SKIP_BACK.paths,
     SKIP_FORWARD.paths,
     SKULL.paths,
+    SLASH.paths,
     SLICE.paths,
     SLIDERS_HORIZONTAL.paths,
     SLIDERS_VERTICAL.paths,
@@ -11439,6 +11469,7 @@ pub(crate) const ALL: &[&[&str]] = &[
     TAG_X.paths,
     TAG.paths,
     TAGS.paths,
+    TALLY_1.paths,
     TALLY_2.paths,
     TALLY_3.paths,
     TALLY_4.paths,
@@ -11618,6 +11649,7 @@ pub(crate) const ALL: &[&[&str]] = &[
     WIFI_OFF.paths,
     WIFI_PEN.paths,
     WIFI_SYNC.paths,
+    WIFI_ZERO.paths,
     WIFI.paths,
     WIND_ARROW_DOWN.paths,
     WIND.paths,
