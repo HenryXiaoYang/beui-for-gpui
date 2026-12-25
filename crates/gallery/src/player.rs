@@ -96,6 +96,10 @@ impl Render for Stage {
             .items_center()
             .justify_center()
             .overflow_hidden()
+            // Chrome puts a height that falls between two device pixels on the farther one, GPUI's
+            // layout on the nearer. This decides only such ties. Widths come from text, which is
+            // rounded already.
+            .pt(gpui::relative(0.0001))
             .bg(theme.background)
             .text_color(theme.foreground)
             .font_family(beui::font::SANS)

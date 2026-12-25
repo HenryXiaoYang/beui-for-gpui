@@ -83,6 +83,8 @@ Previews that load pictures from the web work in both players: `gpui::img("https
 
 If beUI itself has a bug, meaning it does something its own code or comments say it shouldn't, port what was meant and report the difference with the shots it affects. Confirm it in plain Chrome with a real clock first, because it may come from our player. Anything that only looks odd is part of the design: copy it.
 
+`parity/all.sh <features>` checks every story of the named components and prints the worst image of each.
+
 ## Done means
 
 - Every shot matches when you look at it: same elements, same place to within half a pixel, same colors, same moment of the animation. As a guide, `over 64` stays under about 8 where there is only text and small shapes, and under 30 on dense scenes. Input averages 0.02 and Tooltip 0.08, so a much higher `mean` means something is off by half a pixel or a frame. A `box` that covers something other than text and curve edges is a mismatch to fix. If a number stays high for a reason you can prove, report the reason.

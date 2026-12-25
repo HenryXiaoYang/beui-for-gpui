@@ -82,6 +82,8 @@ for (const unit of units) {
   }
   unit.files = files;
   unit.lines = files.reduce((n, f) => n + readFileSync(join(upstream, f), "utf8").split("\n").length, 0);
+  // The port keeps beUI's magnetic wrapper with the button that uses it.
+  if (unit.slug === "not-found") uses.add("button");
   unit.uses = [...uses].sort();
 }
 // Files more than one unit needs, which live once in crates/beui/src/shared/.
@@ -135,7 +137,7 @@ const homes: [string, RegExp, ...string[]][] = [
   ["menu", /motion\/menu\//],
   ["shimmer", /text-shimmer/],
   ["tick", /tick-sound/],
-  ["xy", /charts\/xy\//, "bump-chart"],
+  ["xy", /charts\/xy\//, "bump-chart", "composition-chart", "donut-chart", "funnel-chart", "heat-calendar", "liquidity-heatmap", "order-book", "price-target-fan", "returns-calendar"],
 ];
 write(join(root, "crates/beui/src/shared.rs"), `${banner}//! Parts that several components are made of. Not public.
 

@@ -107,7 +107,9 @@ async function play(browser, theme) {
   const query = new URLSearchParams({ story, theme, ...(existsSync(custom) && { custom }) });
   await page.goto(`${base}/index.html?${query}`);
   await until(page, () => window.__ready?.());
-  await page.evaluate(() => document.fonts.ready);
+  // A font only loads when some text needs it, and a story that measures text as it appears would get
+  // the widths of another font.
+  await page.evaluate(() => Promise.all([...document.fonts].map((font) => font.load())));
 
   let pointer = [0, 0];
   const settle = async () => {
@@ -172,9 +174,20 @@ async function play(browser, theme) {
       else animation.currentTime = next;
     }
   }, ms);
+  // A millisecond at a time, so that React answers a timer when it fires and not a frame later.
+  const tick = () => page.evaluate(async (step) => {
+    for (let i = 0; i < step; i++) {
+      await window.__pwClock.controller.runFor(1);
+      await new Promise((done) => {
+        const channel = new MessageChannel();
+        channel.port1.onmessage = done;
+        channel.port2.postMessage(0);
+      });
+    }
+  }, STEP);
   const wait = async (ms) => {
     for (let passed = 0; passed < ms; passed += STEP) {
-      await page.clock.runFor(STEP);
+      await tick();
       await settle();
       await css(STEP);
     }

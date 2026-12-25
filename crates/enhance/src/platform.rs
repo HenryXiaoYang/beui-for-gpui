@@ -212,8 +212,8 @@ impl EffectsPlatform {
 
 /// The layer GPUI's own renderer would draw to.
 #[cfg(target_os = "macos")]
-fn metal_layer(
-    window: &dyn PlatformWindow,
+pub(crate) fn metal_layer(
+    window: &(impl HasWindowHandle + ?Sized),
 ) -> anyhow::Result<objc2::rc::Retained<objc2_quartz_core::CAMetalLayer>> {
     use anyhow::Context as _;
     use raw_window_handle::RawWindowHandle;

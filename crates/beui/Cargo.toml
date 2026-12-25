@@ -187,5 +187,5 @@ card-dealer = []
 bloom-menu = []
 liquid-action-menu = []
 feedback-widget = ["button"]
-not-found = ["text-animation"]
+not-found = ["button", "text-animation"]
 # END GENERATED FEATURES
