@@ -122,6 +122,27 @@ pub const STORIES: &[Story] = &[
     ${table.join("\n    ")}
 ];
 `);
+// Shared helpers are compiled only for the components that use them, so that one being written
+// doesn't break the others.
+const homes: [string, RegExp][] = [
+  ["agent", /^components\/agents\/[a-z-]+\.tsx$/],
+  ["casino", /casino\/|game-sounds/],
+  ["listbox", /motion\/combobox\//],
+  ["menu", /motion\/menu\//],
+  ["shimmer", /text-shimmer/],
+  ["tick", /tick-sound/],
+  ["xy", /charts\/xy\//],
+];
+write(join(root, "crates/beui/src/shared.rs"), `${banner}//! Parts that several components are made of. Not public.
+
+// Each component uses only some of this.
+#![cfg_attr(not(feature = "all"), allow(dead_code, unused_imports))]
+
+${homes.map(([home, files]) => {
+  const users = [...new Set(Object.entries(shared).filter(([f]) => files.test(f)).flatMap(([, by]) => by))].sort();
+  return `#[cfg(any(${users.map((u) => `feature = "${u}"`).join(", ")}))]\npub(crate) mod ${home};`;
+}).join("\n")}
+`);
 let stubs = 0;
 for (const unit of units) {
   const file = join(root, `crates/beui/src/components/${unit.module}.rs`);

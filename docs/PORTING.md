@@ -68,6 +68,8 @@ The build turns on only your unit's feature and what it depends on, so another u
 
 Images and diffs land in `parity/out/<category>/<story>/<theme>/`. Look at them with the Read tool; numbers alone hide things. `parity/zoom.py <path without .chrome.png> x y w h` enlarges a region, `parity/edges.py <path> row|col <position>` prints where edges are.
 
+Both players start at the same clock time with the same random seed, and step 16ms frames, so any frame may be compared. The first render of a story is at time zero.
+
 ## Done means
 
 - Every shot matches when you look at it: same elements, same place to within half a pixel, same colors, same moment of the animation. As a guide, `over 64` stays under about 15 where there is only text and small shapes, and under 60 on dense scenes. A `box` that covers something other than text and curve edges is a mismatch to fix. If a number stays high for a reason you can prove, report the reason.

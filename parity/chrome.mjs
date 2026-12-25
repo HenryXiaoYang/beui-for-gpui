@@ -29,6 +29,23 @@ async function play(theme) {
     timezoneId: "UTC",
   });
   page.on("pageerror", (error) => console.error(`[page] ${error.message}`));
+  // The browser's own frames, before the fake clock replaces this function.
+  await page.addInitScript(() => {
+    window.__realFrame = window.requestAnimationFrame.bind(window);
+    window.__observers = { made: 0, fired: false };
+    for (const name of ["ResizeObserver", "IntersectionObserver"]) {
+      const Real = window[name];
+      window[name] = class extends Real {
+        constructor(callback, options) {
+          window.__observers.made++;
+          super((...args) => {
+            window.__observers.fired = true;
+            callback(...args);
+          }, options);
+        }
+      };
+    }
+  });
   // Installing alone would let the clock run in real time. Fake animation frames come every 16ms
   // from here, so starting a whole number of them early makes each step land on one.
   const time = new Date(scenario.time);
@@ -40,23 +57,40 @@ async function play(theme) {
     delete Element.prototype.animate;
     // Same generator as beui's `random` in the GPUI player.
     let state = seed;
+    window.__reseed = () => {
+      state = seed;
+    };
     Math.random = () => {
       state = (Math.imul(state, 1664525) + 1013904223) >>> 0;
       return state / 4294967296;
     };
   }, 1);
   await page.goto(`${base}/index.html?story=${encodeURIComponent(story)}&theme=${theme}`);
-  await until(page, () => document.getElementById("stage")?.querySelector("*") != null);
+  await until(page, () => window.__ready?.());
   await page.evaluate(() => document.fonts.ready);
 
   let pointer = [0, 0];
-  const settle = () => page.evaluate(() => new Promise((done) => {
-    // React schedules work on a message channel, which stays real.
-    let turns = 4;
-    const channel = new MessageChannel();
-    channel.port1.onmessage = () => (turns-- ? channel.port2.postMessage(0) : done());
-    channel.port2.postMessage(0);
-  }));
+  const settle = () => page.evaluate(async () => {
+    const turns = async () => {
+      // React schedules work on a message channel, which stays real.
+      for (let i = 0; i < 4; i++) {
+        await new Promise((done) => {
+          const channel = new MessageChannel();
+          channel.port1.onmessage = done;
+          channel.port2.postMessage(0);
+        });
+      }
+    };
+    await turns();
+    // Resize and intersection observers report at the end of a real frame, after its callbacks.
+    // What they change can move something else they watch.
+    for (let i = 0; i < 5 && window.__observers.made; i++) {
+      window.__observers.fired = false;
+      await new Promise((done) => window.__realFrame(done));
+      await turns();
+      if (!window.__observers.fired) break;
+    }
+  });
   // CSS transitions and animations run on the browser's timeline, so they are stepped by hand.
   const css = (ms) => page.evaluate((ms) => {
     const seen = (window.__css ??= new WeakSet());
@@ -86,6 +120,10 @@ async function play(theme) {
     writeFileSync(join(out, theme, `${name}.chrome.png`), await page.screenshot({ animations: "allow", caret: "hide" }));
   };
 
+  // The fake clock's origin is off by a millisecond now and then, and its frames count from there.
+  const phase = Math.round(await page.evaluate(() => performance.now())) % STEP;
+  await page.clock.runFor(STEP - phase);
+  await page.evaluate(() => window.__start());
   await settle();
   await css(0);
   for (const step of scenario.steps) {

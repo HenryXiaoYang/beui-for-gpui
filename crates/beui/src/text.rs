@@ -144,7 +144,9 @@ impl Text {
 
     pub(crate) fn shape(&self, style: &TextStyle, window: &mut Window) -> Shaped {
         let font_size = style.font_size.to_pixels(window.rem_size());
-        let line_height = f32::from(style.line_height_in_pixels(window.rem_size()));
+        // GPUI's own conversion rounds to whole pixels, and `text-[11px]` has lines of 16.5.
+        let line_height =
+            f32::from(style.line_height.to_pixels(style.font_size, window.rem_size()));
         let mut content = String::new();
         let mut runs = Vec::new();
         let mut paints = Vec::new();

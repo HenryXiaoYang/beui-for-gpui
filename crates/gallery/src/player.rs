@@ -5,7 +5,7 @@ use crate::{Story, parity};
 use anyhow::{Context as _, Result};
 use beui::{ActiveTheme as _, TailwindExt as _, Theme};
 use gpui::{
-    AnyWindowHandle, Context, HeadlessAppContext, IntoElement, Keystroke, Modifiers, MouseButton,
+    AnyWindowHandle, Context, HeadlessAppContext, IntoElement, KeyUpEvent, Keystroke, Modifiers, MouseButton,
     MouseDownEvent, MouseMoveEvent, MouseUpEvent, ParentElement as _, Pixels, PlatformInput, Point,
     Render, ScrollDelta, ScrollEvent, Styled as _, Window, div, point, prelude::*, px, size,
 };
@@ -312,8 +312,9 @@ impl Player {
             key_char: character.or_else(|| (key == "space").then(|| " ".into())),
         };
         self.cx.update_window(self.window, |_, window, cx| {
-            window.dispatch_keystroke(keystroke, cx);
+            window.dispatch_keystroke(keystroke.clone(), cx);
         })?;
-        self.settle()
+        // Enter and Space click a focused element when they come up.
+        self.send(PlatformInput::KeyUp(KeyUpEvent { keystroke }))
     }
 }

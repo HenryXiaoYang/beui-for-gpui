@@ -4,6 +4,13 @@ import type { ComponentType } from "react";
 import "./main.css";
 import { previews } from "@/components/previews";
 
+declare global {
+  interface Window {
+    __reseed?: () => void;
+    __start: () => void;
+  }
+}
+
 const params = new URLSearchParams(location.search);
 const story = params.get("story") ?? "";
 if (params.get("theme") === "dark") document.documentElement.classList.add("dark");
@@ -18,4 +25,30 @@ const stage = document.getElementById("stage") as HTMLElement;
 Object.assign(stage.style, {
   width: "100vw", height: "100vh", display: "flex", alignItems: "center", justifyContent: "center", overflow: "hidden",
 });
-createRoot(stage).render(<Story />);
+
+// Previews load lazily. Rendering one out of sight first means that the real one appears whole, in
+// a single step, when the player asks for it.
+const rehearsal = document.createElement("div");
+rehearsal.style.display = "none";
+document.body.append(rehearsal);
+const root = createRoot(rehearsal);
+root.render(<Story />);
+
+Object.assign(window, {
+  __ready: () => rehearsal.querySelector("*") !== null,
+  __start: () => {
+    root.unmount();
+    rehearsal.remove();
+    window.__reseed?.();
+    createRoot(stage).render(<Story />);
+  },
+});
+if (!window.__reseed) {
+  // Opened by hand rather than by the player.
+  const wait = setInterval(() => {
+    if (rehearsal.querySelector("*")) {
+      clearInterval(wait);
+      window.__start();
+    }
+  }, 50);
+}
