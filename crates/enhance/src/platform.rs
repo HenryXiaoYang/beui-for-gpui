@@ -1,15 +1,19 @@
 //! Wraps GPUI's platform so that its windows draw effects.
 
 mod delegate;
+#[cfg(target_os = "macos")]
+mod glyphs;
 
 use gpui::{
-    AnyWindowHandle, Application, FontId, GlyphId, Hsla, Pixels, Platform, PlatformAtlas,
-    PlatformTextSystem, PlatformWindow, Point, RenderGlyphParams, RenderImage, Scene, WindowParams,
+    AnyWindowHandle, Application, Bounds, DevicePixels, Font, FontId, GlyphId, Hsla, Pixels,
+    Platform, PlatformAtlas, PlatformTextSystem, PlatformWindow, Point, RenderGlyphParams,
+    RenderImage, Scene, Size, WindowParams,
 };
 use raw_window_handle::{
     DisplayHandle, HandleError, HasDisplayHandle, HasWindowHandle, WindowHandle,
 };
 use std::{
+    borrow::Cow,
     cell::{Cell, RefCell},
     rc::Rc,
     sync::Arc,
@@ -22,9 +26,10 @@ use crate::metal::MetalRenderer;
 /// them. Pass it to [`Application::with_platform`].
 pub fn platform() -> Rc<dyn Platform> {
     let inner = gpui_platform::current_platform(false);
-    TEXT_SYSTEM.set(Some(inner.text_system()));
+    let text = EffectsTextSystem::new(inner.text_system());
+    TEXT_SYSTEM.set(Some(text.clone()));
     if cfg!(target_os = "macos") {
-        Rc::new(EffectsPlatform { inner })
+        Rc::new(EffectsPlatform { inner, text })
     } else {
         inner
     }
@@ -37,25 +42,72 @@ pub fn application() -> Application {
 
 pub(crate) struct EffectsPlatform {
     inner: Rc<dyn Platform>,
+    text: Arc<EffectsTextSystem>,
 }
 
 /// Lets [`without_font_smoothing`] choose how glyphs are drawn.
-pub(crate) struct EffectsTextSystem(Arc<dyn PlatformTextSystem>);
+pub(crate) struct EffectsTextSystem {
+    inner: Arc<dyn PlatformTextSystem>,
+    #[cfg(target_os = "macos")]
+    added: glyphs::AddedFonts,
+}
 
 thread_local! {
     static SMOOTHS_FONTS: Cell<bool> = const { Cell::new(true) };
-    static TEXT_SYSTEM: RefCell<Option<Arc<dyn PlatformTextSystem>>> = const { RefCell::new(None) };
+    static TEXT_SYSTEM: RefCell<Option<Arc<EffectsTextSystem>>> = const { RefCell::new(None) };
 }
 
 impl EffectsTextSystem {
+    fn new(inner: Arc<dyn PlatformTextSystem>) -> Arc<Self> {
+        Arc::new(Self {
+            inner,
+            #[cfg(target_os = "macos")]
+            added: Default::default(),
+        })
+    }
+
+    fn add(&self, fonts: Vec<Cow<'static, [u8]>>) -> anyhow::Result<()> {
+        #[cfg(target_os = "macos")]
+        fonts.iter().for_each(|file| self.added.add(file));
+        self.inner.add_fonts(fonts)
+    }
+
+    fn find(&self, font: &Font) -> anyhow::Result<FontId> {
+        let id = self.inner.font_id(font)?;
+        #[cfg(target_os = "macos")]
+        self.added.found(font, id);
+        Ok(id)
+    }
+
     fn dilation(&self, color: Hsla) -> u8 {
         if SMOOTHS_FONTS.get() {
-            self.0.glyph_dilation_for_color(color)
+            self.inner.glyph_dilation_for_color(color)
         } else {
-            0
+            UNSMOOTHED
         }
     }
+
+    fn rasterize(
+        &self,
+        params: &RenderGlyphParams,
+        bounds: Bounds<DevicePixels>,
+    ) -> anyhow::Result<(Size<DevicePixels>, Vec<u8>)> {
+        if params.dilation != UNSMOOTHED || params.is_emoji {
+            return self.inner.rasterize_glyph(params, bounds);
+        }
+        #[cfg(target_os = "macos")]
+        return match self.added.draw(params, bounds) {
+            Some(drawn) => Ok(drawn),
+            None => glyphs::draw_averaged(&*self.inner, params, bounds),
+        };
+        // Elsewhere nothing is smoothed.
+        #[cfg(not(target_os = "macos"))]
+        self.inner.rasterize_glyph(params, bounds)
+    }
 }
+
+/// Marks glyphs to draw without smoothing. GPUI's own levels are 0 to 4, and even 0 is smoothed.
+const UNSMOOTHED: u8 = u8::MAX;
 
 /// Paints text in `paint` like CSS `-webkit-font-smoothing: antialiased`. On macOS GPUI otherwise
 /// thickens glyphs the lighter their color is, as the system does.
@@ -121,15 +173,15 @@ fn rasterize(
         scale_factor,
         is_emoji,
         subpixel_rendering: false,
-        dilation: 0,
+        dilation: UNSMOOTHED,
     };
-    let bounds = text.glyph_raster_bounds(&params).ok()?;
+    let bounds = text.inner.glyph_raster_bounds(&params).ok()?;
     let origin = [bounds.origin.x.0, bounds.origin.y.0];
     if bounds.size.width.0 <= 0 || bounds.size.height.0 <= 0 {
         // A space.
         return Some((origin, [0, 0], Vec::new()));
     }
-    let (size, bytes) = text.rasterize_glyph(&params, bounds).ok()?;
+    let (size, bytes) = text.rasterize(&params, bounds).ok()?;
     let size = [size.width.0, size.height.0].map(|side| side.max(0) as usize);
     Some((origin, size, bytes))
 }
@@ -252,10 +304,7 @@ pub fn headless_app(assets: Arc<dyn gpui::AssetSource>) -> gpui::HeadlessAppCont
     let text: Arc<dyn PlatformTextSystem> = Arc::new(gpui_platform_apple::AppleTextSystem::new());
     #[cfg(not(target_os = "macos"))]
     let text = gpui_platform::current_platform(true).text_system();
+    let text = EffectsTextSystem::new(text);
     TEXT_SYSTEM.set(Some(text.clone()));
-    gpui::HeadlessAppContext::with_platform(
-        Arc::new(EffectsTextSystem(text)),
-        assets,
-        headless_renderer,
-    )
+    gpui::HeadlessAppContext::with_platform(text, assets, headless_renderer)
 }

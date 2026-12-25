@@ -24,7 +24,7 @@ impl Platform for EffectsPlatform {
         self.open_effects_window(handle, options)
     }
     fn text_system(&self) -> Arc<dyn PlatformTextSystem> {
-        Arc::new(EffectsTextSystem(self.inner.text_system()))
+        self.text.clone()
     }
     fn platform_info(&self) -> PlatformInfo {
         self.inner.platform_info()
@@ -648,46 +648,46 @@ impl PlatformTextSystem for EffectsTextSystem {
         self.dilation(color)
     }
     fn add_fonts(&self, fonts: Vec<Cow<'static, [u8]>>) -> Result<()> {
-        self.0.add_fonts(fonts)
-    }
-    fn set_missing_glyph_sink(&self, sink: Option<Arc<dyn MissingGlyphSink>>) {
-        self.0.set_missing_glyph_sink(sink)
-    }
-    fn all_font_names(&self) -> Vec<String> {
-        self.0.all_font_names()
+        self.add(fonts)
     }
     fn font_id(&self, descriptor: &Font) -> Result<FontId> {
-        self.0.font_id(descriptor)
-    }
-    fn prewarm_fonts(&self, font_ids: &[FontId]) {
-        self.0.prewarm_fonts(font_ids)
-    }
-    fn font_metrics(&self, font_id: FontId) -> FontMetrics {
-        self.0.font_metrics(font_id)
-    }
-    fn typographic_bounds(&self, font_id: FontId, glyph_id: GlyphId) -> Result<Bounds<f32>> {
-        self.0.typographic_bounds(font_id, glyph_id)
-    }
-    fn advance(&self, font_id: FontId, glyph_id: GlyphId) -> Result<Size<f32>> {
-        self.0.advance(font_id, glyph_id)
-    }
-    fn glyph_for_char(&self, font_id: FontId, ch: char) -> Option<GlyphId> {
-        self.0.glyph_for_char(font_id, ch)
-    }
-    fn glyph_raster_bounds(&self, params: &RenderGlyphParams) -> Result<Bounds<DevicePixels>> {
-        self.0.glyph_raster_bounds(params)
+        self.find(descriptor)
     }
     fn rasterize_glyph(
         &self,
         params: &RenderGlyphParams,
         raster_bounds: Bounds<DevicePixels>,
     ) -> Result<(Size<DevicePixels>, Vec<u8>)> {
-        self.0.rasterize_glyph(params, raster_bounds)
+        self.rasterize(params, raster_bounds)
+    }
+    fn set_missing_glyph_sink(&self, sink: Option<Arc<dyn MissingGlyphSink>>) {
+        self.inner.set_missing_glyph_sink(sink)
+    }
+    fn all_font_names(&self) -> Vec<String> {
+        self.inner.all_font_names()
+    }
+    fn prewarm_fonts(&self, font_ids: &[FontId]) {
+        self.inner.prewarm_fonts(font_ids)
+    }
+    fn font_metrics(&self, font_id: FontId) -> FontMetrics {
+        self.inner.font_metrics(font_id)
+    }
+    fn typographic_bounds(&self, font_id: FontId, glyph_id: GlyphId) -> Result<Bounds<f32>> {
+        self.inner.typographic_bounds(font_id, glyph_id)
+    }
+    fn advance(&self, font_id: FontId, glyph_id: GlyphId) -> Result<Size<f32>> {
+        self.inner.advance(font_id, glyph_id)
+    }
+    fn glyph_for_char(&self, font_id: FontId, ch: char) -> Option<GlyphId> {
+        self.inner.glyph_for_char(font_id, ch)
+    }
+    fn glyph_raster_bounds(&self, params: &RenderGlyphParams) -> Result<Bounds<DevicePixels>> {
+        self.inner.glyph_raster_bounds(params)
     }
     fn layout_line(&self, text: &str, font_size: Pixels, runs: &[FontRun]) -> LineLayout {
-        self.0.layout_line(text, font_size, runs)
+        self.inner.layout_line(text, font_size, runs)
     }
     fn recommended_rendering_mode(&self, font_id: FontId, font_size: Pixels) -> TextRenderingMode {
-        self.0.recommended_rendering_mode(font_id, font_size)
+        self.inner.recommended_rendering_mode(font_id, font_size)
     }
 }
