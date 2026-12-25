@@ -62,7 +62,9 @@ const core = /^lib\/(utils|ease|i18n|layers|touch|presence-gate|focusable|merge-
 const sharedBy = new Map<string, Set<string>>();
 for (const unit of units) {
   const uses = new Set<string>();
-  const files = [...unit.files];
+  // The registry also lists files of other components that a component ships with.
+  const files = unit.files.filter((file) => owner.get(file) === unit.slug);
+  for (const file of unit.files) if (owner.get(file) !== unit.slug) uses.add(owner.get(file)!);
   for (const file of files) {
     if (!exists(file)) continue;
     for (const dep of imports(file)) {
@@ -85,6 +87,8 @@ const storyUses = (unit: Unit, story: Story) =>
   [...new Set((exists(story.file) ? imports(story.file) : []).map((f) => owner.get(f)).filter((s) => s && s !== unit.slug))] as string[];
 
 const write = (path: string, text: string) => {
+  // Through stdin, because rustfmt on a file also formats the modules it declares.
+  if (path.endsWith(".rs")) text = Bun.spawnSync(["rustfmt", "--edition", "2024"], { stdin: Buffer.from(text) }).stdout.toString() || text;
   mkdirSync(dirname(path), { recursive: true });
   if (!existsSync(path) || readFileSync(path, "utf8") !== text) writeFileSync(path, text);
 };
