@@ -1,1 +1,528 @@
-//! Poll Vote. Not ported yet.
+//! Poll vote.
+
+use crate::{
+    Transform,
+    interaction::focus_visible,
+    motion::{SPRING_LAYOUT, SPRING_PRESS},
+    prelude::*,
+    vector::{Placement, Stroke, SvgPath, drawing},
+};
+use gpui::{ContentMask, CursorStyle, FocusHandle, Role, Toggled, fill};
+use std::rc::Rc;
+
+type OnValueChange = Rc<dyn Fn(&SharedString, &mut Window, &mut App)>;
+
+/// A poll you answer with one press. Your ring fills with a check, your bar leads a wave of bars
+/// to their shares, and the percentages and the total count up. Picking another option moves every
+/// bar at once.
+///
+/// It keeps its own vote unless [`value`](Self::value) is given.
+///
+/// ```
+/// # use beui::{poll_vote::{PollOption, PollVote}, prelude::*};
+/// PollVote::new("poll")
+///     .options([
+///         PollOption::new("springs", "Springs", 42),
+///         PollOption::new("curves", "Easing curves", 27),
+///     ])
+///     .on_value_change(|id, _, _| println!("voted for {id}"));
+/// ```
+#[derive(IntoElement)]
+pub struct PollVote {
+    id: ElementId,
+    options: Vec<PollOption>,
+    value: Option<Option<SharedString>>,
+    default_value: Option<SharedString>,
+    on_value_change: Option<OnValueChange>,
+    labels: PollVoteLabels,
+    sound: bool,
+    style: StyleRefinement,
+}
+
+/// A choice of a [`PollVote`].
+#[derive(Clone, Debug, PartialEq)]
+pub struct PollOption {
+    id: SharedString,
+    label: SharedString,
+    votes: u64,
+}
+
+impl PollOption {
+    /// `id` must be unique in the poll. `votes` are those before the viewer's, whose own is added.
+    pub fn new(id: impl Into<SharedString>, label: impl Into<SharedString>, votes: u64) -> Self {
+        Self {
+            id: id.into(),
+            label: label.into(),
+            votes,
+        }
+    }
+}
+
+/// The words of a [`PollVote`]. Names in braces are replaced.
+#[derive(Clone, Debug, PartialEq)]
+pub struct PollVoteLabels {
+    /// Names the poll for assistive technology.
+    pub poll: SharedString,
+    /// What assistive technology reads for an option once there is a vote.
+    pub percent: SharedString,
+    /// Announced after a vote.
+    pub voted: SharedString,
+    /// The total under the options.
+    pub votes: SharedString,
+}
+
+impl Default for PollVoteLabels {
+    fn default() -> Self {
+        Self {
+            poll: "Poll".into(),
+            percent: "{label}, {percent}%".into(),
+            voted: "You voted for {label}".into(),
+            votes: "{count} votes".into(),
+        }
+    }
+}
+
+impl PollVote {
+    pub fn new(id: impl Into<ElementId>) -> Self {
+        Self {
+            id: id.into(),
+            options: Vec::new(),
+            value: None,
+            default_value: None,
+            on_value_change: None,
+            labels: PollVoteLabels::default(),
+            sound: false,
+            style: StyleRefinement::default(),
+        }
+    }
+
+    pub fn options(mut self, options: impl IntoIterator<Item = PollOption>) -> Self {
+        self.options = options.into_iter().collect();
+        self
+    }
+
+    /// The id of the viewer's choice, or `None` before they vote, when the caller keeps that.
+    pub fn value(mut self, value: Option<SharedString>) -> Self {
+        self.value = Some(value);
+        self
+    }
+
+    /// The choice it starts with when it keeps its own.
+    pub fn default_value(mut self, value: impl Into<SharedString>) -> Self {
+        self.default_value = Some(value.into());
+        self
+    }
+
+    /// Called with an option's id when the viewer votes for it or moves their vote there.
+    pub fn on_value_change(
+        mut self,
+        handler: impl Fn(&SharedString, &mut Window, &mut App) + 'static,
+    ) -> Self {
+        self.on_value_change = Some(Rc::new(handler));
+        self
+    }
+
+    pub fn labels(mut self, labels: PollVoteLabels) -> Self {
+        self.labels = labels;
+        self
+    }
+
+    /// Plays a crisp select on a vote.
+    pub fn sound(mut self) -> Self {
+        self.sound = true;
+        self
+    }
+}
+
+impl Styled for PollVote {
+    fn style(&mut self) -> &mut StyleRefinement {
+        &mut self.style
+    }
+}
+
+/// After a first vote your bar fills first and the rest follow a beat apart.
+const STAGGER: f32 = 0.06;
+const COUNT: Transition = Transition::tween(0.7, Ease::OUT);
+const DRAW: Transition = Transition::tween(0.26, Ease::OUT).delay(0.08);
+const FADE: Transition = Transition::tween(0.2, Ease::OUT);
+/// Clearing drains the bars quickly.
+const DRAIN: Transition = Transition::tween(0.22, Ease::IN);
+const LEAVE: Transition = Transition::tween(0.14, Ease::IN);
+
+/// Each option's percentage of all votes with the viewer's, and the total.
+fn shares(options: &[PollOption], value: Option<&SharedString>) -> (Vec<f32>, u64) {
+    let total = options.iter().map(|option| option.votes).sum::<u64>() + u64::from(value.is_some());
+    let share = |option: &PollOption| {
+        let votes = option.votes + u64::from(value == Some(&option.id));
+        if total == 0 {
+            0.
+        } else {
+            (votes as f64 / total as f64 * 100.) as f32
+        }
+    };
+    (options.iter().map(share).collect(), total)
+}
+
+/// Its place in the wave: the chosen one leads, the others follow in order.
+fn order(index: usize, chosen: Option<usize>) -> usize {
+    match chosen {
+        Some(chosen) if index == chosen => 0,
+        Some(chosen) if index < chosen => index + 1,
+        _ => index,
+    }
+}
+
+struct State {
+    /// Its own vote, when the caller doesn't keep it.
+    own: Option<SharedString>,
+    /// The vote in the last frame, and the one before it.
+    last: Option<SharedString>,
+    from: Option<SharedString>,
+}
+
+impl RenderOnce for PollVote {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let theme = *cx.theme();
+        let reduce = motion::reduced_motion(cx);
+        let id = self.id.clone();
+        window.with_id(id.clone(), |window| {
+            let controlled = self.value.is_some();
+            let start = self.value.clone().unwrap_or(self.default_value);
+            let state = window.use_keyed_state("state", cx, |_, _| State {
+                own: start.clone(),
+                last: start.clone(),
+                from: start,
+            });
+            let (value, from) = state.update(cx, |state, _| {
+                let value = self.value.unwrap_or_else(|| state.own.clone());
+                if state.last != value {
+                    state.from = std::mem::replace(&mut state.last, value.clone());
+                }
+                (value, state.from.clone())
+            });
+            let voted = value.is_some();
+            // A first vote fills in a wave, a moved one shifts every bar together.
+            let moved = from.is_some() && voted;
+            let (shares, total) = shares(&self.options, value.as_ref());
+            let chosen = self
+                .options
+                .iter()
+                .position(|option| value.as_ref() == Some(&option.id));
+            let announcement = chosen.map_or(SharedString::default(), |chosen| {
+                let label = &self.options[chosen].label;
+                self.labels.voted.replace("{label}", label).into()
+            });
+
+            let sound = self.sound;
+            let on_value_change = self.on_value_change;
+            let vote: OnValueChange = Rc::new(move |id, window, cx| {
+                if sound {
+                    crate::sounds::SELECT.play(cx);
+                }
+                if !controlled {
+                    state.update(cx, |state, cx| {
+                        state.own = Some(id.clone());
+                        cx.notify();
+                    });
+                }
+                if let Some(on_value_change) = &on_value_change {
+                    on_value_change(id, window, cx);
+                }
+            });
+            let rows: Vec<_> = self
+                .options
+                .into_iter()
+                .zip(shares)
+                .enumerate()
+                .map(|(index, (option, share))| {
+                    let wait = if reduce || moved || !voted {
+                        0.
+                    } else {
+                        order(index, chosen) as f32 * STAGGER
+                    };
+                    let row = Row {
+                        mine: chosen == Some(index),
+                        voted,
+                        percent: if voted { share } else { 0. },
+                        wait,
+                        reduce,
+                    };
+                    row.render(option, &self.labels.percent, &vote, window, cx)
+                })
+                .collect();
+            let count = if reduce { Transition::NONE } else { COUNT };
+            let count = animated("total", total as f32, count, window, cx).round();
+            let votes = self.labels.votes.replace("{count}", &count.to_string());
+            let mut poll = div()
+                .id(id)
+                .w_full()
+                .max_w(px(320.))
+                .min_w_0()
+                .flex()
+                .flex_col()
+                .gap_2()
+                .role(Role::Group)
+                .aria_label(self.labels.poll)
+                .children(rows)
+                .child(
+                    div()
+                        .px_1()
+                        .type_xs()
+                        .text_color(theme.muted_foreground)
+                        .child(text(votes).tabular()),
+                )
+                .child(
+                    div()
+                        .id("voted")
+                        .absolute()
+                        .size(px(1.))
+                        .role(Role::Status)
+                        .aria_label(announcement),
+                );
+            poll.style().refine(&self.style);
+            poll
+        })
+    }
+}
+
+/// How an option looks.
+struct Row {
+    /// It is the viewer's choice.
+    mine: bool,
+    voted: bool,
+    percent: f32,
+    wait: f32,
+    reduce: bool,
+}
+
+impl Row {
+    fn render(
+        &self,
+        option: PollOption,
+        percent_label: &str,
+        vote: &OnValueChange,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> AnyElement {
+        let id = ElementId::from(option.id.clone());
+        window.with_id(id.clone(), |window| {
+            let theme = *cx.theme();
+            let focus = window.use_keyed_state("focus", cx, |_, cx| cx.focus_handle());
+            let focus: FocusHandle = focus.read(cx).clone();
+            let ringed = focus_visible("ringed", &focus, window, cx);
+            let pointer = pointer("pointer", window, cx);
+            let fade = Transition::css(0.2, Ease::TAILWIND);
+            let background = if pointer.hovered && !self.voted {
+                alpha(theme.muted, 0.6)
+            } else {
+                gpui::transparent_black()
+            };
+            let border = if self.mine {
+                alpha(theme.primary, 0.4)
+            } else {
+                theme.border
+            };
+            let bar_color = if self.mine {
+                alpha(theme.primary, 0.15)
+            } else {
+                theme.muted
+            };
+            let background = animated("background", background, fade, window, cx);
+            let border = animated("border", border, fade, window, cx);
+            let bar_color = animated("bar-color", bar_color, fade, window, cx);
+            let pressed = pointer.pressed && !self.reduce && !self.mine;
+            let scale = if pressed { 0.98 } else { 1. };
+            let scale = animated("scale", scale, SPRING_PRESS, window, cx);
+            let bar = match self.voted {
+                _ if self.reduce => Transition::NONE,
+                true => SPRING_LAYOUT.delay(self.wait),
+                false => DRAIN,
+            };
+            let bar = animated("bar", self.percent / 100., bar, window, cx);
+
+            let label = if self.voted {
+                percent_label
+                    .replace("{label}", &option.label)
+                    .replace("{percent}", &self.percent.round().to_string())
+            } else {
+                option.label.to_string()
+            };
+            let mark = self.mark(window, cx);
+            let percent = self.percent(window, cx);
+            let row = div()
+                .id(id)
+                .relative()
+                .h_10()
+                .flex()
+                .items_center()
+                .justify_between()
+                .gap_3()
+                .px_3()
+                .rounded_full()
+                .border_1()
+                .border_color(border)
+                .bg(background)
+                .type_sm()
+                .text_color(theme.foreground)
+                .when(self.mine, |this| this.medium())
+                .role(Role::Button)
+                .aria_label(label)
+                .aria_toggled(Toggled::from(self.mine))
+                .when(ringed, |this| {
+                    let ring = ring(2., alpha(theme.ring, 0.5));
+                    this.child(box_shadow(px(20.), [ring]).border(1.))
+                })
+                .child(
+                    // The bar has the row's round ends, and is cut off where its share ends.
+                    drawing(move |bounds, window, _| {
+                        let mut shown = bounds;
+                        shown.size.width *= bar.max(0.);
+                        window.with_content_mask(Some(ContentMask { bounds: shown }), |window| {
+                            let radius = bounds.size.height / 2.;
+                            window.paint_quad(fill(bounds, bar_color).corner_radii(radius));
+                        });
+                    })
+                    .cover(),
+                )
+                .child(
+                    div()
+                        .relative()
+                        .min_w_0()
+                        .flex()
+                        .items_center()
+                        .gap_2p5()
+                        .child(mark)
+                        .child(div().min_w_0().child(text(option.label).truncate())),
+                )
+                .child(percent);
+            let (mine, id, vote) = (self.mine, option.id, vote.clone());
+            let row = pointer
+                .track(row)
+                .track_focus(&focus.tab_stop(true))
+                .cursor(CursorStyle::PointingHand)
+                .on_click(move |_, window, cx| {
+                    if !mine {
+                        vote(&id, window, cx);
+                    }
+                });
+            effect(row)
+                .transform(Transform::new().scale(scale))
+                .into_any_element()
+        })
+    }
+
+    /// The ring, which fills with a pop and draws a check when it is the viewer's choice.
+    fn mark(&self, window: &mut Window, cx: &mut App) -> impl IntoElement + use<> {
+        let theme = *cx.theme();
+        let border = if self.mine {
+            theme.primary
+        } else {
+            alpha(theme.muted_foreground, 0.4)
+        };
+        let fade = Transition::css(0.2, Ease::TAILWIND);
+        let border = animated("mark-border", border, fade, window, cx);
+        let on = if self.mine { 1. } else { 0. };
+        let (pop, fade, draw) = if self.mine {
+            (SPRING_PRESS, FADE, DRAW)
+        } else {
+            (LEAVE, LEAVE, Transition::tween(0.1, Ease::CSS_OUT))
+        };
+        let draw = if self.reduce { Transition::NONE } else { draw };
+        let size = if self.reduce { 1. } else { on };
+        let size = animated("mark-size", size, pop, window, cx);
+        let opacity = animated("mark-opacity", on, fade, window, cx);
+        let drawn = animated("check", on, draw, window, cx);
+        let mark = drawing(move |bounds, window, _| {
+            if opacity > 0. && size > 0. {
+                SvgPath::parse("M-1 0a1 1 0 1 0 2 0a1 1 0 1 0-2 0Z").fill(
+                    Placement::at(bounds.center(), 8. * size),
+                    alpha(theme.primary, opacity),
+                    window,
+                );
+            }
+            if drawn > 0. {
+                let scale = 10. / 24.;
+                let corner = bounds.center() - point(px(5.), px(5.));
+                SvgPath::parse("M5 12.5l4.5 4.5L19 7.5").stroke(
+                    Stroke::round(3.5).trim(0., drawn),
+                    Placement::at(corner, scale),
+                    alpha(theme.primary_foreground, drawn),
+                    window,
+                );
+            }
+        });
+        div()
+            .relative()
+            .flex_none()
+            .size_4()
+            .rounded_full()
+            .border_1()
+            .border_color(border)
+            .child(mark.cover())
+    }
+
+    /// The share, which slides in from the right as it starts to count.
+    fn percent(&self, window: &mut Window, cx: &mut App) -> impl IntoElement + use<> {
+        let theme = *cx.theme();
+        let color = if self.mine {
+            theme.primary
+        } else {
+            theme.muted_foreground
+        };
+        let slide = if self.voted {
+            FADE.delay(self.wait)
+        } else {
+            LEAVE
+        };
+        let count = if self.reduce {
+            Transition::NONE
+        } else {
+            COUNT.delay(self.wait)
+        };
+        let on = if self.voted { 1. } else { 0. };
+        let shown = animated("percent-shown", on, slide, window, cx);
+        let away = if self.voted || self.reduce { 0. } else { 6. };
+        let away = animated("percent-away", away, slide, window, cx);
+        let percent = animated("percent", self.percent, count, window, cx);
+        let percent = div()
+            .flex_none()
+            .text_color(color)
+            .child(text(format!("{}%", percent.round())).tabular().nowrap());
+        div().relative().flex_none().child(
+            effect(percent)
+                .opacity(shown)
+                .transform(Transform::new().translate(away, 0.)),
+        )
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn options(votes: &[u64]) -> Vec<PollOption> {
+        let option = |(id, votes): (usize, &u64)| PollOption::new(id.to_string(), "", *votes);
+        votes.iter().enumerate().map(option).collect()
+    }
+
+    #[test]
+    fn the_viewers_vote_counts() {
+        let options = options(&[1, 2]);
+        assert_eq!(shares(&options, None).1, 3);
+        assert_eq!(shares(&options, Some(&"0".into())), (vec![50., 50.], 4));
+    }
+
+    #[test]
+    fn an_empty_poll_has_no_shares() {
+        assert_eq!(shares(&options(&[0, 0]), None), (vec![0., 0.], 0));
+        assert_eq!(shares(&[], None), (vec![], 0));
+    }
+
+    #[test]
+    fn the_choice_leads_the_wave() {
+        assert_eq!(
+            [0, 1, 2, 3].map(|index| order(index, Some(2))),
+            [1, 2, 0, 3]
+        );
+    }
+}

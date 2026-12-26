@@ -1,0 +1,28 @@
+{
+  "size": [640, 480],
+  "steps": [
+    { "wait": 400 },
+    { "shot": "rest" },
+    { "click": [260, 240] },
+    { "wait": 48 },
+    { "shot": "burst-48ms" },
+    { "wait": 112 },
+    { "shot": "burst-160ms" },
+    { "wait": 240 },
+    { "shot": "burst-400ms" },
+    { "wait": 800 },
+    { "shot": "burst-1200ms" },
+    { "click": [400, 240] },
+    { "wait": 160 },
+    { "shot": "both-160ms" },
+    { "wait": 1040 },
+    { "shot": "fading-2400ms" },
+    { "wait": 800 },
+    { "shot": "fading-3200ms" },
+    { "wait": 1600 },
+    { "shot": "gone" },
+    { "key": "Enter" },
+    { "wait": 160 },
+    { "shot": "keyboard-160ms" }
+  ]
+}
