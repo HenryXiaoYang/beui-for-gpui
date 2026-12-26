@@ -25,7 +25,7 @@ const film = join(here, "film");
 const STEP = 16, FRAME = 32;
 // Pixels per CSS pixel, for sharp screens. Clips that get too big have one.
 const DENSITY = 2;
-const LIMIT = { clip: 500_000, still: 16_000, width: 640, height: 520, ms: [1500, 6000] };
+const LIMIT = { clip: 500_000, still: 24_000, width: 640, height: 520, ms: [1500, 6000] };
 const { units } = JSON.parse(readFileSync(join(here, "../docs/catalog.json"), "utf8"));
 
 const names = process.argv.slice(2);
@@ -93,6 +93,12 @@ async function make(unit) {
   const folder = join(film, "media", unit.category);
   mkdirSync(folder, { recursive: true });
   const clip = join(folder, `${unit.slug}.webp`), still = join(folder, `${unit.slug}.still.webp`);
+  const at = frames.findIndex((frame) => frame.still);
+  const shown = composed.find(({ last }) => last >= (at < 0 ? Math.floor(frames.length * 0.6) : at));
+  const { width } = LIMIT;
+  const encodeStill = (width) => (quality) => run("cwebp", ["-quiet", "-m", "6", "-q", quality, "-resize", String(width), "0", shown.file, "-o", still]);
+  await squeeze(still, LIMIT.still, [80, 70, 60], encodeStill(width * DENSITY)).catch(() => squeeze(still, LIMIT.still, [80, 70, 60, 50, 40], encodeStill(width)));
+
   const encode = (quality) => run("img2webp", ["-loop", "0", "-min_size", "-lossy", "-q", quality, "-m", "4", ...composed.flatMap(({ file, ms }) => ["-d", ms, file]), "-o", clip]);
   const quality = await squeeze(clip, LIMIT.clip, [80, 70, 60], encode).catch(async () => {
     await Promise.all(composed.map(async ({ file }) => {
@@ -101,10 +107,6 @@ async function make(unit) {
     }));
     return squeeze(clip, LIMIT.clip, [80, 70, 60, 50, 40], encode);
   });
-  const at = frames.findIndex((frame) => frame.still);
-  const shown = composed.find(({ last }) => last >= (at < 0 ? Math.floor(frames.length * 0.6) : at));
-  await squeeze(still, LIMIT.still, [80, 70, 60, 50, 40], (quality) => run("cwebp", ["-quiet", "-m", "6", "-q", quality, shown.file, "-o", still]));
-
   mkdirSync(join(film, "sheets"), { recursive: true });
   const every = Math.max(1, Math.floor(composed.length / 8));
   await run("ffmpeg", ["-loglevel", "error", "-y", "-i", join(work, "composed/%04d.png"), "-vf", `select=not(mod(n\\,${every})),tile=2x4:padding=8`, "-frames:v", "1", join(film, "sheets", `${unit.slug}.png`)]);
