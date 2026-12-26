@@ -1,5 +1,5 @@
 use super::{Button, ButtonSize, ButtonVariant};
-use crate::{interaction::focus_visible, prelude::*, shader};
+use crate::{prelude::*, shader};
 use gpui::{ClickEvent, FocusHandle};
 
 /// The rim's gradient and the reflection that sweeps over it, inside a pill.
@@ -69,7 +69,7 @@ fn pixel(p: vec2<f32>, size: vec2<f32>) -> vec4<f32> {
 const DRIFT: f32 = 8.;
 const SWEEP: Transition = Transition::tween(0.9, Ease::OUT);
 
-/// A [`Button`] with a rim of drifting chrome, which a reflection crosses on hover.
+/// A [`Button`] with a rim of drifting chrome, which a reflection crosses on hover. Always a pill.
 ///
 /// ```
 /// # use beui::{button::MetallicButton, prelude::*};
@@ -83,6 +83,7 @@ pub struct MetallicButton {
 }
 
 impl MetallicButton {
+    /// See [`Button::new`].
     pub fn new(id: impl Into<ElementId>) -> Self {
         Self {
             button: Button::new(id).variant(ButtonVariant::Ghost),
@@ -111,6 +112,8 @@ forward!(MetallicButton:
     press_scale(scale: f32),
     sound(),
     disabled(disabled: bool),
+    aria_disabled(disabled: bool),
+    toggled(on: bool),
     track_focus(focus: &FocusHandle),
     on_click(handler: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static),
 );
@@ -135,9 +138,10 @@ impl RenderOnce for MetallicButton {
             children,
             paused,
         } = self;
-        window.with_id(button.id.clone(), |window| {
-            let pointer = pointer("over", window, cx);
-            let hovered = pointer.hovered && !button.disabled;
+        let (focused, _) = button.focus(window, cx);
+        let hovered = button.pointer(window, cx).hovered && !button.disabled;
+        let id = button.id.clone();
+        let button = window.with_id(id, |window| {
             let still = paused || motion::reduced_motion(cx);
             let drift = if still {
                 0.
@@ -157,14 +161,6 @@ impl RenderOnce for MetallicButton {
                 theme.background
             };
             let face = animated("face", face, Transition::CSS, window, cx);
-            let focus = match button.focus.take() {
-                Some(focus) => focus,
-                None => window
-                    .use_keyed_state("focus", cx, |_, cx| cx.focus_handle())
-                    .read(cx)
-                    .clone(),
-            };
-            let focused = focus_visible("focus-visible", &focus, window, cx);
             let rings = focused
                 .then(|| [ring(2., gpui::white()), ring(4., theme.ring)])
                 .into_iter()
@@ -177,7 +173,8 @@ impl RenderOnce for MetallicButton {
                 .text_color(theme.foreground);
             gpui::Refineable::refine(&mut style, &button.style);
             button.style = style;
-            button.track_focus(&focus).children([
+            button.browser_ring = false;
+            button.children([
                 box_shadow(px(9999.), rings.chain([glow])).into_any_element(),
                 shader(CHROME)
                     .uniforms([[drift, sweep, 0., 0.]])
@@ -196,7 +193,6 @@ impl RenderOnce for MetallicButton {
                         ],
                     ))
                     .into_any_element(),
-                pointer.track(div().id("over")).cover().into_any_element(),
                 div()
                     .relative()
                     .flex()
@@ -206,6 +202,8 @@ impl RenderOnce for MetallicButton {
                     .children(children)
                     .into_any_element(),
             ])
-        })
+        });
+        // Not as a child, whose state would be apart: this has read its pointer and focus.
+        button.render(window, cx)
     }
 }

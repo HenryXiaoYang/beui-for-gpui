@@ -1,5 +1,5 @@
 use beui::{
-    button::{Button, ButtonSize, ButtonVariant},
+    button::{Button, ButtonLink, ButtonSize, ButtonVariant},
     prelude::*,
 };
 
@@ -78,6 +78,29 @@ pub fn story(_: &mut Window, _: &mut App) -> AnyElement {
                         .variant(ButtonVariant::Outline)
                         .ripple()
                         .label("Tap me"),
+                ),
+        )
+        // Beyond beUI's preview: disabled buttons and a link.
+        .child(
+            row()
+                .child(Button::new("disabled").disabled(true).label("Disabled"))
+                .child(
+                    Button::new("disabled-outline")
+                        .disabled(true)
+                        .variant(ButtonVariant::Outline)
+                        .label("Disabled"),
+                )
+                .child(
+                    Button::new("aria-disabled")
+                        .aria_disabled(true)
+                        .variant(ButtonVariant::Secondary)
+                        .label("Not now"),
+                )
+                .child(
+                    ButtonLink::new("link", "https://beui.dev")
+                        .variant(ButtonVariant::Outline)
+                        .size(ButtonSize::Sm)
+                        .label("A link"),
                 ),
         )
         .into_any_element()

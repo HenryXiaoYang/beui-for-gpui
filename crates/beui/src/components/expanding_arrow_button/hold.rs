@@ -1,4 +1,4 @@
-use super::{focus_handle, focus_ring};
+use super::{corner_radii, focus_handle, focus_ring};
 use crate::{
     motion::SPRING_PRESS,
     palette::SKY_400,
@@ -46,6 +46,7 @@ pub struct HoldActionButton {
 }
 
 impl HoldActionButton {
+    /// `id` is unique among its siblings.
     pub fn new(id: impl Into<ElementId>) -> Self {
         Self {
             id: id.into(),
@@ -70,11 +71,13 @@ impl HoldActionButton {
         self.child(text(label).tracking(TRACKING).nowrap())
     }
 
+    /// Names a button that has no [`label`](Self::label).
     pub fn aria_label(mut self, label: impl Into<SharedString>) -> Self {
         self.aria_label = Some(label.into());
         self
     }
 
+    /// Which way it fills up. [`HoldFill::Vertical`] by default.
     pub fn fill(mut self, fill: HoldFill) -> Self {
         self.fill = fill;
         self
@@ -104,11 +107,13 @@ impl HoldActionButton {
         self
     }
 
+    /// Fades it, and takes no presses and no focus from Tab.
     pub fn disabled(mut self, disabled: bool) -> Self {
         self.disabled = disabled;
         self
     }
 
+    /// Uses this handle instead of one of its own, to focus the button from code.
     pub fn track_focus(mut self, focus: &FocusHandle) -> Self {
         self.focus = Some(focus.clone());
         self
@@ -260,7 +265,8 @@ impl RenderOnce for HoldActionButton {
             let reduced = motion::reduced_motion(cx);
             let pointer = pointer("pointer", window, cx);
             let focus = focus_handle(focus, window, cx);
-            let ringed = crate::interaction::focus_visible("focus-visible", &focus, window, cx);
+            let ringed =
+                crate::interaction::focus_visible("focus-visible", &focus, window, cx) && !disabled;
             let state = window.use_keyed_state("hold", cx, |_, _| Hold::default());
             // The release would never be heard of here.
             let away = disabled || !focus.is_focused(window) || !window.is_window_active();
@@ -364,17 +370,19 @@ impl RenderOnce for HoldActionButton {
                 .role(Role::Button)
                 .when_some(aria_label, |this, label| this.aria_label(label));
             button.style().refine(&style);
+            button = pointer.track(button);
             if !disabled {
-                button = listen(pointer.track(button), &state).cursor(CursorStyle::PointingHand);
+                button = listen(button, &state).cursor(CursorStyle::PointingHand);
             }
+            let radii = corner_radii(&style, px(9999.), window);
             let rings = ringed.then(|| focus_ring(cx)).into_iter().flatten();
             effect(
                 button
-                    .child(box_shadow(px(9999.), rings))
+                    .child(box_shadow(radii, rings))
                     .child(
                         div()
                             .cover()
-                            .child(effect(liquid.size_full()).rounded(px(9999.)).clip()),
+                            .child(effect(liquid.size_full()).rounded(radii).clip()),
                     )
                     .child(
                         div()

@@ -134,6 +134,64 @@ fn sliding_completes_past_the_threshold_and_resets(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
+fn a_thumb_is_caught_on_its_way_back(cx: &mut TestAppContext) {
+    let cx = stage(
+        || {
+            SlideActionButton::new("slide")
+                .label("Slide")
+                .on_complete(|_, cx| log(cx, "done"))
+                .into_any_element()
+        },
+        cx,
+    );
+    let drag = |cx: &mut VisualTestContext, to: f32| {
+        let to = point(px(to), px(30.));
+        cx.simulate_mouse_move(to, MouseButton::Left, Modifiers::default());
+        frames(cx, 1);
+    };
+    press(cx, 30., 30.);
+    drag(cx, 200.);
+    release(cx, 200., 30.);
+    frames(cx, 3);
+    press(cx, 170., 30.);
+    frames(cx, 60);
+    // Far enough only from where it was caught, not from the start of the track.
+    drag(cx, 270.);
+    release(cx, 270., 30.);
+    frames(cx, 2);
+    assert_eq!(lines(cx), "done");
+}
+
+#[gpui::test]
+fn disabled_ones_take_nothing(cx: &mut TestAppContext) {
+    let cx = stage(
+        || {
+            let arrow = ExpandingArrowButton::new("arrow")
+                .label("Go")
+                .disabled(true);
+            let hold = HoldActionButton::new("hold").label("Hold").disabled(true);
+            div()
+                .flex()
+                .flex_col()
+                .child(arrow.on_click(|_, _, cx| log(cx, "clicked")))
+                .child(
+                    hold.hold_duration(Duration::ZERO)
+                        .on_hold_complete(|_, cx| log(cx, "held")),
+                )
+                .into_any_element()
+        },
+        cx,
+    );
+    for y in [30., 94.] {
+        press(cx, 100., y);
+        frames(cx, 10);
+        release(cx, 100., y);
+        key(cx, "enter");
+    }
+    assert_eq!(lines(cx), "");
+}
+
+#[gpui::test]
 fn odd_content_is_fine(cx: &mut TestAppContext) {
     let cx = stage(
         || {

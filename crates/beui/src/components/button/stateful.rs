@@ -22,7 +22,8 @@ pub enum ButtonState {
 }
 
 /// A [`Button`] that shows the progress of what it started: its label rolls over letter by letter
-/// and an icon joins in as [`state`](Self::state) changes.
+/// and an icon joins in as [`state`](Self::state) changes. Labels are plain text here, where
+/// beUI's can be any element.
 ///
 /// ```
 /// # use beui::{button::{ButtonState, StatefulButton}, prelude::*};
@@ -46,6 +47,7 @@ pub struct StatefulButton {
 }
 
 impl StatefulButton {
+    /// See [`Button::new`].
     pub fn new(id: impl Into<ElementId>) -> Self {
         Self {
             button: Button::new(id),
@@ -58,6 +60,7 @@ impl StatefulButton {
         }
     }
 
+    /// What to show. [`ButtonState::Idle`] by default.
     pub fn state(mut self, state: ButtonState) -> Self {
         self.state = state;
         self
@@ -102,6 +105,8 @@ forward!(StatefulButton:
     ripple(),
     sound(),
     disabled(disabled: bool),
+    aria_disabled(disabled: bool),
+    toggled(on: bool),
     track_focus(focus: &FocusHandle),
     on_click(handler: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static),
 );

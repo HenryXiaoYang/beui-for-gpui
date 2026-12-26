@@ -960,13 +960,16 @@ impl gpui::Element for FieldText {
         window: &mut Window,
         cx: &mut App,
     ) {
-        let focus = self.state.read(cx).focus.clone();
+        let field = self.state.read(cx);
+        let (focus, disabled) = (field.focus.clone(), field.disabled);
         window.handle_input(
             &focus,
             ElementInputHandler::new(bounds, self.state.clone()),
             cx,
         );
-        window.set_cursor_style(CursorStyle::IBeam, hitbox);
+        if !disabled {
+            window.set_cursor_style(CursorStyle::IBeam, hitbox);
+        }
         self.listen(hitbox, window);
 
         let focused = focus.is_focused(window) && window.is_window_active();

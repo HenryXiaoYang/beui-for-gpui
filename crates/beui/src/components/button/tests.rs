@@ -162,3 +162,76 @@ fn a_magnetic_button_can_be_pressed_where_it_went(cx: &mut TestAppContext) {
     release(cx, 65., 45.);
     assert_eq!(lines(cx), "pressed");
 }
+
+#[gpui::test]
+fn focus_stays_on_a_button_that_is_busy_for_a_while(cx: &mut TestAppContext) {
+    thread_local!(static STATE: std::cell::Cell<ButtonState> = const { std::cell::Cell::new(ButtonState::Idle) });
+    let cx = stage(
+        || {
+            StatefulButton::new("save")
+                .state(STATE.get())
+                .label("Save")
+                .on_click(|_, _, cx| log(cx, "saved"))
+                .into_any_element()
+        },
+        cx,
+    );
+    let show = |state, cx: &mut VisualTestContext| {
+        STATE.set(state);
+        cx.update(|window, _| window.refresh());
+        frames(cx, 1);
+    };
+    key(cx, "tab");
+    key(cx, "enter");
+    key(cx, "space");
+    assert_eq!(lines(cx), "saved saved");
+    show(ButtonState::Loading, cx);
+    key(cx, "enter");
+    assert_eq!(lines(cx), "");
+    show(ButtonState::Success, cx);
+    key(cx, "enter");
+    assert_eq!(lines(cx), "saved");
+}
+
+#[gpui::test]
+fn a_placed_button_stays_there_with_ripples(cx: &mut TestAppContext) {
+    let cx = stage(
+        || {
+            Button::new("far")
+                .ripple()
+                .label("Far")
+                .absolute()
+                .left(px(300.))
+                .top(px(200.))
+                .on_click(|_, _, cx| log(cx, "pressed"))
+                .into_any_element()
+        },
+        cx,
+    );
+    press(cx, 320., 220.);
+    release(cx, 320., 220.);
+    assert_eq!(lines(cx), "pressed");
+}
+
+#[gpui::test]
+fn a_button_that_is_aria_disabled_keeps_its_focus(cx: &mut TestAppContext) {
+    let cx = stage(
+        || {
+            Button::new("drop")
+                .label("Drop")
+                .aria_disabled(true)
+                .on_click(|_, _, cx| log(cx, "dropped"))
+                .into_any_element()
+        },
+        cx,
+    );
+    press(cx, 30., 20.);
+    release(cx, 30., 20.);
+    key(cx, "enter");
+    assert_eq!(lines(cx), "");
+    cx.update(|window, cx| window.blur(cx));
+    frames(cx, 1);
+    let rest = cx.update(|window, cx| window.focused(cx));
+    key(cx, "tab");
+    assert_ne!(cx.update(|window, cx| window.focused(cx)), rest);
+}

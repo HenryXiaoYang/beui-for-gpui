@@ -1,23 +1,15 @@
-use beui::{field::Field, input::Input, prelude::*};
+use beui::{input::Input, prelude::*};
 
 pub fn story(window: &mut Window, cx: &mut App) -> AnyElement {
-    let email = window.use_keyed_state("email", cx, |window, cx| {
-        Field::new(window, cx).placeholder("you@example.com")
-    });
-    let pass = window.use_keyed_state("pass", cx, |window, cx| {
-        Field::new(window, cx).with_text("hunter2").masked()
-    });
-    let query = window.use_keyed_state("query", cx, |window, cx| {
-        Field::new(window, cx).with_text("Ada")
-    });
+    let email = window.use_keyed_state("email", cx, |_, _| SharedString::default());
+    let query = window.use_keyed_state("query", cx, |_, _| SharedString::from("Ada"));
     let show = window.use_keyed_state("show", cx, |_, _| false);
     let shown = *show.read(cx);
-    pass.update(cx, |pass, cx| pass.set_masked(!shown, cx));
 
-    let address = email.read(cx).text();
+    let address = email.read(cx).clone();
     let error =
         (!address.is_empty() && !address.contains('@')).then_some("Enter a valid email address.");
-    let found = query.read(cx).text().chars().count() > 1;
+    let searched = query.read(cx).clone();
     let toggle = div()
         .id("toggle")
         .size_11()
@@ -39,31 +31,62 @@ pub fn story(window: &mut Window, cx: &mut App) -> AnyElement {
             })
         })
         .child(if shown { lucide::EYE_OFF } else { lucide::EYE });
-    div()
+    let preview = div()
         .flex()
         .flex_col()
         .gap_1()
-        .w_full()
-        .max_w(px(320.))
         .child(
-            Input::new(&email)
+            Input::new("email")
                 .label("Email")
+                .placeholder("you@example.com")
                 .left_icon(lucide::MAIL)
+                .value(address)
+                .on_change(move |text, _, cx| email.write(cx, text.to_owned().into()))
                 .error(error)
                 .reserve_error_line(),
         )
         .child(
-            Input::new(&pass)
+            Input::new("password")
                 .label("Password")
+                .default_value("hunter2")
+                .masked(!shown)
                 .right_icon(toggle)
                 .reserve_error_line(),
         )
         .child(
-            Input::new(&query)
+            Input::new("search")
                 .label("Search")
                 .left_icon(lucide::SEARCH)
-                .success(found)
+                .success(searched.chars().count() > 1)
+                .value(searched)
+                .on_change(move |text, _, cx| query.write(cx, text.to_owned().into()))
                 .reserve_error_line(),
+        );
+
+    // Beyond beUI's preview: disabled, wrong without a message, and with one that makes its room.
+    let code = window.use_keyed_state("code", cx, |_, _| SharedString::from("12"));
+    let digits = code.read(cx).clone();
+    div()
+        .flex()
+        .flex_col()
+        .gap_4()
+        .w_full()
+        .max_w(px(320.))
+        .child(preview)
+        .child(
+            Input::new("name")
+                .label("Name")
+                .disabled(true)
+                .left_icon(lucide::MAIL)
+                .default_value("Ada Lovelace"),
+        )
+        .child(Input::new("required").invalid(true).placeholder("Required"))
+        .child(
+            Input::new("code")
+                .label("Code")
+                .error((digits.len() < 4).then_some("Four digits, please."))
+                .value(digits)
+                .on_change(move |text, _, cx| code.write(cx, text.to_owned().into())),
         )
         .into_any_element()
 }

@@ -11,7 +11,7 @@ use crate::{
     prelude::*,
     shadow::Shadow,
 };
-use gpui::{ClickEvent, CursorStyle, FocusHandle, Role};
+use gpui::{ClickEvent, Corners, CursorStyle, FocusHandle, Role};
 
 type OnClick = Box<dyn Fn(&ClickEvent, &mut Window, &mut App)>;
 
@@ -19,7 +19,9 @@ type OnClick = Box<dyn Fn(&ClickEvent, &mut Window, &mut App)>;
 ///
 /// ```
 /// # use beui::{expanding_arrow_button::ExpandingArrowButton, prelude::*};
-/// ExpandingArrowButton::new("demo").label("Book a demo");
+/// ExpandingArrowButton::new("demo")
+///     .label("Book a demo")
+///     .on_click(|_, _, cx| cx.open_url("https://beui.dev"));
 /// ```
 #[derive(IntoElement)]
 pub struct ExpandingArrowButton {
@@ -33,6 +35,7 @@ pub struct ExpandingArrowButton {
 }
 
 impl ExpandingArrowButton {
+    /// `id` is unique among its siblings.
     pub fn new(id: impl Into<ElementId>) -> Self {
         Self {
             id: id.into(),
@@ -52,21 +55,25 @@ impl ExpandingArrowButton {
         self.child(text(label).tracking(-0.02).nowrap())
     }
 
+    /// Names a button that has no [`label`](Self::label).
     pub fn aria_label(mut self, label: impl Into<SharedString>) -> Self {
         self.aria_label = Some(label.into());
         self
     }
 
+    /// Fades it, and takes no presses and no focus from Tab.
     pub fn disabled(mut self, disabled: bool) -> Self {
         self.disabled = disabled;
         self
     }
 
+    /// Uses this handle instead of one of its own, to focus the button from code.
     pub fn track_focus(mut self, focus: &FocusHandle) -> Self {
         self.focus = Some(focus.clone());
         self
     }
 
+    /// Called for a click, and for Enter or Space while it has focus.
     pub fn on_click(
         mut self,
         handler: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
@@ -98,6 +105,20 @@ const CHEVRON: [f32; 2] = [20., 28.];
 fn focus_ring(cx: &App) -> [Shadow; 2] {
     let theme = cx.theme();
     [ring(2., theme.background), ring(4., theme.primary)]
+}
+
+/// The corners of a button whose caller may have changed them.
+fn corner_radii(style: &StyleRefinement, usual: Pixels, window: &Window) -> Corners<Pixels> {
+    let corners = &style.corner_radii;
+    let radius = |corner: Option<gpui::AbsoluteLength>| {
+        corner.map_or(usual, |corner| corner.to_pixels(window.rem_size()))
+    };
+    Corners {
+        top_left: radius(corners.top_left),
+        top_right: radius(corners.top_right),
+        bottom_right: radius(corners.bottom_right),
+        bottom_left: radius(corners.bottom_left),
+    }
 }
 
 /// The caller's focus handle, or one that lives as long as the element.
@@ -154,7 +175,8 @@ impl RenderOnce for ExpandingArrowButton {
             let pointer = pointer("pointer", window, cx);
             let bounds = bounds_tracker("bounds", window, cx);
             let focus = focus_handle(focus, window, cx);
-            let ringed = crate::interaction::focus_visible("focus-visible", &focus, window, cx);
+            let ringed =
+                crate::interaction::focus_visible("focus-visible", &focus, window, cx) && !disabled;
             let active = !disabled && (pointer.hovered || focus.is_focused(window));
 
             let whole = bounds.get(cx).map_or(288., |b| b.size.width.into());
@@ -258,16 +280,16 @@ impl RenderOnce for ExpandingArrowButton {
                 .role(Role::Button)
                 .when_some(aria_label, |this, label| this.aria_label(label));
             button.style().refine(&style);
+            button = pointer.track(button);
             if !disabled {
-                button = pointer
-                    .track(button)
+                button = button
                     .cursor(CursorStyle::PointingHand)
                     .when_some(on_click, |this, on_click| this.on_click(on_click));
             }
             let rings = ringed.then(|| focus_ring(cx)).into_iter().flatten();
             effect(
                 button
-                    .child(box_shadow(px(9999.), rings))
+                    .child(box_shadow(corner_radii(&style, px(9999.), window), rings))
                     .child(bounds.probe())
                     .child(
                         effect(

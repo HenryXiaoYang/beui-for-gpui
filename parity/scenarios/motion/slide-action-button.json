@@ -30,8 +30,13 @@
     { "wait": 96 },
     { "shot": "reset-96ms" },
     { "wait": 1000 },
+    { "shot": "reset" },
+    { "click": [20, 20] },
     { "key": "Tab" },
     { "wait": 300 },
-    { "shot": "reset" }
+    { "shot": "focus-visible" },
+    { "key": "Enter" },
+    { "wait": 96 },
+    { "shot": "by-key-96ms" }
   ]
 }

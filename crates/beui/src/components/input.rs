@@ -1,33 +1,54 @@
 //! Input.
 
 use crate::{
-    field::{Field, field},
+    field::{Field, FieldEvent, field},
     prelude::*,
     vector::{Placement, Stroke, SvgPath, drawing},
 };
-use gpui::Entity;
+use gpui::{Context, CursorStyle, Entity, Focusable as _, MouseButton, Role, Subscription};
+use std::rc::Rc;
+
+type OnText = Rc<dyn Fn(&str, &mut Window, &mut App)>;
 
 /// A labelled text field that shakes and explains itself when its value is wrong.
 ///
-/// The text lives in a [`Field`], which the caller creates and reads:
+/// ```
+/// # use beui::{input::Input, prelude::*};
+/// Input::new("email")
+///     .label("Email")
+///     .placeholder("you@example.com")
+///     .left_icon(lucide::MAIL)
+///     .on_change(|email, _, _| println!("{email}"));
+/// ```
+///
+/// It keeps its text itself. To read or change that at any time, to focus the input from code, or
+/// to limit what it takes, keep a [`Field`] and hand it over with [`field`](Self::field):
 ///
 /// ```
 /// # use beui::{field::Field, input::Input, prelude::*};
-/// # struct Form { email: gpui::Entity<Field> }
+/// # struct Form { code: gpui::Entity<Field> }
 /// # impl Form {
 /// fn new(window: &mut Window, cx: &mut gpui::Context<Self>) -> Self {
-///     Self { email: cx.new(|cx| Field::new(window, cx).placeholder("you@example.com")) }
+///     Self { code: cx.new(|cx| Field::new(window, cx).max_length(6)) }
 /// }
-/// fn email(&self) -> Input {
-///     Input::new(&self.email).label("Email").left_icon(lucide::MAIL)
+/// fn code(&self) -> Input {
+///     Input::new("code").label("Code").field(&self.code)
 /// }
 /// # }
 /// ```
 #[derive(IntoElement)]
 pub struct Input {
-    field: Entity<Field>,
+    id: ElementId,
+    field: Option<Entity<Field>>,
+    value: Option<SharedString>,
+    default_value: SharedString,
+    placeholder: Option<SharedString>,
+    masked: Option<bool>,
+    on_change: Option<OnText>,
+    on_submit: Option<OnText>,
     label: Option<SharedString>,
-    error: bool,
+    aria_label: Option<SharedString>,
+    invalid: bool,
     message: Option<SharedString>,
     reserve_error_line: bool,
     success: bool,
@@ -38,11 +59,20 @@ pub struct Input {
 }
 
 impl Input {
-    pub fn new(field: &Entity<Field>) -> Self {
+    /// `id` is unique among its siblings.
+    pub fn new(id: impl Into<ElementId>) -> Self {
         Self {
-            field: field.clone(),
+            id: id.into(),
+            field: None,
+            value: None,
+            default_value: SharedString::default(),
+            placeholder: None,
+            masked: None,
+            on_change: None,
+            on_submit: None,
             label: None,
-            error: false,
+            aria_label: None,
+            invalid: false,
             message: None,
             reserve_error_line: false,
             success: false,
@@ -53,22 +83,72 @@ impl Input {
         }
     }
 
-    /// Text above the field, which also names it for assistive technology.
+    /// Shows and edits this field instead of one of its own.
+    pub fn field(mut self, field: &Entity<Field>) -> Self {
+        self.field = Some(field.clone());
+        self
+    }
+
+    /// The text, for controlled use: it changes only when this does.
+    pub fn value(mut self, value: impl Into<SharedString>) -> Self {
+        self.value = Some(value.into());
+        self
+    }
+
+    /// The text to start with when it isn't controlled. A [`field`](Self::field) has its own.
+    pub fn default_value(mut self, value: impl Into<SharedString>) -> Self {
+        self.default_value = value.into();
+        self
+    }
+
+    /// Shown while there is no text.
+    pub fn placeholder(mut self, placeholder: impl Into<SharedString>) -> Self {
+        self.placeholder = Some(placeholder.into());
+        self
+    }
+
+    /// Shows bullets instead of the text, for passwords.
+    pub fn masked(mut self, masked: bool) -> Self {
+        self.masked = Some(masked);
+        self
+    }
+
+    /// Called with the new text on every edit.
+    pub fn on_change(mut self, handler: impl Fn(&str, &mut Window, &mut App) + 'static) -> Self {
+        self.on_change = Some(Rc::new(handler));
+        self
+    }
+
+    /// Called with the text when Enter is pressed.
+    pub fn on_submit(mut self, handler: impl Fn(&str, &mut Window, &mut App) + 'static) -> Self {
+        self.on_submit = Some(Rc::new(handler));
+        self
+    }
+
+    /// Text above the field, which also names it for assistive technology. A press on it focuses the
+    /// field.
     pub fn label(mut self, label: impl Into<SharedString>) -> Self {
         self.label = Some(label.into());
         self
     }
 
-    /// Marks the value as wrong: a shake and a red border.
+    /// Names a field that has no [`label`](Self::label) for assistive technology.
+    pub fn aria_label(mut self, label: impl Into<SharedString>) -> Self {
+        self.aria_label = Some(label.into());
+        self
+    }
+
+    /// Marks the value as wrong without a message: a shake and a red border.
     pub fn invalid(mut self, invalid: bool) -> Self {
-        self.error = invalid;
+        self.invalid = invalid;
         self
     }
 
     /// Marks the value as wrong while there is a message, and shows it under the field.
     pub fn error(mut self, message: Option<impl Into<SharedString>>) -> Self {
-        self.message = message.map(Into::into);
-        self.error = self.message.is_some();
+        self.message = message
+            .map(Into::into)
+            .filter(|message| !message.is_empty());
         self
     }
 
@@ -84,6 +164,7 @@ impl Input {
         self
     }
 
+    /// Fades it, and takes no text and no focus.
     pub fn disabled(mut self, disabled: bool) -> Self {
         self.disabled = disabled;
         self
@@ -108,31 +189,89 @@ impl Styled for Input {
     }
 }
 
+/// The field an input shows, and who hears of it.
+struct Watched {
+    field: Entity<Field>,
+    on_change: Option<OnText>,
+    on_submit: Option<OnText>,
+    _subscription: Subscription,
+}
+
+impl Watched {
+    fn new(field: Entity<Field>, window: &mut Window, cx: &mut Context<Self>) -> Self {
+        let subscription = cx.subscribe_in(&field, window, |this, field, event, window, cx| {
+            let handler = match event {
+                FieldEvent::Change => this.on_change.clone(),
+                FieldEvent::Submit => this.on_submit.clone(),
+                _ => None,
+            };
+            if let Some(handler) = handler {
+                let text = field.read(cx).text().to_owned();
+                handler(&text, window, cx);
+            }
+            // Puts the value back if it is controlled and hasn't changed.
+            cx.notify();
+        });
+        Self {
+            field,
+            on_change: None,
+            on_submit: None,
+            _subscription: subscription,
+        }
+    }
+}
+
+const MESSAGE: Transition = Transition::tween(0.2, Ease::CSS_OUT);
 const SHAKE: [f32; 7] = [0., -6., 6., -4., 4., -2., 0.];
 
 impl RenderOnce for Input {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let theme = *cx.theme();
         let reduce = motion::reduced_motion(cx);
-        self.field
-            .update(cx, |field, cx| field.set_disabled(self.disabled, cx));
-        let focused = self.field.read(cx).is_focused(window);
-        let id = ElementId::from(("input", self.field.entity_id()));
+        let error = self.invalid || self.message.is_some();
+        let id = self.id;
         window.with_id(id.clone(), |window| {
-            let border = match (self.error, focused) {
+            let watched = window.use_keyed_state("field", cx, |window, cx| {
+                let field = self.field.clone().unwrap_or_else(|| {
+                    cx.new(|cx| Field::new(window, cx).with_text(self.default_value))
+                });
+                Watched::new(field, window, cx)
+            });
+            let state = watched.update(cx, |watched, cx| {
+                if let Some(field) = self.field.filter(|field| *field != watched.field) {
+                    *watched = Watched::new(field, window, cx);
+                }
+                watched.on_change = self.on_change;
+                watched.on_submit = self.on_submit;
+                watched.field.clone()
+            });
+            state.update(cx, |field, cx| {
+                field.set_disabled(self.disabled, cx);
+                if let Some(value) = self.value {
+                    field.set_text(value, cx);
+                }
+                if let Some(masked) = self.masked {
+                    field.set_masked(masked, cx);
+                }
+                if let Some(placeholder) = self.placeholder {
+                    field.set_placeholder(placeholder, cx);
+                }
+            });
+            let focused = state.read(cx).is_focused(window) && !self.disabled;
+            let border = match (error, focused) {
                 (true, _) => theme.destructive,
                 (_, true) => alpha(theme.foreground, 0.4),
                 _ => theme.border,
             };
             let fade = Transition::css(0.2, Ease::TAILWIND);
             let border = animated("border", border, fade, window, cx);
-            let ring_color = match (self.error, focused) {
+            let ring_color = match (error, focused) {
                 (true, _) => Some(alpha(theme.destructive, 0.25)),
                 (_, true) => Some(alpha(theme.ring, 0.4)),
                 _ => None,
             };
-            let since = motion::elapsed("shake", self.error, Some(0.45), window, cx);
-            let shake = if self.error && !reduce {
+            let since = motion::elapsed("shake", error, Some(0.45), window, cx);
+            let shake = if error && !reduce {
                 motion::keyframes(&SHAKE, &[], Ease::CSS_OUT, since / 0.45)
             } else {
                 0.
@@ -150,12 +289,36 @@ impl RenderOnce for Input {
                         .flex()
                         .items_center()
                         .text_color(theme.muted_foreground)
+                        // Its presses aren't the field's, which lies under it.
+                        .block_mouse_except_scroll()
                         .child(icon)
                         .into_any_element()
                 })
             };
+            let mut typed = field(&state).placeholder_color(alpha(theme.muted_foreground, 0.6));
+            if let Some(name) = self.aria_label.or_else(|| self.label.clone()) {
+                typed = typed.aria_label(name);
+            }
+            if let Some(message) = &self.message {
+                typed = typed.aria_description(message.clone());
+            }
+            let pressed = state.clone();
             let input = div()
                 .size_full()
+                .cursor(if self.disabled {
+                    CursorStyle::OperationNotAllowed
+                } else {
+                    CursorStyle::IBeam
+                })
+                .when(!self.disabled, |this| {
+                    this.on_mouse_down(MouseButton::Left, move |event, window, cx| {
+                        // The line of text hears of its own presses.
+                        if !window.default_prevented() {
+                            window.prevent_default();
+                            pressed.update(cx, |field, cx| field.press(event, window, cx));
+                        }
+                    })
+                })
                 .flex()
                 .items_center()
                 .type_base()
@@ -174,7 +337,7 @@ impl RenderOnce for Input {
                         this.pr_3p5()
                     }
                 })
-                .child(field(&self.field).placeholder_color(alpha(theme.muted_foreground, 0.6)));
+                .child(typed);
             let left = self.left.map(|icon| {
                 div()
                     .absolute()
@@ -200,39 +363,30 @@ impl RenderOnce for Input {
                 .child(input)
                 .children(right);
 
-            let message = presence(
-                "message",
-                self.message.is_some(),
-                Transition::tween(0.2, Ease::CSS_OUT),
-                Transition::tween(0.2, Ease::CSS_OUT),
-                window,
-                cx,
-            );
+            // A message that is there from the start doesn't come in.
+            let told = self.message.is_some();
+            let shown = f32::from(u8::from(told));
+            let shown = animated("message", shown, MESSAGE, window, cx);
             // The text stays while it fades out, after the caller has dropped it.
             let last = window.use_keyed_state("last-message", cx, |_, _| SharedString::default());
             if let Some(message) = self.message {
                 last.update(cx, |last, _| *last = message);
             }
             let last = last.read(cx).clone();
-            let message = message.map(|presence| {
+            let message = (told || shown > 0.).then(|| {
                 let line = div()
+                    .id("error")
+                    .role(Role::Alert)
+                    .aria_label(last.clone())
                     .px_1()
                     .type_xs()
                     .text_color(theme.destructive)
                     .child(text(last));
-                let shift = if reduce {
-                    0.
-                } else {
-                    -4. * (1. - presence.progress)
-                };
+                let away = if reduce { 0. } else { 4. * (1. - shown) };
                 effect(line)
-                    .opacity(presence.progress)
-                    .transform(crate::Transform::new().translate(0., shift))
-                    .blur(if reduce {
-                        0.
-                    } else {
-                        4. * (1. - presence.progress)
-                    })
+                    .opacity(shown)
+                    .transform(crate::Transform::new().translate(0., -away))
+                    .blur(away)
             });
 
             let mut root = div()
@@ -243,10 +397,16 @@ impl RenderOnce for Input {
                 .when_some(self.label, |this, label| {
                     this.child(
                         div()
+                            .id("label")
                             .px_1()
                             .type_sm()
                             .medium()
                             .text_color(theme.foreground)
+                            .when(!self.disabled, |this| {
+                                this.on_click(move |_, window, cx| {
+                                    state.focus_handle(cx).focus(window, cx);
+                                })
+                            })
                             .child(text(label)),
                     )
                 })
@@ -286,7 +446,8 @@ fn check(color: Hsla, reduce: bool, window: &mut Window, cx: &mut App) -> impl I
         .child(
             drawing(move |bounds, window, _| {
                 SvgPath::parse("M5 12.5l4.5 4.5L19 7.5").stroke(
-                    Stroke::round(2.5).trim(0., drawn),
+                    // Its round ends make a dot before it sets off.
+                    Stroke::round(2.5).trim(0., drawn.max(0.001)),
                     Placement::fit(bounds, 24., 24.),
                     color,
                     window,
@@ -295,3 +456,6 @@ fn check(color: Hsla, reduce: bool, window: &mut Window, cx: &mut App) -> impl I
             .size_5(),
         )
 }
+
+#[cfg(test)]
+mod tests;

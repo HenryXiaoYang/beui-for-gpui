@@ -1,4 +1,4 @@
-use super::{focus_handle, focus_ring};
+use super::{corner_radii, focus_handle, focus_ring};
 use crate::{
     interaction::{DragPhase, draggable},
     motion::{SPRING_LAYOUT, SPRING_PRESS},
@@ -34,6 +34,7 @@ pub struct SlideActionButton {
 }
 
 impl SlideActionButton {
+    /// `id` is unique among its siblings.
     pub fn new(id: impl Into<ElementId>) -> Self {
         Self {
             id: id.into(),
@@ -294,13 +295,18 @@ impl RenderOnce for SlideActionButton {
                 .items_center()
                 .justify_center()
                 .size(px(THUMB))
-                .rounded(px(18.))
-                .bg(surface)
                 .cursor(cursor)
                 .track_focus(&focus.tab_stop(true))
                 .role(Role::Button)
                 .aria_label(aria_label.unwrap_or_else(|| "Slide action".into()))
                 .child(box_shadow(px(18.), rings.chain(shadows)))
+                // Closes the seam between the ring and the surface, which are the same color once
+                // it is completed.
+                .when(ringed, |this| {
+                    let plate = div().absolute().inset(px(-1.)).rounded(px(19.));
+                    this.child(plate.bg(theme.background))
+                })
+                .child(div().cover().rounded(px(18.)).bg(surface))
                 .child(icon);
             let (pressing, call) = (state.clone(), on_complete.clone());
             let thumb = pointer.track(thumb).on_key_down(move |event, window, cx| {
@@ -318,7 +324,8 @@ impl RenderOnce for SlideActionButton {
                     cx.notify();
                     match event.phase {
                         DragPhase::Start => {
-                            // Caught where it is, also on its way back.
+                            // Caught where it is, also on its way back. `motion` means to do the
+                            // same, but in Chrome the thumb slips from under the pointer.
                             slide.held = true;
                             slide.released = None;
                             slide.to = slide.x;
@@ -363,18 +370,14 @@ impl RenderOnce for SlideActionButton {
                 .bg(theme.muted)
                 .p_1();
             track.style().refine(&style);
-            let radius = track
-                .style()
-                .corner_radii
-                .top_left
-                .map_or(px(22.), |radius| radius.to_pixels(window.rem_size()));
+            let radii = corner_radii(&style, px(22.), window);
             track
-                .child(box_shadow(radius, [ring(1., alpha(theme.primary, 0.1))]))
+                .child(box_shadow(radii, [ring(1., alpha(theme.primary, 0.1))]))
                 .child(bounds.probe())
                 .when(progress > 0., |this| {
                     let fill = div().h_full().w(gpui::relative(progress)).bg(theme.primary);
                     let fill = div().size_full().child(fill);
-                    this.child(div().cover().child(effect(fill).rounded(radius).clip()))
+                    this.child(div().cover().child(effect(fill).rounded(radii).clip()))
                 })
                 .child(
                     effect(
