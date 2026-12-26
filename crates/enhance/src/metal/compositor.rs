@@ -43,9 +43,15 @@ pub(super) struct Compositor {
     library: Retained<ProtocolObject<dyn MTLLibrary>>,
     sampler: Retained<ProtocolObject<dyn MTLSamplerState>>,
     pipelines: HashMap<(&'static str, bool), Pipeline>,
-    /// `None` for a shader that failed to compile, so that it is reported once.
-    custom: HashMap<(SharedString, bool), Option<Pipeline>>,
+    custom: Vec<CustomShader>,
     free: Vec<Texture>,
+}
+
+struct CustomShader {
+    source: SharedString,
+    reads_layer: bool,
+    /// `None` if it failed to compile, so that it is reported once.
+    pipeline: Option<Pipeline>,
 }
 
 /// A texture holding a rectangle of the scene: `x, y, width, height`, in whole device pixels. The
@@ -125,7 +131,7 @@ impl Compositor {
                 .newSamplerStateWithDescriptor(&descriptor)
                 .context("creating the effect sampler")?,
             pipelines: HashMap::new(),
-            custom: HashMap::new(),
+            custom: Vec::new(),
             free: Vec::new(),
         })
     }
@@ -151,9 +157,14 @@ impl Compositor {
         source: &SharedString,
         reads_layer: bool,
     ) -> Option<Pipeline> {
-        let key = (source.clone(), reads_layer);
-        if let Some(pipeline) = self.custom.get(&key) {
-            return pipeline.clone();
+        // Sources can be long and are looked up every frame, so this neither hashes one nor reads it
+        // again when it is the same string.
+        let known = self.custom.iter().find(|known| {
+            known.reads_layer == reads_layer
+                && (std::ptr::eq(&*known.source, &**source) || known.source == *source)
+        });
+        if let Some(known) = known {
+            return known.pipeline.clone();
         }
         let compile = || -> Result<Pipeline> {
             let library = device
@@ -167,7 +178,11 @@ impl Compositor {
         let pipeline = compile()
             .inspect_err(|error| log::error!("custom shader: {error:#}"))
             .ok();
-        self.custom.insert(key, pipeline.clone());
+        self.custom.push(CustomShader {
+            source: source.clone(),
+            reads_layer,
+            pipeline: pipeline.clone(),
+        });
         pipeline
     }
 
