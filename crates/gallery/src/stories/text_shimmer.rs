@@ -1,4 +1,5 @@
 use beui::{prelude::*, text_animation::TextShimmer};
+use std::time::Duration;
 
 pub fn story(_: &mut Window, _: &mut App) -> AnyElement {
     div()
@@ -12,7 +13,7 @@ pub fn story(_: &mut Window, _: &mut App) -> AnyElement {
         )
         .child(
             TextShimmer::new("fast", "Faster shimmer")
-                .duration(1.5)
+                .duration(Duration::from_millis(1500))
                 .type_sm(),
         )
         .into_any_element()

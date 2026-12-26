@@ -68,8 +68,8 @@ impl MuteToggle {
     }
 
     /// Plays a falling snap on mute and a rising one on unmute.
-    pub fn sound(mut self) -> Self {
-        self.pill.sound = true;
+    pub fn sound(mut self, sound: bool) -> Self {
+        self.pill.sound = sound;
         self
     }
 

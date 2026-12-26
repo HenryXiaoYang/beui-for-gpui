@@ -23,7 +23,7 @@ use std::rc::Rc;
 /// The chart's texts, for translation. Names in braces are filled in.
 #[derive(Clone, Debug, PartialEq)]
 pub struct SankeyChartLabels {
-    /// Names the chart unless it has a [`label`](SankeyChart::label).
+    /// Names the chart unless it has an [`aria_label`](SankeyChart::aria_label).
     pub label: SharedString,
     pub table_caption: SharedString,
     pub flow: SharedString,
@@ -90,7 +90,7 @@ impl Default for SankeyChartLabels {
 ///         SankeyLink::new("landing", "left", 660.),
 ///     ],
 /// )
-/// .label("Where visits come from and end");
+/// .aria_label("Where visits come from and end");
 /// ```
 #[derive(IntoElement)]
 pub struct SankeyChart {
@@ -102,8 +102,8 @@ pub struct SankeyChart {
     colors: Vec<Hsla>,
     node_width: f32,
     node_padding: f32,
-    active_id: Option<Option<SharedString>>,
-    default_active_id: Option<SharedString>,
+    active: Option<Option<SharedString>>,
+    default_active: Option<SharedString>,
     on_active_change: Option<OnActiveChange>,
     labels: SankeyChartLabels,
     children: Vec<AnyElement>,
@@ -125,8 +125,8 @@ impl SankeyChart {
             colors: model::default_colors(),
             node_width: 12.,
             node_padding: 16.,
-            active_id: None,
-            default_active_id: None,
+            active: None,
+            default_active: None,
             on_active_change: None,
             labels: SankeyChartLabels::default(),
             children: Vec::new(),
@@ -135,7 +135,7 @@ impl SankeyChart {
     }
 
     /// Names the chart for assistive technology.
-    pub fn label(mut self, label: impl Into<SharedString>) -> Self {
+    pub fn aria_label(mut self, label: impl Into<SharedString>) -> Self {
         self.label = Some(label.into());
         self
     }
@@ -172,14 +172,14 @@ impl SankeyChart {
 
     /// Makes the node or link that is lit up controlled. `None` is none. A link's id is
     /// `source:target` unless it has its own.
-    pub fn active_id(mut self, id: Option<impl Into<SharedString>>) -> Self {
-        self.active_id = Some(id.map(Into::into));
+    pub fn active(mut self, id: Option<impl Into<SharedString>>) -> Self {
+        self.active = Some(id.map(Into::into));
         self
     }
 
     /// The node or link that is lit up at first.
-    pub fn default_active_id(mut self, id: impl Into<SharedString>) -> Self {
-        self.default_active_id = Some(id.into());
+    pub fn default_active(mut self, id: impl Into<SharedString>) -> Self {
+        self.default_active = Some(id.into());
         self
     }
 
@@ -280,8 +280,8 @@ impl RenderOnce for SankeyChart {
         let (inspection, plot) = window.with_id(id.clone(), |window| {
             let inspection = use_inspection(
                 &ids,
-                self.active_id,
-                self.default_active_id,
+                self.active,
+                self.default_active,
                 self.on_active_change,
                 window,
                 cx,

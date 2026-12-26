@@ -45,11 +45,23 @@ The build turns on only your unit's feature and what it depends on, so another u
 - `#[derive(IntoElement)] pub struct Name` with `Name::new(id)` and builder methods. Prop names become snake_case methods, booleans default to off. Take `impl Into<SharedString>` and `impl IntoElement`. Implement `ParentElement` for children and `Styled` where beUI takes `className`, applied to the same element.
 - Port every prop that means something here. Skip `className` maps, refs, `asChild` and SSR props.
 - State lives in element state (`window.use_keyed_state` inside `window.with_id(id, ..)`), so a component works without the caller keeping anything. Where beUI is controllable, `.value(v)` makes it controlled, `.default_value(v)` seeds it, and `.on_change(|value, window, cx| ..)` reports in both cases.
-- Copy beUI's exact numbers for sizes, colors, durations, springs and delays, and its sound choices (`.sound()` is off by default).
+- Copy beUI's exact numbers for sizes, colors, durations, springs and delays, and its sound choices (`.sound(true)` turns them on).
 - Accessibility is part of the component: `role`, `aria_*`, keyboard operation, `focusable`, focus rings where beUI has them. With `motion::reduced_motion(cx)` do what beUI does there. `.aria_disabled(bool)` says that something can't be used. What else GPUI has no `aria_*` method for goes through `.aria(|node| node.set_busy())` (also `set_invalid`, `set_required`, `set_aria_current`, `set_has_popup`); only the last of these calls counts, `aria_disabled` included. Text that stands on its own needs an id to be read at all: `text("..").id("description")`, and `.live()` has it announced when it changes. An element that is one message takes `.announce(words, Live::Polite)`, and words that nobody sees are `aria::announcement(id, words)`. The roles `Status` and `Alert` alone announce nothing on macOS, nor does an `aria_label`. A text field that drives a list is `field(..).combobox(open)`, and the list says which row is active with an `announcement`. An element with `Role::Label` has its words in `aria_value`. A button isn't named by the text in it: give it an `aria_label`. Labels inside a button, tab or row that has its own name need none.
 - `///` docs on every public item, short, about behaviour. One runnable example on the main type. No comments that narrate the code; only a why the code can't show.
 - No `unsafe`, no new dependencies, no `unwrap` on anything input can reach, no `todo!`, no silent omissions. Something you can't match is reported, not hidden.
 - Reuse other beUI components through `crate::<module>` where beUI does.
+
+One thing has one name and one kind of argument in the whole library. These rules win over beUI's prop names:
+
+- The main value is `.value`, `.default_value`, `.on_change`. A box that is on or off has `.checked` and `.default_checked` with `.on_change`. Any other state has three names of its own that go together: `.open`, `.default_open`, `.on_open_change`. The marked item is `.active`, `.default_active`, `.on_active_change`.
+- Handlers get `bool`, numbers and small `Copy` types as they are, the rest by reference, and "maybe nothing" as `Option<&T>`. A controlled id that can be missing is `Option<impl Into<SharedString>>`.
+- What turns something on takes a `bool`: `.sound(true)`. Only the words for text take nothing, as in GPUI: `.tabular()`, `.nowrap()`. It is `.disabled`, never `.enabled`. Times are a `Duration`, lengths in pixels `impl Into<Pixels>`, and `.<part>_style(|part| ..)` styles a part.
+- `.label` is text that is shown. `.aria_label` is a name that nobody sees. Words for translation are a `<Name>Labels` struct with a `Default`.
+- A builder that adds one thing has a plural that adds many, and the other way round: `.item(..)`, `.items([..])`. If there are default ones, the first call replaces them. Lists are `impl IntoIterator`, or `impl Into<Rc<[T]>>` if they are kept as they are.
+- A handler that takes time returns `Task<Result<(), E>>` with `E: Debug + 'static`, and goes through `crate::work`. If the component doesn't show that it failed, log the error. One that is asked for a value, such as `get_result`, returns `Task<gpui::Result<T>>`.
+- What opens over the page has `.trigger(..)`, `.content(..)` and `.default_open(..)` with a handle, so that the app needs no state for it.
+- What stands alone takes its id first. Data that an app builds has `new` with what it can't do without, and builders for the rest.
+- Never make an element's id from words alone, or two with the same words share it. Use a fixed id, a number, or `scope::Names`.
 
 Previews with `useAutoplay` use `crate::autoplay::autoplay` of the gallery.
 
@@ -90,6 +102,8 @@ Previews with `useAutoplay` use `crate::autoplay::autoplay` of the gallery.
 Images and diffs land in `parity/out/<category>/<story>/<theme>/`. Look at them with the Read tool; numbers alone hide things. `parity/zoom.py <path without .chrome.png> x y w h` enlarges a region, `parity/edges.py <path> row|col <position>` prints where edges are.
 
 Both players start at the same clock time with the same random seed, and step 16ms frames, so any frame may be compared. The first render of a story is at time zero.
+
+A page's smooth scrolls (`scrollTo` and the like) run on Chrome's own clock, so `parity/chrome.mjs` steps them itself along the curve it measured in Chrome. Scrolls by key and wheel are still Chrome's, at least as far along as the clock says. One difference is left: a key pressed in the middle of a smooth scroll goes on from where that is, in Chrome from where it was heading.
 
 Previews that load pictures from the web work in both players: `gpui::img("https://..")` with the URL beUI uses gives the same file Chrome gets, from `parity/photos` (filled on first use, not committed), and it is there in the first frame. Photos measure a `mean` around 1 where they are scaled or centred, because the two resample differently. Look at the image instead of the number there.
 

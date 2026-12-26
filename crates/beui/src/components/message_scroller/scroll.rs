@@ -303,7 +303,12 @@ impl Scroll {
             self.width = width;
             self.rows.iter_mut().for_each(|row| row.measured = false);
         }
+        let end = self.max_offset();
         self.view = view;
+        // On the way to the end, that moves along.
+        if matches!(&self.trip, Some(trip) if trip.goal == Goal::End) {
+            self.shift(self.max_offset() - end);
+        }
     }
 
     /// The rows from `overdraw` over the view to `overdraw` under it.
@@ -678,7 +683,7 @@ mod tests {
             _ => 90.,
         };
         scroll.go(Goal::Row(700), true, 0.);
-        for frame in 0..60 {
+        for frame in 0..100 {
             lay_out(&mut scroll, f64::from(frame) * 0.016, height);
         }
         let middle = scroll.row_top(700) + f64::from(scroll.rows[700].height) / 2.;
@@ -789,7 +794,7 @@ mod tests {
         let mut more = keys(1_000..1_050);
         more.extend(keys(0..200));
         scroll.sync(&more, 1.1);
-        for frame in 0..80 {
+        for frame in 0..100 {
             lay_out(&mut scroll, 1.1 + f64::from(frame) * 0.016, |_| 90.);
         }
         assert!((scroll.row_top(70) - scroll.offset - 155.).abs() < 1.);

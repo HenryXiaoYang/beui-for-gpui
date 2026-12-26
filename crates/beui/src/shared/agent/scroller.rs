@@ -79,6 +79,9 @@ impl Scroller {
     }
 }
 
+/// beUI sets off in the frame after the one with the new content.
+const FRAME: f64 = 0.016;
+
 /// Sets off for the end once the content has been laid out, which is when it is known.
 fn watch(state: Entity<Follow>, following: bool) -> impl IntoElement {
     canvas(
@@ -92,7 +95,7 @@ fn watch(state: Entity<Follow>, following: bool) -> impl IntoElement {
                 let leave = following && changed && !there;
                 if leave {
                     let Follow { glide, scroll, .. } = state;
-                    glide.go(scroll, end, Pace::Smooth, cx);
+                    glide.go(scroll, end, Pace::Smooth, motion::now(cx) + FRAME, cx);
                 }
                 leave
             });

@@ -272,7 +272,7 @@ impl RenderOnce for FollowButton {
                     .aria_label(name)
                     .aria_toggled(following.into())
                     .child(icon)
-                    .child(TextMorph::new("word", word).centered())
+                    .child(TextMorph::new("word", word).centered(true))
             })
         })
     }

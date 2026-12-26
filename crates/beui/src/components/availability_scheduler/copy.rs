@@ -214,7 +214,7 @@ fn choice(
             .on_change(move |on, _, cx| {
                 state.update(cx, |menu, cx| {
                     menu.picked.retain(|picked| *picked != day);
-                    if *on {
+                    if on {
                         menu.picked.push(day);
                     }
                     cx.notify();

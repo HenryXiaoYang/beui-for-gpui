@@ -54,7 +54,7 @@ impl Render for Stage {
         let app = cx.entity();
         let mut book = OrderBook::new("book", self.bids.clone(), self.asks.clone())
             .levels(self.levels)
-            .on_active_level_change(move |level, _, cx| {
+            .on_active_change(move |level, _, cx| {
                 app.update(cx, |stage, cx| {
                     if let Some(controlled) = &mut stage.controlled {
                         *controlled = level;
@@ -73,7 +73,7 @@ impl Render for Stage {
             .child(OrderBookSide::new(BookSide::Bid))
             .child(OrderBookDepthSummary::new());
         if let Some(level) = self.controlled {
-            book = book.active_level(level);
+            book = book.active(level);
         }
         let page = div().size_full().child(div().w(px(302.)).child(book));
         crate::interaction::browser_focus(page, window, cx)

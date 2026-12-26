@@ -78,6 +78,22 @@ pub struct PredictionMarketOrder {
     pub amount: SharedString,
 }
 
+impl PredictionMarketOrder {
+    /// The id of the outcome to buy, and for how much.
+    pub fn new(outcome: impl Into<SharedString>, amount: impl Into<SharedString>) -> Self {
+        Self {
+            mode: PredictionMarketMode::default(),
+            outcome: outcome.into(),
+            amount: amount.into(),
+        }
+    }
+
+    pub fn mode(mut self, mode: PredictionMarketMode) -> Self {
+        self.mode = mode;
+        self
+    }
+}
+
 /// The ticket's texts, for translation. The parts in braces are filled in.
 #[derive(Clone, Debug, PartialEq)]
 pub struct PredictionMarketLabels {
@@ -190,9 +206,14 @@ impl PredictionMarket {
         }
     }
 
+    /// One of the [`outcomes`](Self::outcomes).
+    pub fn outcome(self, outcome: PredictionMarketOutcome) -> Self {
+        self.outcomes([outcome])
+    }
+
     /// Up and Down by default. Without any the ticket is empty.
     pub fn outcomes(mut self, outcomes: impl IntoIterator<Item = PredictionMarketOutcome>) -> Self {
-        self.outcomes = Some(outcomes.into_iter().collect());
+        self.outcomes.get_or_insert_default().extend(outcomes);
         self
     }
 
@@ -866,9 +887,9 @@ fn payout(
         .child(
             NumberTicker::new("payout", quote.payout * 100.)
                 .start_on_view(false)
-                .duration(0.45)
-                .stagger(0.)
-                .blur()
+                .duration(Duration::from_millis(450))
+                .stagger(Duration::ZERO)
+                .blur(true)
                 .format(|cents| quote::currency(cents / 100.))
                 .tracking(tracking::TIGHT)
                 .flex_none()

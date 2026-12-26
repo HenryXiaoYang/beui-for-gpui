@@ -72,6 +72,7 @@ fn header(muted: Hsla) -> impl IntoElement {
             .gap_2()
             .tab_index(0)
             .role(Role::Button)
+            .aria_label("Acme Inc")
             .cursor_pointer()
             .child(
                 div()
@@ -154,6 +155,7 @@ fn footer() -> impl IntoElement {
             .bg(ground)
             .tab_index(0)
             .role(Role::Button)
+            .aria_label("Ava Stone")
             .cursor_pointer()
             .child(portrait)
             .when(!sidebar.is_collapsed(), |this| {
@@ -208,7 +210,7 @@ pub fn story(window: &mut Window, cx: &mut App) -> AnyElement {
             .on_select(show(&state, label))
     };
     let shortcuts = AnimatedSidebarMenu::new("shortcuts")
-        .highlight_whole_items()
+        .highlight_whole_items(true)
         .child(AnimatedSidebarMenuItem::new("search").child(shortcut("Search", lucide::SEARCH)))
         .child(
             AnimatedSidebarMenuItem::new("assistant")

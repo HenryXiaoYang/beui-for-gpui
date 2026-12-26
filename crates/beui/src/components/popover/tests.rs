@@ -234,7 +234,7 @@ fn the_owner_says_what_takes_the_focus(cx: &mut TestAppContext) {
 
 #[gpui::test]
 fn it_opens_while_the_pointer_rests(cx: &mut TestAppContext) {
-    let cx = stage(|_, _| gooey().open_on_hover().into_any_element(), cx);
+    let cx = stage(|_, _| gooey().open_on_hover(true).into_any_element(), cx);
     // On its way elsewhere.
     move_to(cx, 50., 20.);
     frames(cx, 3);
@@ -264,7 +264,7 @@ fn it_opens_while_the_pointer_rests(cx: &mut TestAppContext) {
 
 #[gpui::test]
 fn it_opens_while_the_trigger_has_focus(cx: &mut TestAppContext) {
-    let cx = stage(|_, _| gooey().open_on_hover().into_any_element(), cx);
+    let cx = stage(|_, _| gooey().open_on_hover(true).into_any_element(), cx);
     keys(cx, "tab");
     assert_eq!(lines(cx), "open");
     // Escape gives the focus back, which must not open it again.

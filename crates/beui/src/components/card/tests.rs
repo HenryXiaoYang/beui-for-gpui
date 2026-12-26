@@ -36,7 +36,7 @@ impl Render for Stage {
                 })
         };
         let card = Card::new("card")
-            .interactive()
+            .interactive(true)
             .w(px(300.))
             .h(px(200.))
             .overflow_hidden()
@@ -144,4 +144,19 @@ fn its_texts_are_read(cx: &mut TestAppContext) {
     };
     let expected = "Label =\"Invoice\"\nLabel =\"Due in May\"\nHeading \"Plan\"\n";
     assert_eq!(crate::aria::testing::read(cx, card), expected);
+}
+
+#[gpui::test]
+fn parts_can_say_the_same(cx: &mut TestAppContext) {
+    let card = || {
+        let header = || {
+            let title = CardTitle::new("Pro").heading(3);
+            CardHeader::new().child(title).description("Pro")
+        };
+        let small = CardHeader::new().title("Pro").description("Pro");
+        let card = Card::new("plan").child(header()).child(header());
+        card.child(small)
+    };
+    let read = crate::aria::testing::read(cx, card);
+    assert_eq!(read.matches("Pro").count(), 6, "{read}");
 }

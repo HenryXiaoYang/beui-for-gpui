@@ -177,8 +177,13 @@ impl TodoList {
         }
     }
 
+    /// One of the [`items`](Self::items).
+    pub fn item(self, item: TodoItem) -> Self {
+        self.items([item])
+    }
+
     pub fn items(mut self, items: impl IntoIterator<Item = TodoItem>) -> Self {
-        self.items = items.into_iter().collect();
+        self.items.extend(items);
         self
     }
 

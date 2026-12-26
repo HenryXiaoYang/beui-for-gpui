@@ -2,6 +2,7 @@
 
 pub use crate::shared::pill::ButtonHandle;
 
+use crate::work::{Work, work};
 use crate::{
     Transform,
     motion::{SPRING_PRESS, keyframes},
@@ -10,9 +11,9 @@ use crate::{
     vector::{Placement, Stroke, SvgPath, drawing},
 };
 use gpui::{Context, Entity, Task};
-use std::{rc::Rc, time::Duration};
+use std::{fmt::Debug, rc::Rc, time::Duration};
 
-type OnRefresh = Rc<dyn Fn(&mut Window, &mut App) -> Task<gpui::Result<()>>>;
+type OnRefresh = Rc<dyn Fn(&mut Window, &mut App) -> Work>;
 
 /// A refresh whose arrows wind back and spin up into a breathing arc, then coast to land upright
 /// and hand over to a check as Refresh morphs into Updated.
@@ -22,7 +23,7 @@ type OnRefresh = Rc<dyn Fn(&mut Window, &mut App) -> Task<gpui::Result<()>>>;
 /// RefreshButton::new("refresh").on_refresh(|_, cx| {
 ///     cx.background_spawn(async {
 ///         std::fs::read_to_string("feed.json")?;
-///         Ok(())
+///         Ok::<_, std::io::Error>(())
 ///     })
 /// });
 /// ```
@@ -65,12 +66,12 @@ impl RefreshButton {
     /// Runs the refresh. The arrows spin until the task is done, and for 1.1 seconds at least so
     /// that a quick refresh reads as one. If the task fails they come to rest and the button is
     /// ready again at once, without Updated. The task goes on if the button disappears. Return
-    /// `Task::ready(Ok(()))` when there is nothing to wait for.
-    pub fn on_refresh(
+    /// `Task::ready(Ok::<_, ()>(()))` when there is nothing to wait for.
+    pub fn on_refresh<E: Debug + 'static>(
         mut self,
-        handler: impl Fn(&mut Window, &mut App) -> Task<gpui::Result<()>> + 'static,
+        handler: impl Fn(&mut Window, &mut App) -> Task<Result<(), E>> + 'static,
     ) -> Self {
-        self.on_refresh = Some(Rc::new(handler));
+        self.on_refresh = Some(Rc::new(move |window, cx| work(handler(window, cx))));
         self
     }
 
@@ -421,7 +422,7 @@ mod tests {
                         work.await;
                         this.update(cx, |this, _| this.ended = true);
                         if fails {
-                            return Err(std::io::Error::other("no").into());
+                            return Err(std::io::Error::other("no"));
                         }
                         Ok(())
                     })

@@ -24,8 +24,8 @@ impl TreemapLegend {
     }
 
     /// Writes each value after its name.
-    pub fn show_values(mut self) -> Self {
-        self.show_values = true;
+    pub fn show_values(mut self, show_values: bool) -> Self {
+        self.show_values = show_values;
         self
     }
 }

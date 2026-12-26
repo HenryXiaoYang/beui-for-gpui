@@ -3,8 +3,8 @@ use std::time::Duration;
 
 pub fn story(_: &mut Window, _: &mut App) -> AnyElement {
     let preview = CopyButton::new("copy", "npx shadcn@latest add @beui/copy-button")
-        .sound()
-        .show_label();
+        .sound(true)
+        .show_label(true);
     let more = div()
         .absolute()
         .left_2()
@@ -14,7 +14,7 @@ pub fn story(_: &mut Window, _: &mut App) -> AnyElement {
         .child(CopyButton::new("icon", "beui").timeout(Duration::from_millis(400)))
         .child(
             CopyButton::new("disabled", "beui")
-                .show_label()
+                .show_label(true)
                 .disabled(true),
         );
     div()

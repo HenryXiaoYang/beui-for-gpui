@@ -4,7 +4,7 @@
 //! They fail that when parts of a component have the same id in both, which `scope::scoped` cures.
 #![cfg(feature = "all")]
 
-use beui::{field::Field, prelude::*, *};
+use beui::{prelude::*, *};
 use gpui::{
     Context, Div, Entity, Keystroke, Modifiers, MouseButton, Render, Role, ScrollHandle, Task,
     TestAppContext, TestDispatcher, VisualTestContext, WindowHandle,
@@ -382,12 +382,6 @@ fn opened<E: IntoElement>(
         .child(panel))
 }
 
-fn typed(i: usize, window: &mut Window, cx: &mut App) -> Entity<Field> {
-    window.use_keyed_state(ID[i], cx, |window, cx| {
-        Field::new(window, cx).placeholder(NAME[i])
-    })
-}
-
 fn scroll(i: usize, window: &mut Window, cx: &mut App) -> ScrollHandle {
     let handle = window.use_keyed_state(ID[i], cx, |_, _| ScrollHandle::new());
     handle.read(cx).clone()
@@ -423,9 +417,9 @@ pairs! {
     timeline: |i, _, _| any(timeline::Timeline::new(ID[i])
         .event(timeline::TimelineEvent::new("a", day(1), NAME[i]))
         .event(timeline::TimelineEvent::new("b", day(9), "Launch")));
-    alert: |i, _, _| any(alert::Alert::new(ID[i]).title(NAME[i]).closable());
+    alert: |i, _, _| any(alert::Alert::new(ID[i]).title(NAME[i]).close_button(true));
     collapsible: |i, _, _| any(collapsible::Collapsible::new(ID[i])
-        .trigger(collapsible::CollapsibleTrigger::new().label(NAME[i]).indicator())
+        .trigger(collapsible::CollapsibleTrigger::new().label(NAME[i]).indicator(true))
         .content(collapsible::CollapsibleContent::new().child(text("Hidden").id("text"))));
     aspect_ratio: |i, _, _| any(aspect_ratio::AspectRatio::new(ID[i])
         .image(aspect_ratio::AspectRatioImage::new("cabin.jpg", 1000., 667.).alt(NAME[i])));
@@ -443,13 +437,13 @@ pairs! {
         }));
     image_viewer (window): |i, _, _| any(image_viewer::ImageViewer::new(ID[i], ["coast", "forest"].map(
         |name| image_viewer::LightboxImage::new(name, "cabin.jpg", name, 160., 120.),
-    )).label(NAME[i]));
+    )).aria_label(NAME[i]));
     date_range_picker: |i, _, _| any(date_range_picker::DateRangePicker::new(ID[i])
         .default_value(date_range_picker::DateRange::new(day(2 + i as i8), day(9))));
     date_range_picker_dropdown: |i, _, _| any(date_range_picker::DateRangePicker::dropdown(ID[i])
-        .label(NAME[i]));
+        .aria_label(NAME[i]));
     date_range_picker_of_parts: |i, _, _| any(date_range_picker::DateRangePicker::new(ID[i])
-        .label(NAME[i])
+        .aria_label(NAME[i])
         .content(|picker, _, _| date_range_picker::DateRangePickerCalendar::new(picker)
             .child(date_range_picker::DateRangePickerHeader::new(picker))
             .child(date_range_picker::DateRangePickerGrid::new(picker))
@@ -461,7 +455,7 @@ pairs! {
                 ))
                 .child(date_range_picker::DateRangePickerClear::new(picker)))));
     card: |i, _, _| any(card::Card::new(ID[i])
-        .interactive()
+        .interactive(true)
         .child(card::CardHeader::new().title(NAME[i]).description("Check the details."))
         .child(card::CardFooter::new().child(card::above_card_target(button("ok", "OK")))));
     color_picker: |i, _, _| any(color_picker::ColorPicker::new(ID[i])
@@ -547,7 +541,7 @@ pairs! {
     pull_to_refresh: |i, _, _| any(pull_to_refresh::PullToRefresh::new(ID[i])
         .aria_label(NAME[i])
         .h(px(480.))
-        .on_refresh(|_, _| Task::ready(()))
+        .on_refresh(|_, _| Task::ready(Ok::<_, ()>(())))
         .child(text("Nothing new").id("text")));
     shared_layout_bg: |i, _, _| any(shared_layout_bg::SharedLayoutBg::new(ID[i])
         .child(button("a", NAME[i]))
@@ -599,7 +593,7 @@ pairs! {
         .content(|_, _, _| button("done", "Done")));
     morphing_modal (window): |i, window, cx| opened(i, window, cx, |open, state| {
         morphing_modal::MorphingModal::new(ID[i], move |_, _, _| any(button("done", NAME[i])))
-            .view_id(open.then_some("options"))
+            .view(open.then_some("options"))
             .on_close(move |_, cx| state.write(cx, false))
     });
     center_morph_modal (window): |i, _, _| any(center_morph_modal::CenterMorphModal::new(ID[i])
@@ -649,7 +643,7 @@ pairs! {
         .revealed(i == 0)
         .child(text("Upgrade to Pro").id("text"))
         .revealed_content(text("You're now on Pro").id("text")));
-    animated_qr_code: |i, _, _| any(qr_code::AnimatedQrCode::new(ID[i], NAME[i]).shown(true));
+    animated_qr_code: |i, _, _| any(qr_code::AnimatedQrCode::new(ID[i], NAME[i]));
     split_flap: |i, _, _| any(split_flap::SplitFlap::new(ID[i], NAME[i]));
     particle_morph: |i, _, _| any(particle_morph::ParticleMorph::new(ID[i], NAME[i]).h(px(208.)));
     bouncy_accordion: |i, _, _| any(bouncy_accordion::BouncyAccordion::new(ID[i])
@@ -693,17 +687,17 @@ pairs! {
     inline_slider: |i, _, _| any(range_slider::InlineSlider::new(ID[i]).label(NAME[i]));
     bubble_slider: |i, _, _| any(range_slider::BubbleSlider::new(ID[i]).aria_label(NAME[i]));
     wheel_picker: |i, _, _| any(wheel_picker::WheelPicker::new(ID[i], [NAME[i], "Medium", "Large"]));
-    table: |i, _, _| any(table::Table::new(ID[i], [NAME[i], "Leo"].into())
-        .column(table::TableColumn::new("name", "Name").text(|name: &&str| *name).sortable())
+    table: |i, _, _| any(table::Table::new(ID[i], [NAME[i], "Leo"])
+        .column(table::TableColumn::new("name", "Name").text(|name: &&str| *name).sortable(true))
         .row_id(|name, _| *name)
-        .selectable());
+        .selectable(true));
     shader_background: |i, _, _| any(div().relative().size(px(200.))
         .child(shader_background::ShaderBackground::new(ID[i], shader_background::MeshGradient::new()))
         .child(text(NAME[i]).id(ID[i])));
     cylinder_carousel: |i, _, _| any(cylinder_carousel::CylinderCarousel::new(ID[i])
         .child(button("a", NAME[i]).size_full())
         .child(button("b", "Mars").size_full()));
-    loader: |i, _, _| any(loader::Loader::new(ID[i]).label(NAME[i]));
+    loader: |i, _, _| any(loader::Loader::new(ID[i]).aria_label(NAME[i]));
 }
 
 pairs! {
@@ -741,15 +735,7 @@ pairs! {
     candlestick_chart: |i, _, _| any(candlestick_chart::CandlestickChart::new(
         ID[i],
         [("a", 9., 12.), ("b", 12., 10.), ("c", 10., 14.)].map(|(id, open, close)| {
-            candlestick_chart::Candle {
-                id: id.into(),
-                label: NAME[i].into(),
-                open,
-                high: 15.,
-                low: 8.,
-                close,
-                volume: 100.,
-            }
+            candlestick_chart::Candle::new(id, NAME[i], [open, 15., 8., close]).volume(100.)
         }),
     ));
     donut_chart: |i, _, _| any(donut_chart::DonutChart::new(ID[i], [
@@ -759,7 +745,7 @@ pairs! {
     volume_profile: |i, _, _| any(volume_profile::VolumeProfile::new(ID[i], [
         volume_profile::VolumeProfileBin::new("a", 100., 101., 12.),
         volume_profile::VolumeProfileBin::new("b", 101., 102., 40.),
-    ]).label(NAME[i]));
+    ]).aria_label(NAME[i]));
     status_bar: |i, _, _| any(status_bar::StatusBar::new(ID[i], [
         status_bar::StatusBarDatum::new("a", NAME[i], "operational"),
         status_bar::StatusBarDatum::new("b", "Oct 7", "outage"),
@@ -813,19 +799,19 @@ pairs! {
     like_button: |i, _, _| any(like_button::LikeButton::new(ID[i]).count(128));
     bookmark_button: |i, _, _| any(bookmark_button::BookmarkButton::new(ID[i]).name(NAME[i]));
     upvote_button: |i, _, _| any(upvote_button::UpvoteButton::new(ID[i], 482));
-    copy_button: |i, _, _| any(copy_button::CopyButton::new(ID[i], NAME[i]).show_label());
+    copy_button: |i, _, _| any(copy_button::CopyButton::new(ID[i], NAME[i]).show_label(true));
     text_morph: |i, _, _| any(text_morph::TextMorph::new(ID[i], NAME[i]));
     follow_button: |i, _, _| any(follow_button::FollowButton::new(ID[i]).name(NAME[i]));
     star_rating: |i, _, _| any(star_rating::StarRating::new(ID[i]));
     add_to_cart: |i, _, _| any(add_to_cart::AddToCart::new(ID[i]));
     delete_button: |i, _, _| any(delete_button::DeleteButton::new(ID[i])
-        .on_delete(|_, _| Task::ready(Ok(()))));
+        .on_delete(|_, _| Task::ready(Ok::<_, ()>(()))));
     download_button: |i, _, _| any(download_button::DownloadButton::new(ID[i])
-        .on_download(|_, _, _| Task::ready(Ok(()))));
+        .on_download(|_, _, _| Task::ready(Ok::<_, ()>(()))));
     send_button: |i, _, _| any(send_button::SendButton::new(ID[i])
-        .on_send(|_, _| Task::ready(Ok(()))));
+        .on_send(|_, _| Task::ready(Ok::<_, ()>(()))));
     refresh_button: |i, _, _| any(refresh_button::RefreshButton::new(ID[i])
-        .on_refresh(|_, _| Task::ready(Ok(()))));
+        .on_refresh(|_, _| Task::ready(Ok::<_, ()>(()))));
     message_status: |i, _, _| any(message_status::MessageStatus::new(
         ID[i],
         message_status::MessageStatusValue::Delivered,
@@ -833,7 +819,7 @@ pairs! {
     notification_bell: |i, _, _| any(notification_bell::NotificationBell::new(ID[i]).count(3 + i));
     reaction_picker: |i, _, _| any(reaction_picker::ReactionPicker::new(ID[i]).count(24));
     share_button: |i, _, _| any(share_button::ShareButton::new(ID[i])
-        .on_action(|_, _, _| Task::ready(Ok(()))));
+        .on_action(|_, _, _| Task::ready(Ok::<_, ()>(()))));
     mute_toggle: |i, _, _| any(mute_toggle::MuteToggle::new(ID[i]));
     lock_toggle: |i, _, _| any(lock_toggle::LockToggle::new(ID[i]));
     poll_vote: |i, _, _| any(poll_vote::PollVote::new(ID[i]).options([
@@ -846,7 +832,7 @@ pairs! {
     }));
     click_burst: |i, _, _| any(click_burst::ClickBurst::new(ID[i]).child(button("save", NAME[i])));
     clap_button: |i, _, _| any(clap_button::ClapButton::new(ID[i]));
-    password_reveal: |i, window, cx| any(password_reveal::PasswordReveal::new(&typed(i, window, cx)));
+    password_reveal: |i, _, _| any(password_reveal::PasswordReveal::new(ID[i]).placeholder(NAME[i]));
     task_check: |i, _, _| any(task_check::TaskCheck::new(ID[i]).label(NAME[i]));
     resend_button: |i, _, _| any(resend_button::ResendButton::new(ID[i]).seconds(60));
     pin_button: |i, _, _| any(pin_button::PinButton::new(ID[i]).name(NAME[i]));
@@ -979,7 +965,7 @@ pairs! {
         .default_from("eth")
         .default_to("usdc"));
     dynamic_island: |i, _, _| any(dynamic_island::DynamicIsland::new(ID[i])
-        .view(Some("call".into()))
+        .view(Some("call"))
         .compact(text("9:41").id("time"))
         .child(dynamic_island::DynamicIslandView::new("call").child(text(NAME[i]).id("title"))));
     command_palette (window): |i, window, cx| opened(i, window, cx, |open, state| {
@@ -1132,7 +1118,7 @@ fn panels_that_are_open_together() {
         |i, _, _| {
             let modal =
                 morphing_modal::MorphingModal::new(ID[i], |_, _, _| any(button("ok", "OK")));
-            any(modal.view_id(Some("options")))
+            any(modal.view(Some("options")))
         },
         |i, _, _| {
             let home = command_palette::CommandItem::new("home", NAME[i]);

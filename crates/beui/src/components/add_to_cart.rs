@@ -115,8 +115,8 @@ impl AddToCart {
     }
 
     /// Plays a drop on add, a tick per step and a crumple on remove.
-    pub fn sound(mut self) -> Self {
-        self.sound = true;
+    pub fn sound(mut self, sound: bool) -> Self {
+        self.sound = sound;
         self
     }
 

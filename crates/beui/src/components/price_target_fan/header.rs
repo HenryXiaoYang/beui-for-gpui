@@ -7,6 +7,7 @@ use crate::{
     prelude::*,
     shared::xy::fill,
 };
+use std::time::Duration;
 
 /// The price of the inspected target, or else of the mean one, and how far it is from now. Its
 /// children replace that. Goes inside a [`PriceTargetFan`](super::PriceTargetFan).
@@ -78,7 +79,7 @@ impl RenderOnce for PriceTargetFanHeader {
                     NumberTicker::new("price", round(target.price * unit))
                         .format(move |price| to_fixed(price / unit, decimals))
                         .prefix("$")
-                        .duration(0.5)
+                        .duration(Duration::from_millis(500))
                         .tracking(-0.025)
                         .mono()
                         .type_2xl()
@@ -90,7 +91,7 @@ impl RenderOnce for PriceTargetFanHeader {
                         .format(|tenths| to_fixed(tenths / 10., 1))
                         .prefix(if change >= 0. { "+" } else { "−" })
                         .suffix("%")
-                        .duration(0.5)
+                        .duration(Duration::from_millis(500))
                         .mono()
                         .type_xs()
                         .medium()

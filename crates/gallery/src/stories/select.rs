@@ -6,8 +6,8 @@ use beui::{
 pub fn story(window: &mut Window, cx: &mut App) -> AnyElement {
     let value = window.use_keyed_state("value", cx, |_, _| SharedString::from("next"));
     let select = Select::new("select")
-        .sound()
-        .value(value.read(cx).clone())
+        .sound(true)
+        .value(Some(value.read(cx).clone()))
         .on_change(move |picked, _, cx| value.write(cx, picked.clone()))
         .placeholder("Pick a framework")
         .item(SelectItem::new("next").label("Next.js"))

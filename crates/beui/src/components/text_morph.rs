@@ -61,8 +61,8 @@ impl TextMorph {
 
     /// Keeps the text in the middle of its box while the box is still shrinking to fit it. Browsers
     /// do that in a `<button>`.
-    pub fn centered(mut self) -> Self {
-        self.centered = true;
+    pub fn centered(mut self, centered: bool) -> Self {
+        self.centered = centered;
         self
     }
 

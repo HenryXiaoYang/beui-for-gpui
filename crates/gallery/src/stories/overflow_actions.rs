@@ -32,7 +32,7 @@ pub fn story(window: &mut Window, cx: &mut App) -> AnyElement {
             OverflowActions::new("small")
                 .size(OverflowActionsSize::Sm)
                 .default_expanded(true)
-                .collapse_on_action()
+                .collapse_on_action(true)
                 .primary_action(OverflowActionItem::new("copy", "Copy"))
                 .primary_action(OverflowActionItem::new("move", "Move").disabled(true))
                 .overflow_action(OverflowActionItem::new("archive", "Archive")),

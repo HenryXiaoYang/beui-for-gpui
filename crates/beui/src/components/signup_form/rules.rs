@@ -25,6 +25,31 @@ pub struct SignUpErrors {
 }
 
 impl SignUpErrors {
+    pub fn name(mut self, name: impl Into<SharedString>) -> Self {
+        self.name = Some(name.into());
+        self
+    }
+
+    pub fn email(mut self, email: impl Into<SharedString>) -> Self {
+        self.email = Some(email.into());
+        self
+    }
+
+    pub fn password(mut self, password: impl Into<SharedString>) -> Self {
+        self.password = Some(password.into());
+        self
+    }
+
+    pub fn confirm_password(mut self, confirm_password: impl Into<SharedString>) -> Self {
+        self.confirm_password = Some(confirm_password.into());
+        self
+    }
+
+    pub fn terms(mut self, terms: impl Into<SharedString>) -> Self {
+        self.terms = Some(terms.into());
+        self
+    }
+
     pub fn is_empty(&self) -> bool {
         *self == Self::default()
     }

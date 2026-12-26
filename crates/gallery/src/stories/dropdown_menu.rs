@@ -13,7 +13,7 @@ pub fn story(window: &mut Window, cx: &mut App) -> AnyElement {
     };
 
     let menu = DropdownMenu::new("menu")
-        .sound()
+        .sound(true)
         .trigger(options)
         .w_56()
         .entry(MenuLabel::new("My account"))
@@ -39,7 +39,7 @@ pub fn story(window: &mut Window, cx: &mut App) -> AnyElement {
             MenuSub::new("share")
                 .icon(lucide::SHARE_2)
                 .label("Share")
-                .panel(|panel| panel.w(px(176.)))
+                .panel_style(|panel| panel.w(px(176.)))
                 .entry(MenuItem::new("email").icon(lucide::MAIL).label("Email"))
                 .entry(
                     MenuItem::new("message")

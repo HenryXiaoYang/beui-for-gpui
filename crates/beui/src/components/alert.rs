@@ -66,7 +66,7 @@ type Render = Box<dyn FnOnce(&AlertState, &mut Window, &mut App) -> AnyElement>;
 /// # use beui::{alert::{Alert, AlertVariant}, prelude::*};
 /// Alert::new("saved")
 ///     .variant(AlertVariant::Success)
-///     .icon()
+///     .show_icon(true)
 ///     .title("All set")
 ///     .description("Your changes have been saved.")
 ///     .action_with(|alert, _, _| {
@@ -74,7 +74,7 @@ type Render = Box<dyn FnOnce(&AlertState, &mut Window, &mut App) -> AnyElement>;
 ///         let undo = div().id("undo").child(text("Undo"));
 ///         undo.on_click(move |_, window, cx| alert.dismiss(window, cx))
 ///     })
-///     .closable();
+///     .close_button(true);
 /// ```
 #[derive(IntoElement)]
 pub struct Alert {
@@ -90,7 +90,7 @@ pub struct Alert {
     description: Option<SharedString>,
     children: Vec<AnyElement>,
     actions: Vec<Render>,
-    closable: bool,
+    close_button: bool,
     close_label: SharedString,
     style: StyleRefinement,
 }
@@ -110,7 +110,7 @@ impl Alert {
             description: None,
             children: Vec::new(),
             actions: Vec::new(),
-            closable: false,
+            close_button: false,
             close_label: "Dismiss alert".into(),
             style: StyleRefinement::default(),
         }
@@ -156,13 +156,13 @@ impl Alert {
     }
 
     /// Starts with the variant's icon.
-    pub fn icon(mut self) -> Self {
-        self.icon = Some(None);
+    pub fn show_icon(mut self, show: bool) -> Self {
+        self.icon = show.then_some(None);
         self
     }
 
     /// Starts with this icon, in the variant's color.
-    pub fn custom_icon(mut self, icon: Icon) -> Self {
+    pub fn icon(mut self, icon: Icon) -> Self {
         self.icon = Some(Some(icon));
         self
     }
@@ -182,6 +182,10 @@ impl Alert {
         self.action_with(|_, _, _| action)
     }
 
+    pub fn actions(self, actions: impl IntoIterator<Item = impl IntoElement + 'static>) -> Self {
+        actions.into_iter().fold(self, Self::action)
+    }
+
     /// Like [`action`](Self::action), for one that needs to know the alert's state or dismiss it.
     pub fn action_with<E: IntoElement>(
         mut self,
@@ -194,8 +198,8 @@ impl Alert {
     }
 
     /// Ends with a button that dismisses it.
-    pub fn closable(mut self) -> Self {
-        self.closable = true;
+    pub fn close_button(mut self, close_button: bool) -> Self {
+        self.close_button = close_button;
         self
     }
 
@@ -327,7 +331,7 @@ impl Alert {
                 this.child(row.children(actions))
             });
         let close = self
-            .closable
+            .close_button
             .then(|| close_button(state, self.close_label, reduce, window, cx));
 
         let urgent = self.urgent.unwrap_or(self.variant.urgent());

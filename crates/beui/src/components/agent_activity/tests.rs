@@ -255,7 +255,10 @@ Region "Working through it…"
       Label ="a command"
 "#;
     let tree = testing::tree(cx);
-    assert!(tree.starts_with("Label =\"Working through it…\""), "{tree}");
+    assert!(
+        tree.starts_with("Label =\"Working through it…\" polite"),
+        "{tree}"
+    );
     assert!(tree.ends_with(expected), "{tree}");
     set(cx, |page| page.status = Status::Complete);
     let tree = testing::tree(cx);

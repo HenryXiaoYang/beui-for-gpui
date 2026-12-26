@@ -97,7 +97,7 @@ pub fn story(window: &mut Window, cx: &mut App) -> AnyElement {
     let button = ClapButton::new("clap")
         .track_focus(&focus)
         .handle(&preview.button)
-        .sound()
+        .sound(true)
         .max_claps(MAX)
         .count(preview.count)
         .claps(preview.claps);

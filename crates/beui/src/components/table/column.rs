@@ -15,12 +15,12 @@ type Header = Box<dyn Fn(&mut Window, &mut App) -> AnyElement>;
 /// # struct Person { name: SharedString, mrr: u32 }
 /// let name = TableColumn::new("name", "Name")
 ///     .text(|person: &Person| person.name.clone())
-///     .sortable();
+///     .sortable(true);
 /// let mrr = TableColumn::new("mrr", "MRR")
 ///     .width(px(110.))
 ///     .cell(|person: &Person, _, _| text(format!("${}", person.mrr)).tabular())
 ///     .sort_by(|person| person.mrr)
-///     .sortable();
+///     .sortable(true);
 /// ```
 pub struct TableColumn<T> {
     pub(super) key: SharedString,
@@ -83,8 +83,8 @@ impl<T: 'static> TableColumn<T> {
     }
 
     /// Lets a click on the header sort by this column.
-    pub fn sortable(mut self) -> Self {
-        self.sortable = true;
+    pub fn sortable(mut self, sortable: bool) -> Self {
+        self.sortable = sortable;
         self
     }
 

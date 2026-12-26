@@ -104,7 +104,7 @@ pub fn story(_: &mut Window, cx: &mut App) -> AnyElement {
         .child(
             MorphingSearchChips::new("search")
                 .placeholder("Search inspiration")
-                .label("Search inspiration")
+                .aria_label("Search inspiration")
                 .default_chips(["onboarding"])
                 .default_recents(["dashboards", "empty states", "pricing pages"])
                 .max_chips(4)

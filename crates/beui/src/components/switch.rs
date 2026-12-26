@@ -7,7 +7,7 @@ use crate::{
 use gpui::{CursorStyle, FocusHandle, Role, Toggled};
 use std::rc::Rc;
 
-type OnChange = Box<dyn Fn(&bool, &mut Window, &mut App)>;
+type OnChange = Box<dyn Fn(bool, &mut Window, &mut App)>;
 
 /// Heavy and deliberate: the high mass keeps the travel weighty without wobble.
 const THUMB: Transition = Transition::spring(800., 80., 4.);
@@ -71,7 +71,7 @@ impl Switch {
     }
 
     /// Called with the new state when it is toggled, controlled or not.
-    pub fn on_change(mut self, handler: impl Fn(&bool, &mut Window, &mut App) + 'static) -> Self {
+    pub fn on_change(mut self, handler: impl Fn(bool, &mut Window, &mut App) + 'static) -> Self {
         self.on_change = Some(Box::new(handler));
         self
     }
@@ -83,8 +83,8 @@ impl Switch {
     }
 
     /// Plays a rising blip on, and a falling one off.
-    pub fn sound(mut self) -> Self {
-        self.sound = true;
+    pub fn sound(mut self, sound: bool) -> Self {
+        self.sound = sound;
         self
     }
 
@@ -236,7 +236,7 @@ impl RenderOnce for Switch {
                     own.write(cx, next);
                 }
                 if let Some(on_change) = &self.on_change {
-                    on_change(&next, window, cx);
+                    on_change(next, window, cx);
                 }
             });
             if self.disabled {

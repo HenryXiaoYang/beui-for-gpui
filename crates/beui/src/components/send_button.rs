@@ -2,6 +2,7 @@
 
 pub use crate::shared::pill::ButtonHandle;
 
+use crate::work::{Work, work};
 use crate::{
     Transform,
     motion::{SPRING_SWAP, keyframes},
@@ -10,9 +11,9 @@ use crate::{
     vector::{Placement, SvgPath, drawing},
 };
 use gpui::{Entity, Task};
-use std::{rc::Rc, time::Duration};
+use std::{fmt::Debug, rc::Rc, time::Duration};
 
-type OnSend = Rc<dyn Fn(&mut Window, &mut App) -> Task<gpui::Result<()>>>;
+type OnSend = Rc<dyn Fn(&mut Window, &mut App) -> Work>;
 
 /// A send you can watch go: the paper plane winds up and takes off with a contrail, dots bounce
 /// while it sends, a check pops in for Sent, and the plane flies back in.
@@ -20,7 +21,7 @@ type OnSend = Rc<dyn Fn(&mut Window, &mut App) -> Task<gpui::Result<()>>>;
 /// ```
 /// # use beui::{prelude::*, send_button::SendButton};
 /// SendButton::new("send").on_send(|_, cx| {
-///     cx.background_spawn(async { Ok(std::fs::write("outbox.txt", "Hello")?) })
+///     cx.background_spawn(async { std::fs::write("outbox.txt", "Hello") })
 /// });
 /// ```
 #[derive(IntoElement)]
@@ -61,13 +62,13 @@ impl SendButton {
 
     /// Runs the send. Sending shows until the task is done, and for a second at least so that the
     /// flight reads. If the task fails the button is ready again at once, without Sent. The task
-    /// goes on if the button disappears. Return `Task::ready(Ok(()))` when there is nothing to
-    /// wait for.
-    pub fn on_send(
+    /// goes on if the button disappears. Return `Task::ready(Ok::<_, ()>(()))` when there is nothing
+    /// to wait for.
+    pub fn on_send<E: Debug + 'static>(
         mut self,
-        handler: impl Fn(&mut Window, &mut App) -> Task<gpui::Result<()>> + 'static,
+        handler: impl Fn(&mut Window, &mut App) -> Task<Result<(), E>> + 'static,
     ) -> Self {
-        self.on_send = Some(Rc::new(handler));
+        self.on_send = Some(Rc::new(move |window, cx| work(handler(window, cx))));
         self
     }
 
@@ -395,7 +396,7 @@ mod tests {
                         work.await;
                         this.update(cx, |this, _| this.ended = true);
                         if fails {
-                            return Err(std::io::Error::other("no").into());
+                            return Err(std::io::Error::other("no"));
                         }
                         Ok(())
                     })

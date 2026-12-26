@@ -102,17 +102,17 @@ fn table(rows: impl Into<Rc<[Row]>>) -> Table<Row> {
             TableColumn::new("name", "Name")
                 .width(px(200.))
                 .text(|row: &Row| row.1)
-                .sortable(),
+                .sortable(true),
         )
         .column(
             TableColumn::new("size", "Size")
                 .width(px(200.))
                 .text(|row: &Row| row.0.to_string())
                 .sort_by(|row| row.0)
-                .sortable(),
+                .sortable(true),
         )
         .row_id(|row, _| row.0.to_string())
-        .selectable()
+        .selectable(true)
         .row_height(px(50.))
         .height(px(300.))
         .on_selection_change(|ids, _, cx| log(cx, format!("{ids:?}")))
@@ -153,7 +153,7 @@ fn only_changes_with_the_caller_when_controlled(cx: &mut TestAppContext) {
     let cx = stage(cx, |_| {
         table(ROWS)
             .sort(Some(TableSort::ascending("name")))
-            .selected(["100".into()])
+            .selection(["100".into()])
     });
     click(cx, 24., 75.);
     click(cx, 24., 75.);
@@ -167,8 +167,8 @@ fn only_changes_with_the_caller_when_controlled(cx: &mut TestAppContext) {
 fn moves_and_resizes_columns(cx: &mut TestAppContext) {
     let cx = stage(cx, |_| {
         table(ROWS)
-            .reorderable()
-            .resizable()
+            .reorderable(true)
+            .resizable(true)
             .on_column_order_change(|keys, _, cx| log(cx, format!("{keys:?}")))
             .on_column_resize(|key, width, _, cx| log(cx, format!("{key}:{width}")))
     });
@@ -296,7 +296,7 @@ fn what_the_user_holds_may_go_away(cx: &mut TestAppContext) {
     let none = Modifiers::default();
     let (data, cx) = live(cx, ROWS.to_vec(), |table| {
         table
-            .reorderable()
+            .reorderable(true)
             .on_column_order_change(|keys, _, cx| log(cx, format!("{keys:?}")))
             .on_delete_row(|row, index, _, cx| log(cx, format!("delete:{row}@{index}")))
     });
@@ -326,7 +326,7 @@ fn a_column_may_go_while_it_is_dragged(cx: &mut TestAppContext) {
     let (now, none) = (gone.clone(), Modifiers::default());
     let cx = stage(cx, move |_| {
         let mut table = table(ROWS)
-            .reorderable()
+            .reorderable(true)
             .default_sort(TableSort::ascending("name"))
             .on_column_order_change(|keys, _, cx| log(cx, format!("{keys:?}")));
         if now.get() {

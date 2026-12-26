@@ -56,6 +56,29 @@ impl FileUploadItem {
         }
     }
 
+    /// Its type, such as "application/pdf", which the icon goes by.
+    pub fn mime(mut self, mime: impl Into<SharedString>) -> Self {
+        self.mime = Some(mime.into());
+        self
+    }
+
+    /// From 0 to 100.
+    pub fn progress(mut self, progress: f32) -> Self {
+        self.progress = progress;
+        self
+    }
+
+    pub fn status(mut self, status: FileUploadStatus) -> Self {
+        self.status = status;
+        self
+    }
+
+    /// What went wrong, shown while the status is [`FileUploadStatus::Error`].
+    pub fn error(mut self, error: impl Into<SharedString>) -> Self {
+        self.error = Some(error.into());
+        self
+    }
+
     fn picked(file: Picked) -> Self {
         Self {
             mime: (!file.mime.is_empty()).then(|| file.mime.into()),
@@ -65,7 +88,7 @@ impl FileUploadItem {
         }
     }
 
-    fn mime(&self) -> &str {
+    fn mime_type(&self) -> &str {
         self.mime.as_deref().unwrap_or_default()
     }
 
@@ -82,7 +105,7 @@ impl FileUploadItem {
 
     fn kind(&self) -> String {
         let of_type = || {
-            self.mime()
+            self.mime_type()
                 .rsplit('/')
                 .next()
                 .filter(|kind| !kind.is_empty())
@@ -97,7 +120,7 @@ impl FileUploadItem {
     fn icon(&self) -> Icon {
         let extension = extension(&self.name).unwrap_or_default().to_lowercase();
         let extension = extension.as_str();
-        let mime = self.mime();
+        let mime = self.mime_type();
         if mime.starts_with("image/") {
             lucide::FILE_IMAGE
         } else if mime.starts_with("video/") {
@@ -216,7 +239,7 @@ pub struct FileUpload {
     id: ElementId,
     value: Option<Vec<FileUploadItem>>,
     default_value: Vec<FileUploadItem>,
-    on_value_change: Option<OnItems>,
+    on_change: Option<OnItems>,
     on_files_added: Option<OnItems>,
     on_files_rejected: Option<OnRejected>,
     on_remove: Option<OnItem>,
@@ -239,7 +262,7 @@ impl FileUpload {
             id: id.into(),
             value: None,
             default_value: Vec::new(),
-            on_value_change: None,
+            on_change: None,
             on_files_added: None,
             on_files_rejected: None,
             on_remove: None,
@@ -272,11 +295,11 @@ impl FileUpload {
     /// Called with the whole queue when files are added, removed or tried again. It is based on
     /// what was last drawn: where uploads change the items all the time, make each change to your
     /// own list in the other handlers instead, or the last bit of progress may be undone.
-    pub fn on_value_change(
+    pub fn on_change(
         mut self,
         handler: impl Fn(&[FileUploadItem], &mut Window, &mut App) + 'static,
     ) -> Self {
-        self.on_value_change = Some(Rc::new(handler));
+        self.on_change = Some(Rc::new(handler));
         self
     }
 
@@ -382,7 +405,7 @@ impl Styled for FileUpload {
 /// The queue as of the last render or change, and what to do about changes.
 struct Queue {
     items: Vec<FileUploadItem>,
-    on_value_change: Option<OnItems>,
+    on_change: Option<OnItems>,
     on_files_added: Option<OnItems>,
     on_files_rejected: Option<OnRejected>,
     on_remove: Option<OnItem>,
@@ -398,13 +421,13 @@ impl Queue {
     /// Changes the queue, and tells the app. A controlled one goes back to the app's own value in
     /// the next render.
     fn commit(this: &Entity<Self>, items: Vec<FileUploadItem>, window: &mut Window, cx: &mut App) {
-        let on_value_change = this.update(cx, |this, cx| {
+        let on_change = this.update(cx, |this, cx| {
             this.items.clone_from(&items);
             cx.notify();
-            this.on_value_change.clone()
+            this.on_change.clone()
         });
-        if let Some(on_value_change) = on_value_change {
-            on_value_change(&items, window, cx);
+        if let Some(on_change) = on_change {
+            on_change(&items, window, cx);
         }
     }
 
@@ -479,7 +502,7 @@ impl RenderOnce for FileUpload {
             let default_value = std::mem::take(&mut self.default_value);
             let queue = window.use_keyed_state("queue", cx, |_, cx| Queue {
                 items: default_value,
-                on_value_change: None,
+                on_change: None,
                 on_files_added: None,
                 on_files_rejected: None,
                 on_remove: None,
@@ -493,7 +516,7 @@ impl RenderOnce for FileUpload {
                 if let Some(value) = self.value.take() {
                     queue.items = value;
                 }
-                queue.on_value_change = self.on_value_change.take();
+                queue.on_change = self.on_change.take();
                 queue.on_files_added = self.on_files_added.take();
                 queue.on_files_rejected = self.on_files_rejected.take();
                 queue.on_remove = self.on_remove.take();

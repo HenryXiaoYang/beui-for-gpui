@@ -31,10 +31,34 @@ pub struct Candle {
     pub volume: f64,
 }
 
+impl Candle {
+    /// The prices in their usual order.
+    pub fn new(
+        id: impl Into<SharedString>,
+        label: impl Into<SharedString>,
+        [open, high, low, close]: [f64; 4],
+    ) -> Self {
+        Self {
+            id: id.into(),
+            label: label.into(),
+            open,
+            high,
+            low,
+            close,
+            volume: 0.,
+        }
+    }
+
+    pub fn volume(mut self, volume: f64) -> Self {
+        self.volume = volume;
+        self
+    }
+}
+
 /// The chart's texts, for translation. Names in braces are filled in.
 #[derive(Clone, Debug, PartialEq)]
 pub struct CandlestickChartLabels {
-    /// Names the chart unless it has a [`label`](CandlestickChart::label).
+    /// Names the chart unless it has an [`aria_label`](CandlestickChart::aria_label).
     pub label: SharedString,
     pub candle: SharedString,
     pub open: SharedString,
@@ -80,9 +104,9 @@ pub struct CandlestickChart {
     id: ElementId,
     candles: Rc<[Candle]>,
     last_price: Option<f64>,
-    active_id: Option<Option<SharedString>>,
-    default_active_id: Option<SharedString>,
-    on_active_id_change: Option<OnActiveChange>,
+    active: Option<Option<SharedString>>,
+    default_active: Option<SharedString>,
+    on_active_change: Option<OnActiveChange>,
     format_price: Format,
     format_volume: Format,
     label: Option<SharedString>,
@@ -103,9 +127,9 @@ impl CandlestickChart {
             id: id.into(),
             candles: candles.into(),
             last_price: None,
-            active_id: None,
-            default_active_id: None,
-            on_active_id_change: None,
+            active: None,
+            default_active: None,
+            on_active_change: None,
             format_price: Rc::new(|value| PRICE.format(value).into()),
             format_volume: Rc::new(|value| VOLUME.format(value).into()),
             label: None,
@@ -123,23 +147,23 @@ impl CandlestickChart {
 
     /// Makes the crosshair controlled, by the id of its candle, so that it stays on that candle as
     /// new ones arrive. `None` hides it.
-    pub fn active_id(mut self, id: Option<impl Into<SharedString>>) -> Self {
-        self.active_id = Some(id.map(Into::into));
+    pub fn active(mut self, id: Option<impl Into<SharedString>>) -> Self {
+        self.active = Some(id.map(Into::into));
         self
     }
 
     /// The candle that has the crosshair at first.
-    pub fn default_active_id(mut self, id: impl Into<SharedString>) -> Self {
-        self.default_active_id = Some(id.into());
+    pub fn default_active(mut self, id: impl Into<SharedString>) -> Self {
+        self.default_active = Some(id.into());
         self
     }
 
     /// Called with the id of the candle that now has the crosshair, or `None` as it leaves.
-    pub fn on_active_id_change(
+    pub fn on_active_change(
         mut self,
         handler: impl Fn(Option<&SharedString>, &mut Window, &mut App) + 'static,
     ) -> Self {
-        self.on_active_id_change = Some(Rc::new(handler));
+        self.on_active_change = Some(Rc::new(handler));
         self
     }
 
@@ -162,7 +186,7 @@ impl CandlestickChart {
     }
 
     /// Names the chart for assistive technology.
-    pub fn label(mut self, label: impl Into<SharedString>) -> Self {
+    pub fn aria_label(mut self, label: impl Into<SharedString>) -> Self {
         self.label = Some(label.into());
         self
     }
@@ -303,9 +327,9 @@ impl RenderOnce for CandlestickChart {
             });
             let inspection = use_inspection(
                 &data.ids,
-                self.active_id,
-                self.default_active_id,
-                self.on_active_id_change,
+                self.active,
+                self.default_active,
+                self.on_active_change,
                 window,
                 cx,
             );

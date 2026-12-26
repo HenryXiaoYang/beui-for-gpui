@@ -167,6 +167,11 @@ impl FileDiff {
         }
     }
 
+    /// One of the [`lines`](Self::lines).
+    pub fn line(self, line: FileDiffLine) -> Self {
+        self.lines([line])
+    }
+
     pub fn lines(mut self, lines: impl IntoIterator<Item = FileDiffLine>) -> Self {
         self.lines.extend(lines);
         self
@@ -205,8 +210,8 @@ impl FileDiff {
     }
 
     /// How tall the lines get before they scroll, in pixels. 220 by default.
-    pub fn max_height(mut self, height: f32) -> Self {
-        self.max_height = height.max(0.);
+    pub fn max_height(mut self, height: impl Into<Pixels>) -> Self {
+        self.max_height = f32::from(height.into()).max(0.);
         self
     }
 

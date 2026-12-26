@@ -91,6 +91,47 @@ fn drag(cx: &mut VisualTestContext, x: f32, distance: f32, steps: usize, hold: u
     cx.simulate_mouse_up(point(px(x), px(at)), MouseButton::Left, none);
 }
 
+/// A sheet that keeps itself whether it is open.
+struct OnItsOwn;
+
+impl Render for OnItsOwn {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        let sheet = BottomSheet::new("sheet")
+            .snap_points([0.25])
+            .on_open_change(|open, _, cx| cx.global_mut::<Log>().open = open)
+            .trigger(|sheet, _, _| {
+                let sheet = sheet.clone();
+                let trigger = div().id("trigger").size_10();
+                trigger.on_click(move |_, window, cx| sheet.toggle(window, cx))
+            })
+            .content(|_, _, _| {
+                let place = |bounds: gpui::Bounds<Pixels>, _: &mut Window, cx: &mut App| {
+                    cx.global_mut::<Log>().top = bounds.origin.y.into();
+                };
+                gpui::canvas(place, |_, _, _, _| {}).size_4()
+            });
+        div().size_full().child(sheet)
+    }
+}
+
+#[gpui::test]
+fn it_needs_no_state_in_the_app(cx: &mut TestAppContext) {
+    cx.update(|cx| {
+        crate::init(cx);
+        cx.set_global(Log::default());
+    });
+    let (_, cx) = cx.add_window_view(|_, _| OnItsOwn);
+    let x = cx.update(|window, _| f32::from(window.viewport_size().width) / 2.);
+    for _ in 0..2 {
+        cx.simulate_click(point(px(5.), px(5.)), Modifiers::default());
+        frames(cx, 60);
+        assert!(is_open(cx));
+        drag(cx, x, 300., 3, 0);
+        frames(cx, 60);
+        assert!(!is_open(cx));
+    }
+}
+
 #[gpui::test]
 fn drags_move_between_snap_points(cx: &mut TestAppContext) {
     let (cx, x, height) = open(cx);

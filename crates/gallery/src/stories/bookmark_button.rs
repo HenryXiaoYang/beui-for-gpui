@@ -8,7 +8,7 @@ pub fn story(window: &mut Window, cx: &mut App) -> AnyElement {
     }
     let preview = stage.child(
         BookmarkButton::new("saved")
-            .sound()
+            .sound(true)
             .saved(*saved.read(cx))
             .on_saved_change(move |next, _, cx| {
                 saved.update(cx, |saved, cx| {
@@ -23,7 +23,7 @@ pub fn story(window: &mut Window, cx: &mut App) -> AnyElement {
         .top(px(84.))
         .flex()
         .gap_2()
-        .child(BookmarkButton::new("icon").icon_only())
+        .child(BookmarkButton::new("icon").icon_only(true))
         .child(
             BookmarkButton::new("disabled")
                 .default_saved(true)
@@ -32,7 +32,7 @@ pub fn story(window: &mut Window, cx: &mut App) -> AnyElement {
         .child(
             BookmarkButton::new("icon-saved")
                 .default_saved(true)
-                .icon_only(),
+                .icon_only(true),
         );
     div()
         .size_full()

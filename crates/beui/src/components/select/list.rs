@@ -97,10 +97,10 @@ macro_rules! forward {
                 self
             }
 
-            /// The chosen value, for controlled use. One that no option has shows the
+            /// The chosen value, for controlled use. `None`, or one that no option has, shows the
             /// placeholder.
-            pub fn value(mut self, value: impl Into<SharedString>) -> Self {
-                self.common.value = Some(value.into());
+            pub fn value(mut self, value: Option<impl Into<SharedString>>) -> Self {
+                self.common.value = Some(value.map(Into::into).unwrap_or_default());
                 self
             }
 
@@ -132,8 +132,8 @@ macro_rules! forward {
             }
 
             /// Plays a soft sweep as the list opens and closes, and a tick for a pick.
-            pub fn sound(mut self) -> Self {
-                self.common.sound = true;
+            pub fn sound(mut self, sound: bool) -> Self {
+                self.common.sound = sound;
                 self
             }
 

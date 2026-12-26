@@ -22,7 +22,7 @@ const TOP: f32 = 6.;
 type OnValue = Rc<dyn Fn(&SharedString, &mut Window, &mut App)>;
 type OnSubmit = Rc<dyn Fn(&str, Option<&SharedString>, &mut Window, &mut App)>;
 type OnStop = Rc<dyn Fn(&mut Window, &mut App)>;
-type OnAttach = Rc<dyn Fn(Vec<PromptAttachment>, &mut Window, &mut App)>;
+type OnAttach = Rc<dyn Fn(&[PromptAttachment], &mut Window, &mut App)>;
 
 /// An icon in the prompt input's menus: one of Lucide's, or anything else through
 /// [`draw`](Self::draw).
@@ -244,7 +244,7 @@ pub struct PromptInput {
     on_model_change: Option<OnValue>,
     actions: Vec<PromptAction>,
     on_action: Option<OnValue>,
-    commands: Rc<[PromptCommand]>,
+    commands: Vec<PromptCommand>,
     on_command: Option<OnValue>,
     on_submit: Option<OnSubmit>,
     loading: bool,
@@ -270,7 +270,7 @@ impl PromptInput {
             on_model_change: None,
             actions: Vec::new(),
             on_action: None,
-            commands: Rc::new([]),
+            commands: Vec::new(),
             on_command: None,
             on_submit: None,
             loading: false,
@@ -338,9 +338,14 @@ impl PromptInput {
         self
     }
 
+    /// One of the [`actions`](Self::actions).
+    pub fn action(self, action: PromptAction) -> Self {
+        self.actions([action])
+    }
+
     /// The rows of the add menu, which only shows when there are any.
     pub fn actions(mut self, actions: impl IntoIterator<Item = PromptAction>) -> Self {
-        self.actions = actions.into_iter().collect();
+        self.actions.extend(actions);
         self
     }
 
@@ -353,9 +358,14 @@ impl PromptInput {
         self
     }
 
+    /// One of the [`commands`](Self::commands).
+    pub fn command(self, command: PromptCommand) -> Self {
+        self.commands([command])
+    }
+
     /// Commands that are listed above the input while a word that starts with a slash is typed.
     pub fn commands(mut self, commands: impl IntoIterator<Item = PromptCommand>) -> Self {
-        self.commands = commands.into_iter().collect();
+        self.commands.extend(commands);
         self
     }
 
@@ -396,7 +406,7 @@ impl PromptInput {
     /// input.
     pub fn on_attach(
         mut self,
-        handler: impl Fn(Vec<PromptAttachment>, &mut Window, &mut App) + 'static,
+        handler: impl Fn(&[PromptAttachment], &mut Window, &mut App) + 'static,
     ) -> Self {
         self.on_attach = Some(Rc::new(handler));
         self
@@ -495,7 +505,7 @@ impl RenderOnce for PromptInput {
                 controlled,
             };
             let slash = Slash {
-                commands: self.commands.clone(),
+                commands: self.commands.into(),
                 field: state.clone(),
                 state: window.use_keyed_state("slash", cx, |_, _| Default::default()),
                 on_command: self.on_command.clone(),
@@ -601,7 +611,7 @@ impl RenderOnce for PromptInput {
             if let Some(on_attach) = self.on_attach.filter(|_| !self.disabled) {
                 root = root.on_drop(move |paths: &ExternalPaths, window, cx| {
                     let files = paths.paths().iter().cloned().map(PromptAttachment::File);
-                    on_attach(files.collect(), window, cx);
+                    on_attach(&files.collect::<Vec<_>>(), window, cx);
                 });
             }
             effect(root).opacity(if self.disabled { 0.6 } else { 1. })
@@ -640,7 +650,7 @@ fn key(
             let pasted = pasted(cx);
             let any = !pasted.is_empty();
             if any {
-                on_attach(pasted, window, cx);
+                on_attach(&pasted, window, cx);
             }
             any
         }),

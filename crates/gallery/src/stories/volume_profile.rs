@@ -98,7 +98,7 @@ pub fn story(window: &mut Window, cx: &mut App) -> AnyElement {
         )
         .child(
             VolumeProfile::new("profile", bins)
-                .label("BTC volume profile")
+                .aria_label("BTC volume profile")
                 .unit("BTC")
                 .format_price(move |value| price.format(value))
                 .child(VolumeProfilePlot::new().height(px(if wide { 320. } else { 288. })))

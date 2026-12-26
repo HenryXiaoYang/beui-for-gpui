@@ -144,8 +144,8 @@ impl ClapButton {
     }
 
     /// Plays a pop per clap, higher as the streak grows, and a low tap at the cap.
-    pub fn sound(mut self) -> Self {
-        self.sound = true;
+    pub fn sound(mut self, sound: bool) -> Self {
+        self.sound = sound;
         self
     }
 

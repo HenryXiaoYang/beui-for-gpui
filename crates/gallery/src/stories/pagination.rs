@@ -10,8 +10,8 @@ pub fn story(window: &mut Window, cx: &mut App) -> AnyElement {
         .gap_4()
         .child(
             Pagination::new("pages", 20)
-                .page(current)
-                .on_page_change(move |next, _, cx| {
+                .value(current)
+                .on_change(move |next, _, cx| {
                     page.update(cx, |page, cx| {
                         *page = next;
                         cx.notify();

@@ -11,6 +11,6 @@ pub fn story(window: &mut Window, cx: &mut App) -> AnyElement {
         handle.press(window, cx);
     }
     stage
-        .child(SendButton::new("send").sound().handle(&handle))
+        .child(SendButton::new("send").sound(true).handle(&handle))
         .into_any_element()
 }

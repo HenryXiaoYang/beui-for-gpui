@@ -4,9 +4,9 @@ pub fn story(window: &mut Window, cx: &mut App) -> AnyElement {
     let value = window.use_keyed_state("value", cx, |_, _| 72.5);
     let preview = div().w_full().max_w_96().child(
         RulerSlider::new("slider")
-            .sound()
+            .sound(true)
             .value(*value.read(cx))
-            .on_change(move |next, _, cx| value.write(cx, *next))
+            .on_change(move |next, _, cx| value.write(cx, next))
             .min(40.)
             .max(120.)
             .step(0.5)

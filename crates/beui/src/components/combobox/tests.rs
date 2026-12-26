@@ -21,7 +21,7 @@ fn fruit(cx: &mut App) -> AnyElement {
         .entry(fruit("plum").disabled(true))
         .entry(fruit("peach"));
     if controlled {
-        combobox = combobox.value("").open(true).query("p");
+        combobox = combobox.value(None::<SharedString>).open(true).query("p");
     }
     combobox.into_any_element()
 }

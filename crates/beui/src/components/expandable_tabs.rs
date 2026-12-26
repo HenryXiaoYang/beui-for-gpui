@@ -51,6 +51,11 @@ impl ExpandableTabs {
         self
     }
 
+    pub fn items(mut self, items: impl IntoIterator<Item = ExpandableTabsItem>) -> Self {
+        self.items.extend(items);
+        self
+    }
+
     /// The open tab, or `None` for only the bar, for keeping it yourself. Pair it with
     /// [`on_change`](Self::on_change).
     pub fn value(mut self, value: Option<impl Into<SharedString>>) -> Self {

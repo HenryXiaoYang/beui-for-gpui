@@ -368,10 +368,7 @@ mod tests {
             let chart = HeatCalendar::new("chart", values)
                 .weeks(weeks)
                 .end_date(jiff::civil::date(2026, 10, 7))
-                .default_selection(HeatCalendarSelection {
-                    start: HeatCalendarCell::new(5, 1),
-                    end: None,
-                });
+                .default_selection(HeatCalendarSelection::new(HeatCalendarCell::new(5, 1)));
             crate::interaction::browser_focus(div().size_full().child(chart), window, cx)
         }
     }

@@ -24,7 +24,7 @@ pub enum MessageStatusValue {
 ///
 /// ```
 /// # use beui::{message_status::{MessageStatus, MessageStatusValue}, prelude::*};
-/// MessageStatus::new("status", MessageStatusValue::Delivered).show_label();
+/// MessageStatus::new("status", MessageStatusValue::Delivered).show_label(true);
 /// ```
 #[derive(IntoElement)]
 pub struct MessageStatus {
@@ -67,8 +67,8 @@ impl MessageStatus {
     }
 
     /// Shows the status as a word next to the badges.
-    pub fn show_label(mut self) -> Self {
-        self.show_label = true;
+    pub fn show_label(mut self, show_label: bool) -> Self {
+        self.show_label = show_label;
         self
     }
 
@@ -309,7 +309,7 @@ mod tests {
 
     impl Render for Chat {
         fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
-            MessageStatus::new("status", self.0).show_label()
+            MessageStatus::new("status", self.0).show_label(true)
         }
     }
 

@@ -224,8 +224,8 @@ impl AiSidebar {
     }
 
     /// The id of the selected resource, or none, for controlled use.
-    pub fn active(mut self, id: Option<SharedString>) -> Self {
-        self.active = Some(id);
+    pub fn active(mut self, id: Option<impl Into<SharedString>>) -> Self {
+        self.active = Some(id.map(Into::into));
         self
     }
 

@@ -2,6 +2,7 @@ use beui::{
     interaction::focus_visible, prelude::*, shadow::browser_ring, text_animation::TextReveal,
 };
 use gpui::Role;
+use std::time::Duration;
 
 pub fn story(window: &mut Window, cx: &mut App) -> AnyElement {
     let replays = window.use_keyed_state("replays", cx, |_, _| 0usize);
@@ -41,8 +42,8 @@ pub fn story(window: &mut Window, cx: &mut App) -> AnyElement {
                 )
                 .child(
                     TextReveal::new(("line", key), "Word by word, with a soft blur.")
-                        .delay(0.9)
-                        .stagger(0.05)
+                        .delay(Duration::from_millis(900))
+                        .stagger(Duration::from_millis(50))
                         .blur(6.)
                         .y_offset(gpui::relative(0.2))
                         .type_sm()

@@ -83,3 +83,5 @@ when	area	decision	why	evidence
 2026-12-26	difference	Code Block wraps with wrap	in beUI min-w-max keeps the lines long, against its own description	seen in the player
 2026-12-26	difference	Select can be used by keyboard with reduced motion	in beUI the focus never reaches its list	seen in plain Chrome
 2026-12-26	difference	Mines and Plinko let the app decide the result	beUI decides by chance in the browser; that stays the default	tests in mines and plinko
+2026-12-26	difference	Chat App's page and sidebar are as high as the chat	in beUI they are as high as the window unless the app restyles them, which pushes the prompt out of a smaller chat	test in chat_app
+2026-12-26	difference	Animated Sidebar's sheet in a narrow window is 288px wide	beUI says so too, but moves the sheet out of the element that holds its width, so there it is only as wide as its content	seen in the player with agents/chat-app at 390 and 700px

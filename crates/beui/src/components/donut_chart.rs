@@ -23,7 +23,7 @@ use std::rc::Rc;
 /// The chart's texts, for translation.
 #[derive(Clone, Debug, PartialEq)]
 pub struct DonutChartLabels {
-    /// Names the chart unless it has a [`label`](DonutChart::label).
+    /// Names the chart unless it has an [`aria_label`](DonutChart::aria_label).
     pub label: SharedString,
     /// Shown under the total.
     pub total: SharedString,
@@ -57,7 +57,7 @@ type OnSelect = Rc<dyn Fn(&SharedString, &mut Window, &mut App)>;
 ///     ],
 /// )
 /// .format_value(|value| NumberFormat::new().currency("$").decimals(0).format(value))
-/// .label("Monthly revenue by plan");
+/// .aria_label("Monthly revenue by plan");
 /// ```
 #[derive(IntoElement)]
 pub struct DonutChart {
@@ -65,11 +65,11 @@ pub struct DonutChart {
     segments: Vec<DonutSegment>,
     thickness: f32,
     gap: f32,
-    active_id: Option<Option<SharedString>>,
-    default_active_id: Option<SharedString>,
+    active: Option<Option<SharedString>>,
+    default_active: Option<SharedString>,
     on_active_change: Option<OnActiveChange>,
     on_select: Option<OnSelect>,
-    selected_id: Option<SharedString>,
+    selected: Option<SharedString>,
     format_value: Format,
     label: Option<SharedString>,
     labels: DonutChartLabels,
@@ -85,11 +85,11 @@ impl DonutChart {
             segments: segments.into_iter().collect(),
             thickness: 22.,
             gap: 3.,
-            active_id: None,
-            default_active_id: None,
+            active: None,
+            default_active: None,
             on_active_change: None,
             on_select: None,
-            selected_id: None,
+            selected: None,
             format_value: Rc::new(|value| NumberFormat::new().format(value).into()),
             label: None,
             labels: DonutChartLabels::default(),
@@ -111,14 +111,14 @@ impl DonutChart {
     }
 
     /// Makes the focused segment controlled. `None` is none.
-    pub fn active_id(mut self, id: Option<impl Into<SharedString>>) -> Self {
-        self.active_id = Some(id.map(Into::into));
+    pub fn active(mut self, id: Option<impl Into<SharedString>>) -> Self {
+        self.active = Some(id.map(Into::into));
         self
     }
 
     /// The segment that is focused at first.
-    pub fn default_active_id(mut self, id: impl Into<SharedString>) -> Self {
-        self.default_active_id = Some(id.into());
+    pub fn default_active(mut self, id: impl Into<SharedString>) -> Self {
+        self.default_active = Some(id.into());
         self
     }
 
@@ -141,8 +141,8 @@ impl DonutChart {
     }
 
     /// The segment whose row in the legend is marked.
-    pub fn selected_id(mut self, id: Option<impl Into<SharedString>>) -> Self {
-        self.selected_id = id.map(Into::into);
+    pub fn selected(mut self, id: Option<impl Into<SharedString>>) -> Self {
+        self.selected = id.map(Into::into);
         self
     }
 
@@ -156,7 +156,7 @@ impl DonutChart {
     }
 
     /// Names the chart for assistive technology.
-    pub fn label(mut self, label: impl Into<SharedString>) -> Self {
+    pub fn aria_label(mut self, label: impl Into<SharedString>) -> Self {
         self.label = Some(label.into());
         self
     }
@@ -235,13 +235,13 @@ impl RenderOnce for DonutChart {
         let id = self.id.clone();
         let focus = window.with_id(id.clone(), |window| {
             window.use_keyed_state("focus", cx, |_, _| Focus {
-                requested: self.default_active_id,
+                requested: self.default_active,
                 over: None,
                 row: None,
             })
         });
         let requested = focus.update(cx, |focus, _| {
-            if let Some(controlled) = self.active_id {
+            if let Some(controlled) = self.active {
                 focus.requested = controlled;
             }
             focus.requested.clone()
@@ -256,7 +256,7 @@ impl RenderOnce for DonutChart {
             focus,
             on_active_change: self.on_active_change,
             on_select: self.on_select,
-            selected: self.selected_id,
+            selected: self.selected,
             format_value: self.format_value,
             label: self.label.unwrap_or_else(|| self.labels.label.clone()),
             labels: self.labels,

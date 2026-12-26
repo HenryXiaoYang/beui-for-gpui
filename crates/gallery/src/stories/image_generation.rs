@@ -110,7 +110,7 @@ fn preview(window: &mut Window, cx: &mut App) -> impl IntoElement + use<> {
             })
         });
     let image = ImageGeneration::new(("image", run))
-        .label("A quiet mountain landscape at sunset")
+        .aria_label("A quiet mountain landscape at sunset")
         .prompt("a quiet mountain landscape at sunset")
         .status(*status.read(cx))
         .on_retry(move |_, cx| again.update(cx, |run, _| *run += 1))

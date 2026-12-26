@@ -43,6 +43,15 @@ pub struct HeatCalendarSelection {
 }
 
 impl HeatCalendarSelection {
+    pub const fn new(start: HeatCalendarCell) -> Self {
+        Self { start, end: None }
+    }
+
+    pub const fn end(mut self, end: HeatCalendarCell) -> Self {
+        self.end = Some(end);
+        self
+    }
+
     /// `selection` after a click on `cell`: the first click anchors a range, the second one ends
     /// it and the third one clears it.
     pub(super) fn clicked(selection: Option<Self>, cell: HeatCalendarCell) -> Option<Self> {

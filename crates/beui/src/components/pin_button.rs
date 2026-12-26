@@ -89,8 +89,8 @@ impl PinButton {
     }
 
     /// Shows its name in a tooltip instead of Pin and Pinned next to the icon.
-    pub fn icon_only(mut self) -> Self {
-        self.icon_only = true;
+    pub fn icon_only(mut self, icon_only: bool) -> Self {
+        self.icon_only = icon_only;
         self
     }
 

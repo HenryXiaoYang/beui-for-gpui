@@ -10,7 +10,7 @@ pub fn story(window: &mut Window, cx: &mut App) -> AnyElement {
     let value = *muted.read(cx);
     let preview = stage.child(
         MuteToggle::new("mute")
-            .sound()
+            .sound(true)
             .muted(value)
             .on_muted_change(move |value, _, cx| muted.write(cx, value)),
     );

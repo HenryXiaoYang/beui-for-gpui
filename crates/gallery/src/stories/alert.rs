@@ -65,10 +65,10 @@ pub fn story(window: &mut Window, cx: &mut App) -> AnyElement {
         .variant(variant)
         .open(open)
         .return_focus(&show)
-        .icon()
+        .show_icon(true)
         .title(title)
         .description(description)
-        .closable()
+        .close_button(true)
         .on_open_change({
             let shown = shown.clone();
             move |open, _, cx| {

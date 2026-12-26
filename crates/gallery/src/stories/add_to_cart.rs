@@ -68,7 +68,7 @@ pub fn story(window: &mut Window, cx: &mut App) -> AnyElement {
         })
         .child(
             AddToCart::new("cart")
-                .sound()
+                .sound(true)
                 .quantity(quantity)
                 .on_quantity_change(move |next, _, cx| {
                     state.update(cx, |state, cx| {

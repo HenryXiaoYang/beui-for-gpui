@@ -14,7 +14,7 @@ use crate::{
     vector::{Placement, Stroke, SvgPath, drawing},
 };
 use gpui::{Bounds, Entity, Role};
-use std::rc::Rc;
+use std::{rc::Rc, time::Duration};
 
 /// The space around the line, for its round ends and the dot.
 const PAD: f32 = 3.;
@@ -63,7 +63,7 @@ impl Default for SparklineMessages {
 /// # use beui::{prelude::*, sparkline::Sparkline};
 /// Sparkline::new("revenue", "Revenue, last 5 days", [12., 14., 11., 18., 21.])
 ///     .color(rgb(0x2563eb))
-///     .show_delta();
+///     .show_delta(true);
 /// ```
 #[derive(IntoElement)]
 pub struct Sparkline {
@@ -143,26 +143,26 @@ impl Sparkline {
     }
 
     /// How thick the line is, 1.5px by default.
-    pub fn stroke_width(mut self, width: f32) -> Self {
-        self.stroke_width = width;
+    pub fn stroke_width(mut self, width: impl Into<Pixels>) -> Self {
+        self.stroke_width = f32::from(width.into());
         self
     }
 
     /// Says in percent how the last sample compares to the first.
-    pub fn show_delta(mut self) -> Self {
-        self.show_delta = true;
+    pub fn show_delta(mut self, show_delta: bool) -> Self {
+        self.show_delta = show_delta;
         self
     }
 
     /// Colors a fall green and a rise red, for what is better when it is low.
-    pub fn invert_delta(mut self) -> Self {
-        self.invert_delta = true;
+    pub fn invert_delta(mut self, invert_delta: bool) -> Self {
+        self.invert_delta = invert_delta;
         self
     }
 
     /// Reads out single samples to the pointer and the arrow keys. It is one stop for Tab then.
-    pub fn interactive(mut self) -> Self {
-        self.interactive = true;
+    pub fn interactive(mut self, interactive: bool) -> Self {
+        self.interactive = interactive;
         self
     }
 
@@ -315,8 +315,8 @@ impl Sparkline {
                     // As the owner writes it, with its fractions and units.
                     .format(move |_| written)
                     .start_on_view(false)
-                    .duration(0.2)
-                    .stagger(0.)
+                    .duration(Duration::from_millis(200))
+                    .stagger(Duration::ZERO)
                     .into_any_element()
             }
             None => text(self.messages.chart.no_data.clone())
@@ -588,8 +588,8 @@ mod tests {
         fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
             let line = Sparkline::new("line", "Live", self.0.iter().copied())
                 .variant(SparklineVariant::Area)
-                .show_delta()
-                .interactive();
+                .show_delta(true)
+                .interactive(true);
             div().size_full().child(div().w(px(self.1)).child(line))
         }
     }

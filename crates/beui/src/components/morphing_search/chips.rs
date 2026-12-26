@@ -332,7 +332,7 @@ impl MorphingSearchChips {
     }
 
     /// Names the field for assistive technology. "Search" by default.
-    pub fn label(mut self, label: impl Into<SharedString>) -> Self {
+    pub fn aria_label(mut self, label: impl Into<SharedString>) -> Self {
         self.label = label.into();
         self
     }

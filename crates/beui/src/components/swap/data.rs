@@ -32,35 +32,35 @@ pub(super) fn tokens() -> Vec<Token> {
     vec![
         token("eth-eth", "ETH", "Ether", "eth", 1.245)
             .usd(3142.)
-            .popular(),
+            .popular(true),
         token("eth-weth", "WETH", "Wrapped Ether", "eth", 0.5)
             .usd(3142.)
-            .popular(),
+            .popular(true),
         token("eth-usdc", "USDC", "USD Coin", "eth", 4521.)
             .usd(1.)
-            .popular(),
+            .popular(true),
         token("eth-usdt", "USDT", "Tether", "eth", 2100.)
             .usd(1.)
-            .popular(),
+            .popular(true),
         token("eth-dai", "DAI", "Dai Stablecoin", "eth", 800.)
             .usd(1.)
-            .popular(),
+            .popular(true),
         token("eth-wbtc", "WBTC", "Wrapped Bitcoin", "eth", 0.04)
             .usd(96000.)
-            .popular(),
+            .popular(true),
         token("eth-link", "LINK", "ChainLink Token", "eth", 120.)
             .usd(22.)
             .address("0x51...86ca")
-            .trending(),
+            .trending(true),
         token("eth-aztec", "AZTEC", "AZTEC", "eth", 0.)
             .address("0xa2...62d2")
-            .trending(),
+            .trending(true),
         token("eth-cfg", "CFG", "Centrifuge", "eth", 0.)
             .address("0xcc...8a94")
-            .trending(),
+            .trending(true),
         token("eth-ondo", "ONDO", "Ondo", "eth", 0.)
             .address("0xfa...9be3")
-            .trending(),
+            .trending(true),
         token("sol-sol", "SOL", "Solana", "sol", 12.4).usd(168.),
         token("sol-usdc", "USDC", "USD Coin", "sol", 985.32).usd(1.),
         token("base-eth", "ETH", "Ether", "base", 0.65).usd(3142.),

@@ -81,7 +81,7 @@ impl Form {
     }
 
     pub fn values(&self, cx: &App) -> SignUpValues {
-        if let Some(values) = &self.rules.values {
+        if let Some(values) = &self.rules.value {
             return values.clone();
         }
         let [name, email, password, confirm_password] = self
@@ -111,10 +111,10 @@ impl Form {
     fn change(&mut self, values: SignUpValues, window: &mut Window, cx: &mut Context<Self>) {
         self.terms = values.terms;
         // Whatever became of the last try, the form is being filled in again.
-        if self.rules.values.is_none() && self.status != SignUpStatus::Loading {
+        if self.rules.value.is_none() && self.status != SignUpStatus::Loading {
             self.status = SignUpStatus::Idle;
         }
-        if let Some(handler) = self.rules.clone().on_values_change.as_ref() {
+        if let Some(handler) = self.rules.clone().on_change.as_ref() {
             handler(&values, window, cx);
         }
         cx.notify();
@@ -161,7 +161,7 @@ pub(super) fn submit(form: &Entity<Form>, window: &mut Window, cx: &mut App) {
     let task = on_submit(&values, window, cx);
     form.update(cx, |_, cx| {
         cx.spawn(async move |form, cx| {
-            let worked = task.await;
+            let worked = task.await.is_ok();
             // The form may be gone by now.
             let _ = form.update(cx, |form, cx| {
                 if form.submissions == nth {

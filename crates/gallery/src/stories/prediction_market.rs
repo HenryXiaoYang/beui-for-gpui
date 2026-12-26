@@ -4,11 +4,8 @@ use beui::{
 };
 
 pub fn story(window: &mut Window, cx: &mut App) -> AnyElement {
-    let order = window.use_keyed_state("order", cx, |_, _| PredictionMarketOrder {
-        outcome: "yes".into(),
-        amount: "115".into(),
-        ..Default::default()
-    });
+    let order =
+        window.use_keyed_state("order", cx, |_, _| PredictionMarketOrder::new("yes", "115"));
     let value = order.read(cx).clone();
     let market = PredictionMarket::new("market")
         .outcomes([

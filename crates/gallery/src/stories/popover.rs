@@ -54,7 +54,7 @@ pub fn story(window: &mut Window, cx: &mut App) -> AnyElement {
         });
     let hover = Popover::new("hover")
         .aria_label("More context")
-        .open_on_hover()
+        .open_on_hover(true)
         .side(Side::Top)
         .trigger(|popover, _, _| {
             Button::new("button")

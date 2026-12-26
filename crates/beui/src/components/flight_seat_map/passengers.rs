@@ -22,14 +22,14 @@ struct Place {
 impl Map {
     pub(super) fn legend(&self, cx: &App) -> impl IntoElement + use<> {
         let theme = *cx.theme();
-        let entry = |label: &SharedString, color: Hsla| {
+        let entry = |id: ElementId, label: &SharedString, color: Hsla| {
             div()
                 .flex()
                 .flex_none()
                 .items_center()
                 .gap_1p5()
                 .child(div().size_3().flex_none().rounded(px(4.)).bg(color))
-                .child(text(label.clone()).nowrap().id(label.clone()))
+                .child(text(label.clone()).nowrap().id(id))
         };
         let mut kinds: Vec<SeatType> = Vec::new();
         for row in &self.cabin.rows {
@@ -40,6 +40,7 @@ impl Map {
         let labels = &self.labels;
         let kinds = kinds.iter().map(|kind| {
             entry(
+                ("kind", *kind as usize).into(),
                 labels.kind(*kind),
                 fabric(*kind, Taken::Free, &theme).color(),
             )
@@ -57,8 +58,8 @@ impl Map {
             .type_xs()
             .text_color(theme.muted_foreground)
             .children(kinds)
-            .child(entry(&labels.selected, theme.primary))
-            .child(entry(&labels.taken, sold))
+            .child(entry("selected".into(), &labels.selected, theme.primary))
+            .child(entry("taken".into(), &labels.taken, sold))
     }
 
     pub(super) fn panel(

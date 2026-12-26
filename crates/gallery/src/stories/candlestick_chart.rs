@@ -59,16 +59,9 @@ impl Market {
     }
 }
 
-fn candle(seconds: usize, [open, high, low, close]: [f64; 4], volume: f64) -> Candle {
-    Candle {
-        id: seconds.to_string().into(),
-        label: format!("{:02}:{:02}", seconds / 3600 % 24, seconds % 3600 / 60).into(),
-        open,
-        high,
-        low,
-        close,
-        volume,
-    }
+fn candle(seconds: usize, prices: [f64; 4], volume: f64) -> Candle {
+    let label = format!("{:02}:{:02}", seconds / 3600 % 24, seconds % 3600 / 60);
+    Candle::new(seconds.to_string(), label, prices).volume(volume)
 }
 
 /// Illustrative.
@@ -172,7 +165,7 @@ pub fn story(window: &mut Window, cx: &mut App) -> AnyElement {
         .child(
             CandlestickChart::new("eth", candles.clone())
                 .last_price(candles.last().map(|candle| candle.close))
-                .label("Simulated ETH / USD, 5 minute candles")
+                .aria_label("Simulated ETH / USD, 5 minute candles")
                 .format_price(|value| NumberFormat::new().decimals(2).format(value))
                 .child(CandlestickChartLegend::new())
                 .child(CandlestickChartPlot::new().height(px(320.)).mt_4()),

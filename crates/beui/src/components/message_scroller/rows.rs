@@ -160,12 +160,15 @@ impl Element for Rows {
         let width = f32::from(bounds.size.width - padding.left - padding.right).max(0.);
         let focused = self.focused(window, cx);
         let by_keyboard = window.last_input_was_keyboard();
-        let (mut resized, look) = self.scroll.update(cx, |scroll, _| {
+        let (mut resized, look, reported) = self.scroll.update(cx, |scroll, _| {
             scroll.padding = [padding.top.into(), padding.bottom.into()];
             scroll.resize(width, f32::from(bounds.size.height).into());
             let look = scroll.advance(now);
-            let revealed = scroll.reveal(focused, by_keyboard);
-            (self.changed, look || revealed)
+            let look = scroll.reveal(focused, by_keyboard) || look;
+            // Before the rows are laid out: output that grows in this frame hasn't moved the reader
+            // away from the end.
+            let reported = look && scroll.follow_position();
+            (self.changed, look, reported)
         });
 
         let mut placed: Vec<Placed> = Vec::new();
@@ -191,7 +194,6 @@ impl Element for Rows {
         let smooth = self.smooth;
         let (tops, moving, changed, reported) = self.scroll.update(cx, |scroll, _| {
             scroll.settle();
-            let reported = look && scroll.follow_position();
             if resized && self.follow && scroll.following {
                 scroll.go(Goal::End, smooth, now);
             }

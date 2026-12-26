@@ -5,7 +5,7 @@ mod run;
 
 use crate::{
     Transform,
-    field::{Field, field},
+    field::{Field, OnText, Watched, field},
     interaction::focus_visible,
     motion::SPRING_PRESS,
     prelude::*,
@@ -21,22 +21,22 @@ type OnVisibleChange = Rc<dyn Fn(bool, &mut Window, &mut App)>;
 /// bounces in from left to right, and hiding squashes the letters back into dots. The eye follows
 /// the pointer and glances at the caret while it is open.
 ///
-/// The [`Field`] holds the password. Whether that shows it keeps to itself unless
+/// It keeps the text itself. To read or change it at any time, create a [`Field`] and pass it to
+/// [`field`](Self::field). Whether the text shows it keeps to itself too, unless
 /// [`visible`](Self::visible) is given. It is as wide as its parent.
 ///
 /// ```
-/// # use beui::{field::Field, password_reveal::PasswordReveal, prelude::*};
-/// # use gpui::Context;
-/// # fn new(window: &mut Window, cx: &mut Context<()>) {
-/// let password = cx.new(|cx| Field::new(window, cx).placeholder("Password").masked());
-/// # }
-/// # fn render(password: gpui::Entity<Field>) {
-/// PasswordReveal::new(&password);
-/// # }
+/// # use beui::{password_reveal::PasswordReveal, prelude::*};
+/// PasswordReveal::new("password")
+///     .placeholder("Password")
+///     .on_change(|password, _, _| println!("{} letters", password.len()));
 /// ```
 #[derive(IntoElement)]
 pub struct PasswordReveal {
-    field: Entity<Field>,
+    id: ElementId,
+    text: Watched,
+    placeholder: Option<SharedString>,
+    aria_label: Option<SharedString>,
     visible: Option<bool>,
     default_visible: bool,
     on_visible_change: Option<OnVisibleChange>,
@@ -49,7 +49,7 @@ pub struct PasswordReveal {
 /// The words of a [`PasswordReveal`].
 #[derive(Clone, Debug, PartialEq)]
 pub struct PasswordRevealLabels {
-    /// Names the field for assistive technology.
+    /// Names the field for assistive technology. [`PasswordReveal::aria_label`] replaces it.
     pub password: SharedString,
     pub show: SharedString,
     pub hide: SharedString,
@@ -66,9 +66,12 @@ impl Default for PasswordRevealLabels {
 }
 
 impl PasswordReveal {
-    pub fn new(field: &Entity<Field>) -> Self {
+    pub fn new(id: impl Into<ElementId>) -> Self {
         Self {
-            field: field.clone(),
+            id: id.into(),
+            text: Watched::default(),
+            placeholder: None,
+            aria_label: None,
             visible: None,
             default_visible: false,
             on_visible_change: None,
@@ -77,6 +80,43 @@ impl PasswordReveal {
             sound: false,
             style: StyleRefinement::default(),
         }
+    }
+
+    /// Shows and edits this field instead of one of its own.
+    pub fn field(mut self, field: &Entity<Field>) -> Self {
+        self.text.field = Some(field.clone());
+        self
+    }
+
+    /// The text, for controlled use: it changes only when this does.
+    pub fn value(mut self, value: impl Into<SharedString>) -> Self {
+        self.text.value = Some(value.into());
+        self
+    }
+
+    /// The text to start with when it isn't controlled. A [`field`](Self::field) has its own.
+    pub fn default_value(mut self, value: impl Into<SharedString>) -> Self {
+        self.text.default_value = value.into();
+        self
+    }
+
+    /// Called with the new text on every edit.
+    pub fn on_change(mut self, handler: impl Fn(&str, &mut Window, &mut App) + 'static) -> Self {
+        let handler: OnText = Rc::new(handler);
+        self.text.on_change = Some(handler);
+        self
+    }
+
+    /// Shown while there is no text.
+    pub fn placeholder(mut self, placeholder: impl Into<SharedString>) -> Self {
+        self.placeholder = Some(placeholder.into());
+        self
+    }
+
+    /// Names the field for assistive technology. "Password" by default.
+    pub fn aria_label(mut self, label: impl Into<SharedString>) -> Self {
+        self.aria_label = Some(label.into());
+        self
     }
 
     /// Whether the text shows, when the caller keeps that.
@@ -112,8 +152,8 @@ impl PasswordReveal {
     }
 
     /// Plays a glassy reveal on show and a light tap on hide.
-    pub fn sound(mut self) -> Self {
-        self.sound = true;
+    pub fn sound(mut self, sound: bool) -> Self {
+        self.sound = sound;
         self
     }
 }
@@ -138,11 +178,12 @@ struct State {
 }
 
 impl RenderOnce for PasswordReveal {
-    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+    fn render(mut self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let theme = *cx.theme();
         let still = motion::reduced_motion(cx);
-        let id = ElementId::from(("password", self.field.entity_id()));
+        let id = self.id.clone();
         window.with_id(id.clone(), |window| {
+            let password = std::mem::take(&mut self.text).field(window, cx);
             let start = self.visible.unwrap_or(self.default_visible);
             let state = window.use_keyed_state("state", cx, |_, _| State {
                 own: start,
@@ -151,12 +192,15 @@ impl RenderOnce for PasswordReveal {
                 run: None,
             });
             let visible = self.visible.unwrap_or(state.read(cx).own);
-            self.field.update(cx, |field, cx| {
+            password.update(cx, |field, cx| {
+                if let Some(placeholder) = self.placeholder.take() {
+                    field.set_placeholder(placeholder, cx);
+                }
                 field.set_disabled(self.disabled, cx);
                 field.set_masked(!visible, cx);
             });
             let bounds = bounds_tracker("bounds", window, cx);
-            let text = SharedString::from(self.field.read(cx).text().to_string());
+            let text = SharedString::from(password.read(cx).text().to_string());
             let turned = state.update(cx, |state, _| {
                 std::mem::replace(&mut state.seen, visible) != visible
             });
@@ -182,13 +226,15 @@ impl RenderOnce for PasswordReveal {
                 state.update(cx, |state, _| state.run = None);
             }
 
-            let focus = self.field.focus_handle(cx);
+            let focus = password.focus_handle(cx);
             let focused = focus.is_focused(window);
             let color = if layer.is_some() {
                 gpui::transparent_black()
             } else {
                 theme.foreground
             };
+            let name = self.aria_label.take();
+            let name = name.unwrap_or_else(|| self.labels.password.clone());
             let input = div()
                 .relative()
                 .h_9()
@@ -209,7 +255,7 @@ impl RenderOnce for PasswordReveal {
                     let rings = [ring(2., theme.background), ring(4., theme.ring)];
                     this.child(box_shadow(px(18.), rings).border(1.))
                 })
-                .child(field(&self.field).aria_label(self.labels.password.clone()))
+                .child(field(&password).aria_label(name))
                 .children(layer);
             let input = if self.disabled {
                 input.cursor(CursorStyle::OperationNotAllowed)
@@ -227,7 +273,7 @@ impl RenderOnce for PasswordReveal {
                 )
             };
 
-            let eye = self.eye(visible, state, window, cx);
+            let eye = self.eye(visible, &password, state, window, cx);
             let mut root = div()
                 .id(id)
                 .relative()
@@ -253,6 +299,7 @@ impl PasswordReveal {
     fn eye(
         &self,
         visible: bool,
+        password: &Entity<Field>,
         state: Entity<State>,
         window: &mut Window,
         cx: &mut App,
@@ -274,7 +321,7 @@ impl PasswordReveal {
         let scale = if pressed { 0.88 } else { 1. };
         let scale = animated("scale", scale, SPRING_PRESS, window, cx);
         let ringed = focus_visible("ringed", &focus, window, cx);
-        let icon = eye::eye(visible, &self.field, window, cx);
+        let icon = eye::eye(visible, password, window, cx);
 
         let mut button = div()
             .id("button")
@@ -348,7 +395,8 @@ mod tests {
     impl Render for Form {
         fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
             let asked = self.asked.clone();
-            let mut password = PasswordReveal::new(&self.password)
+            let mut password = PasswordReveal::new("password")
+                .field(&self.password)
                 .on_visible_change(move |visible, _, _| asked.set(Some(visible)));
             password.visible = self.visible;
             div().w(px(256.)).child(password)
@@ -400,6 +448,25 @@ mod tests {
         cx.run_until_parked();
         assert_eq!(press(&form, cx), Some(false));
         assert_eq!(press(&form, cx), Some(false));
+    }
+
+    #[gpui::test]
+    fn keeps_its_own_text_unless_given_a_field(cx: &mut TestAppContext) {
+        struct Page(Rc<Cell<usize>>);
+        impl Render for Page {
+            fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+                let letters = self.0.clone();
+                PasswordReveal::new("password")
+                    .default_value("abc")
+                    .on_change(move |text, _, _| letters.set(text.len()))
+            }
+        }
+        cx.update(crate::init);
+        let letters = Rc::new(Cell::new(0));
+        let (_, cx) = cx.add_window_view(|_, _| Page(letters.clone()));
+        cx.simulate_click(point(px(60.), px(18.)), Modifiers::default());
+        cx.simulate_input("d");
+        assert_eq!(letters.get(), 4);
     }
 
     #[gpui::test]

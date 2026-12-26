@@ -8,7 +8,7 @@ pub fn story(window: &mut Window, cx: &mut App) -> AnyElement {
     }
     let preview = stage.child(
         LikeButton::new("like")
-            .sound()
+            .sound(true)
             .count(128)
             .liked(*state.read(cx))
             .on_liked_change(move |liked, _, cx| state.write(cx, liked)),

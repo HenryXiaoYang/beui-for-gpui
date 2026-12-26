@@ -44,15 +44,15 @@ impl SharedLayoutBg {
     }
 
     /// How far the highlight reaches past each side of a row, in pixels. 20 by default.
-    pub fn inset(mut self, inset: f32) -> Self {
-        self.inset = inset;
+    pub fn inset(mut self, inset: impl Into<Pixels>) -> Self {
+        self.inset = f32::from(inset.into());
         self
     }
 
     /// Highlights only this much of a row from its top, for rows that contain nested rows. The
     /// whole row by default.
-    pub fn pill_height(mut self, height: f32) -> Self {
-        self.pill_height = Some(height);
+    pub fn pill_height(mut self, height: impl Into<Pixels>) -> Self {
+        self.pill_height = Some(f32::from(height.into()));
         self
     }
 

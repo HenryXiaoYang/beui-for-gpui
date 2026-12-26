@@ -19,7 +19,7 @@ pub fn story(window: &mut Window, cx: &mut App) -> AnyElement {
     let preview = stage
         // Room above for the fan to open into.
         .pt_20()
-        .child(ShareButton::new("share").sound().handle(&handle));
+        .child(ShareButton::new("share").sound(true).handle(&handle));
     // What the preview doesn't show.
     let actions = [
         ShareAction::new("save", "Save", lucide::BOOKMARK).done_label("Saved"),
@@ -32,7 +32,7 @@ pub fn story(window: &mut Window, cx: &mut App) -> AnyElement {
         .actions(actions)
         .on_action(|action, _, _| {
             Task::ready(match action.as_ref() {
-                "send" => Err(std::io::Error::other("offline").into()),
+                "send" => Err("offline"),
                 _ => Ok(()),
             })
         });

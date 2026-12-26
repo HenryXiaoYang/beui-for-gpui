@@ -2,6 +2,7 @@
 
 use crate::{Transform, prelude::*};
 use gpui::{linear_color_stop, linear_gradient, relative};
+use std::time::Duration;
 
 /// Which way a [`Marquee`]'s content moves.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -84,9 +85,9 @@ impl Marquee {
         self
     }
 
-    /// Seconds for one full loop, so higher is slower. 30 by default.
-    pub fn speed(mut self, seconds: f32) -> Self {
-        self.speed = seconds;
+    /// How long a full loop takes: 30 seconds by default.
+    pub fn duration(mut self, duration: Duration) -> Self {
+        self.speed = duration.as_secs_f32();
         self
     }
 
@@ -97,8 +98,8 @@ impl Marquee {
     }
 
     /// Pixels between items. 16 by default.
-    pub fn gap(mut self, gap: f32) -> Self {
-        self.gap = gap;
+    pub fn gap(mut self, gap: impl Into<Pixels>) -> Self {
+        self.gap = f32::from(gap.into());
         self
     }
 
@@ -336,7 +337,7 @@ mod tests {
         let picked = picked.clone();
         let items = Marquee::new("marquee")
             .gap(0.)
-            .speed(8.)
+            .duration(Duration::from_secs(8))
             .items(4, move |at, _, _| {
                 let picked = picked.clone();
                 let item = div().id("item").w(px(200.)).h(px(40.));

@@ -42,14 +42,14 @@ impl ScrollReveal {
     }
 
     /// How many pixels it slides up, 16 by default.
-    pub fn y(mut self, pixels: f32) -> Self {
-        self.y = pixels;
+    pub fn y(mut self, pixels: impl Into<Pixels>) -> Self {
+        self.y = f32::from(pixels.into());
         self
     }
 
     /// How blurred it starts, 8px by default.
-    pub fn blur(mut self, pixels: f32) -> Self {
-        self.blur = pixels;
+    pub fn blur(mut self, pixels: impl Into<Pixels>) -> Self {
+        self.blur = f32::from(pixels.into());
         self
     }
 

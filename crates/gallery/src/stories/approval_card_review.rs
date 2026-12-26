@@ -4,7 +4,7 @@ use std::time::Duration;
 /// The preview, and under it cards that it doesn't have: one to dismiss, and a settled one.
 pub fn story(window: &mut Window, cx: &mut App) -> AnyElement {
     let question =
-        ApprovalQuestion::new("name", "What should the release be called?").allow_custom();
+        ApprovalQuestion::new("name", "What should the release be called?").allow_custom(true);
     div()
         .flex()
         .w_full()

@@ -261,7 +261,7 @@ fn sort_button<T: 'static>(
                     });
                 }
                 if let Some(handler) = &table.on_sort_change {
-                    handler(&sort, window, cx);
+                    handler(sort.as_ref(), window, cx);
                 }
             })
             .child(div().min_w_0().child(title(column, window, cx)))

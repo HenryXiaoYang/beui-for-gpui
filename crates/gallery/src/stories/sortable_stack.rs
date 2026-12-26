@@ -77,7 +77,7 @@ pub fn story(_: &mut Window, cx: &mut App) -> AnyElement {
         .child(text("04 tasks").tabular());
     let list = SortableList::new("tasks", |task: &Task| task.id, |task| task.title)
         .default_items(tasks(theme.dark))
-        .label("Studio priorities")
+        .aria_label("Studio priorities")
         .content(move |list, _, _| {
             let rows = list.items().iter().enumerate().map(|(index, task)| {
                 list.item(task.id)

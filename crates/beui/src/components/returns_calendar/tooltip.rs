@@ -7,6 +7,7 @@ use crate::{
     prelude::*,
     shared::xy::{cell_tooltip, fill},
 };
+use std::time::Duration;
 
 /// The cell or range that a returns calendar's tooltip is about.
 #[derive(Clone, Debug, PartialEq)]
@@ -136,7 +137,7 @@ fn default_content(data: ReturnsCalendarTooltipData, cx: &App) -> AnyElement {
                         .format(|tenths| to_fixed(tenths / 10., 1))
                         .prefix(if data.value >= 0. { "+" } else { "−" })
                         .suffix("%")
-                        .duration(0.35)
+                        .duration(Duration::from_millis(350))
                         .start_on_view(false),
                 ),
         )

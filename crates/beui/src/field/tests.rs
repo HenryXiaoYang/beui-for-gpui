@@ -86,7 +86,7 @@ fn plain(field: &Entity<Field>, cx: &mut VisualTestContext) -> Vec<(usize, usize
 
 #[gpui::test]
 fn edits_wrap_as_if_everything_was_laid_out_again(cx: &mut TestAppContext) {
-    let (field, cx) = page(160., Field::multiline, cx);
+    let (field, cx) = page(160., |field| field.multiline(true), cx);
     let long = "words and more 世界 ".repeat(80);
     let parts = [
         "a",
@@ -142,7 +142,7 @@ fn edits_wrap_as_if_everything_was_laid_out_again(cx: &mut TestAppContext) {
 
 #[gpui::test]
 fn undo_goes_step_by_step(cx: &mut TestAppContext) {
-    let (field, cx) = page(400., |field| field.multiline().with_text("abc"), cx);
+    let (field, cx) = page(400., |field| field.multiline(true).with_text("abc"), cx);
     let undo = if cfg!(target_os = "macos") {
         "cmd-z"
     } else {
@@ -212,7 +212,7 @@ fn a_composed_word_is_one_step(cx: &mut TestAppContext) {
 fn the_caret_stays_on_its_row_where_a_word_wraps(cx: &mut TestAppContext) {
     let (field, cx) = page(
         100.,
-        |field| field.multiline().with_text("a".repeat(60)),
+        |field| field.multiline(true).with_text("a".repeat(60)),
         cx,
     );
     let (width, count) = field.read_with(cx, |field, _| {
@@ -240,7 +240,7 @@ fn the_caret_stays_on_its_row_where_a_word_wraps(cx: &mut TestAppContext) {
 fn up_and_down_keep_their_column(cx: &mut TestAppContext) {
     let (field, cx) = page(
         400.,
-        |field| field.multiline().with_text("aaaaaa\nb\naaaa"),
+        |field| field.multiline(true).with_text("aaaaaa\nb\naaaa"),
         cx,
     );
     cx.simulate_keystrokes("up up");
@@ -255,7 +255,7 @@ fn up_and_down_keep_their_column(cx: &mut TestAppContext) {
 fn two_clicks_take_words_and_three_paragraphs(cx: &mut TestAppContext) {
     let (field, cx) = page(
         400.,
-        |field| field.multiline().with_text("one two\nthree four\nfive"),
+        |field| field.multiline(true).with_text("one two\nthree four\nfive"),
         cx,
     );
     let at = |index: usize, cx: &mut VisualTestContext| {
@@ -292,7 +292,11 @@ fn two_clicks_take_words_and_three_paragraphs(cx: &mut TestAppContext) {
 
 #[gpui::test]
 fn keys_that_come_before_the_next_frame_find_their_way(cx: &mut TestAppContext) {
-    let (field, cx) = page(400., |field| field.multiline().with_text("aaaa\nbbbb"), cx);
+    let (field, cx) = page(
+        400.,
+        |field| field.multiline(true).with_text("aaaa\nbbbb"),
+        cx,
+    );
     let key = |name: &'static str| KeyDownEvent {
         keystroke: gpui::Keystroke::parse(name).unwrap(),
         is_held: false,
@@ -363,7 +367,7 @@ fn a_scrolling_element_follows_the_caret(cx: &mut TestAppContext) {
     let scroll = gpui::ScrollHandle::new();
     let (page, cx) = cx.add_window_view(|window, cx| {
         let text = "a\n".repeat(9);
-        let field = cx.new(|cx| Field::new(window, cx).multiline().with_text(text));
+        let field = cx.new(|cx| Field::new(window, cx).multiline(true).with_text(text));
         Scrolled(field, scroll.clone())
     });
     let field = page.read_with(cx, |page, _| page.0.clone());

@@ -6,6 +6,7 @@ mod rules;
 pub use crate::button::ButtonState as SignUpStatus;
 pub use rules::{SignUpErrors, SignUpLabels, SignUpValues, password_strength};
 
+use crate::work::{Work, work};
 use crate::{
     button::{ButtonSize, StatefulButton},
     checkbox::Checkbox,
@@ -19,11 +20,11 @@ use crate::{
 use form::{Form, FormField};
 use gpui::{CursorStyle, Entity, Role, Task, accesskit::Live};
 use rules::counted;
-use std::rc::Rc;
+use std::{fmt::Debug, rc::Rc};
 
 type OnValues = Box<dyn Fn(&SignUpValues, &mut Window, &mut App)>;
 /// Whether it worked, once that is known.
-type OnSubmit = Box<dyn Fn(&SignUpValues, &mut Window, &mut App) -> Task<bool>>;
+type OnSubmit = Box<dyn Fn(&SignUpValues, &mut Window, &mut App) -> Work>;
 type Validate = Box<dyn Fn(&SignUpValues) -> SignUpErrors>;
 
 /// A form for a new account: name, email, password with a strength meter, confirmation and terms.
@@ -32,7 +33,7 @@ type Validate = Box<dyn Fn(&SignUpValues) -> SignUpErrors>;
 /// takes that back as soon as the field is right. Its button follows what
 /// [`on_submit`](Self::on_submit) returns.
 ///
-/// It keeps its values and its status itself. Pass [`values`](Self::values) or
+/// It keeps its values and its status itself. Pass [`value`](Self::value) or
 /// [`status`](Self::status) to keep them yourself.
 ///
 /// ```
@@ -49,7 +50,7 @@ type Validate = Box<dyn Fn(&SignUpValues) -> SignUpErrors>;
 pub struct SignUpForm {
     id: ElementId,
     rules: Rules,
-    default_values: SignUpValues,
+    default_value: SignUpValues,
     error_message: Option<SharedString>,
     title: Option<Option<SharedString>>,
     description: Option<Option<SharedString>>,
@@ -62,9 +63,9 @@ pub struct SignUpForm {
 /// What the form needs to know when something happens.
 #[derive(Default)]
 struct Rules {
-    values: Option<SignUpValues>,
+    value: Option<SignUpValues>,
     status: Option<SignUpStatus>,
-    on_values_change: Option<OnValues>,
+    on_change: Option<OnValues>,
     on_submit: Option<OnSubmit>,
     validate: Option<Validate>,
     labels: SignUpLabels,
@@ -84,7 +85,7 @@ impl SignUpForm {
         Self {
             id: id.into(),
             rules: Rules::default(),
-            default_values: SignUpValues::default(),
+            default_value: SignUpValues::default(),
             error_message: None,
             title: None,
             description: None,
@@ -96,23 +97,23 @@ impl SignUpForm {
     }
 
     /// What is in the fields, for controlled use: they then only change when you pass others.
-    pub fn values(mut self, values: SignUpValues) -> Self {
-        self.rules.values = Some(values);
+    pub fn value(mut self, value: SignUpValues) -> Self {
+        self.rules.value = Some(value);
         self
     }
 
     /// What is in the fields at first.
-    pub fn default_values(mut self, values: SignUpValues) -> Self {
-        self.default_values = values;
+    pub fn default_value(mut self, value: SignUpValues) -> Self {
+        self.default_value = value;
         self
     }
 
     /// Called with all values when the user changes one.
-    pub fn on_values_change(
+    pub fn on_change(
         mut self,
         handler: impl Fn(&SignUpValues, &mut Window, &mut App) + 'static,
     ) -> Self {
-        self.rules.on_values_change = Some(Box::new(handler));
+        self.rules.on_change = Some(Box::new(handler));
         self
     }
 
@@ -120,18 +121,18 @@ impl SignUpForm {
     /// it returns is done, the button shows progress and the fields are blocked. `Err` offers to
     /// try again; say why with [`error_message`](Self::error_message). Without anything to wait
     /// for, return `Task::ready(Ok::<_, ()>(()))`.
-    pub fn on_submit<E: 'static>(
+    pub fn on_submit<E: Debug + 'static>(
         mut self,
         handler: impl Fn(&SignUpValues, &mut Window, &mut App) -> Task<Result<(), E>> + 'static,
     ) -> Self {
         self.rules.on_submit = Some(Box::new(move |values, window, cx| {
-            let task = handler(values, window, cx);
-            cx.spawn(async move |_| task.await.is_ok())
+            work(handler(values, window, cx))
         }));
         self
     }
 
-    /// Replaces the rules. Return a message for each field that is wrong.
+    /// Replaces the rules. Return a message for each field that is wrong, such as
+    /// `SignUpErrors::default().email("Use your work address")`.
     pub fn validate(mut self, validate: impl Fn(&SignUpValues) -> SignUpErrors + 'static) -> Self {
         self.rules.validate = Some(Box::new(validate));
         self
@@ -201,7 +202,7 @@ impl RenderOnce for SignUpForm {
         let id = self.id;
         window.with_id(id.clone(), |window| {
             let form = window.use_keyed_state("form", cx, |window, cx| {
-                Form::new(self.default_values, window, cx)
+                Form::new(self.default_value, window, cx)
             });
             let rules = Rc::new(self.rules);
             form.update(cx, |form, _| form.rules = rules.clone());
@@ -232,7 +233,7 @@ impl RenderOnce for SignUpForm {
                     .left_icon(icon)
                     .disabled(busy)
                     .error(shown(field, error))
-                    .reserve_error_line()
+                    .reserve_error_line(true)
                     .success(good && field != FormField::Password)
             };
             let name = input(
@@ -297,7 +298,7 @@ impl RenderOnce for SignUpForm {
                 .disabled(busy)
                 .label(labels.terms.clone())
                 .on_change(move |terms, window, cx| {
-                    accept.update(cx, |form, cx| form.accept(*terms, window, cx))
+                    accept.update(cx, |form, cx| form.accept(terms, window, cx))
                 });
             if let Some(error) = &terms_error {
                 checkbox = checkbox.aria_description(error.clone());

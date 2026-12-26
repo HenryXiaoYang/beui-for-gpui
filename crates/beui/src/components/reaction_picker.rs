@@ -16,7 +16,7 @@ use std::{
 };
 
 type Draw = Rc<dyn Fn() -> AnyElement>;
-type OnValueChange = Rc<dyn Fn(Option<SharedString>, &mut Window, &mut App)>;
+type OnChange = Rc<dyn Fn(Option<&SharedString>, &mut Window, &mut App)>;
 
 /// One choice of a [`ReactionPicker`].
 ///
@@ -89,7 +89,7 @@ impl Reaction {
 /// # use beui::{prelude::*, reaction_picker::ReactionPicker};
 /// ReactionPicker::new("react")
 ///     .count(24)
-///     .on_value_change(|reaction, _, _| println!("reacted with {reaction:?}"));
+///     .on_change(|reaction, _, _| println!("reacted with {reaction:?}"));
 /// ```
 #[derive(IntoElement)]
 pub struct ReactionPicker {
@@ -97,7 +97,7 @@ pub struct ReactionPicker {
     reactions: Option<Vec<Reaction>>,
     value: Option<Option<SharedString>>,
     default_value: Option<SharedString>,
-    on_value_change: Option<OnValueChange>,
+    on_change: Option<OnChange>,
     count: u64,
     labels: ReactionPickerLabels,
     sound: bool,
@@ -181,7 +181,7 @@ impl ReactionPicker {
             reactions: None,
             value: None,
             default_value: None,
-            on_value_change: None,
+            on_change: None,
             count: 0,
             labels: ReactionPickerLabels::default(),
             sound: false,
@@ -190,15 +190,20 @@ impl ReactionPicker {
         }
     }
 
+    /// One of the [`reactions`](Self::reactions).
+    pub fn reaction(self, reaction: Reaction) -> Self {
+        self.reactions([reaction])
+    }
+
     /// The choices, in order. Like, love, haha, fire and party by default. Their ids must differ.
     pub fn reactions(mut self, reactions: impl IntoIterator<Item = Reaction>) -> Self {
-        self.reactions = Some(reactions.into_iter().collect());
+        self.reactions.get_or_insert_default().extend(reactions);
         self
     }
 
     /// The id of the viewer's reaction, when the caller keeps it. `None` for no reaction.
-    pub fn value(mut self, value: Option<SharedString>) -> Self {
-        self.value = Some(value);
+    pub fn value(mut self, value: Option<impl Into<SharedString>>) -> Self {
+        self.value = Some(value.map(Into::into));
         self
     }
 
@@ -209,11 +214,11 @@ impl ReactionPicker {
     }
 
     /// Called with the id of the picked reaction, or `None` when the same one is picked again.
-    pub fn on_value_change(
+    pub fn on_change(
         mut self,
-        handler: impl Fn(Option<SharedString>, &mut Window, &mut App) + 'static,
+        handler: impl Fn(Option<&SharedString>, &mut Window, &mut App) + 'static,
     ) -> Self {
-        self.on_value_change = Some(Rc::new(handler));
+        self.on_change = Some(Rc::new(handler));
         self
     }
 
@@ -229,8 +234,8 @@ impl ReactionPicker {
     }
 
     /// Plays swishes as the tray opens and closes, and a select on a pick.
-    pub fn sound(mut self) -> Self {
-        self.sound = true;
+    pub fn sound(mut self, sound: bool) -> Self {
+        self.sound = sound;
         self
     }
 
@@ -349,7 +354,7 @@ struct Picker {
     chosen: Option<usize>,
     controlled: bool,
     sound: bool,
-    on_value_change: Option<OnValueChange>,
+    on_change: Option<OnChange>,
 }
 
 impl Picker {
@@ -439,8 +444,8 @@ impl Picker {
             }
             cx.notify();
         });
-        if let Some(on_value_change) = &self.on_value_change {
-            on_value_change(next, window, cx);
+        if let Some(on_change) = &self.on_change {
+            on_change(next.as_ref(), window, cx);
         }
         self.close(window, cx);
     }
@@ -498,7 +503,7 @@ impl ReactionPicker {
             chosen,
             controlled,
             sound: self.sound,
-            on_value_change: self.on_value_change,
+            on_change: self.on_change,
         });
         if let Some(handle) = &self.handle {
             *handle.0.borrow_mut() = Rc::downgrade(&picker);
@@ -1203,7 +1208,7 @@ mod tests {
         let draw = move || {
             let log = log.clone();
             ReactionPicker::new("react")
-                .on_value_change(move |value, _, _| log.borrow_mut().push(value))
+                .on_change(move |value, _, _| log.borrow_mut().push(value.cloned()))
                 .into_any_element()
         };
         let cx = open(draw, cx);

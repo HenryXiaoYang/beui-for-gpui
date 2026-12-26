@@ -51,10 +51,10 @@ pub struct AttachmentUploadItem {
     pub href: Option<SharedString>,
     /// The picture of an image.
     pub preview: Option<ImageSource>,
-    /// The position in a recording, in seconds.
-    pub current_time: f32,
-    /// The length of a recording, in seconds.
-    pub duration: f32,
+    /// The position in a recording.
+    pub current_time: Duration,
+    /// The length of a recording.
+    pub duration: Duration,
     pub status: AttachmentStatus,
     /// What went wrong, shown while the status is [`AttachmentStatus::Failed`].
     pub error: Option<SharedString>,
@@ -74,6 +74,47 @@ impl AttachmentUploadItem {
             kind,
             ..Self::default()
         }
+    }
+
+    /// In bytes. Not shown for links.
+    pub fn size(mut self, size: u64) -> Self {
+        self.size = Some(size);
+        self
+    }
+
+    /// What a link opens, and the source of an image that has no preview.
+    pub fn href(mut self, href: impl Into<SharedString>) -> Self {
+        self.href = Some(href.into());
+        self
+    }
+
+    /// The picture of an image.
+    pub fn preview(mut self, preview: impl Into<ImageSource>) -> Self {
+        self.preview = Some(preview.into());
+        self
+    }
+
+    /// The position in a recording.
+    pub fn current_time(mut self, current_time: Duration) -> Self {
+        self.current_time = current_time;
+        self
+    }
+
+    /// The length of a recording.
+    pub fn duration(mut self, duration: Duration) -> Self {
+        self.duration = duration;
+        self
+    }
+
+    pub fn status(mut self, status: AttachmentStatus) -> Self {
+        self.status = status;
+        self
+    }
+
+    /// What went wrong, shown while the status is [`AttachmentStatus::Failed`].
+    pub fn error(mut self, error: impl Into<SharedString>) -> Self {
+        self.error = Some(error.into());
+        self
     }
 
     fn picked(file: Picked) -> Self {
@@ -172,10 +213,10 @@ type OnItem = Rc<dyn Fn(&AttachmentUploadItem, &mut Window, &mut App)>;
 /// ```
 /// # use beui::{file_upload::*, prelude::*};
 /// AttachmentUpload::new("attachments")
-///     .default_value([AttachmentUploadItem {
-///         size: Some(32_400_000),
-///         ..AttachmentUploadItem::new("brief", "launch-brief.pdf", AttachmentKind::File)
-///     }])
+///     .default_value([
+///         AttachmentUploadItem::new("brief", "launch-brief.pdf", AttachmentKind::File)
+///             .size(32_400_000),
+///     ])
 ///     .on_files_added(|added, _, _| {
 ///         for file in added {
 ///             println!("uploading {:?}", file.path);
@@ -200,7 +241,7 @@ pub struct AttachmentUpload {
 /// What the list does about changes.
 #[derive(Clone)]
 struct Handlers {
-    on_value_change: Option<OnItems>,
+    on_change: Option<OnItems>,
     on_files_added: Option<OnItems>,
     on_files_rejected: Option<OnRejected>,
     on_remove: Option<OnItem>,
@@ -219,7 +260,7 @@ impl AttachmentUpload {
             value: None,
             default_value: Vec::new(),
             handlers: Handlers {
-                on_value_change: None,
+                on_change: None,
                 on_files_added: None,
                 on_files_rejected: None,
                 on_remove: None,
@@ -253,11 +294,11 @@ impl AttachmentUpload {
     }
 
     /// Called with the whole list when attachments are added or removed.
-    pub fn on_value_change(
+    pub fn on_change(
         mut self,
         handler: impl Fn(&[AttachmentUploadItem], &mut Window, &mut App) + 'static,
     ) -> Self {
-        self.handlers.on_value_change = Some(Rc::new(handler));
+        self.handlers.on_change = Some(Rc::new(handler));
         self
     }
 
@@ -474,13 +515,13 @@ impl List {
         window: &mut Window,
         cx: &mut App,
     ) {
-        let on_value_change = this.update(cx, |this, cx| {
+        let on_change = this.update(cx, |this, cx| {
             this.items.clone_from(&items);
             cx.notify();
-            this.handlers.on_value_change.clone()
+            this.handlers.on_change.clone()
         });
-        if let Some(on_value_change) = on_value_change {
-            on_value_change(&items, window, cx);
+        if let Some(on_change) = on_change {
+            on_change(&items, window, cx);
         }
     }
 

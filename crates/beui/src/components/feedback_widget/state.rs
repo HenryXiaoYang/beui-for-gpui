@@ -1,12 +1,13 @@
 //! What the widget is doing, and the timers that move it on.
 
 use super::{FeedbackData, SLIDE, views::View};
+use crate::work::Work;
 use crate::{field::Field, prelude::*};
 use gpui::{Context, Entity, FocusHandle, Focusable as _, ScrollHandle, Subscription, Task};
 use std::{rc::Rc, time::Duration};
 
 /// Resolves to whether the feedback was sent.
-pub type OnSubmit = Rc<dyn Fn(FeedbackData, &mut Window, &mut App) -> Task<bool>>;
+pub type OnSubmit = Rc<dyn Fn(FeedbackData, &mut Window, &mut App) -> Work>;
 
 /// How long the thanks stay.
 const THANKS: Duration = Duration::from_millis(1600);
@@ -45,7 +46,7 @@ pub struct Widget {
 
 impl Widget {
     pub fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
-        let field = cx.new(|cx| Field::new(window, cx).multiline());
+        let field = cx.new(|cx| Field::new(window, cx).multiline(true));
         let typing = cx.subscribe(&field, |_, _, _, cx| cx.notify());
         Self {
             status: Status::Idle,
@@ -142,12 +143,12 @@ impl Widget {
         };
         let sent = match self.on_submit.clone() {
             Some(on_submit) => on_submit(data, window, cx),
-            None => Task::ready(true),
+            None => Box::pin(std::future::ready(Ok(()))),
         };
         let attempt = self.attempt;
         // Detached, as it is sent even if the widget is gone before.
         cx.spawn_in(window, async move |this, cx| {
-            let sent = sent.await;
+            let sent = sent.await.is_ok();
             this.update_in(cx, |this, window, cx| {
                 if this.attempt == attempt {
                     this.answered(sent, window, cx);

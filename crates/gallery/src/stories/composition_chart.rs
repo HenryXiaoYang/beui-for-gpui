@@ -29,7 +29,7 @@ fn chart(id: &'static str, view: CompositionChartView) -> CompositionChart {
     });
     CompositionChart::new(id, series(), periods)
         .view(view)
-        .label("Illustrative acquisition channel shares")
+        .aria_label("Illustrative acquisition channel shares")
         .format_value(|value| format!("{} visits", NumberFormat::new().format(value)))
 }
 

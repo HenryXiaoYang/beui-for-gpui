@@ -205,6 +205,11 @@ impl PredictionMarketCard {
         self
     }
 
+    pub fn outcomes(mut self, outcomes: impl IntoIterator<Item = MarketOutcome>) -> Self {
+        self.outcomes.extend(outcomes);
+        self
+    }
+
     /// Called when the button of an outcome is pressed. The card doesn't remember which.
     pub fn on_outcome_click(
         mut self,

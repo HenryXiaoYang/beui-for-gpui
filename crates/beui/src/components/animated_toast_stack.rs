@@ -139,8 +139,8 @@ macro_rules! options {
             }
 
             /// Shows the toasts as an open list all the time, not tucked behind each other.
-            pub fn expand(mut self) -> Self {
-                self.options.expand = true;
+            pub fn expand(mut self, expand: bool) -> Self {
+                self.options.expand = expand;
                 self
             }
 
@@ -151,14 +151,14 @@ macro_rules! options {
             }
 
             /// Shows a close button on every toast that doesn't say otherwise itself.
-            pub fn close_button(mut self) -> Self {
-                self.options.close_button = true;
+            pub fn close_button(mut self, close_button: bool) -> Self {
+                self.options.close_button = close_button;
                 self
             }
 
             /// Tints every toast in its status color, unless it says otherwise itself.
-            pub fn rich_colors(mut self) -> Self {
-                self.options.rich_colors = true;
+            pub fn rich_colors(mut self, rich_colors: bool) -> Self {
+                self.options.rich_colors = rich_colors;
                 self
             }
 
@@ -194,13 +194,13 @@ macro_rules! options {
             }
 
             /// Names the close buttons. "Dismiss toast" by default.
-            pub fn dismiss_label(mut self, label: impl Into<SharedString>) -> Self {
+            pub fn close_label(mut self, label: impl Into<SharedString>) -> Self {
                 self.options.dismiss_label = label.into();
                 self
             }
 
             /// Names the stack for assistive technology. "Notifications" by default.
-            pub fn region_label(mut self, label: impl Into<SharedString>) -> Self {
+            pub fn aria_label(mut self, label: impl Into<SharedString>) -> Self {
                 self.options.region_label = label.into();
                 self
             }
@@ -208,8 +208,8 @@ macro_rules! options {
             /// Plays a sound for toasts that arrive and for loading ones that settle: rising
             /// notes for success, falling knocks for an error, a soft pop for loading and a bell
             /// for the others.
-            pub fn sound(mut self) -> Self {
-                self.options.sound = true;
+            pub fn sound(mut self, sound: bool) -> Self {
+                self.options.sound = sound;
                 self
             }
 

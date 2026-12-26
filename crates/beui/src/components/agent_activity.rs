@@ -23,7 +23,7 @@ use crate::{
     text::LIVE,
 };
 use gpui::{Role, accesskit::Live};
-use std::{cell::Cell, rc::Rc};
+use std::{cell::Cell, rc::Rc, time::Duration};
 use stream::Stream;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -36,7 +36,7 @@ pub enum AgentActivityStatus {
 
 use AgentActivityStatus as Status;
 
-type RenderStatus = Box<dyn FnOnce(SharedString, f32, &mut Window, &mut App) -> AnyElement>;
+type RenderStatus = Box<dyn FnOnce(SharedString, Duration, &mut Window, &mut App) -> AnyElement>;
 
 /// Reasoning, searches, tool calls, a trace of a run, or a mix of them, in the order they happen.
 ///
@@ -59,7 +59,7 @@ pub struct AgentActivity {
     items: Vec<AgentActivityItem>,
     kind: AgentActivityKind,
     status: AgentActivityStatus,
-    duration: f32,
+    duration: Duration,
     openness: Openness,
     collapse_on_complete: bool,
     active_label: Option<SharedString>,
@@ -78,7 +78,7 @@ impl AgentActivity {
             items: Vec::new(),
             kind: AgentActivityKind::default(),
             status: AgentActivityStatus::default(),
-            duration: 0.,
+            duration: Duration::ZERO,
             openness: Openness::default(),
             collapse_on_complete: true,
             active_label: None,
@@ -112,9 +112,9 @@ impl AgentActivity {
         self
     }
 
-    /// How many seconds it took, for the summary of steps and text.
-    pub fn duration(mut self, seconds: f32) -> Self {
-        self.duration = seconds;
+    /// How long it took, for the summary of steps and text.
+    pub fn duration(mut self, duration: Duration) -> Self {
+        self.duration = duration;
         self
     }
 
@@ -160,7 +160,7 @@ impl AgentActivity {
     /// Draws the header during the work from its label and the [`duration`](Self::duration).
     pub fn render_working_status<E: IntoElement>(
         mut self,
-        render: impl FnOnce(SharedString, f32, &mut Window, &mut App) -> E + 'static,
+        render: impl FnOnce(SharedString, Duration, &mut Window, &mut App) -> E + 'static,
     ) -> Self {
         self.render_working = Some(Box::new(|label, duration, window, cx| {
             render(label, duration, window, cx).into_any_element()
@@ -172,7 +172,7 @@ impl AgentActivity {
     /// [`duration`](Self::duration).
     pub fn render_completed_status<E: IntoElement>(
         mut self,
-        render: impl FnOnce(SharedString, f32, &mut Window, &mut App) -> E + 'static,
+        render: impl FnOnce(SharedString, Duration, &mut Window, &mut App) -> E + 'static,
     ) -> Self {
         self.render_completed = Some(Box::new(|summary, duration, window, cx| {
             render(summary, duration, window, cx).into_any_element()
@@ -181,8 +181,8 @@ impl AgentActivity {
     }
 
     /// How tall the rows get before they glide or scroll, in pixels. 208 by default.
-    pub fn max_height(mut self, height: f32) -> Self {
-        self.max_height = height.max(0.);
+    pub fn max_height(mut self, height: impl Into<Pixels>) -> Self {
+        self.max_height = f32::from(height.into()).max(0.);
         self
     }
 
@@ -218,7 +218,9 @@ impl RenderOnce for AgentActivity {
                 label.unwrap_or_else(|| self.labels.active(kind))
             } else {
                 self.summary.clone().unwrap_or_else(|| {
-                    let summary = self.labels.summary(kind, &self.items, self.duration);
+                    let summary =
+                        self.labels
+                            .summary(kind, &self.items, self.duration.as_secs_f32());
                     summary.into()
                 })
             };

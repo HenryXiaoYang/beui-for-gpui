@@ -65,11 +65,12 @@ impl Render for Page {
                 log.refreshes += 1;
                 let time = Duration::from_millis(log.ms);
                 if time.is_zero() {
-                    return Task::ready(());
+                    return Task::ready(Ok(()));
                 }
                 cx.spawn(async move |cx| {
                     cx.background_executor().timer(time).await;
                     cx.update(|cx| cx.global_mut::<Log>().finished += 1);
+                    Err("offline")
                 })
             })
             .child(

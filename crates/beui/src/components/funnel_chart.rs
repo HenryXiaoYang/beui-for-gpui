@@ -30,7 +30,7 @@ pub enum FunnelChartDirection {
 /// The chart's texts, for translation. Names in braces are filled in.
 #[derive(Clone, Debug, PartialEq)]
 pub struct FunnelChartLabels {
-    /// Names the chart unless it has a [`label`](FunnelChart::label).
+    /// Names the chart unless it has an [`aria_label`](FunnelChart::aria_label).
     pub label: SharedString,
     /// Follows counts unless the chart has a [`unit`](FunnelChart::unit).
     pub unit: SharedString,
@@ -122,7 +122,7 @@ impl FunnelChart {
     }
 
     /// Names the chart for assistive technology.
-    pub fn label(mut self, label: impl Into<SharedString>) -> Self {
+    pub fn aria_label(mut self, label: impl Into<SharedString>) -> Self {
         self.label = Some(label.into());
         self
     }

@@ -156,7 +156,7 @@ impl<T: 'static> State<T> {
             order: Rc::new([]),
             ordered_by: None,
             sort: table.default_sort.clone(),
-            selected: table.default_selected.clone(),
+            selected: table.default_selection.clone(),
             widths: table.default_widths.clone(),
             columns: table.default_order.clone(),
             selection: Selection::default(),
@@ -209,7 +209,7 @@ impl<T: 'static> State<T> {
             MenuOf::Row => self.row.active.is_none(),
             MenuOf::Column => self.column.active.is_none(),
         });
-        let selected = table.selected.as_ref().unwrap_or(&self.selected);
+        let selected = table.selection.as_ref().unwrap_or(&self.selected);
         self.selection.sync(selected, &self.ids);
         if self.loading && !table.loading {
             self.end_reached = false;

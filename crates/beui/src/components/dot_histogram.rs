@@ -202,7 +202,7 @@ impl DotHistogram {
     }
 
     /// Names the chart for assistive technology.
-    pub fn label(mut self, label: impl Into<SharedString>) -> Self {
+    pub fn aria_label(mut self, label: impl Into<SharedString>) -> Self {
         self.label = label.into();
         self
     }

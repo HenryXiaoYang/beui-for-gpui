@@ -225,8 +225,8 @@ impl FileTree {
     }
 
     /// How much further each level starts to the right, in pixels. 18 by default.
-    pub fn indent(mut self, indent: f32) -> Self {
-        self.indent = indent;
+    pub fn indent(mut self, indent: impl Into<Pixels>) -> Self {
+        self.indent = f32::from(indent.into());
         self
     }
 }

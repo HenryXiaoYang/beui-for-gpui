@@ -62,7 +62,7 @@ impl LoaderVariant {
 ///
 /// ```
 /// # use beui::{loader::{Loader, LoaderVariant}, prelude::*};
-/// Loader::new("saving").variant(LoaderVariant::Dots).size(24.).label("Saving");
+/// Loader::new("saving").variant(LoaderVariant::Dots).size(24.).aria_label("Saving");
 /// ```
 #[derive(IntoElement)]
 pub struct Loader {
@@ -94,19 +94,19 @@ impl Loader {
     }
 
     /// Side of the square everything scales from, in pixels. 32 by default.
-    pub fn size(mut self, size: f32) -> Self {
-        self.size = size;
+    pub fn size(mut self, size: impl Into<Pixels>) -> Self {
+        self.size = f32::from(size.into());
         self
     }
 
-    /// Seconds per cycle, so higher is slower. 1 by default.
-    pub fn speed(mut self, seconds: f32) -> Self {
-        self.speed = seconds;
+    /// How long a cycle takes: 1 second by default.
+    pub fn duration(mut self, duration: Duration) -> Self {
+        self.speed = duration.as_secs_f32();
         self
     }
 
     /// What assistive technology announces. "Loading" by default.
-    pub fn label(mut self, label: impl Into<SharedString>) -> Self {
+    pub fn aria_label(mut self, label: impl Into<SharedString>) -> Self {
         self.label = label.into();
         self
     }
@@ -795,14 +795,18 @@ mod tests {
     fn an_empty_word_is_nothing(cx: &mut TestAppContext) {
         let cx = stage(cx, || {
             let loader = Loader::new("loader").variant(LoaderVariant::Scramble);
-            loader.word("").size(0.).speed(0.).into_any_element()
+            loader
+                .word("")
+                .size(0.)
+                .duration(Duration::ZERO)
+                .into_any_element()
         });
         frames(cx, 10);
     }
 
     #[gpui::test]
     fn a_screen_reader_hears_the_loader(cx: &mut TestAppContext) {
-        let tree = crate::aria::testing::read(cx, || Loader::new("loader").label("Saving"));
+        let tree = crate::aria::testing::read(cx, || Loader::new("loader").aria_label("Saving"));
         assert_eq!(tree, "Label =\"Saving\" polite\n");
     }
 }

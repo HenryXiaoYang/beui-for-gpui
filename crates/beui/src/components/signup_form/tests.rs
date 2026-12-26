@@ -128,11 +128,11 @@ fn enter_in_a_field_submits(cx: &mut TestAppContext) {
 fn the_caller_keeps_the_values_when_controlled(cx: &mut TestAppContext) {
     let cx = stage(cx, || {
         form()
-            .values(SignUpValues {
+            .value(SignUpValues {
                 name: "Ada".into(),
                 ..Default::default()
             })
-            .on_values_change(|values, _, cx| log(cx, format!("{}:{}", values.name, values.terms)))
+            .on_change(|values, _, cx| log(cx, format!("{}:{}", values.name, values.terms)))
     });
     // Tab selects what is there, so this replaces it.
     key(cx, "tab");

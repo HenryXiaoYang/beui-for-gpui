@@ -155,14 +155,14 @@ impl Button {
     }
 
     /// Spawns a ripple from the press point.
-    pub fn ripple(mut self) -> Self {
-        self.ripple = true;
+    pub fn ripple(mut self, ripple: bool) -> Self {
+        self.ripple = ripple;
         self
     }
 
     /// Plays a soft press sound.
-    pub fn sound(mut self) -> Self {
-        self.sound = true;
+    pub fn sound(mut self, sound: bool) -> Self {
+        self.sound = sound;
         self
     }
 

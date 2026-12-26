@@ -58,6 +58,11 @@ impl SidebarResource {
         Self::new(id, label, SidebarResourceKind::Bookmark)
     }
 
+    /// One of the [`children`](Self::children).
+    pub fn child(self, child: SidebarResource) -> Self {
+        self.children([child])
+    }
+
     /// Puts these inside it.
     pub fn children(mut self, children: impl IntoIterator<Item = SidebarResource>) -> Self {
         self.children.extend(children);

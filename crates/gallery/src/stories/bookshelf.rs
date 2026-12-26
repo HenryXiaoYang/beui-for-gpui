@@ -83,7 +83,7 @@ pub fn story(window: &mut Window, cx: &mut App) -> AnyElement {
                 div().child(
                     Switch::new("sound")
                         .checked(on)
-                        .on_change(move |on, _, cx| sound.write(cx, *on))
+                        .on_change(move |on, _, cx| sound.write(cx, on))
                         .label("Sound"),
                 ),
             )

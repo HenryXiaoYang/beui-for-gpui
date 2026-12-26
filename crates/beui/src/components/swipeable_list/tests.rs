@@ -87,7 +87,7 @@ impl Render for Page {
                     .right_actions([action("c"), action("d")])
                     .disabled(log.disabled)
             }))
-            .on_change(|value, _, cx| cx.global_mut::<Log>().changes.push(value.clone()))
+            .on_change(|value, _, cx| cx.global_mut::<Log>().changes.push(value.cloned()))
             .on_action(|event, _, cx| cx.global_mut::<Log>().actions.push(event.clone()));
         let list = match &log.value {
             Some(value) => list.value(value.clone()),

@@ -16,7 +16,7 @@ use crate::{
 use gpui::{
     Bounds, Entity, FocusHandle, HoverListenerMode, LineJoin, MouseButton, Role, ScrollHandle,
 };
-use std::rc::Rc;
+use std::{rc::Rc, time::Duration};
 
 /// Space on the right for the prices.
 const AXIS: f32 = 72.;
@@ -449,7 +449,7 @@ fn content(
             NumberTicker::new("size", size)
                 .format(move |_| written.clone())
                 .suffix(format!(" {}", model.unit))
-                .duration(0.35)
+                .duration(Duration::from_millis(350))
                 .start_on_view(false)
                 .into_any_element()
         }

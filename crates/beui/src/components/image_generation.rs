@@ -157,7 +157,7 @@ impl ImageGeneration {
     }
 
     /// Describes the picture to assistive technology, instead of the status and the prompt.
-    pub fn label(mut self, label: impl Into<SharedString>) -> Self {
+    pub fn aria_label(mut self, label: impl Into<SharedString>) -> Self {
         self.label = Some(label.into());
         self
     }
@@ -181,8 +181,8 @@ impl ImageGeneration {
     }
 
     /// Fills its container instead of being at most 208px wide.
-    pub fn fluid(mut self) -> Self {
-        self.fluid = true;
+    pub fn fluid(mut self, fluid: bool) -> Self {
+        self.fluid = fluid;
         self
     }
 

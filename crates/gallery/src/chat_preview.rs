@@ -157,8 +157,9 @@ impl ChatPreview {
             }
             (chat.messages.clone(), chat.loading())
         });
-        let field =
-            window.use_keyed_state("field", cx, |window, cx| Field::new(window, cx).multiline());
+        let field = window.use_keyed_state("field", cx, |window, cx| {
+            Field::new(window, cx).multiline(true)
+        });
 
         let ids: Vec<_> = messages.iter().map(|message| message.id).collect();
         let mut scroller = MessageScroller::new("scroller")

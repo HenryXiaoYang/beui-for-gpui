@@ -190,6 +190,11 @@ impl StreamingResponse {
         self
     }
 
+    /// One of the [`sources`](Self::sources).
+    pub fn source(self, source: CitationItem) -> Self {
+        self.sources([source])
+    }
+
     /// Adds sources, which a button counts and unfolds.
     pub fn sources(mut self, sources: impl IntoIterator<Item = CitationItem>) -> Self {
         self.sources.extend(sources);

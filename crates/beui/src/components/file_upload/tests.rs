@@ -39,7 +39,7 @@ impl Render for Queue {
             .value(cx.global::<Log>().queue.clone())
             .accept(cx.global::<Log>().accept)
             .max_files(3)
-            .on_value_change(move |items, _, cx| {
+            .on_change(move |items, _, cx| {
                 cx.global_mut::<Log>().queue = items.to_vec();
                 log(cx, format!("change {}", names(items)));
             })

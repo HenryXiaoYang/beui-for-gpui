@@ -61,7 +61,7 @@ pub fn story(window: &mut Window, cx: &mut App) -> AnyElement {
                 .child(div().child(eyebrow).child(title))
                 .child(small("3 photographs")),
         )
-        .child(ImageViewer::new("viewer", images).label("Collected photographs"))
+        .child(ImageViewer::new("viewer", images).aria_label("Collected photographs"))
         .child(small("Open a photograph. Swipe or use the arrows to explore.").mt_4());
     div()
         .size_full()
@@ -91,7 +91,7 @@ fn missing(window: &mut Window, cx: &mut App) -> impl IntoElement {
     let image = LightboxImage::new("missing", "/no/such/file.png", "Nothing", 4., 3.);
     let viewer = ImageViewer::new("missing-viewer", [image])
         .value(value.read(cx).clone())
-        .on_value_change(move |id, _, cx| value.write(cx, id.cloned()))
+        .on_change(move |id, _, cx| value.write(cx, id.cloned()))
         .gallery(|_, _, _| gpui::Empty.into_any_element());
     div()
         .absolute()

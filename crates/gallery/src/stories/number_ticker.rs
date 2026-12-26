@@ -49,10 +49,10 @@ pub fn story(window: &mut Window, cx: &mut App) -> AnyElement {
         .child(
             NumberTicker::new("price", 1234.5)
                 .decimals(2)
-                .grouped()
+                .grouped(true)
                 .prefix("$")
                 .suffix(" USD")
-                .blur(),
+                .blur(true),
         )
         .child(
             NumberTicker::new("padded", 7.)

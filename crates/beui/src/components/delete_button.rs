@@ -2,6 +2,7 @@
 
 pub use crate::shared::pill::ButtonHandle;
 
+use crate::work::{Work, work};
 use crate::{
     Transform,
     interaction::{Pointer, focus_visible},
@@ -13,9 +14,9 @@ use crate::{
 use gpui::{
     CursorStyle, Div, Entity, FocusHandle, MouseButton, Role, Stateful, Task, accesskit::Live,
 };
-use std::{rc::Rc, time::Duration};
+use std::{fmt::Debug, rc::Rc, time::Duration};
 
-type OnDelete = Rc<dyn Fn(&mut Window, &mut App) -> Task<gpui::Result<()>>>;
+type OnDelete = Rc<dyn Fn(&mut Window, &mut App) -> Work>;
 
 /// A delete that asks first. Its bin opens into a cross and a tick. The tick turns into a spinner
 /// while the delete runs, then a drawn check with "Deleted", before the bin comes back. The cross,
@@ -26,7 +27,7 @@ type OnDelete = Rc<dyn Fn(&mut Window, &mut App) -> Task<gpui::Result<()>>>;
 /// use gpui::Task;
 ///
 /// DeleteButton::new("delete").on_delete(|_, cx| {
-///     cx.background_spawn(async { Ok(std::fs::remove_file("draft.txt")?) })
+///     cx.background_spawn(async { std::fs::remove_file("draft.txt") })
 /// });
 /// ```
 #[derive(IntoElement)]
@@ -77,12 +78,12 @@ impl DeleteButton {
 
     /// Runs when the delete is confirmed. The spinner stays until the task is done, and if it
     /// fails the bin comes back; telling the user why is up to you. The task goes on if the button
-    /// disappears. Return `Task::ready(Ok(()))` when there is nothing to wait for.
-    pub fn on_delete(
+    /// disappears. Return `Task::ready(Ok::<_, ()>(()))` when there is nothing to wait for.
+    pub fn on_delete<E: Debug + 'static>(
         mut self,
-        handler: impl Fn(&mut Window, &mut App) -> Task<gpui::Result<()>> + 'static,
+        handler: impl Fn(&mut Window, &mut App) -> Task<Result<(), E>> + 'static,
     ) -> Self {
-        self.on_delete = Some(Rc::new(handler));
+        self.on_delete = Some(Rc::new(move |window, cx| work(handler(window, cx))));
         self
     }
 
@@ -97,8 +98,8 @@ impl DeleteButton {
     }
 
     /// Plays a tap when it asks, a close when that is cancelled and a crumple once deleted.
-    pub fn sound(mut self) -> Self {
-        self.sound = true;
+    pub fn sound(mut self, sound: bool) -> Self {
+        self.sound = sound;
         self
     }
 
@@ -736,7 +737,7 @@ mod tests {
                         cx.background_executor().timer(WORK).await;
                         deletes.set((deletes.get().0, deletes.get().1 + 1));
                         match fails {
-                            true => Err(std::io::Error::other("no").into()),
+                            true => Err(std::io::Error::other("no")),
                             false => Ok(()),
                         }
                     })

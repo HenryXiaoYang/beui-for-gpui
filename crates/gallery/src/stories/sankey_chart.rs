@@ -90,7 +90,7 @@ pub fn story(window: &mut Window, cx: &mut App) -> AnyElement {
         .child(
             SankeyChart::new("statement", nodes, flows)
                 .format_value(|value| format!("${}M", NumberFormat::new().format(value)))
-                .label(format!("Income statement, {}", selected.to_uppercase())),
+                .aria_label(format!("Income statement, {}", selected.to_uppercase())),
         )
         .into_any_element()
 }

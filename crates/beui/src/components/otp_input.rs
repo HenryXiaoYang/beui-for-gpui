@@ -182,8 +182,8 @@ impl OtpInput {
     }
 
     /// Shows dots instead of the digits.
-    pub fn mask(mut self) -> Self {
-        self.mask = true;
+    pub fn mask(mut self, mask: bool) -> Self {
+        self.mask = mask;
         self
     }
 
@@ -193,8 +193,8 @@ impl OtpInput {
     }
 
     /// Takes the focus when it first shows.
-    pub fn auto_focus(mut self) -> Self {
-        self.auto_focus = true;
+    pub fn auto_focus(mut self, auto_focus: bool) -> Self {
+        self.auto_focus = auto_focus;
         self
     }
 

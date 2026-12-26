@@ -2,6 +2,7 @@
 
 pub use crate::shared::pill::ButtonHandle;
 
+use crate::work::{Work, work};
 use crate::{
     Transform,
     motion::{SPRING_GLIDE, SPRING_PRESS, SPRING_SWAP, keyframes},
@@ -12,9 +13,9 @@ use crate::{
     vector::{Placement, Stroke, SvgPath, drawing},
 };
 use gpui::{AppContext, Entity, Role, Task, WeakEntity};
-use std::{rc::Rc, time::Duration};
+use std::{fmt::Debug, rc::Rc, time::Duration};
 
-type OnDownload = Rc<dyn Fn(DownloadProgress, &mut Window, &mut App) -> Task<gpui::Result<()>>>;
+type OnDownload = Rc<dyn Fn(DownloadProgress, &mut Window, &mut App) -> Work>;
 
 /// A download where the whole button is the progress bar. Colour sweeps across it, the label
 /// changes colour as the fill passes, and once it is done the pill folds into a round badge with a
@@ -22,14 +23,14 @@ type OnDownload = Rc<dyn Fn(DownloadProgress, &mut Window, &mut App) -> Task<gpu
 ///
 /// ```
 /// # use beui::{download_button::DownloadButton, prelude::*};
-/// # async fn read_chunk(nth: usize) -> gpui::Result<()> { Ok(()) }
+/// # async fn read_chunk(nth: usize) -> std::io::Result<()> { Ok(()) }
 /// DownloadButton::new("download").on_download(|progress, _, cx| {
 ///     cx.spawn(async move |cx| {
 ///         for chunk in 0..20 {
 ///             read_chunk(chunk).await?;
 ///             progress.report((chunk + 1) as f32 / 20., cx);
 ///         }
-///         Ok(())
+///         Ok::<_, std::io::Error>(())
 ///     })
 /// });
 /// ```
@@ -104,11 +105,13 @@ impl DownloadButton {
     /// The check shows once the task is done. If the task fails the button is ready again at once,
     /// without the check. The task goes on if the button disappears. Without this a press does
     /// nothing.
-    pub fn on_download(
+    pub fn on_download<E: Debug + 'static>(
         mut self,
-        handler: impl Fn(DownloadProgress, &mut Window, &mut App) -> Task<gpui::Result<()>> + 'static,
+        handler: impl Fn(DownloadProgress, &mut Window, &mut App) -> Task<Result<(), E>> + 'static,
     ) -> Self {
-        self.on_download = Some(Rc::new(handler));
+        self.on_download = Some(Rc::new(move |progress, window, cx| {
+            work(handler(progress, window, cx))
+        }));
         self
     }
 
@@ -493,7 +496,7 @@ impl RenderOnce for Content {
                     .flex_none()
                     .items_center()
                     .gap_1()
-                    .child(TextMorph::new("label", self.label).centered())
+                    .child(TextMorph::new("label", self.label).centered(true))
                     .children(percent),
             );
         effect(content)
@@ -599,7 +602,7 @@ mod tests {
                         progress.report(0.9, cx);
                         this.update(cx, |this, _| this.ends += 1);
                         if fails {
-                            return Err(std::io::Error::other("no").into());
+                            return Err(std::io::Error::other("no"));
                         }
                         Ok(())
                     })

@@ -108,7 +108,7 @@ pub fn story(window: &mut Window, cx: &mut App) -> AnyElement {
         "recovery" => recovery(&content, window, cx),
         _ => options(&content, window, cx),
     })
-    .view_id(current)
+    .view(current)
     .aria_label(label)
     .on_close(move |_, cx| {
         view.update(cx, |view, cx| {
@@ -156,7 +156,7 @@ fn centered(window: &mut Window, cx: &mut App) -> Div {
             .child(div().mt_2().type_sm().text_color(muted).child(body))
             .into_any_element()
     })
-    .view_id(view.read(cx).clone())
+    .view(view.read(cx).clone())
     .aria_label("In the middle")
     .placement(ModalPlacement::Center)
     .on_close(move |_, cx| {

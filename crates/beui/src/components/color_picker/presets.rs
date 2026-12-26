@@ -138,7 +138,7 @@ impl ColorPickerPreset {
     }
 
     /// The color's name for assistive technology. The hex by default.
-    pub fn label(mut self, label: impl Into<SharedString>) -> Self {
+    pub fn aria_label(mut self, label: impl Into<SharedString>) -> Self {
         self.label = Some(label.into());
         self
     }

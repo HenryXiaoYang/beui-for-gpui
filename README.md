@@ -69,6 +69,11 @@ An app needs three things:
 Each component has a module of its own with an example in its documentation. `cargo doc -p beui --open`
 shows them all.
 
+They share their names. Components keep their own state, starting from `.default_value(..)`,
+`.default_open(..)` and so on. To keep it in your app, pass `.value(..)` or `.open(..)` and change it in
+`.on_change(..)` or `.on_open_change(..)`. `.label(..)` is text that is shown, `.aria_label(..)` a name for
+screen readers. Dates and times are from [jiff](https://docs.rs/jiff), which is `beui::jiff`.
+
 ## Look at the components
 
 ```sh

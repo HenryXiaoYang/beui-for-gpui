@@ -21,26 +21,26 @@ pub fn story(_: &mut Window, _: &mut App) -> AnyElement {
             row()
                 .child(
                     Button::new("continue")
-                        .sound()
+                        .sound(true)
                         .label("Continue")
                         .child(lucide::ARROW_RIGHT),
                 )
                 .child(
                     Button::new("download")
-                        .sound()
+                        .sound(true)
                         .variant(ButtonVariant::Secondary)
                         .child(lucide::DOWNLOAD)
                         .label("Download"),
                 )
                 .child(
                     Button::new("outline")
-                        .sound()
+                        .sound(true)
                         .variant(ButtonVariant::Outline)
                         .label("Outline"),
                 )
                 .child(
                     Button::new("ghost")
-                        .sound()
+                        .sound(true)
                         .variant(ButtonVariant::Ghost)
                         .label("Ghost"),
                 ),
@@ -49,20 +49,20 @@ pub fn story(_: &mut Window, _: &mut App) -> AnyElement {
             row()
                 .child(
                     Button::new("small")
-                        .sound()
+                        .sound(true)
                         .size(ButtonSize::Sm)
                         .label("Small"),
                 )
-                .child(Button::new("medium").sound().label("Medium"))
+                .child(Button::new("medium").sound(true).label("Medium"))
                 .child(
                     Button::new("large")
-                        .sound()
+                        .sound(true)
                         .size(ButtonSize::Lg)
                         .label("Large"),
                 )
                 .child(
                     Button::new("delete")
-                        .sound()
+                        .sound(true)
                         .variant(ButtonVariant::Secondary)
                         .size(ButtonSize::Icon)
                         .aria_label("Delete")
@@ -71,12 +71,17 @@ pub fn story(_: &mut Window, _: &mut App) -> AnyElement {
         )
         .child(
             row()
-                .child(Button::new("ripple").sound().ripple().label("Ripple"))
+                .child(
+                    Button::new("ripple")
+                        .sound(true)
+                        .ripple(true)
+                        .label("Ripple"),
+                )
                 .child(
                     Button::new("tap")
-                        .sound()
+                        .sound(true)
                         .variant(ButtonVariant::Outline)
-                        .ripple()
+                        .ripple(true)
                         .label("Tap me"),
                 ),
         )

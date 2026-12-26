@@ -1,7 +1,11 @@
 //! Editable text: what `<input>` and `<textarea>` are to beUI's own components.
 
 mod lines;
-#[cfg(any(feature = "input", feature = "prompt-input"))]
+#[cfg(any(
+    feature = "input",
+    feature = "password-reveal",
+    feature = "prompt-input"
+))]
 mod watched;
 
 use crate::{prelude::*, text::paint_line};
@@ -16,7 +20,11 @@ use gpui::{
 use lines::{Lines, Row, Rows};
 use std::{cell::Cell, ops::Range, panic::Location, rc::Rc};
 use unicode_segmentation::UnicodeSegmentation as _;
-#[cfg(any(feature = "input", feature = "prompt-input"))]
+#[cfg(any(
+    feature = "input",
+    feature = "password-reveal",
+    feature = "prompt-input"
+))]
 pub(crate) use watched::{OnText, Watched};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -198,8 +206,8 @@ impl Field {
     }
 
     /// Wraps and takes line breaks, like a `<textarea>`. Its height follows its content.
-    pub fn multiline(mut self) -> Self {
-        self.multiline = true;
+    pub fn multiline(mut self, multiline: bool) -> Self {
+        self.multiline = multiline;
         self
     }
 
@@ -212,8 +220,8 @@ impl Field {
     }
 
     /// Shows bullets, like a password input.
-    pub fn masked(mut self) -> Self {
-        self.masked = true;
+    pub fn masked(mut self, masked: bool) -> Self {
+        self.masked = masked;
         self
     }
 

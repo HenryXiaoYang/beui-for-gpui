@@ -17,9 +17,9 @@ pub fn story(window: &mut Window, cx: &mut App) -> AnyElement {
         )
         .child(
             BubbleSlider::new("slider")
-                .sound()
+                .sound(true)
                 .value(*value.read(cx))
-                .on_change(move |next, _, cx| value.write(cx, *next))
+                .on_change(move |next, _, cx| value.write(cx, next))
                 .aria_label("Value"),
         );
     // What the preview doesn't show.

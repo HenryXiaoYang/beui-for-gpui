@@ -17,31 +17,17 @@ impl Launch {
         let photo = "https://images.unsplash.com/photo-1490750967868-88aa4486c946?auto=format&fit=crop&w=1200&q=85";
         Self {
             items: vec![
-                AttachmentUploadItem {
-                    size: Some(32_400_000),
-                    href: Some("data:application/pdf,beUI%20launch%20brief".into()),
-                    status: AttachmentStatus::Failed,
-                    error: Some("Upload failed".into()),
-                    ..AttachmentUploadItem::new("brief", "launch-brief.pdf", AttachmentKind::File)
-                },
-                AttachmentUploadItem {
-                    size: Some(9_800_000),
-                    preview: Some(photo.into()),
-                    ..AttachmentUploadItem::new(
-                        "flowers",
-                        "orange-flowers.jpg",
-                        AttachmentKind::Image,
-                    )
-                },
-                AttachmentUploadItem {
-                    current_time: 12.,
-                    duration: 48.,
-                    ..AttachmentUploadItem::new(
-                        "voice-note",
-                        "launch-note.m4a",
-                        AttachmentKind::Audio,
-                    )
-                },
+                AttachmentUploadItem::new("brief", "launch-brief.pdf", AttachmentKind::File)
+                    .size(32_400_000)
+                    .href("data:application/pdf,beUI%20launch%20brief")
+                    .status(AttachmentStatus::Failed)
+                    .error("Upload failed"),
+                AttachmentUploadItem::new("flowers", "orange-flowers.jpg", AttachmentKind::Image)
+                    .size(9_800_000)
+                    .preview(photo),
+                AttachmentUploadItem::new("voice-note", "launch-note.m4a", AttachmentKind::Audio)
+                    .current_time(Duration::from_secs(12))
+                    .duration(Duration::from_secs(48)),
             ],
             playing: None,
             playback: None,
@@ -93,7 +79,8 @@ impl Launch {
                 let playing = this.update(cx, |this, cx| {
                     cx.notify();
                     let item = this.item(&id)?;
-                    item.current_time = (item.current_time + 1.).min(item.duration);
+                    item.current_time =
+                        (item.current_time + Duration::from_secs(1)).min(item.duration);
                     if item.current_time >= item.duration {
                         this.playing = None;
                     }
@@ -122,7 +109,7 @@ pub fn story(window: &mut Window, cx: &mut App) -> AnyElement {
         .child(
             AttachmentUpload::new("attachments")
                 .value(items)
-                .on_value_change(move |items, _, cx| {
+                .on_change(move |items, _, cx| {
                     changed.update(cx, |launch, cx| {
                         launch.items = items.to_vec();
                         cx.notify();

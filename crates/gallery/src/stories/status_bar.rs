@@ -81,7 +81,7 @@ pub fn story(window: &mut Window, cx: &mut App) -> AnyElement {
         .child(
             StatusBar::new(("api", run), history(true, failing))
                 .statuses(statuses.to_vec())
-                .label("API status")
+                .aria_label("API status")
                 .child(heading(
                     "API",
                     if failing { "Degraded" } else { "Operational" },
@@ -92,7 +92,7 @@ pub fn story(window: &mut Window, cx: &mut App) -> AnyElement {
         .child(
             StatusBar::new(("website", run), history(false, false))
                 .statuses(statuses.to_vec())
-                .label("Website status")
+                .aria_label("Website status")
                 .border_t_1()
                 .border_color(theme.border)
                 .pt_6()

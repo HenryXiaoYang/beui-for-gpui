@@ -15,6 +15,7 @@ use layer::Layer;
 use std::{
     f32::consts::{PI, TAU},
     rc::Rc,
+    time::Duration,
 };
 
 /// The shape of the wave's front, and where it leaves from when nothing was pressed.
@@ -104,10 +105,10 @@ impl WaveReveal {
         self
     }
 
-    /// How long the wave takes to cross the screen, in seconds: 1.6 by default. Gathering before
+    /// How long the wave takes to cross the screen: 1.6 seconds by default. Gathering before
     /// it and the glow after it take about 1.3 more.
-    pub fn duration(mut self, seconds: f32) -> Self {
-        self.duration = seconds;
+    pub fn duration(mut self, duration: Duration) -> Self {
+        self.duration = duration.as_secs_f32();
         self
     }
 
@@ -123,8 +124,8 @@ impl WaveReveal {
     }
 
     /// How far the wave swells the screens under it, in pixels. 26 by default, and 0 turns it off.
-    pub fn distortion(mut self, distance: f32) -> Self {
-        self.distortion = distance;
+    pub fn distortion(mut self, distance: impl Into<Pixels>) -> Self {
+        self.distortion = f32::from(distance.into());
         self
     }
 

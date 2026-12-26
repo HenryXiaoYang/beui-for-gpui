@@ -8,12 +8,12 @@ pub fn story(_: &mut Window, cx: &mut App) -> AnyElement {
     let today = beui::env::now(cx).date();
     let week = DateRange::new(today.saturating_sub(6.days()), today);
     let day = DateRangePicker::dropdown("day")
-        .single()
+        .single(true)
         .default_value(DateRange::day(today))
         .max(today)
-        .close_on_select();
+        .close_on_select(true);
     let period = DateRangePicker::new("period")
-        .label("Reporting period")
+        .aria_label("Reporting period")
         .default_month(today)
         .default_value(week)
         .max(today)
@@ -54,7 +54,7 @@ pub fn story(_: &mut Window, cx: &mut App) -> AnyElement {
         .preset("New year", new_year)
         .preset("Closed", DateRange::new(date(2027, 1, 1), date(2027, 1, 4)));
     let disabled = DateRangePicker::new("disabled")
-        .single()
+        .single(true)
         .disabled(true)
         .default_value(DateRange::day(date(2026, 12, 9)));
     div()

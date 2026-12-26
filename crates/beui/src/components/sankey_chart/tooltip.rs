@@ -2,6 +2,7 @@
 
 use super::{Active, Model, SankeyPlacedLink, SankeyPlacedNode, percent};
 use crate::{number::NumberTicker, overlay::Side, prelude::*, shared::xy::fill, tooltip::Tooltip};
+use std::time::Duration;
 
 /// What of a sankey chart is lit up.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -108,7 +109,7 @@ impl RenderOnce for SankeyChartTooltip {
         let inspection = model.inspection.clone();
         let mut tooltip = Tooltip::new("tooltip")
             .side(self.side)
-            .follow_cursor()
+            .follow_cursor(true)
             .anchor_point(x, y)
             .open(model.inspection.open && active.is_some())
             .on_open_change(move |open, _, cx| inspection.set_open(open, cx))
@@ -144,8 +145,8 @@ fn ticker(id: &'static str, value: f64, written: SharedString) -> NumberTicker {
     NumberTicker::new(id, value)
         .format(move |_| written)
         .start_on_view(false)
-        .duration(0.2)
-        .stagger(0.)
+        .duration(Duration::from_millis(200))
+        .stagger(Duration::ZERO)
 }
 
 fn node_content(model: &Model, index: usize, cx: &App) -> AnyElement {

@@ -67,7 +67,7 @@ pub fn story(window: &mut Window, cx: &mut App) -> AnyElement {
         .child(
             UpvoteButton::new("upvote", 482)
                 .track_focus(&focus)
-                .sound()
+                .sound(true)
                 .voted(value)
                 .on_voted_change(move |value, _, cx| {
                     state.update(cx, |state, cx| {

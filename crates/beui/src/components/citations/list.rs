@@ -167,6 +167,11 @@ impl CitationList {
         }
     }
 
+    /// One of the [`citations`](Self::citations).
+    pub fn citation(self, citation: CitationItem) -> Self {
+        self.citations([citation])
+    }
+
     /// Adds sources, which are numbered from 1.
     pub fn citations(mut self, citations: impl IntoIterator<Item = CitationItem>) -> Self {
         self.citations.extend(citations);

@@ -36,7 +36,6 @@ type OnSettled = Rc<dyn Fn(bool, &mut Window, &mut App)>;
 /// ```
 /// # use beui::{prelude::*, qr_code::{AnimatedQrCode, QrCodeVariant}};
 /// AnimatedQrCode::new("site", "https://beui.dev")
-///     .shown(true)
 ///     .variant(QrCodeVariant::Scan);
 /// ```
 #[derive(IntoElement)]
@@ -60,7 +59,7 @@ impl AnimatedQrCode {
         Self {
             id: id.into(),
             value: value.into(),
-            shown: false,
+            shown: true,
             variant: QrCodeVariant::default(),
             size: 296.,
             origin: None,
@@ -88,8 +87,8 @@ impl AnimatedQrCode {
         Some((code.size + QUIET * 2) as f32 * READABLE_CELL)
     }
 
-    /// Whether the code is drawn. Turning it on builds the code and turning it off takes it down.
-    /// One that starts on is there at once.
+    /// Whether the code is drawn, as by default. Turning it on builds the code and turning it off
+    /// takes it down. One that starts on is there at once.
     pub fn shown(mut self, shown: bool) -> Self {
         self.shown = shown;
         self
@@ -102,8 +101,8 @@ impl AnimatedQrCode {
 
     /// Side of the square in pixels, with the empty margin a code needs. 296 by default. A
     /// narrower parent shrinks it.
-    pub fn size(mut self, size: f32) -> Self {
-        self.size = size;
+    pub fn size(mut self, size: impl Into<Pixels>) -> Self {
+        self.size = f32::from(size.into());
         self
     }
 

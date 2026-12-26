@@ -75,7 +75,7 @@ impl RenderOnce for BarChartTooltip {
         });
         let opening = model.inspection.clone();
         let mut tip = Tooltip::new("tooltip")
-            .follow_cursor()
+            .follow_cursor(true)
             .side(self.side)
             .open(model.inspection.open && active.is_some())
             .on_open_change(move |open, _, cx| opening.set_open(open, cx))

@@ -49,10 +49,16 @@ pub struct ActiveLevel {
     pub price: f64,
 }
 
+impl ActiveLevel {
+    pub const fn new(side: BookSide, price: f64) -> Self {
+        Self { side, price }
+    }
+}
+
 /// The book's texts, for translation. Names in braces are filled in.
 #[derive(Clone, Debug, PartialEq)]
 pub struct OrderBookLabels {
-    /// Names the book unless it has a [`label`](OrderBook::label).
+    /// Names the book unless it has an [`aria_label`](OrderBook::aria_label).
     pub label: SharedString,
     pub price: SharedString,
     pub size: SharedString,
@@ -99,7 +105,7 @@ impl Default for OrderBookLabels {
     }
 }
 
-type OnActiveLevelChange = Rc<dyn Fn(Option<ActiveLevel>, &mut Window, &mut App)>;
+type OnActiveChange = Rc<dyn Fn(Option<ActiveLevel>, &mut Window, &mut App)>;
 type OnLevelSelect = Rc<dyn Fn(&DepthLevel, BookSide, &mut Window, &mut App)>;
 
 /// The orders around the price of an asset. A bar behind each level shows the size up to it, and
@@ -126,9 +132,9 @@ pub struct OrderBook {
     quote_symbol: SharedString,
     format_price: Format,
     format_size: Format,
-    active_level: Option<Option<ActiveLevel>>,
-    default_active_level: Option<ActiveLevel>,
-    on_active_level_change: Option<OnActiveLevelChange>,
+    active: Option<Option<ActiveLevel>>,
+    default_active: Option<ActiveLevel>,
+    on_active_change: Option<OnActiveChange>,
     on_level_select: Option<OnLevelSelect>,
     labels: OrderBookLabels,
     children: Vec<AnyElement>,
@@ -156,9 +162,9 @@ impl OrderBook {
             quote_symbol: "USD".into(),
             format_price: Rc::new(|value| PRICE.format(value).into()),
             format_size: Rc::new(|value| SIZE.format(value).into()),
-            active_level: None,
-            default_active_level: None,
-            on_active_level_change: None,
+            active: None,
+            default_active: None,
+            on_active_change: None,
             on_level_select: None,
             labels: OrderBookLabels::default(),
             children: Vec::new(),
@@ -180,7 +186,7 @@ impl OrderBook {
     }
 
     /// Names the book for assistive technology.
-    pub fn label(mut self, label: impl Into<SharedString>) -> Self {
+    pub fn aria_label(mut self, label: impl Into<SharedString>) -> Self {
         self.label = Some(label.into());
         self
     }
@@ -217,23 +223,23 @@ impl OrderBook {
 
     /// Makes the inspected level controlled. It and every better one on its side are tinted, and
     /// an [`OrderBookDepthSummary`] adds them up. A level that isn't in the book counts as none.
-    pub fn active_level(mut self, level: Option<ActiveLevel>) -> Self {
-        self.active_level = Some(level);
+    pub fn active(mut self, level: Option<ActiveLevel>) -> Self {
+        self.active = Some(level);
         self
     }
 
     /// The level inspected at first.
-    pub fn default_active_level(mut self, level: ActiveLevel) -> Self {
-        self.default_active_level = Some(level);
+    pub fn default_active(mut self, level: ActiveLevel) -> Self {
+        self.default_active = Some(level);
         self
     }
 
     /// Called when the pointer or the focus reaches a level, and with `None` as it leaves.
-    pub fn on_active_level_change(
+    pub fn on_active_change(
         mut self,
         handler: impl Fn(Option<ActiveLevel>, &mut Window, &mut App) + 'static,
     ) -> Self {
-        self.on_active_level_change = Some(Rc::new(handler));
+        self.on_active_change = Some(Rc::new(handler));
         self
     }
 
@@ -278,7 +284,7 @@ struct Model {
     active: Option<(BookSide, usize)>,
     /// The inspected level, or the one last asked for since the app set it.
     requested: Entity<Option<ActiveLevel>>,
-    on_active_level_change: Option<OnActiveLevelChange>,
+    on_active_change: Option<OnActiveChange>,
     on_level_select: Option<OnLevelSelect>,
 }
 
@@ -296,7 +302,7 @@ impl Model {
             }
             changed
         });
-        if changed && let Some(handler) = &self.on_active_level_change {
+        if changed && let Some(handler) = &self.on_active_change {
             handler(level, window, cx);
         }
     }
@@ -325,11 +331,11 @@ impl RenderOnce for OrderBook {
             let index = levels.position(|known| known.price == level.price)?;
             Some((level.side, index))
         };
-        let default = self.default_active_level;
+        let default = self.default_active;
         let requested = window.with_id(self.id.clone(), |window| {
             window.use_keyed_state("active", cx, |_, _| default)
         });
-        if let Some(level) = self.active_level {
+        if let Some(level) = self.active {
             requested.update(cx, |requested, _| *requested = level);
         }
         let model = Model {
@@ -341,7 +347,7 @@ impl RenderOnce for OrderBook {
             format_price: self.format_price,
             format_size: self.format_size,
             requested,
-            on_active_level_change: self.on_active_level_change,
+            on_active_change: self.on_active_change,
             on_level_select: self.on_level_select,
             labels: self.labels,
         };

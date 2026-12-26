@@ -11,6 +11,7 @@ license = "MIT AND Apache-2.0 AND OFL-1.1 AND ISC"
 beui-enhance.workspace = true
 gpui.workspace = true
 gpui_scheduler = "=0.3.0"
+log.workspace = true
 jiff = { version = "0.2", default-features = false, features = ["std", "tz-system"] }
 rodio = { version = "0.23", default-features = false, features = ["playback"], optional = true }
 smallvec.workspace = true
@@ -21,6 +22,10 @@ unicode-segmentation = "1"
 beui-enhance = { workspace = true, features = ["test-support"] }
 gpui = { workspace = true, features = ["test-support"] }
 serde_json.workspace = true
+
+[[example]]
+name = "hello"
+required-features = ["animated-toast-stack", "button"]
 
 [features]
 default = ["all", "audio"]

@@ -103,7 +103,7 @@ pub fn story(window: &mut Window, cx: &mut App) -> AnyElement {
         )
         .child(
             Treemap::new("allocation", data)
-                .label("Portfolio allocation")
+                .aria_label("Portfolio allocation")
                 .format_value(|value| {
                     NumberFormat::new()
                         .currency("$")

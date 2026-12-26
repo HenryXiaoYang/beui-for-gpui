@@ -34,7 +34,7 @@ impl ColorPickerArea {
     }
 
     /// Names the thumb for assistive technology.
-    pub fn label(mut self, label: impl Into<SharedString>) -> Self {
+    pub fn aria_label(mut self, label: impl Into<SharedString>) -> Self {
         self.label = Some(label.into());
         self
     }

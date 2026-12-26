@@ -10,13 +10,7 @@ fn white_space_is_no_answer() {
     assert!(!answer.given());
     answer.custom = " no".into();
     assert!(answer.given());
-    assert!(
-        ApprovalAnswer {
-            selected: vec!["a".into()],
-            custom: "".into()
-        }
-        .given()
-    );
+    assert!(ApprovalAnswer::new(["a"]).given());
     assert_eq!(counted("{current}/{total}", 0, 3), "1/3");
 }
 
@@ -49,8 +43,8 @@ fn page(demo: &Demo, _: &mut Window, _: &mut App) -> AnyElement {
             ApprovalQuestion::new("1", "One?").options(options()),
             ApprovalQuestion::new("2", "Two?")
                 .options(options())
-                .multiple(),
-            ApprovalQuestion::new("3", "Three?").allow_custom(),
+                .multiple(true),
+            ApprovalQuestion::new("3", "Three?").allow_custom(true),
         ])
         .on_step_change(|step, _, cx| hear(cx, format!("step {step}")))
         .on_submit(|answers, _, cx| hear(cx, told(answers)));
@@ -196,7 +190,7 @@ fn answers_last_while_the_message_is_out_of_view(cx: &mut TestAppContext) {
         }
         let heard = page.heard.clone();
         let card = ApprovalCard::new("card")
-            .questions([ApprovalQuestion::new("1", "One?").allow_custom()])
+            .questions([ApprovalQuestion::new("1", "One?").allow_custom(true)])
             .on_answers_change(move |answers, _, _| {
                 heard.replace(answers["1"].custom.clone());
             });

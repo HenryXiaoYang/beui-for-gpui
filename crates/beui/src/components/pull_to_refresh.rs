@@ -1,5 +1,6 @@
 //! Pull to refresh.
 
+use crate::work::Work;
 use crate::{
     Transform,
     interaction::{DragPhase, draggable},
@@ -8,9 +9,9 @@ use crate::{
     vector::{Placement, Stroke, SvgPath, drawing},
 };
 use gpui::{CursorStyle, ScrollHandle, Task};
-use std::rc::Rc;
+use std::{fmt::Debug, rc::Rc};
 
-type OnRefresh = Rc<dyn Fn(&mut Window, &mut App) -> Task<()>>;
+type OnRefresh = Rc<dyn Fn(&mut Window, &mut App) -> Work>;
 
 /// A scrolling area that refreshes its content when it is pulled down at the top.
 ///
@@ -24,8 +25,10 @@ type OnRefresh = Rc<dyn Fn(&mut Window, &mut App) -> Task<()>>;
 ///     .aria_label("Activity feed")
 ///     .h(px(480.))
 ///     .on_refresh(|_, cx| {
-///         let timer = cx.background_executor().timer(std::time::Duration::from_secs(1));
-///         cx.background_spawn(timer)
+///         cx.background_spawn(async {
+///             // Load what is new.
+///             Ok::<_, std::io::Error>(())
+///         })
 ///     })
 ///     .child(text("Nothing new"));
 /// ```
@@ -68,12 +71,19 @@ impl PullToRefresh {
     }
 
     /// Called when the content is let go beyond the threshold. The refresh is over when the
-    /// returned task is. Dropping the element drops the task.
-    pub fn on_refresh(
+    /// returned task is, and an error is logged. Dropping the element drops the task.
+    pub fn on_refresh<E: Debug + 'static>(
         mut self,
-        handler: impl Fn(&mut Window, &mut App) -> Task<()> + 'static,
+        handler: impl Fn(&mut Window, &mut App) -> Task<Result<(), E>> + 'static,
     ) -> Self {
-        self.on_refresh = Some(Rc::new(handler));
+        self.on_refresh = Some(Rc::new(move |window, cx| {
+            let refresh = handler(window, cx);
+            Box::pin(async move {
+                refresh
+                    .await
+                    .map_err(|error| log::error!("a refresh failed: {error:?}"))
+            })
+        }));
         self
     }
 
@@ -90,22 +100,22 @@ impl PullToRefresh {
     }
 
     /// How far the content has to move to refresh, in pixels. 76 by default, and at least 24.
-    pub fn threshold(mut self, distance: f32) -> Self {
-        self.threshold = distance;
+    pub fn threshold(mut self, distance: impl Into<Pixels>) -> Self {
+        self.threshold = f32::from(distance.into());
         self
     }
 
     /// How far the content can move at most, in pixels. 132 by default, and always at least 24
     /// more than the threshold.
-    pub fn max_pull(mut self, distance: f32) -> Self {
-        self.max_pull = distance;
+    pub fn max_pull(mut self, distance: impl Into<Pixels>) -> Self {
+        self.max_pull = f32::from(distance.into());
         self
     }
 
     /// Where the content waits during a refresh, in pixels. 68 by default, and at most the
     /// threshold.
-    pub fn hold_distance(mut self, distance: f32) -> Self {
-        self.hold_distance = distance;
+    pub fn hold_distance(mut self, distance: impl Into<Pixels>) -> Self {
+        self.hold_distance = f32::from(distance.into());
         self
     }
 
@@ -506,7 +516,7 @@ impl RenderOnce for PullToRefresh {
                     let work = on_refresh(window, cx);
                     let weak = state.downgrade();
                     let task = window.spawn(cx, async move |cx| {
-                        work.await;
+                        let _ = work.await;
                         weak.update(cx, |pull, cx| {
                             pull.task = None;
                             if !external {

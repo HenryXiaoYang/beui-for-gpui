@@ -44,9 +44,9 @@ impl Combobox {
         }
     }
 
-    /// The selected value, for controlled use. An empty one selects nothing.
-    pub fn value(mut self, value: impl Into<SharedString>) -> Self {
-        self.props.values = Some(vec![value.into()]);
+    /// The selected value, for controlled use.
+    pub fn value(mut self, value: Option<impl Into<SharedString>>) -> Self {
+        self.props.values = Some(value.map(Into::into).into_iter().collect());
         self
     }
 
@@ -76,8 +76,8 @@ impl Combobox {
     }
 
     /// Plays a soft sweep as the list opens and closes, and a tick for a pick.
-    pub fn sound(mut self) -> Self {
-        self.props.sound = true;
+    pub fn sound(mut self, sound: bool) -> Self {
+        self.props.sound = sound;
         self
     }
 }

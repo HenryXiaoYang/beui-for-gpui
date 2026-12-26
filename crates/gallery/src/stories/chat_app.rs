@@ -230,7 +230,7 @@ fn header(name: &'static str, time: &'static str) -> MessageHeader {
 fn activity() -> AgentActivity {
     AgentActivity::new("activity")
         .status(AgentActivityStatus::Complete)
-        .duration(6.)
+        .duration(Duration::from_secs(6))
         .default_open(true)
         .collapse_on_complete(false)
         .item(AgentActivityText::new(
@@ -425,7 +425,7 @@ fn release(demo: &Entity<Demo>, status: ApprovalStatus) -> ApprovalCard {
             ApprovalOption::new("focused", "Ship the focused checkout fix"),
             ApprovalOption::new("bundle", "Bundle it with the next release"),
         ])
-        .allow_custom()
+        .allow_custom(true)
         .custom_placeholder("Add another release instruction…");
     ApprovalCard::new("card")
         .questions([question])
@@ -474,7 +474,7 @@ fn message(row: &Row, demo: &Entity<Demo>, window: &mut Window, cx: &mut App) ->
     };
     let step = |content: MessageContent| {
         Message::new("message", MessageFrom::Assistant)
-            .child(MessageAvatar::new().placeholder())
+            .child(MessageAvatar::new().hidden(true))
             .child(content)
     };
     match row {

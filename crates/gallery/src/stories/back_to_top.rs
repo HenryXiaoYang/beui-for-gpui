@@ -96,7 +96,7 @@ pub fn story(window: &mut Window, cx: &mut App) -> AnyElement {
         .border_color(theme.border)
         .child(effect(page).rounded(px(15.)).clip());
     let button = BackToTop::new("top", scroll)
-        .sound()
+        .sound(true)
         .handle(button)
         .threshold(px(120.))
         .absolute()

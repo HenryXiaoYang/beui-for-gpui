@@ -95,8 +95,8 @@ pub struct PreviewRail {
     items: Vec<PreviewRailItem>,
     label: SharedString,
     orientation: Axis,
-    active_id: Option<SharedString>,
-    default_active_id: Option<SharedString>,
+    active: Option<Option<SharedString>>,
+    default_active: Option<SharedString>,
     on_active_change: Option<OnActiveChange>,
     on_item_select: Option<OnItemSelect>,
     render_preview: Option<RenderPreview>,
@@ -118,8 +118,8 @@ impl PreviewRail {
             items: Vec::new(),
             label: "Section navigation".into(),
             orientation: Axis::Vertical,
-            active_id: None,
-            default_active_id: None,
+            active: None,
+            default_active: None,
             on_active_change: None,
             on_item_select: None,
             render_preview: None,
@@ -146,7 +146,7 @@ impl PreviewRail {
     }
 
     /// Names the rail for assistive technology. "Section navigation" by default.
-    pub fn label(mut self, label: impl Into<SharedString>) -> Self {
+    pub fn aria_label(mut self, label: impl Into<SharedString>) -> Self {
         self.label = label.into();
         self
     }
@@ -157,15 +157,15 @@ impl PreviewRail {
         self
     }
 
-    /// The id of the selected item, which makes the selection controlled.
-    pub fn active_id(mut self, id: impl Into<SharedString>) -> Self {
-        self.active_id = Some(id.into());
+    /// The id of the selected item, which makes the selection controlled. `None` is the first item.
+    pub fn active(mut self, id: Option<impl Into<SharedString>>) -> Self {
+        self.active = Some(id.map(Into::into));
         self
     }
 
     /// The id of the item that is selected at first. The first item by default.
-    pub fn default_active_id(mut self, id: impl Into<SharedString>) -> Self {
-        self.default_active_id = Some(id.into());
+    pub fn default_active(mut self, id: impl Into<SharedString>) -> Self {
+        self.default_active = Some(id.into());
         self
     }
 
@@ -211,8 +211,8 @@ impl PreviewRail {
     }
 
     /// Keeps the selected tick lit while none is hovered or focused.
-    pub fn highlight_active(mut self) -> Self {
-        self.highlight_active = true;
+    pub fn highlight_active(mut self, highlight_active: bool) -> Self {
+        self.highlight_active = highlight_active;
         self
     }
 
@@ -285,7 +285,7 @@ impl RenderOnce for PreviewRail {
         let id = self.id.clone();
         window.with_id(id.clone(), |window| {
             let state = window.use_keyed_state("state", cx, |_, _| State {
-                active: self.default_active_id.take(),
+                active: self.default_active.take(),
                 hovered: None,
                 focused: None,
             });
@@ -321,9 +321,9 @@ impl RenderOnce for PreviewRail {
                     state.focused = focused.map(|id| (id, by_keyboard));
                 }
                 let selected = self
-                    .active_id
+                    .active
                     .clone()
-                    .or_else(|| state.active.clone())
+                    .unwrap_or_else(|| state.active.clone())
                     .filter(has)
                     .or_else(|| self.items.first().map(|item| item.id.clone()));
                 let focused = state.focused.clone().filter(|(_, shown)| *shown);
@@ -481,7 +481,7 @@ impl PreviewRail {
         let pressed = state.clone();
         let select = {
             let (state, item) = (state.clone(), item.clone());
-            let controlled = self.active_id.is_some();
+            let controlled = self.active.is_some();
             let on_active_change = self.on_active_change.clone();
             let on_item_select = self.on_item_select.clone();
             move |event: &ClickEvent, window: &mut Window, cx: &mut App| {

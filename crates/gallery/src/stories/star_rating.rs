@@ -18,9 +18,9 @@ pub fn story(window: &mut Window, cx: &mut App) -> AnyElement {
         .pb_1()
         .child(
             StarRating::new("stars")
-                .sound()
+                .sound(true)
                 .value(value)
-                .on_value_change(move |value, _, cx| rating.write(cx, value))
+                .on_change(move |value, _, cx| rating.write(cx, value))
                 .size(28.),
         );
     let fixed = div().absolute().top_2().left_2().flex().gap_6();

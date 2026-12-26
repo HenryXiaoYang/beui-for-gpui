@@ -3,7 +3,7 @@ use beui::{prelude::*, range_slider::InlineSlider};
 pub fn story(_: &mut Window, _: &mut App) -> AnyElement {
     let preview = div().w_full().max_w_96().child(
         InlineSlider::new("slider")
-            .sound()
+            .sound(true)
             .default_value(48.)
             .min(8.)
             .max(128.)

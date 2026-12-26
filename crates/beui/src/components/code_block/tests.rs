@@ -11,7 +11,7 @@ fn page(page: &Page, _: &mut Window, _: &mut App) -> AnyElement {
     let block = CodeBlock::new("block", code)
         .status(page.1)
         .max_height(100.);
-    let block = if page.2 { block.wrap() } else { block };
+    let block = block.wrap(page.2);
     div()
         .w(px(300.))
         .child(block)

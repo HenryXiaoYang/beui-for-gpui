@@ -9,7 +9,7 @@ use crate::{
 use gpui::{CursorStyle, FocusHandle, Role, Toggled};
 use std::rc::Rc;
 
-type OnValueChange = Rc<dyn Fn(usize, &mut Window, &mut App)>;
+type OnChange = Rc<dyn Fn(usize, &mut Window, &mut App)>;
 
 /// A row of stars to rate something with. A new rating travels along it: each star it lights hops
 /// and fills in turn, and the chosen one lands last with a pop and sparks. Lowering it drains the
@@ -21,7 +21,7 @@ type OnValueChange = Rc<dyn Fn(usize, &mut Window, &mut App)>;
 /// # use beui::{prelude::*, star_rating::StarRating};
 /// StarRating::new("rating")
 ///     .default_value(3)
-///     .on_value_change(|stars, _, _| println!("{stars} stars"));
+///     .on_change(|stars, _, _| println!("{stars} stars"));
 /// ```
 #[derive(IntoElement)]
 pub struct StarRating {
@@ -32,10 +32,29 @@ pub struct StarRating {
     read_only: bool,
     disabled: bool,
     size: f32,
-    labels: (SharedString, SharedString),
+    labels: StarRatingLabels,
+    aria_label: Option<SharedString>,
     sound: bool,
-    on_value_change: Option<OnValueChange>,
+    on_change: Option<OnChange>,
     style: StyleRefinement,
+}
+
+/// What the parts of a [`StarRating`] are called for assistive technology.
+#[derive(Clone, Debug)]
+pub struct StarRatingLabels {
+    /// The row. [`StarRating::aria_label`] replaces it.
+    pub rating: SharedString,
+    /// A star. `{value}` is its number and `{max}` how many there are.
+    pub star: SharedString,
+}
+
+impl Default for StarRatingLabels {
+    fn default() -> Self {
+        Self {
+            rating: "Rating".into(),
+            star: "{value} of {max} stars".into(),
+        }
+    }
 }
 
 impl StarRating {
@@ -48,9 +67,10 @@ impl StarRating {
             read_only: false,
             disabled: false,
             size: 20.,
-            labels: ("Rating".into(), "{value} of {max} stars".into()),
+            labels: StarRatingLabels::default(),
+            aria_label: None,
             sound: false,
-            on_value_change: None,
+            on_change: None,
             style: StyleRefinement::default(),
         }
     }
@@ -68,11 +88,8 @@ impl StarRating {
     }
 
     /// Called with the new rating when a different star is picked.
-    pub fn on_value_change(
-        mut self,
-        handler: impl Fn(usize, &mut Window, &mut App) + 'static,
-    ) -> Self {
-        self.on_value_change = Some(Rc::new(handler));
+    pub fn on_change(mut self, handler: impl Fn(usize, &mut Window, &mut App) + 'static) -> Self {
+        self.on_change = Some(Rc::new(handler));
         self
     }
 
@@ -95,25 +112,26 @@ impl StarRating {
     }
 
     /// The size of a star in pixels, 20 by default.
-    pub fn size(mut self, size: f32) -> Self {
-        self.size = size;
+    pub fn size(mut self, size: impl Into<Pixels>) -> Self {
+        self.size = f32::from(size.into());
         self
     }
 
-    /// What assistive technology calls the row, and each star, where `{value}` and `{max}` are
-    /// replaced. "Rating" and "{value} of {max} stars" by default.
-    pub fn labels(
-        mut self,
-        rating: impl Into<SharedString>,
-        star: impl Into<SharedString>,
-    ) -> Self {
-        self.labels = (rating.into(), star.into());
+    /// Says what is rated, for assistive technology. "Rating" by default.
+    pub fn aria_label(mut self, label: impl Into<SharedString>) -> Self {
+        self.aria_label = Some(label.into());
+        self
+    }
+
+    /// Its words, for translation.
+    pub fn labels(mut self, labels: StarRatingLabels) -> Self {
+        self.labels = labels;
         self
     }
 
     /// Plays a select whose pitch rises with the rating.
-    pub fn sound(mut self) -> Self {
-        self.sound = true;
+    pub fn sound(mut self, sound: bool) -> Self {
+        self.sound = sound;
         self
     }
 }
@@ -268,7 +286,7 @@ impl RenderOnce for StarRating {
                 .collect();
 
             let (max, sound, controlled) = (self.max, self.sound, self.value.is_some());
-            let on_value_change = self.on_value_change;
+            let on_change = self.on_change;
             let chosen = state.clone();
             let select = Rc::new(move |next: usize, window: &mut Window, cx: &mut App| {
                 if !interactive {
@@ -300,9 +318,9 @@ impl RenderOnce for StarRating {
                     cx.notify();
                 });
                 if next != value
-                    && let Some(on_value_change) = &on_value_change
+                    && let Some(on_change) = &on_change
                 {
-                    on_value_change(next, window, cx);
+                    on_change(next, window, cx);
                 }
             });
 
@@ -335,7 +353,7 @@ impl RenderOnce for StarRating {
                         .and_then(|burst| sparks(burst, self.size, window, cx));
                     let focus = handles[star - 1].clone();
                     let ringed = focus_visible("ringed", &focus, window, cx) && !self.disabled;
-                    let label = (self.labels.1)
+                    let label = (self.labels.star)
                         .replace("{value}", &star.to_string())
                         .replace("{max}", &max.to_string());
                     let button = div()
@@ -407,7 +425,7 @@ impl RenderOnce for StarRating {
                 .flex_none()
                 .items_center()
                 .role(Role::RadioGroup)
-                .aria_label(self.labels.0)
+                .aria_label(self.aria_label.unwrap_or(self.labels.rating))
                 .aria(move |node| {
                     if self.disabled {
                         node.set_disabled();
@@ -651,7 +669,7 @@ mod tests {
         let cx = stage(cx, move || {
             let log = log.clone();
             let stars = StarRating::new("stars").default_value(2);
-            let stars = stars.on_value_change(move |value, _, _| log.borrow_mut().push(value));
+            let stars = stars.on_change(move |value, _, _| log.borrow_mut().push(value));
             div().flex().child(stars).into_any_element()
         });
         // Each is 24px wide.

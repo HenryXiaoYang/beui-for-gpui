@@ -197,6 +197,7 @@ pub fn story(window: &mut Window, cx: &mut App) -> AnyElement {
                         cx.notify();
                     })
                 });
+                Ok::<_, ()>(())
             })
         })
         .child(div().h(px(HEADER)))

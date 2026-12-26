@@ -15,25 +15,19 @@ struct Package {
 
 fn initial() -> Vec<FileUploadItem> {
     vec![
-        FileUploadItem {
-            mime: Some("application/zip".into()),
-            progress: 100.,
-            status: FileUploadStatus::Success,
-            ..FileUploadItem::new("brand-assets", "brand-assets.zip", 18_400_000)
-        },
-        FileUploadItem {
-            mime: Some("video/quicktime".into()),
-            progress: 58.,
-            status: FileUploadStatus::Uploading,
-            ..FileUploadItem::new("release-video", "release-cut.mov", 84_200_000)
-        },
-        FileUploadItem {
-            mime: Some("application/pdf".into()),
-            progress: 32.,
-            status: FileUploadStatus::Error,
-            error: Some("Connection lost".into()),
-            ..FileUploadItem::new("contracts", "vendor-contract.pdf", 2_800_000)
-        },
+        FileUploadItem::new("brand-assets", "brand-assets.zip", 18_400_000)
+            .mime("application/zip")
+            .progress(100.)
+            .status(FileUploadStatus::Success),
+        FileUploadItem::new("release-video", "release-cut.mov", 84_200_000)
+            .mime("video/quicktime")
+            .progress(58.)
+            .status(FileUploadStatus::Uploading),
+        FileUploadItem::new("contracts", "vendor-contract.pdf", 2_800_000)
+            .mime("application/pdf")
+            .progress(32.)
+            .status(FileUploadStatus::Error)
+            .error("Connection lost"),
     ]
 }
 
@@ -136,7 +130,7 @@ pub fn story(window: &mut Window, cx: &mut App) -> AnyElement {
     let upload = FileUpload::new("upload")
         .value(items)
         .variant(variant)
-        .on_value_change(move |items, _, cx| {
+        .on_change(move |items, _, cx| {
             changed.update(cx, |package, cx| {
                 package.items = items.to_vec();
                 cx.notify();

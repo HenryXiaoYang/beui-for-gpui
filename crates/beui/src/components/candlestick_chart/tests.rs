@@ -3,15 +3,8 @@ use gpui::{Context, Keystroke, Modifiers, Render, TestAppContext, VisualTestCont
 use std::{cell::RefCell, time::Duration};
 
 fn candle(id: usize, open: f64, close: f64) -> Candle {
-    Candle {
-        id: id.to_string().into(),
-        label: format!("#{id}").into(),
-        open,
-        high: open.max(close) + 1.,
-        low: open.min(close) - 1.,
-        close,
-        volume: 10. * id as f64,
-    }
+    let (high, low) = (open.max(close) + 1., open.min(close) - 1.);
+    Candle::new(id.to_string(), format!("#{id}"), [open, high, low, close]).volume(10. * id as f64)
 }
 
 #[test]
@@ -50,7 +43,7 @@ impl Render for Stage {
         let reported = self.reported.clone();
         let chart = CandlestickChart::new("chart", candles)
             .last_price(11.)
-            .on_active_id_change(move |id, _, _| {
+            .on_active_change(move |id, _, _| {
                 let id = id.map_or("none", |id| id.as_ref());
                 reported.borrow_mut().push(id.to_string());
             })

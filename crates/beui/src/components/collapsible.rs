@@ -12,7 +12,7 @@ type RenderTrigger = Box<dyn FnOnce(&CollapsibleState, &mut Window, &mut App) ->
 /// ```
 /// # use beui::{collapsible::*, prelude::*};
 /// Collapsible::new("details")
-///     .trigger(CollapsibleTrigger::new().label("More details").indicator())
+///     .trigger(CollapsibleTrigger::new().label("More details").indicator(true))
 ///     .content(CollapsibleContent::new().px_3().child(text("Hidden until you need it.")));
 /// ```
 #[derive(IntoElement)]
@@ -174,8 +174,9 @@ impl CollapsibleTrigger {
     }
 
     /// Ends the row with a chevron that turns over when the content opens.
-    pub fn indicator(self) -> Self {
-        self.indicator_icon(lucide::CHEVRON_DOWN)
+    pub fn indicator(mut self, indicator: bool) -> Self {
+        self.indicator = indicator.then_some(lucide::CHEVRON_DOWN);
+        self
     }
 
     /// Like [`indicator`](Self::indicator) with another icon.
@@ -426,7 +427,7 @@ mod tests {
                     }
                 })
                 .on_open_change(move |open, _, _| opened.borrow_mut().push(open.to_string()))
-                .trigger(CollapsibleTrigger::new().label("Details").indicator())
+                .trigger(CollapsibleTrigger::new().label("Details").indicator(true))
                 .content(CollapsibleContent::new().child(inside));
             let after = div().id("after").h(px(40.)).track_focus(&after);
             div().child(details).child(after).into_any_element()

@@ -32,6 +32,12 @@ pub struct CrashReveal {
     pub value: f64,
 }
 
+impl CrashReveal {
+    pub const fn new(round: u64, value: f64) -> Self {
+        Self { round, value }
+    }
+}
+
 /// What every design takes.
 struct Options {
     id: ElementId,

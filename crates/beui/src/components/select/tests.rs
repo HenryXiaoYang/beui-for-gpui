@@ -174,7 +174,7 @@ fn a_controlled_value_waits_for_its_owner(cx: &mut TestAppContext) {
     let cx = stage(
         |cx| {
             let value = cx.global::<Log>().value.clone();
-            select().value(value).into_any_element()
+            select().value(Some(value)).into_any_element()
         },
         cx,
     );

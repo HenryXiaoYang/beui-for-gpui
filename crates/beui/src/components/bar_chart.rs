@@ -53,7 +53,7 @@ pub enum BarChartSort {
 /// The chart's texts, for translation. Names in braces are filled in.
 #[derive(Clone, Debug, PartialEq)]
 pub struct BarChartLabels {
-    /// Names the chart when it has no [`label`](BarChart::label).
+    /// Names the chart when it has no [`aria_label`](BarChart::aria_label).
     pub label: SharedString,
     pub inspect: SharedString,
     pub chart: XYChartLabels,
@@ -80,7 +80,7 @@ type OnHiddenChange = Rc<dyn Fn(&[SharedString], &mut Window, &mut App)>;
 /// ```
 /// # use beui::{bar_chart::{BarChart, BarChartSeries}, prelude::*};
 /// let sales = BarChartSeries::new("sales", "Sales", rgb(0x2563eb), [12., 30., 24.]);
-/// BarChart::new("regions", [sales], ["Europe", "Asia", "Africa"]).label("Sales by region");
+/// BarChart::new("regions", [sales], ["Europe", "Asia", "Africa"]).aria_label("Sales by region");
 /// ```
 #[derive(IntoElement)]
 pub struct BarChart {
@@ -91,8 +91,8 @@ pub struct BarChart {
     orientation: BarChartOrientation,
     sort: BarChartSort,
     max: Option<f64>,
-    active_id: Option<Option<SharedString>>,
-    default_active_id: Option<SharedString>,
+    active: Option<Option<SharedString>>,
+    default_active: Option<SharedString>,
     on_active_change: Option<OnActiveChange>,
     hidden_series: Option<Vec<SharedString>>,
     default_hidden_series: Vec<SharedString>,
@@ -123,8 +123,8 @@ impl BarChart {
             orientation: BarChartOrientation::default(),
             sort: BarChartSort::default(),
             max: None,
-            active_id: None,
-            default_active_id: None,
+            active: None,
+            default_active: None,
             on_active_change: None,
             hidden_series: None,
             default_hidden_series: Vec::new(),
@@ -163,14 +163,14 @@ impl BarChart {
     }
 
     /// Makes the inspected category controlled.
-    pub fn active_id(mut self, id: Option<impl Into<SharedString>>) -> Self {
-        self.active_id = Some(id.map(Into::into));
+    pub fn active(mut self, id: Option<impl Into<SharedString>>) -> Self {
+        self.active = Some(id.map(Into::into));
         self
     }
 
     /// The category that is inspected at first.
-    pub fn default_active_id(mut self, id: impl Into<SharedString>) -> Self {
-        self.default_active_id = Some(id.into());
+    pub fn default_active(mut self, id: impl Into<SharedString>) -> Self {
+        self.default_active = Some(id.into());
         self
     }
 
@@ -229,7 +229,7 @@ impl BarChart {
     }
 
     /// Names the chart for assistive technology.
-    pub fn label(mut self, label: impl Into<SharedString>) -> Self {
+    pub fn aria_label(mut self, label: impl Into<SharedString>) -> Self {
         self.label = Some(label.into());
         self
     }
@@ -320,8 +320,8 @@ impl RenderOnce for BarChart {
             let series = use_series(input, window, cx);
             let inspection = use_inspection(
                 &series.table.categories,
-                self.active_id,
-                self.default_active_id,
+                self.active,
+                self.default_active,
                 self.on_active_change,
                 window,
                 cx,

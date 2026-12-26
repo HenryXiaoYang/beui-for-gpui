@@ -62,7 +62,7 @@ type Content<T> = Box<dyn Fn(&SortableItems<T>, &mut Window, &mut App) -> AnyEle
 /// # fn render(tasks: Vec<Task>) -> impl IntoElement {
 /// SortableList::new("tasks", |task: &Task| task.id, |task| task.title)
 ///     .default_items(tasks)
-///     .label("Priorities")
+///     .aria_label("Priorities")
 ///     .render_item(|task, _, _, _| text(task.title))
 ///     .on_items_change(|tasks, _, _| println!("{} is first", tasks[0].title))
 /// # }
@@ -175,7 +175,7 @@ impl<T: Clone + 'static> SortableList<T> {
     }
 
     /// Names the list for assistive technology.
-    pub fn label(mut self, label: impl Into<SharedString>) -> Self {
+    pub fn aria_label(mut self, label: impl Into<SharedString>) -> Self {
         self.label = Some(label.into());
         self
     }

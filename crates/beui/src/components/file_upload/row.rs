@@ -290,8 +290,8 @@ fn audio(
     let theme = *cx.theme();
     let reduce = motion::reduced_motion(cx);
     let labels = list.read(cx).labels();
-    let progress = match item.duration > 0. {
-        true => (item.current_time / item.duration).clamp(0., 1.),
+    let progress = match item.duration > Duration::ZERO {
+        true => item.current_time.div_duration_f32(item.duration).min(1.),
         false => 0.,
     };
     let time = |id: &'static str, seconds: f32| {
@@ -362,7 +362,7 @@ fn audio(
         .min_w_0()
         .items_center()
         .gap_3()
-        .child(time("now", item.current_time))
+        .child(time("now", item.current_time.as_secs_f32()))
         .child(
             div()
                 .flex_1()
@@ -371,7 +371,7 @@ fn audio(
                 .overflow_hidden()
                 .child(wave.size_full()),
         )
-        .child(time("length", item.duration).text_right())
+        .child(time("length", item.duration.as_secs_f32()).text_right())
         .child(button)
 }
 

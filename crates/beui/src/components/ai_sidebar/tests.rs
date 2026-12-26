@@ -418,7 +418,10 @@ fn it_hides_in_a_sidebar_that_is_folded_and_remembers(cx: &mut TestAppContext) {
 #[gpui::test]
 fn an_app_that_keeps_the_tree_sees_moves_on_top_of_it(cx: &mut TestAppContext) {
     // This one never takes them over.
-    let cx = stage(|sidebar| sidebar.items(items()).active(None), cx);
+    let cx = stage(
+        |sidebar| sidebar.items(items()).active(None::<SharedString>),
+        cx,
+    );
     keys(cx, "tab down alt-shift-down alt-shift-down");
     assert_eq!(
         log(cx, |log| log.items.clone()),

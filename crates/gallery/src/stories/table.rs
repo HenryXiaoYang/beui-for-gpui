@@ -114,7 +114,7 @@ pub fn story(window: &mut Window, cx: &mut App) -> AnyElement {
             Table::new("people", rows)
                 .column(
                     TableColumn::new("name", "Name")
-                        .sortable()
+                        .sortable(true)
                         .sort_by(|p: &Person| p.name.clone())
                         .cell(|p, _, _| {
                             div()
@@ -126,7 +126,7 @@ pub fn story(window: &mut Window, cx: &mut App) -> AnyElement {
                 .column(TableColumn::new("email", "Email").text(|p: &Person| p.email.clone()))
                 .column(
                     TableColumn::new("role", "Role")
-                        .sortable()
+                        .sortable(true)
                         .width(px(120.))
                         .text(|p: &Person| p.role),
                 )
@@ -137,7 +137,7 @@ pub fn story(window: &mut Window, cx: &mut App) -> AnyElement {
                 )
                 .column(
                     TableColumn::new("mrr", "MRR")
-                        .sortable()
+                        .sortable(true)
                         .align(TextAlign::Right)
                         .width(px(110.))
                         .sort_by(|p: &Person| p.mrr)
@@ -148,10 +148,10 @@ pub fn story(window: &mut Window, cx: &mut App) -> AnyElement {
                         }),
                 )
                 .row_id(|p, _| p.id.to_string())
-                .selectable()
-                .resizable()
-                .reorderable()
-                .selected(ids)
+                .selectable(true)
+                .resizable(true)
+                .reorderable(true)
+                .selection(ids)
                 .on_selection_change(move |ids, _, cx| {
                     selected.update(cx, |selected, cx| {
                         *selected = ids.clone();

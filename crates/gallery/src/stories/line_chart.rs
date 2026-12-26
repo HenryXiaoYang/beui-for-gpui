@@ -143,7 +143,7 @@ pub fn story(window: &mut Window, cx: &mut App) -> AnyElement {
                     LineChartVariant::Line
                 })
                 .loading(loading)
-                .label("Illustrative monthly revenue")
+                .aria_label("Illustrative monthly revenue")
                 .format_value(|value| format!("${}K", to_fixed(value, 1)))
                 .format_tick(|value| match value {
                     0. => "$0".to_owned(),

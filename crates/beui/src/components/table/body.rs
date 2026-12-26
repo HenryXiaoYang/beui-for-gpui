@@ -484,7 +484,7 @@ pub(super) fn select<T: 'static>(
     window: &mut Window,
     cx: &mut App,
 ) {
-    if table.selected.is_none() {
+    if table.selection.is_none() {
         state.update(cx, |state, cx| {
             state.selected = ids.clone();
             cx.notify();

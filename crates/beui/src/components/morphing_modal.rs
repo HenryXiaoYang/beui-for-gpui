@@ -41,7 +41,7 @@ type Content = Rc<dyn Fn(&SharedString, &mut Window, &mut App) -> AnyElement>;
 ///     "options" => text("Options").into_any_element(),
 ///     _ => text("Private key").into_any_element(),
 /// })
-/// .view_id(view.read(cx).clone())
+/// .view(view.read(cx).clone())
 /// .on_close(move |_, cx| {
 ///     view.update(cx, |view, cx| {
 ///         *view = None;
@@ -80,7 +80,7 @@ impl MorphingModal {
     }
 
     /// Which view to show. The modal is closed while this is `None`, as it is by default.
-    pub fn view_id(mut self, view: Option<impl Into<SharedString>>) -> Self {
+    pub fn view(mut self, view: Option<impl Into<SharedString>>) -> Self {
         self.view = view.map(Into::into);
         self
     }

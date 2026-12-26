@@ -17,7 +17,7 @@ type OnCopy = Rc<dyn Fn(&SharedString, &mut Window, &mut App)>;
 ///
 /// ```
 /// # use beui::{copy_button::CopyButton, prelude::*};
-/// CopyButton::new("copy", "cargo add beui").show_label();
+/// CopyButton::new("copy", "cargo add beui").show_label(true);
 /// ```
 #[derive(IntoElement)]
 pub struct CopyButton {
@@ -85,8 +85,8 @@ impl CopyButton {
     }
 
     /// Shows Copy and Copied next to the icon.
-    pub fn show_label(mut self) -> Self {
-        self.show_label = true;
+    pub fn show_label(mut self, show_label: bool) -> Self {
+        self.show_label = show_label;
         self
     }
 }

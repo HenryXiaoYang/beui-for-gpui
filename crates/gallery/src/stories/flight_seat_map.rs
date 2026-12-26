@@ -31,6 +31,6 @@ pub fn story(window: &mut Window, cx: &mut App) -> AnyElement {
                 cx.notify();
             })
         })
-        .sound();
+        .sound(true);
     div().w_full().max_w(px(896.)).child(map).into_any_element()
 }

@@ -2,6 +2,7 @@
 
 use super::{Model, model::Column};
 use crate::{format::to_fixed, number::NumberTicker, prelude::*};
+use std::time::Duration;
 
 /// The line height of 11px text in `text-xs`, which sets it as a ratio.
 const LINE: f32 = 11. * 4. / 3.;
@@ -29,8 +30,8 @@ pub(super) fn content(model: &Model, column: &Column) -> impl IntoElement + use<
                 // As the owner writes it, with its fractions and units.
                 .format(move |_| written)
                 .start_on_view(false)
-                .duration(0.2)
-                .stagger(0.)
+                .duration(Duration::from_millis(200))
+                .stagger(Duration::ZERO)
         };
         Row {
             id: series.id.clone(),

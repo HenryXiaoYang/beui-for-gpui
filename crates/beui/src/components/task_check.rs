@@ -7,7 +7,7 @@ use crate::{
 };
 use gpui::{Bounds, ClickEvent, ContentMask, CursorStyle, FocusHandle, KeyboardButton, Role};
 
-type OnChange = Box<dyn Fn(&bool, &mut Window, &mut App)>;
+type OnChange = Box<dyn Fn(bool, &mut Window, &mut App)>;
 
 const CHECK: &str = "M6 12.5l4 4L18 8";
 // Checking runs as one beat: the fill pops in from the center, the mark springs in as it draws, a
@@ -80,7 +80,7 @@ impl TaskCheck {
     }
 
     /// Called with the new state when it is toggled, controlled or not.
-    pub fn on_change(mut self, handler: impl Fn(&bool, &mut Window, &mut App) + 'static) -> Self {
+    pub fn on_change(mut self, handler: impl Fn(bool, &mut Window, &mut App) + 'static) -> Self {
         self.on_change = Some(Box::new(handler));
         self
     }
@@ -104,8 +104,8 @@ impl TaskCheck {
     }
 
     /// Plays a check on done and a light tap on undo.
-    pub fn sound(mut self) -> Self {
-        self.sound = true;
+    pub fn sound(mut self, sound: bool) -> Self {
+        self.sound = sound;
         self
     }
 
@@ -256,7 +256,7 @@ impl RenderOnce for TaskCheck {
                             own.write(cx, next);
                         }
                         if let Some(on_change) = &self.on_change {
-                            on_change(&next, window, cx);
+                            on_change(next, window, cx);
                         }
                     }),
             )

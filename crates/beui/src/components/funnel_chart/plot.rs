@@ -14,6 +14,7 @@ use crate::{
     vector::{Placement, SvgPath, drawing},
 };
 use gpui::{CursorStyle, Role, Size};
+use std::time::Duration;
 
 const COLORS: [u32; 5] = [0x1d4ed8, 0x0285f7, 0x0ea5e9, 0x06b6d4, 0x14b8a6];
 
@@ -264,7 +265,7 @@ fn content(
             NumberTicker::new("value", row.stage.value)
                 .format(move |_| value)
                 .suffix(format!(" {}", model.unit))
-                .duration(0.35)
+                .duration(Duration::from_millis(350))
                 .start_on_view(false)
                 .mono(),
         )

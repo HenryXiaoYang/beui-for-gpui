@@ -90,8 +90,8 @@ impl LineChartPlot {
     }
 
     /// How thick the lines are, 2px by default.
-    pub fn stroke_width(mut self, width: f32) -> Self {
-        self.stroke_width = width;
+    pub fn stroke_width(mut self, width: impl Into<Pixels>) -> Self {
+        self.stroke_width = f32::from(width.into());
         self
     }
 

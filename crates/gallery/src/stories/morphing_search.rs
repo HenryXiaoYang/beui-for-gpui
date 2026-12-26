@@ -45,7 +45,7 @@ pub fn story(_: &mut Window, _: &mut App) -> AnyElement {
                 .items(items())
                 .placeholder("Find components")
                 .shortcut("")
-                .icon_only(),
+                .icon_only(true),
         )
         .into_any_element()
 }

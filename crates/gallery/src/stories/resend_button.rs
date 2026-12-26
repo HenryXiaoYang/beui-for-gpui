@@ -55,14 +55,14 @@ pub fn story(window: &mut Window, cx: &mut App) -> AnyElement {
     let button = ResendButton::new("resend")
         .track_focus(&focus)
         .handle(&state.read(cx).button)
-        .sound()
+        .sound(true)
         .seconds(5)
         .on_resend(|_, cx| {
             let sending = cx.background_executor().timer(Duration::from_millis(700));
-            Some(cx.background_spawn(async move {
+            cx.background_spawn(async move {
                 sending.await;
-                Ok(())
-            }))
+                Ok::<_, ()>(())
+            })
         });
     let preview = div()
         .id("stage")

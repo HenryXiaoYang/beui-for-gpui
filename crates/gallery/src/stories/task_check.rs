@@ -49,12 +49,12 @@ pub fn story(window: &mut Window, cx: &mut App) -> AnyElement {
     let rows = TASKS.into_iter().enumerate().map(|(index, task)| {
         let tasks = tasks.clone();
         TaskCheck::new(task)
-            .sound()
+            .sound(true)
             .checked(done[index])
             .label(task)
             .on_change(move |value, _, cx| {
                 tasks.update(cx, |tasks, cx| {
-                    tasks.done[index] = *value;
+                    tasks.done[index] = value;
                     cx.notify();
                 })
             })

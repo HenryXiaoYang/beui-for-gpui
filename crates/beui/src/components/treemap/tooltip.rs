@@ -2,6 +2,7 @@
 
 use super::{Model, TreemapItem};
 use crate::{number::NumberTicker, overlay::Side, prelude::*, tooltip::Tooltip};
+use std::time::Duration;
 
 type Content = Box<dyn FnOnce(&TreemapItem, &mut Window, &mut App) -> AnyElement>;
 
@@ -75,7 +76,7 @@ impl RenderOnce for TreemapTooltip {
         let inspection = model.inspection.clone();
         let mut tooltip = Tooltip::new("tooltip")
             .side(self.side)
-            .follow_cursor()
+            .follow_cursor(true)
             .anchor_point(x, y)
             .open(model.inspection.open && active.is_some())
             .on_open_change(move |open, _, cx| inspection.set_open(open, cx))
@@ -101,8 +102,8 @@ fn default_content(model: &Model, item: &TreemapItem, cx: &App) -> AnyElement {
         NumberTicker::new(id, value)
             .format(move |_| written)
             .start_on_view(false)
-            .duration(0.2)
-            .stagger(0.)
+            .duration(Duration::from_millis(200))
+            .stagger(Duration::ZERO)
     };
     let share = format!("{}%", item.percent());
     div()

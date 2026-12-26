@@ -72,8 +72,8 @@ fn pages_change_by_pointer_and_keyboard(cx: &mut TestAppContext) {
     let cx = stage(
         || {
             Pagination::new("pages", 20)
-                .default_page(6)
-                .on_page_change(|page, _, cx| log(cx, page))
+                .default_value(6)
+                .on_change(|page, _, cx| log(cx, page))
                 .into_any_element()
         },
         cx,
@@ -109,8 +109,8 @@ fn odd_totals_are_fine(cx: &mut TestAppContext) {
         || {
             div()
                 .child(Pagination::new("none", 0))
-                .child(Pagination::new("beyond", 3).page(9))
-                .child(Pagination::new("many", 123_456).default_page(99_999))
+                .child(Pagination::new("beyond", 3).value(9))
+                .child(Pagination::new("many", 123_456).default_value(99_999))
                 .into_any_element()
         },
         cx,
@@ -148,8 +148,8 @@ fn the_focus_goes_on_from_an_arrow_that_has_no_further_page(cx: &mut TestAppCont
     let cx = stage(
         || {
             Pagination::new("pages", 3)
-                .default_page(2)
-                .on_page_change(|page, _, cx| log(cx, page))
+                .default_value(2)
+                .on_change(|page, _, cx| log(cx, page))
                 .into_any_element()
         },
         cx,

@@ -197,7 +197,7 @@ type OnExpandedChange = Rc<dyn Fn(bool, &mut Window, &mut App)>;
 /// ```
 /// # use beui::{avatar_group::{AvatarGroup, AvatarGroupMember}, prelude::*};
 /// let members = ["Maya Chen", "Leo Hart"].map(|name| AvatarGroupMember::new(name, name));
-/// AvatarGroup::new("members", members).max(4).label("Project members");
+/// AvatarGroup::new("members", members).max(4).aria_label("Project members");
 /// ```
 #[derive(IntoElement)]
 pub struct AvatarGroup {
@@ -266,7 +266,7 @@ impl AvatarGroup {
     }
 
     /// Names the group, such as "Project members".
-    pub fn label(mut self, label: impl Into<SharedString>) -> Self {
+    pub fn aria_label(mut self, label: impl Into<SharedString>) -> Self {
         self.label = Some(label.into());
         self
     }

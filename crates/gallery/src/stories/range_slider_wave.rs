@@ -26,9 +26,9 @@ pub fn story(window: &mut Window, cx: &mut App) -> AnyElement {
         )
         .child(
             WaveSlider::new("slider")
-                .sound()
+                .sound(true)
                 .value(current)
-                .on_change(move |next, _, cx| value.write(cx, *next))
+                .on_change(move |next, _, cx| value.write(cx, next))
                 .aria_label("Gain"),
         );
     // What the preview doesn't show.

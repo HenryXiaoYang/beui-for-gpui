@@ -195,7 +195,7 @@ pub fn story(window: &mut Window, cx: &mut App) -> AnyElement {
                     Switch::new("editable")
                         .checked(editable)
                         .on_change(move |on, _, cx| {
-                            change(&toggle, cx, |sheet| sheet.editable = *on)
+                            change(&toggle, cx, |sheet| sheet.editable = on)
                         })
                         .label("Editable"),
                 ),

@@ -45,7 +45,7 @@ impl Render for Stage {
             )
             .child(DonutChartLegend::new());
         if self.controlled {
-            chart = chart.active_id(None::<SharedString>);
+            chart = chart.active(None::<SharedString>);
         }
         let page = div().size_full().child(div().w(px(400.)).child(chart));
         crate::interaction::browser_focus(page, window, cx)

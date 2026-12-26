@@ -4,7 +4,7 @@ use gpui::TestAppContext;
 
 fn game() -> SlideGame {
     SlideGame::new("slide")
-        .duration(1.)
+        .duration(Duration::from_secs(1))
         .on_result(|result, target, bet, _, cx| log(cx, format!("{result} {target} {bet}")))
         .on_bet_change(|bet, _, cx| log(cx, format!("bet {bet}")))
 }

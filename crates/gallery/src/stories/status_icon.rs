@@ -39,7 +39,7 @@ pub fn story(window: &mut Window, cx: &mut App) -> AnyElement {
         .pr_4()
         .pl_2p5()
         .type_sm()
-        .child(StatusIcon::new("icon", status).decorative())
+        .child(StatusIcon::new("icon", status).decorative(true))
         .child(ActionSwapText::new("text", text, text).roll());
     // The row's paddings, icon and gap.
     let width = px(56.) + text_width(text, window);

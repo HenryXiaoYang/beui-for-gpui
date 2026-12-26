@@ -85,7 +85,7 @@ pub fn story(window: &mut Window, cx: &mut App) -> AnyElement {
                 cx.notify();
             })
         })
-        .active_id(active.read(cx).clone())
+        .active(Some(active.read(cx).clone()))
         .on_action(move |id, _, cx| {
             on_action.update(cx, |active, cx| {
                 *active = id.clone();

@@ -102,25 +102,25 @@ impl ScrollProgress {
     }
 
     /// The bar's thickness, 2px by default.
-    pub fn height(mut self, pixels: f32) -> Self {
+    pub fn height(mut self, pixels: impl Into<Pixels>) -> Self {
         if let Shape::Bar { height, .. } = &mut self.shape {
-            *height = pixels;
+            *height = f32::from(pixels.into());
         }
         self
     }
 
     /// The ring's diameter.
-    pub fn size(mut self, pixels: f32) -> Self {
+    pub fn size(mut self, pixels: impl Into<Pixels>) -> Self {
         if let Shape::Circle { size, .. } = &mut self.shape {
-            *size = pixels;
+            *size = f32::from(pixels.into());
         }
         self
     }
 
     /// How wide the ring's line is.
-    pub fn thickness(mut self, pixels: f32) -> Self {
+    pub fn thickness(mut self, pixels: impl Into<Pixels>) -> Self {
         if let Shape::Circle { thickness, .. } = &mut self.shape {
-            *thickness = pixels;
+            *thickness = f32::from(pixels.into());
         }
         self
     }

@@ -11,6 +11,6 @@ pub fn story(window: &mut Window, cx: &mut App) -> AnyElement {
         handle.press(window, cx);
     }
     stage
-        .child(RefreshButton::new("refresh").sound().handle(&handle))
+        .child(RefreshButton::new("refresh").sound(true).handle(&handle))
         .into_any_element()
 }

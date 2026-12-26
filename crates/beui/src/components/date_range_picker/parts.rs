@@ -181,7 +181,10 @@ impl RenderOnce for DateRangePickerSummary {
         let labels = &self.picker.picker.labels;
         let value = self.picker.value();
         let single = self.picker.picker.rules.single;
-        let side = |name: &SharedString, date: Option<jiff::civil::Date>, muted: bool| {
+        let side = |id: &'static str,
+                    name: &SharedString,
+                    date: Option<jiff::civil::Date>,
+                    muted: bool| {
             let written = match date {
                 Some(date) => self.picker.format(date, DateStyle::Short),
                 None => labels.select_date.clone(),
@@ -195,22 +198,14 @@ impl RenderOnce for DateRangePickerSummary {
                         .type_ratio(11.)
                         .medium()
                         .text_color(theme.muted_foreground)
-                        .child(
-                            text(name.to_uppercase())
-                                .tracking(tracking::WIDER)
-                                .id(name.clone()),
-                        ),
+                        .child(text(name.to_uppercase()).tracking(tracking::WIDER).id(id)),
                 )
                 .child(
                     div()
                         .type_sm()
                         .medium()
                         .when(muted, |this| this.text_color(theme.muted_foreground))
-                        .child(
-                            text(written)
-                                .tabular()
-                                .id(SharedString::from(format!("{name}-date"))),
-                        ),
+                        .child(text(written).tabular().id((id, 1usize))),
                 )
         };
         let from = value.map(|value| value.from);
@@ -231,7 +226,7 @@ impl RenderOnce for DateRangePickerSummary {
             .bg(alpha(theme.muted, 0.3))
             .px_3p5()
             .py_2()
-            .child(side(first, from, false))
+            .child(side("from", first, from, false))
             .when(!single, |this| {
                 this.child(
                     div()
@@ -239,7 +234,7 @@ impl RenderOnce for DateRangePickerSummary {
                         .text_color(alpha(theme.muted_foreground, 0.6))
                         .child(lucide::ARROW_RIGHT.px(14.)),
                 )
-                .child(side(&labels.end_date, to, to.is_none()))
+                .child(side("to", &labels.end_date, to, to.is_none()))
             });
         summary.style().refine(&self.style);
         summary

@@ -6,6 +6,7 @@ use beui::{
     },
     prelude::*,
 };
+use std::time::Duration;
 
 pub fn story(window: &mut Window, cx: &mut App) -> AnyElement {
     let times = [850, 1900, 2950, 4000, 4900];
@@ -16,7 +17,7 @@ pub fn story(window: &mut Window, cx: &mut App) -> AnyElement {
         AgentStepStatus::Complete
     };
     let mut activity = activity
-        .duration(5.1)
+        .duration(Duration::from_millis(5100))
         .item(AgentActivityStep::new("brief", "Reading the launch brief").status(brief));
     if step >= 1 {
         let mut search =

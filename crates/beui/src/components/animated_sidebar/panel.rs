@@ -179,8 +179,12 @@ impl AnimatedSidebar {
         let shown = animated("shown", if gone { 0. } else { 1. }, slide, window, cx);
         let hidden = gone && shown == 0. && width == px(0.);
 
-        let height = window.viewport_size().height;
         let floats = self.variant != SidebarVariant::Sidebar;
+        let height: gpui::Length = if shared.fills {
+            gpui::relative(1.).into()
+        } else {
+            (window.viewport_size().height - px(if floats { 16. } else { 0. })).into()
+        };
         let radius = px(16.);
         let mut panel = div()
             .id("panel")
@@ -196,8 +200,8 @@ impl AnimatedSidebar {
             .map(|this| match self.variant {
                 SidebarVariant::Sidebar if right => this.border_l_1(),
                 SidebarVariant::Sidebar => this.border_r_1(),
-                SidebarVariant::Floating => this.h(height - px(16.)).rounded(radius).border_1(),
-                SidebarVariant::Inset => this.h(height - px(16.)).rounded(radius),
+                SidebarVariant::Floating => this.rounded(radius).border_1(),
+                SidebarVariant::Inset => this.rounded(radius),
             });
         if let Some(restyle) = self.panel_style {
             let style = restyle(StyleRefinement::default());
@@ -297,6 +301,7 @@ impl AnimatedSidebar {
                 self.aria_label
                     .unwrap_or_else(|| shared.labels.label.clone()),
             )
+            .aria(|node| node.set_modal())
             .child(box_shadow(
                 px(0.),
                 [shadow(0., 25., 50., -12., alpha(gpui::black(), 0.25))],

@@ -11,7 +11,7 @@ use crate::{
 use crowd::{Crowd, Point, Push};
 use gpui::{Bounds, Font, HoverListenerMode, Role};
 use ink::Ink;
-use std::rc::Rc;
+use std::{rc::Rc, time::Duration};
 
 /// An icon made of SVG path data.
 ///
@@ -165,27 +165,27 @@ impl ParticleMorph {
 
     /// Distance between dots in pixels, 4 by default and at least 2. Less is sharper and takes
     /// more dots, of which there are never more than 5,000.
-    pub fn gap(mut self, gap: f32) -> Self {
-        self.gap = gap;
+    pub fn gap(mut self, gap: impl Into<Pixels>) -> Self {
+        self.gap = f32::from(gap.into());
         self
     }
 
     /// Diameter of a dot in pixels. Three quarters of the [`gap`](Self::gap) by default.
-    pub fn dot_size(mut self, size: f32) -> Self {
-        self.dot_size = Some(size);
+    pub fn dot_size(mut self, size: impl Into<Pixels>) -> Self {
+        self.dot_size = Some(f32::from(size.into()));
         self
     }
 
-    /// Rough length of a morph in seconds. 0.9 by default.
-    pub fn duration(mut self, seconds: f32) -> Self {
-        self.duration = seconds;
+    /// About how long a morph takes: 0.9 seconds by default.
+    pub fn duration(mut self, duration: Duration) -> Self {
+        self.duration = duration.as_secs_f32();
         self
     }
 
     /// How far around the pointer dots are pushed away, in pixels. 48 by default, and 0 turns it
     /// off.
-    pub fn scatter_radius(mut self, radius: f32) -> Self {
-        self.scatter_radius = radius;
+    pub fn scatter_radius(mut self, radius: impl Into<Pixels>) -> Self {
+        self.scatter_radius = f32::from(radius.into());
         self
     }
 

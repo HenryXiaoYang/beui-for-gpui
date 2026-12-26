@@ -2,7 +2,7 @@
 
 use crate::{Transform, prelude::*};
 use gpui::Length;
-use std::rc::Rc;
+use std::{rc::Rc, time::Duration};
 
 /// The order of the flaps on every tile, like the drum of a real board.
 pub const SPLIT_FLAP_CHARACTERS: &str = " ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789:.,-/!?&'+";
@@ -99,27 +99,27 @@ impl SplitFlap {
         self
     }
 
-    /// Seconds for one flap to fall. 0.08 by default.
-    pub fn flip_duration(mut self, seconds: f32) -> Self {
-        self.flip_duration = seconds;
+    /// How long one flap takes to fall: 80ms by default.
+    pub fn flip_duration(mut self, flip_duration: Duration) -> Self {
+        self.flip_duration = flip_duration.as_secs_f32();
         self
     }
 
-    /// Seconds between the starts of neighbouring tiles. 0.03 by default.
-    pub fn stagger(mut self, seconds: f32) -> Self {
-        self.stagger = seconds;
+    /// Time between the starts of neighbouring tiles. 30ms by default.
+    pub fn stagger(mut self, stagger: Duration) -> Self {
+        self.stagger = stagger.as_secs_f32();
         self
     }
 
-    /// Seconds before the first tile starts, to cascade several rows.
-    pub fn delay(mut self, seconds: f32) -> Self {
-        self.delay = seconds;
+    /// Time before the first tile starts, to cascade several rows.
+    pub fn delay(mut self, delay: Duration) -> Self {
+        self.delay = delay.as_secs_f32();
         self
     }
 
     /// Plays a soft click as flaps land.
-    pub fn sound(mut self) -> Self {
-        self.sound = true;
+    pub fn sound(mut self, sound: bool) -> Self {
+        self.sound = sound;
         self
     }
 
@@ -130,7 +130,7 @@ impl SplitFlap {
     }
 
     /// Changes every tile's size, background, text color or corners.
-    pub fn tile(mut self, style: impl FnOnce(StyleRefinement) -> StyleRefinement) -> Self {
+    pub fn tile_style(mut self, style: impl FnOnce(StyleRefinement) -> StyleRefinement) -> Self {
         self.tile_style = style(self.tile_style);
         self
     }

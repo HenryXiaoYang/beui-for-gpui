@@ -6,6 +6,7 @@ use crate::{
     text_animation::{TextReveal, TextRevealSplit},
 };
 use gpui::{Role, white};
+use std::time::Duration;
 
 page! {
     /// A 404 page as a terminal that types what went wrong.
@@ -39,8 +40,8 @@ impl RenderOnce for NotFoundTerminal {
             let line = |id: &'static str, line: SharedString, stagger, delay| {
                 TextReveal::new(id, line)
                     .split(TextRevealSplit::Char)
-                    .stagger(stagger)
-                    .delay(delay)
+                    .stagger(Duration::from_millis(stagger))
+                    .delay(Duration::from_millis(delay))
                     .blur(6.)
                     .y_offset(px(0.))
                     .spring(TYPING)
@@ -72,15 +73,15 @@ impl RenderOnce for NotFoundTerminal {
                 .mono()
                 .type_px(SIZE, LINE)
                 .text_color(bright)
-                .child(line("command", "$ cd /page".into(), 0.018, 0.).h(px(LINE)))
-                .child(line("error", error, 0.012, 0.45).text_color(rgb(0xff5f57)))
+                .child(line("command", "$ cd /page".into(), 18, 0).h(px(LINE)))
+                .child(line("error", error, 12, 450).text_color(rgb(0xff5f57)))
                 .child(
                     div()
                         .flex()
                         .items_center()
                         .h(px(LINE))
                         .child(
-                            line("status", format!("$ status {code}").into(), 0.018, 1.1)
+                            line("status", format!("$ status {code}").into(), 18, 1100)
                                 .role(Role::Heading),
                         )
                         .child(caret(bright, window, cx)),

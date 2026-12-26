@@ -70,7 +70,7 @@ pub fn story(window: &mut Window, cx: &mut App) -> AnyElement {
     });
     let picker = ReactionPicker::new("react")
         .handle(&state.read(cx).picker)
-        .sound()
+        .sound(true)
         .count(24);
     // The tray is part of the stage in the DOM, but not under it here.
     let watch = gpui::canvas(

@@ -96,14 +96,19 @@ impl ApprovalQuestion {
         self
     }
 
+    /// One of the [`options`](Self::options).
+    pub fn option(self, option: ApprovalOption) -> Self {
+        self.options([option])
+    }
+
     pub fn options(mut self, options: impl IntoIterator<Item = ApprovalOption>) -> Self {
-        self.options = options.into_iter().collect();
+        self.options.extend(options);
         self
     }
 
     /// Takes any number of options, shown as checkboxes, instead of one.
-    pub fn multiple(mut self) -> Self {
-        self.multiple = true;
+    pub fn multiple(mut self, multiple: bool) -> Self {
+        self.multiple = multiple;
         self
     }
 
@@ -114,8 +119,8 @@ impl ApprovalQuestion {
     }
 
     /// Adds a text field for an answer in the reader's own words.
-    pub fn allow_custom(mut self) -> Self {
-        self.custom = true;
+    pub fn allow_custom(mut self, custom: bool) -> Self {
+        self.custom = custom;
         self
     }
 
@@ -136,6 +141,20 @@ pub struct ApprovalAnswer {
 }
 
 impl ApprovalAnswer {
+    /// The values of the picked options.
+    pub fn new(selected: impl IntoIterator<Item = impl Into<SharedString>>) -> Self {
+        Self {
+            selected: selected.into_iter().map(Into::into).collect(),
+            custom: SharedString::default(),
+        }
+    }
+
+    /// Adds what was typed.
+    pub fn custom(mut self, text: impl Into<SharedString>) -> Self {
+        self.custom = text.into();
+        self
+    }
+
     fn given(&self) -> bool {
         !self.selected.is_empty() || !self.custom.trim().is_empty()
     }
@@ -234,7 +253,7 @@ type OnStep = Rc<dyn Fn(usize, &mut Window, &mut App)>;
 ///     .questions([
 ///         ApprovalQuestion::new("size", "How large should it be?")
 ///             .options([ApprovalOption::new("s", "Small"), ApprovalOption::new("l", "Large")]),
-///         ApprovalQuestion::new("notes", "Anything else?").allow_custom(),
+///         ApprovalQuestion::new("notes", "Anything else?").allow_custom(true),
 ///     ])
 ///     .on_submit(|answers, _, _| println!("{:?}", answers["size"].selected));
 /// ```
@@ -300,10 +319,15 @@ impl ApprovalCard {
         self
     }
 
+    /// One of the [`questions`](Self::questions).
+    pub fn question(self, question: ApprovalQuestion) -> Self {
+        self.questions([question])
+    }
+
     /// Questions to answer, in place of the buttons to approve and reject. Their ids must be
     /// unique.
     pub fn questions(mut self, questions: impl IntoIterator<Item = ApprovalQuestion>) -> Self {
-        self.questions = questions.into_iter().collect();
+        self.questions.extend(questions);
         self
     }
 

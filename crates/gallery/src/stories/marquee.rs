@@ -2,6 +2,7 @@ use beui::{
     marquee::{Marquee, MarqueeDirection},
     prelude::*,
 };
+use std::time::Duration;
 
 const LOGOS: [&str; 8] = [
     "Vercel", "Linear", "Stripe", "Figma", "GitHub", "Notion", "Loom", "Raycast",
@@ -31,9 +32,15 @@ fn tiles(id: &'static str, direction: MarqueeDirection) -> Marquee {
 }
 
 pub fn story(_: &mut Window, _: &mut App) -> AnyElement {
-    let right = tiles("right", MarqueeDirection::Right).speed(20.).gap(8.);
-    let up = tiles("up", MarqueeDirection::Up).speed(10.).h_32();
-    let down = tiles("down", MarqueeDirection::Down).speed(10.).h_32();
+    let right = tiles("right", MarqueeDirection::Right)
+        .duration(Duration::from_secs(20))
+        .gap(8.);
+    let up = tiles("up", MarqueeDirection::Up)
+        .duration(Duration::from_secs(10))
+        .h_32();
+    let down = tiles("down", MarqueeDirection::Down)
+        .duration(Duration::from_secs(10))
+        .h_32();
     let at = |top: f32, left: f32, width: f32, marquee: Marquee| {
         let place = div().absolute().top(px(top)).left(px(left)).w(px(width));
         place.child(marquee)
@@ -48,7 +55,7 @@ pub fn story(_: &mut Window, _: &mut App) -> AnyElement {
         .child(
             Marquee::new("marquee")
                 .w_full()
-                .speed(25.)
+                .duration(Duration::from_secs(25))
                 .items(LOGOS.len(), |index, _, cx| {
                     let theme = cx.theme();
                     div()

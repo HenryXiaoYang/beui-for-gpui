@@ -58,8 +58,8 @@ macro_rules! pill_button {
     ($name:ident, $labels:ident, $sound:literal) => {
         impl $name {
             #[doc = $sound]
-            pub fn sound(mut self) -> Self {
-                self.pill.sound = true;
+            pub fn sound(mut self, sound: bool) -> Self {
+                self.pill.sound = sound;
                 self
             }
 
@@ -251,7 +251,7 @@ impl Pill {
 // Back to Top has no word, and its feature doesn't bring the morph.
 #[cfg(feature = "text-morph")]
 pub fn word(word: SharedString) -> Div {
-    let word = crate::text_morph::TextMorph::new("word", word).centered();
+    let word = crate::text_morph::TextMorph::new("word", word).centered(true);
     div().flex_none().px_1p5().child(word)
 }
 

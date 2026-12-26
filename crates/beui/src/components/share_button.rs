@@ -1,5 +1,6 @@
 //! Share button.
 
+use crate::work::{Work, work};
 use crate::{
     Transform,
     interaction::{BoundsTracker, focus_visible},
@@ -10,11 +11,12 @@ use crate::{
 use gpui::{ClickEvent, CursorStyle, Entity, FocusHandle, Role, Task, relative};
 use std::{
     cell::RefCell,
+    fmt::Debug,
     rc::{Rc, Weak},
     time::Duration,
 };
 
-type OnAction = Rc<dyn Fn(&SharedString, &mut Window, &mut App) -> Task<gpui::Result<()>>>;
+type OnAction = Rc<dyn Fn(&SharedString, &mut Window, &mut App) -> Work>;
 type Toggle = Rc<dyn Fn(bool, &mut Window, &mut App)>;
 type Choose = Rc<dyn Fn(&SharedString, &mut Window, &mut App)>;
 
@@ -31,7 +33,7 @@ type Choose = Rc<dyn Fn(&SharedString, &mut Window, &mut App)>;
 ///     if action == "copy" {
 ///         cx.write_to_clipboard(ClipboardItem::new_string("https://beui.dev".into()));
 ///     }
-///     Task::ready(Ok(()))
+///     Task::ready(Ok::<_, ()>(()))
 /// });
 /// ```
 #[derive(IntoElement)]
@@ -148,20 +150,27 @@ impl ShareButton {
         }
     }
 
+    /// One of the [`actions`](Self::actions).
+    pub fn action(self, action: ShareAction) -> Self {
+        self.actions([action])
+    }
+
     /// Replaces the default actions, whose ids are "copy", "email" and "message".
     pub fn actions(mut self, actions: impl IntoIterator<Item = ShareAction>) -> Self {
-        self.actions = Some(actions.into_iter().collect());
+        self.actions.get_or_insert_default().extend(actions);
         self
     }
 
     /// Does what the action with the given id stands for. The check shows when the task is done,
     /// and if it fails the fan stays open. The task goes on if the button disappears. Return
-    /// `Task::ready(Ok(()))` when there is nothing to wait for.
-    pub fn on_action(
+    /// `Task::ready(Ok::<_, ()>(()))` when there is nothing to wait for.
+    pub fn on_action<E: Debug + 'static>(
         mut self,
-        handler: impl Fn(&SharedString, &mut Window, &mut App) -> Task<gpui::Result<()>> + 'static,
+        handler: impl Fn(&SharedString, &mut Window, &mut App) -> Task<Result<(), E>> + 'static,
     ) -> Self {
-        self.on_action = Some(Rc::new(handler));
+        self.on_action = Some(Rc::new(move |action, window, cx| {
+            work(handler(action, window, cx))
+        }));
         self
     }
 
@@ -171,8 +180,8 @@ impl ShareButton {
     }
 
     /// Plays swishes as the fan opens and closes, and a chime when an action is done.
-    pub fn sound(mut self) -> Self {
-        self.sound = true;
+    pub fn sound(mut self, sound: bool) -> Self {
+        self.sound = sound;
         self
     }
 
@@ -410,8 +419,10 @@ impl RenderOnce for ShareButton {
                     let (state, action) = (state.clone(), action.clone());
                     window
                         .spawn(cx, async move |cx| {
-                            if let Some(work) = work {
-                                work.await?;
+                            if let Some(work) = work
+                                && work.await.is_err()
+                            {
+                                return Ok(());
                             }
                             cx.update(|window, cx| {
                                 if sound {
@@ -915,7 +926,7 @@ mod tests {
                     .on_action(move |action, _, cx| {
                         this.update(cx, |this, _| this.chosen.push(action.clone()));
                         match action.as_ref() {
-                            "email" => Task::ready(Err(std::io::Error::other("no").into())),
+                            "email" => Task::ready(Err(std::io::Error::other("no"))),
                             "message" => cx.background_spawn({
                                 let sent = cx.background_executor().timer(SENDING);
                                 async move {

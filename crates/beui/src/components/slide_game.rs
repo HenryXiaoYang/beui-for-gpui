@@ -22,7 +22,7 @@ use crate::{
 use game::{Game, MIN_TARGET, Phase, Round, State, parse_bet};
 use gpui::{Entity, FocusHandle, FontFeatures, Role, Task};
 use stage::Stage;
-use std::rc::Rc;
+use std::{rc::Rc, time::Duration};
 
 type OnNumber = Rc<dyn Fn(f64, &mut Window, &mut App)>;
 type OnResult = Rc<dyn Fn(f64, f64, f64, &mut Window, &mut App)>;
@@ -180,9 +180,9 @@ impl SlideGame {
         self
     }
 
-    /// Seconds a slide takes, 4 by default.
-    pub fn duration(mut self, seconds: f32) -> Self {
-        self.duration = seconds;
+    /// How long a slide takes: 4 seconds by default.
+    pub fn duration(mut self, duration: Duration) -> Self {
+        self.duration = duration.as_secs_f32();
         self
     }
 
@@ -322,11 +322,11 @@ impl RenderOnce for SlideGame {
                         options.sort_by(f64::total_cmp);
                     }
                     Select::new("target")
-                        .value(target.to_string())
+                        .value(Some(target.to_string()))
                         .aria_label(labels.target.clone())
                         .disabled(busy)
                         // Only the button's digits are tabular, not those of the options.
-                        .trigger(|trigger| trigger.h_10().font_features(tabular()))
+                        .trigger_style(|trigger| trigger.h_10().font_features(tabular()))
                         .items(options.into_iter().map(|step| {
                             SelectItem::new(step.to_string()).label(format_short(step))
                         }))
@@ -366,9 +366,9 @@ impl RenderOnce for SlideGame {
                     bet_field.into_any_element(),
                 ))
                 .child(labelled(labels.target.clone(), menu.into_any_element()));
-            let fact = |label: SharedString, value: SharedString| {
+            let fact = |id: &'static str, label: SharedString, value: SharedString| {
                 div()
-                    .id(label.clone())
+                    .id(id)
                     .flex()
                     .flex_1()
                     .items_center()
@@ -394,8 +394,12 @@ impl RenderOnce for SlideGame {
                 .px_3()
                 .py_2p5()
                 .type_xs()
-                .child(fact(labels.win_chance.clone(), chance.clone().into()))
-                .child(fact(labels.profit_on_win.clone(), profit));
+                .child(fact(
+                    "chance",
+                    labels.win_chance.clone(),
+                    chance.clone().into(),
+                ))
+                .child(fact("profit", labels.profit_on_win.clone(), profit));
 
             let action = match phase {
                 Phase::Starting => &labels.starting,

@@ -2,6 +2,7 @@
 
 pub use crate::shared::pill::ButtonHandle;
 
+use crate::work::{Work, at_once, work};
 use crate::{
     Transform,
     interaction::focus_visible,
@@ -12,9 +13,9 @@ use crate::{
     vector::{Placement, SvgPath, drawing},
 };
 use gpui::{CursorStyle, Entity, FocusHandle, Role, Task};
-use std::{rc::Rc, time::Duration};
+use std::{fmt::Debug, rc::Rc, time::Duration};
 
-type OnResend = Rc<dyn Fn(&mut Window, &mut App) -> Option<Task<gpui::Result<()>>>>;
+type OnResend = Rc<dyn Fn(&mut Window, &mut App) -> Work>;
 
 /// A resend code button that is its own timer. During the cooldown a tint charges across the pill
 /// while the seconds roll down. Fully charged it turns solid, its arrow spins a full turn and the
@@ -23,7 +24,7 @@ type OnResend = Rc<dyn Fn(&mut Window, &mut App) -> Option<Task<gpui::Result<()>
 /// ```
 /// # use beui::{prelude::*, resend_button::ResendButton};
 /// ResendButton::new("resend").seconds(60).on_resend(|_, cx| {
-///     Some(cx.background_spawn(async { Ok(std::fs::write("code.txt", "4096")?) }))
+///     cx.background_spawn(async { std::fs::write("code.txt", "4096") })
 /// });
 /// ```
 #[derive(IntoElement)]
@@ -92,13 +93,14 @@ impl ResendButton {
         self
     }
 
-    /// Sends the code again. Return a task to show Sending until it is done; if it fails the
-    /// button is ready again. It goes on if the button disappears. `None` shows Code sent at once.
-    pub fn on_resend(
+    /// Sends the code again. Sending shows until the task is done; if it fails the button is ready
+    /// again. The task goes on if the button disappears. `Task::ready(Ok::<_, ()>(()))` shows Code
+    /// sent at once.
+    pub fn on_resend<E: Debug + 'static>(
         mut self,
-        handler: impl Fn(&mut Window, &mut App) -> Option<Task<gpui::Result<()>>> + 'static,
+        handler: impl Fn(&mut Window, &mut App) -> Task<Result<(), E>> + 'static,
     ) -> Self {
-        self.on_resend = Some(Rc::new(handler));
+        self.on_resend = Some(Rc::new(move |window, cx| work(handler(window, cx))));
         self
     }
 
@@ -120,8 +122,8 @@ impl ResendButton {
     }
 
     /// Plays a send on press and a ping once it can resend.
-    pub fn sound(mut self) -> Self {
-        self.sound = true;
+    pub fn sound(mut self, sound: bool) -> Self {
+        self.sound = sound;
         self
     }
 
@@ -281,10 +283,14 @@ fn resend(state: &Entity<State>, window: &mut Window, cx: &mut App) {
     if latest.sound {
         crate::sounds::SEND.play(cx);
     }
-    let Some(sending) = latest.on_resend.and_then(|resend| resend(window, cx)) else {
-        confirm_sent(state, window, cx);
-        return;
+    let Some(mut sending) = latest.on_resend.map(|resend| resend(window, cx)) else {
+        return confirm_sent(state, window, cx);
     };
+    match at_once(&mut sending) {
+        Some(Ok(())) => return confirm_sent(state, window, cx),
+        Some(Err(())) => return,
+        None => {}
+    }
     state.update(cx, |state, cx| {
         state.phase = Phase::Sending;
         cx.notify();
@@ -461,7 +467,7 @@ impl RenderOnce for ResendButton {
                     div()
                         .flex()
                         .flex_none()
-                        .child(TextMorph::new("words", words).tabular().centered())
+                        .child(TextMorph::new("words", words).tabular().centered(true))
                         .children(countdown),
                 )
                 .track_focus(&focus.tab_stop(!self.disabled));
@@ -727,16 +733,10 @@ mod tests {
                     let nth = sent.borrow().len();
                     sent.borrow_mut().push("sent");
                     let timer = cx.background_executor().timer(Duration::from_secs(1));
-                    Some(cx.background_spawn(async move {
+                    cx.background_spawn(async move {
                         timer.await;
-                        gpui::Result::<()>::Ok(()).and_then(|()| {
-                            if nth == 1 {
-                                Err(std::fmt::Error.into())
-                            } else {
-                                Ok(())
-                            }
-                        })
-                    }))
+                        if nth == 1 { Err("no signal") } else { Ok(()) }
+                    })
                 })
                 .on_available(move |_, _| available.borrow_mut().push("available"))
                 .into_any_element()

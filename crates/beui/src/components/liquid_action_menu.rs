@@ -121,9 +121,14 @@ impl LiquidActionMenu {
         }
     }
 
+    /// One of the [`items`](Self::items).
+    pub fn item(self, item: LiquidAction) -> Self {
+        self.items([item])
+    }
+
     /// The actions, from top to bottom.
     pub fn items(mut self, items: impl IntoIterator<Item = LiquidAction>) -> Self {
-        self.items = items.into_iter().collect();
+        self.items.extend(items);
         self
     }
 

@@ -100,7 +100,7 @@ fn group(cx: &App) -> AnyElement {
     };
     RadioGroup::new("group")
         .default_value("b")
-        .when(state == 1, |this| this.value("b"))
+        .when(state == 1, |this| this.value(Some("b")))
         .items(items.into_iter().take(count))
         .on_change(|value, _, cx| log(cx, value))
         .into_any_element()
@@ -194,7 +194,7 @@ fn a_screen_reader_knows_what_is_asked(cx: &mut TestAppContext) {
     let tree = crate::aria::testing::read(cx, || {
         RadioGroup::new("plan")
             .aria_label("Plan")
-            .required()
+            .required(true)
             .invalid(true)
             .item(RadioGroupItem::new("pro").label("Pro").disabled(true))
     });

@@ -257,6 +257,11 @@ impl ToolApproval {
         self
     }
 
+    pub fn parameters(mut self, parameters: impl IntoIterator<Item = ToolParameter>) -> Self {
+        self.parameters.extend(parameters);
+        self
+    }
+
     /// Sets the icon, the badge and whether there are buttons.
     pub fn status(mut self, status: ToolApprovalStatus) -> Self {
         self.status = status;

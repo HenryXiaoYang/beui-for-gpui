@@ -69,8 +69,8 @@ impl Popover {
 
     /// Opens while the pointer rests on the trigger or the panel, and while the trigger has focus,
     /// instead of by click.
-    pub fn open_on_hover(mut self) -> Self {
-        self.root.hover = true;
+    pub fn open_on_hover(mut self, hover: bool) -> Self {
+        self.root.hover = hover;
         self
     }
 

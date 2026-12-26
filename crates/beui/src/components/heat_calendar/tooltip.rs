@@ -8,6 +8,7 @@ use crate::{
 };
 use gpui::Bounds;
 use jiff::civil::Date;
+use std::time::Duration;
 
 /// The day or range that a heat calendar's tooltip is about.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -135,7 +136,7 @@ fn default_content(model: &Model, data: HeatCalendarTooltipData, cx: &App) -> An
                 .mono()
                 .child(
                     NumberTicker::new("value", value)
-                        .duration(0.35)
+                        .duration(Duration::from_millis(350))
                         .start_on_view(false),
                 )
                 .child(text(model.unit.clone()).tabular()),

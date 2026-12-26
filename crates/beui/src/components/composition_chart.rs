@@ -33,7 +33,7 @@ pub enum CompositionChartView {
 /// The chart's texts, for translation. Names in braces are filled in.
 #[derive(Clone, Debug, PartialEq)]
 pub struct CompositionChartLabels {
-    /// Names the chart unless it has a [`label`](CompositionChart::label).
+    /// Names the chart unless it has an [`aria_label`](CompositionChart::aria_label).
     pub label: SharedString,
     pub empty: SharedString,
     pub no_data: SharedString,
@@ -76,7 +76,7 @@ type OnPeriodChange = Rc<dyn Fn(&SharedString, &mut Window, &mut App)>;
 ///     ],
 ///     ["Aug 1", "Aug 2"],
 /// )
-/// .label("Acquisition channels");
+/// .aria_label("Acquisition channels");
 /// ```
 #[derive(IntoElement)]
 pub struct CompositionChart {
@@ -154,7 +154,7 @@ impl CompositionChart {
     }
 
     /// Names the chart for assistive technology.
-    pub fn label(mut self, label: impl Into<SharedString>) -> Self {
+    pub fn aria_label(mut self, label: impl Into<SharedString>) -> Self {
         self.label = Some(label.into());
         self
     }

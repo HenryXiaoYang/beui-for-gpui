@@ -114,6 +114,11 @@ impl CodeBlock {
         self
     }
 
+    /// A line to tint, counted from 1.
+    pub fn highlight_line(self, line: usize) -> Self {
+        self.highlight_lines([line])
+    }
+
     /// Lines to tint, counted from 1.
     pub fn highlight_lines(mut self, lines: impl IntoIterator<Item = usize>) -> Self {
         self.highlighted.extend(lines);
@@ -121,14 +126,14 @@ impl CodeBlock {
     }
 
     /// How tall the code gets before it scrolls, in pixels. 280 by default.
-    pub fn max_height(mut self, height: f32) -> Self {
-        self.max_height = height.max(0.);
+    pub fn max_height(mut self, height: impl Into<Pixels>) -> Self {
+        self.max_height = f32::from(height.into()).max(0.);
         self
     }
 
     /// Wraps long lines instead of scrolling sideways.
-    pub fn wrap(mut self) -> Self {
-        self.wrap = true;
+    pub fn wrap(mut self, wrap: bool) -> Self {
+        self.wrap = wrap;
         self
     }
 

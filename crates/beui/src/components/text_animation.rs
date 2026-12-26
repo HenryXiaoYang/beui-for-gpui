@@ -11,6 +11,7 @@ pub use reveal::{TextReveal, TextRevealSplit};
 pub use scramble::TextScramble;
 
 use crate::{action_swap::ActionSwapText, aria::spoken, prelude::*, shared::shimmer::Shimmer};
+use std::time::Duration;
 
 /// Muted text with a highlight that keeps sweeping over it, for something that is loading.
 ///
@@ -38,9 +39,9 @@ impl TextShimmer {
         }
     }
 
-    /// How many seconds one sweep takes, 2.5 by default.
-    pub fn duration(mut self, seconds: f32) -> Self {
-        self.duration = seconds;
+    /// How long one sweep takes: 2.5 seconds by default.
+    pub fn duration(mut self, duration: Duration) -> Self {
+        self.duration = duration.as_secs_f32();
         self
     }
 

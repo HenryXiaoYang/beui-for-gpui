@@ -61,14 +61,10 @@ pub fn story(window: &mut Window, cx: &mut App) -> AnyElement {
             .variant(SparklineVariant::Area)
             .color(rgb(color))
             .height(px(40.))
-            .show_delta()
+            .show_delta(true)
+            // Fewer errors is good news.
+            .invert_delta(title == "Error rate")
             .format_value(write);
-        // Fewer errors is good news.
-        let line = if title == "Error rate" {
-            line.invert_delta()
-        } else {
-            line
-        };
         div()
             .min_w_0()
             .flex()
@@ -159,7 +155,7 @@ pub fn story(window: &mut Window, cx: &mut App) -> AnyElement {
                         .color(rgb(0x0d9488))
                         .height(px(48.))
                         .stroke_width(2.)
-                        .interactive()
+                        .interactive(true)
                         .format_value(whole),
                 ),
         )

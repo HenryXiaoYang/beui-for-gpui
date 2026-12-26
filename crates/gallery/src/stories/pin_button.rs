@@ -71,8 +71,8 @@ pub fn story(window: &mut Window, cx: &mut App) -> AnyElement {
             .child(text(title).truncate())
             .child(
                 PinButton::new(id)
-                    .sound()
-                    .icon_only()
+                    .sound(true)
+                    .icon_only(true)
                     .name(title)
                     .pinned(is_pinned(id))
                     .on_pinned_change(move |pinned, _, cx| {
@@ -97,7 +97,7 @@ pub fn story(window: &mut Window, cx: &mut App) -> AnyElement {
                 .default_pinned(true)
                 .disabled(true),
         )
-        .child(PinButton::new("icon").default_pinned(true).icon_only());
+        .child(PinButton::new("icon").default_pinned(true).icon_only(true));
     div()
         .size_full()
         .relative()

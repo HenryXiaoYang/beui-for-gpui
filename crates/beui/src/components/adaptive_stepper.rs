@@ -11,7 +11,7 @@ use gpui::{ClickEvent, CursorStyle, FocusHandle, Role, accesskit::Live};
 use liquid::{Blob, liquid};
 use std::rc::Rc;
 
-type OnChange = Rc<dyn Fn(&f64, &mut Window, &mut App)>;
+type OnChange = Rc<dyn Fn(f64, &mut Window, &mut App)>;
 type Format = Box<dyn Fn(f64) -> SharedString>;
 type RenderValue = Box<dyn Fn(f64, &mut Window, &mut App) -> AnyElement>;
 
@@ -109,7 +109,7 @@ impl AdaptiveStepper {
     }
 
     /// Called with the new value when a button steps it.
-    pub fn on_change(mut self, handler: impl Fn(&f64, &mut Window, &mut App) + 'static) -> Self {
+    pub fn on_change(mut self, handler: impl Fn(f64, &mut Window, &mut App) + 'static) -> Self {
         self.on_change = Some(Rc::new(handler));
         self
     }
@@ -320,7 +320,7 @@ impl RenderOnce for AdaptiveStepper {
                             });
                         }
                         if let Some(on_change) = &on_change {
-                            on_change(&next, window, cx);
+                            on_change(next, window, cx);
                         }
                         // The button that has just gone can't keep the focus. Someone using the
                         // keyboard goes on with the other one.
@@ -678,7 +678,7 @@ mod tests {
         let log = heard.clone();
         let draw = move |_: &mut App| {
             let log = log.clone();
-            let stepper = make().on_change(move |value, _, _| log.borrow_mut().push(*value));
+            let stepper = make().on_change(move |value, _, _| log.borrow_mut().push(value));
             stepper.into_any_element()
         };
         (heard, open(draw, cx))

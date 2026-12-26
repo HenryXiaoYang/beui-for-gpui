@@ -8,7 +8,7 @@ pub use crate::format::{NumberFormat, to_fixed};
 use crate::{format::round, prelude::*};
 use beui_enhance::without_font_smoothing;
 use gpui::{Bounds, ContentMask, Point, TextStyle};
-use std::{cell::Cell, rc::Rc};
+use std::{cell::Cell, rc::Rc, time::Duration};
 
 type Format = Box<dyn FnOnce(f64) -> SharedString>;
 
@@ -78,15 +78,15 @@ impl NumberTicker {
         self
     }
 
-    /// Seconds each digit rolls for. 0.9 by default.
-    pub fn duration(mut self, seconds: f32) -> Self {
-        self.duration = seconds;
+    /// How long each digit rolls for: 0.9 seconds by default.
+    pub fn duration(mut self, duration: Duration) -> Self {
+        self.duration = duration.as_secs_f32();
         self
     }
 
-    /// Seconds between one digit's start and the next one's on the first roll. 0.04 by default.
-    pub fn stagger(mut self, seconds: f32) -> Self {
-        self.stagger = seconds;
+    /// Time between one digit's start and the next one's on the first roll. 40ms by default.
+    pub fn stagger(mut self, stagger: Duration) -> Self {
+        self.stagger = stagger.as_secs_f32();
         self
     }
 
@@ -115,14 +115,14 @@ impl NumberTicker {
     }
 
     /// Blurs digits as they start to roll.
-    pub fn blur(mut self) -> Self {
-        self.blur = true;
+    pub fn blur(mut self, blur: bool) -> Self {
+        self.blur = blur;
         self
     }
 
     /// Separates thousands with commas: beUI's `locale`, for American English.
-    pub fn grouped(mut self) -> Self {
-        self.grouped = true;
+    pub fn grouped(mut self, grouped: bool) -> Self {
+        self.grouped = grouped;
         self
     }
 
@@ -304,9 +304,9 @@ impl AnimatedNumber {
         }
     }
 
-    /// Seconds each count takes. 1.2 by default.
-    pub fn duration(mut self, seconds: f32) -> Self {
-        self.duration = seconds;
+    /// How long each count takes: 1.2 seconds by default.
+    pub fn duration(mut self, duration: Duration) -> Self {
+        self.duration = duration.as_secs_f32();
         self
     }
 
@@ -442,15 +442,15 @@ impl DigitSwap {
         self
     }
 
-    /// Seconds each character takes. 0.18 by default.
-    pub fn duration(mut self, seconds: f32) -> Self {
-        self.duration = seconds;
+    /// How long each character takes: 180ms by default.
+    pub fn duration(mut self, duration: Duration) -> Self {
+        self.duration = duration.as_secs_f32();
         self
     }
 
-    /// Seconds between one character's start and the next one's. 0.006 by default.
-    pub fn stagger(mut self, seconds: f32) -> Self {
-        self.stagger = seconds;
+    /// Time between one character's start and the next one's. 6ms by default.
+    pub fn stagger(mut self, stagger: Duration) -> Self {
+        self.stagger = stagger.as_secs_f32();
         self
     }
 
@@ -839,7 +839,7 @@ mod tests {
     fn tickers_round_group_and_pad() {
         let ticker = |value| NumberTicker::new("n", value);
         assert_eq!(ticker(1234.6).text(), "1235");
-        assert_eq!(ticker(1234.5).grouped().decimals(2).text(), "1,234.50");
+        assert_eq!(ticker(1234.5).grouped(true).decimals(2).text(), "1,234.50");
         assert_eq!(ticker(7.).pad(3).text(), "007");
         assert_eq!(
             ticker(1.23456).decimals(2).format(|v| v.to_string()).text(),
@@ -891,7 +891,7 @@ mod tests {
             move |_| {
                 let value = shown.get();
                 div()
-                    .child(NumberTicker::new("ticker", value).decimals(2).blur())
+                    .child(NumberTicker::new("ticker", value).decimals(2).blur(true))
                     .child(AnimatedNumber::new("number", value))
                     .child(DigitSwap::new("swap", value.to_string()))
                     .into_any_element()
@@ -942,11 +942,11 @@ mod tests {
                     .child(NumberTicker::new("blank", 1.).format(|_| ""))
                     .child(
                         NumberTicker::new("still", 1.)
-                            .duration(0.)
-                            .stagger(0.)
-                            .blur(),
+                            .duration(Duration::ZERO)
+                            .stagger(Duration::ZERO)
+                            .blur(true),
                     )
-                    .child(AnimatedNumber::new("now", 1.).duration(0.))
+                    .child(AnimatedNumber::new("now", 1.).duration(Duration::ZERO))
                     .into_any_element()
             },
             cx,

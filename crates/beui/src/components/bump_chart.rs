@@ -22,7 +22,7 @@ use std::rc::Rc;
 /// The chart's texts, for translation. Names in braces are filled in.
 #[derive(Clone, Debug, PartialEq)]
 pub struct BumpChartLabels {
-    /// Names the chart when it has no [`label`](BumpChart::label).
+    /// Names the chart when it has no [`aria_label`](BumpChart::aria_label).
     pub label: SharedString,
     pub empty: SharedString,
     pub plot: SharedString,
@@ -81,7 +81,7 @@ impl Default for BumpChartLabels {
 ///     BumpChartSeries::new("studio", "Studio", [2, 1, 1]),
 ///     BumpChartSeries::new("canvas", "Canvas", [1, 2, 2]),
 /// ];
-/// BumpChart::new("ranks", series, ["Apr", "May", "Jun"]).label("Product rankings");
+/// BumpChart::new("ranks", series, ["Apr", "May", "Jun"]).aria_label("Product rankings");
 /// ```
 #[derive(IntoElement)]
 pub struct BumpChart {
@@ -140,7 +140,7 @@ impl BumpChart {
     }
 
     /// Names the chart for assistive technology.
-    pub fn label(mut self, label: impl Into<SharedString>) -> Self {
+    pub fn aria_label(mut self, label: impl Into<SharedString>) -> Self {
         self.label = Some(label.into());
         self
     }

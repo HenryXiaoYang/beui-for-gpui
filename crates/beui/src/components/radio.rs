@@ -58,10 +58,9 @@ impl RadioGroup {
         }
     }
 
-    /// The picked value, for controlled use: it then only changes when you pass another one. Empty
-    /// for none.
-    pub fn value(mut self, value: impl Into<SharedString>) -> Self {
-        self.value = Some(value.into());
+    /// The picked value, for controlled use: it then only changes when you pass another one.
+    pub fn value(mut self, value: Option<impl Into<SharedString>>) -> Self {
+        self.value = Some(value.map(Into::into).unwrap_or_default());
         self
     }
 
@@ -109,8 +108,8 @@ impl RadioGroup {
     }
 
     /// Has assistive technology say that an option must be picked.
-    pub fn required(mut self) -> Self {
-        self.required = true;
+    pub fn required(mut self, required: bool) -> Self {
+        self.required = required;
         self
     }
 

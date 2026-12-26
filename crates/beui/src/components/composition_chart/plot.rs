@@ -140,7 +140,7 @@ impl RenderOnce for CompositionChartPlot {
             .child(marks)
             .child(inspector(&model, &input, &tracker, window, cx));
         let mut tip = Tooltip::new("tooltip")
-            .follow_cursor()
+            .follow_cursor(true)
             .anchor_point((model.index as f32 + 0.5) / columns.len() as f32, 0.3)
             .open(open)
             .on_open_change(move |open, _, cx| {

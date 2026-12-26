@@ -9,7 +9,7 @@ pub fn story(_: &mut Window, cx: &mut App) -> AnyElement {
         .border_color(theme.border)
         .bg(theme.background)
         .p_2()
-        .trigger(CollapsibleTrigger::new().label("Disabled").indicator())
+        .trigger(CollapsibleTrigger::new().label("Disabled").indicator(true))
         .content(CollapsibleContent::new().child(text("Never seen")));
     let details = Collapsible::new("collapsible")
         .max_w(px(384.))
@@ -18,7 +18,11 @@ pub fn story(_: &mut Window, cx: &mut App) -> AnyElement {
         .border_color(theme.border)
         .bg(theme.background)
         .p_2()
-        .trigger(CollapsibleTrigger::new().label("More details").indicator())
+        .trigger(
+            CollapsibleTrigger::new()
+                .label("More details")
+                .indicator(true),
+        )
         .content(
             CollapsibleContent::new()
                 .px_3()

@@ -46,6 +46,15 @@ pub struct ReturnsCalendarSelection {
 }
 
 impl ReturnsCalendarSelection {
+    pub const fn new(start: ReturnsCalendarCell) -> Self {
+        Self { start, end: None }
+    }
+
+    pub const fn end(mut self, end: ReturnsCalendarCell) -> Self {
+        self.end = Some(end);
+        self
+    }
+
     /// `selection` after a click on `cell`: the first click anchors a range, the second one ends it
     /// and the third one clears it. A click on the other kind of cell anchors anew.
     pub(super) fn clicked(selection: Option<Self>, cell: ReturnsCalendarCell) -> Option<Self> {

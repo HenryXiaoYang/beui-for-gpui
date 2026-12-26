@@ -31,7 +31,7 @@ pub fn story(_: &mut Window, cx: &mut App) -> AnyElement {
         "Settings",
     ];
     let mut overflow = Tabs::new("overflow")
-        .sound()
+        .sound(true)
         .default_value("Overview")
         .w_full()
         .max_w(px(320.));
@@ -47,7 +47,7 @@ pub fn story(_: &mut Window, cx: &mut App) -> AnyElement {
         .child(section(
             "Pill",
             Tabs::new("pill")
-                .sound()
+                .sound(true)
                 .default_value("overview")
                 .tab(Tab::new("overview", "Overview"))
                 .tab(Tab::new("activity", "Activity"))
@@ -60,7 +60,7 @@ pub fn story(_: &mut Window, cx: &mut App) -> AnyElement {
         .child(section(
             "Segment",
             Tabs::new("segment")
-                .sound()
+                .sound(true)
                 .default_value("day")
                 .variant(TabsVariant::Segment)
                 .tab(Tab::new("day", "Day"))
@@ -70,7 +70,7 @@ pub fn story(_: &mut Window, cx: &mut App) -> AnyElement {
         .child(section(
             "Icon on selected",
             Tabs::new("icons")
-                .sound()
+                .sound(true)
                 .default_value("home")
                 .icons(TabsIcons::Selected)
                 .tab(Tab::new("home", "Home").icon(|| lucide::HOUSE.size_3p5()))
@@ -80,7 +80,7 @@ pub fn story(_: &mut Window, cx: &mut App) -> AnyElement {
         .child(section(
             "Underline",
             Tabs::new("underline")
-                .sound()
+                .sound(true)
                 .default_value("all")
                 .variant(TabsVariant::Underline)
                 .tab(Tab::new("all", "All"))

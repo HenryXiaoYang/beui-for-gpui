@@ -28,7 +28,7 @@ impl Render for Stage {
             .size(px(202.))
             .border_1();
         if self.horizontal {
-            scroll = scroll.horizontal();
+            scroll = scroll.horizontal(true);
         }
         div().child(
             scroll.child(steps).pinned(

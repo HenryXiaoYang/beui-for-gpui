@@ -17,7 +17,7 @@ const RADIUS: Pixels = px(32.);
 /// # use beui::{dynamic_island::{DynamicIsland, DynamicIslandView}, prelude::*};
 /// # let ringing = true;
 /// DynamicIsland::new("island")
-///     .view(ringing.then(|| "call".into()))
+///     .view(ringing.then_some("call"))
 ///     .compact(text("9:41").id("time"))
 ///     .child(DynamicIslandView::new("call").gap_4().child(text("Incoming call").id("title")));
 /// ```
@@ -42,8 +42,8 @@ impl DynamicIsland {
     }
 
     /// The id of the view to show, or `None` for the compact pill.
-    pub fn view(mut self, view: Option<SharedString>) -> Self {
-        self.view = view;
+    pub fn view(mut self, view: Option<impl Into<SharedString>>) -> Self {
+        self.view = view.map(Into::into);
         self
     }
 

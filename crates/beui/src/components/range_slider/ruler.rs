@@ -50,8 +50,8 @@ impl RulerSlider {
     }
 
     /// Pixels between two steps. 14 by default.
-    pub fn gap(mut self, gap: f32) -> Self {
-        self.gap = gap;
+    pub fn gap(mut self, gap: impl Into<Pixels>) -> Self {
+        self.gap = f32::from(gap.into());
         self
     }
 

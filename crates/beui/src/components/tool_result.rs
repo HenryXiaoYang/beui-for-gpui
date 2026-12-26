@@ -177,8 +177,8 @@ impl ToolResult {
     }
 
     /// How tall the output gets before it scrolls, in pixels. 220 by default.
-    pub fn max_height(mut self, height: f32) -> Self {
-        self.max_height = height.max(0.);
+    pub fn max_height(mut self, height: impl Into<Pixels>) -> Self {
+        self.max_height = f32::from(height.into()).max(0.);
         self
     }
 
@@ -233,9 +233,9 @@ impl ToolResultOutput {
         Self(self.0.language(language))
     }
 
-    /// Scrolls sideways instead of wrapping long lines.
-    pub fn nowrap(self) -> Self {
-        Self(self.0.nowrap())
+    /// Whether long lines wrap, which they do by default, or scroll sideways.
+    pub fn wrap(self, wrap: bool) -> Self {
+        Self(if wrap { self.0.wrap() } else { self.0.nowrap() })
     }
 }
 

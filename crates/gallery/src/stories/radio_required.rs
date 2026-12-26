@@ -35,7 +35,7 @@ pub fn story(window: &mut Window, cx: &mut App) -> AnyElement {
     });
     let group = RadioGroup::new("plan")
         .aria_label("Plan")
-        .value(plan)
+        .value(Some(plan))
         .items(items)
         .when(missing, |this| this.aria_description("Choose a plan."))
         .on_change({

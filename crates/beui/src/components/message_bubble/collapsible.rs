@@ -96,6 +96,10 @@ impl MessageBubbleCollapsible {
         self
     }
 
+    pub fn paragraphs(self, paragraphs: impl IntoIterator<Item = Text>) -> Self {
+        paragraphs.into_iter().fold(self, Self::paragraph)
+    }
+
     /// The space between paragraphs. 8px by default.
     pub fn paragraph_gap(mut self, gap: impl Into<Pixels>) -> Self {
         self.paragraph_gap = gap.into();

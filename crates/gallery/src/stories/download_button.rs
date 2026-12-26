@@ -18,7 +18,7 @@ pub fn story(window: &mut Window, cx: &mut App) -> AnyElement {
     stage
         .child(
             DownloadButton::new("download")
-                .sound()
+                .sound(true)
                 .handle(&handle)
                 .on_download(pretend),
         )

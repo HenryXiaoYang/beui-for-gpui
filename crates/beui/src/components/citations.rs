@@ -103,7 +103,7 @@ impl Citation {
 
     /// Names it for assistive technology, "View citation 1" by default. Include the number, so
     /// that people can say what they see.
-    pub fn label(mut self, label: impl Into<SharedString>) -> Self {
+    pub fn aria_label(mut self, label: impl Into<SharedString>) -> Self {
         self.label = Some(label.into());
         self
     }

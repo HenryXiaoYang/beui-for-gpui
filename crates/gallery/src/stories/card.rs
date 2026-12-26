@@ -161,7 +161,7 @@ fn document(
     let now = *checked.read(cx);
     Card::new(id)
         .size(CardSize::Compact)
-        .interactive()
+        .interactive(true)
         .selected(now)
         .child(
             CardHeader::new()
@@ -170,7 +170,7 @@ fn document(
                 .action(card_target(
                     Checkbox::new("checkbox")
                         .checked(now)
-                        .on_change(move |next, _, cx| checked.write(cx, *next))
+                        .on_change(move |next, _, cx| checked.write(cx, next))
                         .aria_label(title)
                         .aria_description(description),
                 )),

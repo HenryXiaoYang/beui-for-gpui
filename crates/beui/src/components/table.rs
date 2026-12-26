@@ -56,7 +56,7 @@ pub enum InsertPosition {
 }
 
 type RowId<T> = Box<dyn Fn(&T, usize) -> SharedString>;
-type OnSort = Box<dyn Fn(&Option<TableSort>, &mut Window, &mut App)>;
+type OnSort = Box<dyn Fn(Option<&TableSort>, &mut Window, &mut App)>;
 type OnKeys = Box<dyn Fn(&Rc<[SharedString]>, &mut Window, &mut App)>;
 type OnWidths = Box<dyn Fn(&Rc<[(SharedString, Pixels)]>, &mut Window, &mut App)>;
 type OnResize = Box<dyn Fn(&SharedString, Pixels, &mut Window, &mut App)>;
@@ -86,17 +86,17 @@ type OnEnd = Rc<dyn Fn(&mut Window, &mut App)>;
 ///
 /// fn people(rows: std::rc::Rc<[Person]>) -> Table<Person> {
 ///     Table::new("people", rows)
-///         .column(TableColumn::new("name", "Name").text(|p: &Person| p.name.clone()).sortable())
+///         .column(TableColumn::new("name", "Name").text(|p: &Person| p.name.clone()).sortable(true))
 ///         .column(
 ///             TableColumn::new("mrr", "MRR")
 ///                 .width(px(110.))
 ///                 .text(|p: &Person| format!("${}", p.mrr))
 ///                 .sort_by(|p| p.mrr)
-///                 .sortable(),
+///                 .sortable(true),
 ///         )
 ///         .row_id(|person, _| person.id.to_string())
 ///         .default_sort(TableSort::descending("mrr"))
-///         .selectable()
+///         .selectable(true)
 ///         .on_selection_change(|ids, _, _| println!("{} selected", ids.len()))
 ///         .rounded(px(16.))
 /// }
@@ -108,8 +108,8 @@ pub struct Table<T: 'static> {
     columns: Vec<TableColumn<T>>,
     row_id: Option<RowId<T>>,
     selectable: bool,
-    selected: Option<Rc<[SharedString]>>,
-    default_selected: Rc<[SharedString]>,
+    selection: Option<Rc<[SharedString]>>,
+    default_selection: Rc<[SharedString]>,
     on_selection_change: Option<OnKeys>,
     sort: Option<Option<TableSort>>,
     default_sort: Option<TableSort>,
@@ -143,15 +143,15 @@ pub struct Table<T: 'static> {
 }
 
 impl<T: 'static> Table<T> {
-    pub fn new(id: impl Into<ElementId>, rows: Rc<[T]>) -> Self {
+    pub fn new(id: impl Into<ElementId>, rows: impl Into<Rc<[T]>>) -> Self {
         Self {
             id: id.into(),
-            rows,
+            rows: rows.into(),
             columns: Vec::new(),
             row_id: None,
             selectable: false,
-            selected: None,
-            default_selected: Rc::new([]),
+            selection: None,
+            default_selection: Rc::new([]),
             on_selection_change: None,
             sort: None,
             default_sort: None,
@@ -204,20 +204,20 @@ impl<T: 'static> Table<T> {
     }
 
     /// Starts each row with a checkbox, and the header with one for all rows.
-    pub fn selectable(mut self) -> Self {
-        self.selectable = true;
+    pub fn selectable(mut self, selectable: bool) -> Self {
+        self.selectable = selectable;
         self
     }
 
     /// The ids of the selected rows, for controlled use.
-    pub fn selected(mut self, ids: impl Into<Rc<[SharedString]>>) -> Self {
-        self.selected = Some(ids.into());
+    pub fn selection(mut self, ids: impl Into<Rc<[SharedString]>>) -> Self {
+        self.selection = Some(ids.into());
         self
     }
 
     /// The ids of the rows that are selected at first.
-    pub fn default_selected(mut self, ids: impl Into<Rc<[SharedString]>>) -> Self {
-        self.default_selected = ids.into();
+    pub fn default_selection(mut self, ids: impl Into<Rc<[SharedString]>>) -> Self {
+        self.default_selection = ids.into();
         self
     }
 
@@ -244,7 +244,7 @@ impl<T: 'static> Table<T> {
     /// Called when a click on a header moves on from ascending to descending to unsorted.
     pub fn on_sort_change(
         mut self,
-        handler: impl Fn(&Option<TableSort>, &mut Window, &mut App) + 'static,
+        handler: impl Fn(Option<&TableSort>, &mut Window, &mut App) + 'static,
     ) -> Self {
         self.on_sort_change = Some(Box::new(handler));
         self
@@ -252,8 +252,8 @@ impl<T: 'static> Table<T> {
 
     /// Lets the user drag the right edge of a header to resize its column. From then on every
     /// column keeps its width in pixels.
-    pub fn resizable(mut self) -> Self {
-        self.resizable = true;
+    pub fn resizable(mut self, resizable: bool) -> Self {
+        self.resizable = resizable;
         self
     }
 
@@ -298,8 +298,8 @@ impl<T: 'static> Table<T> {
     }
 
     /// Gives each header a grip to drag its column to another place.
-    pub fn reorderable(mut self) -> Self {
-        self.reorderable = true;
+    pub fn reorderable(mut self, reorderable: bool) -> Self {
+        self.reorderable = reorderable;
         self
     }
 

@@ -61,13 +61,13 @@ impl BookshelfBook {
     }
 
     /// Width of the spine in pixels. 40 by default.
-    pub fn thickness(mut self, thickness: f32) -> Self {
-        self.thickness = thickness;
+    pub fn thickness(mut self, thickness: impl Into<Pixels>) -> Self {
+        self.thickness = f32::from(thickness.into());
         self
     }
 }
 
-type OnChange = Rc<dyn Fn(&Option<SharedString>, &mut Window, &mut App)>;
+type OnChange = Rc<dyn Fn(Option<&SharedString>, &mut Window, &mut App)>;
 type BookName = fn(&str, Option<&str>) -> SharedString;
 
 /// A shelf of book spines. Pressing one pulls the book out and turns it to show its cover, while
@@ -151,15 +151,15 @@ impl Bookshelf {
     /// Called with the id of the book that opened, or `None` when one was put back.
     pub fn on_change(
         mut self,
-        handler: impl Fn(&Option<SharedString>, &mut Window, &mut App) + 'static,
+        handler: impl Fn(Option<&SharedString>, &mut Window, &mut App) + 'static,
     ) -> Self {
         self.on_change = Some(Rc::new(handler));
         self
     }
 
     /// Height of the books in pixels. 300 by default.
-    pub fn height(mut self, height: f32) -> Self {
-        self.height = height;
+    pub fn height(mut self, height: impl Into<Pixels>) -> Self {
+        self.height = f32::from(height.into());
         self
     }
 
@@ -170,14 +170,14 @@ impl Bookshelf {
     }
 
     /// Pixels between closed books. 3 by default.
-    pub fn gap(mut self, gap: f32) -> Self {
-        self.gap = gap;
+    pub fn gap(mut self, gap: impl Into<Pixels>) -> Self {
+        self.gap = f32::from(gap.into());
         self
     }
 
     /// Pixels on each side of the open book. 16 by default.
-    pub fn open_gap(mut self, gap: f32) -> Self {
-        self.open_gap = gap;
+    pub fn open_gap(mut self, gap: impl Into<Pixels>) -> Self {
+        self.open_gap = f32::from(gap.into());
         self
     }
 
@@ -683,7 +683,7 @@ impl Bookshelf {
                     });
                 }
                 if let Some(on_change) = &on_change {
-                    on_change(&next, window, cx);
+                    on_change(next.as_ref(), window, cx);
                 }
                 // A switch plays only the new book's slide.
                 if sound {
@@ -940,9 +940,9 @@ mod tests {
             let shelf = shelf.on_change(move |id, _, cx| {
                 stage
                     .update(cx, |stage, cx| {
-                        stage.changes.push(id.clone());
+                        stage.changes.push(id.cloned());
                         if let Some((value, true)) = &mut stage.value {
-                            *value = id.clone();
+                            *value = id.cloned();
                         }
                         cx.notify();
                     })

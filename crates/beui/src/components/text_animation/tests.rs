@@ -69,12 +69,12 @@ fn nothing_to_say_is_fine(cx: &mut TestAppContext) {
         div()
             .child(TextReveal::new("reveal", ""))
             .child(TextReveal::lines("lines", ["", "  ", "\t a"]).split(TextRevealSplit::Char))
-            .child(TextReveal::lines("none", [""; 0]).while_in_view())
-            .child(TextShimmer::new("shimmer", "").duration(0.))
+            .child(TextReveal::lines("none", [""; 0]).while_in_view(true))
+            .child(TextShimmer::new("shimmer", "").duration(Duration::ZERO))
             .child(TextCascade::new("cascade", ""))
-            .child(TextScramble::new("scramble", "").duration(0.))
+            .child(TextScramble::new("scramble", "").duration(Duration::ZERO))
             .child(ChromaticTextReveal::new("words", "", [""; 0]))
-            .child(ChromaticTextReveal::new("word", "", [""]).duration(0.))
+            .child(ChromaticTextReveal::new("word", "", [""]).duration(Duration::ZERO))
             .into_any_element()
     });
     frames(cx, 100);
@@ -121,9 +121,12 @@ fn asked(cx: &mut VisualTestContext, count: usize) -> usize {
 fn nothing_is_drawn_while_nothing_moves(cx: &mut TestAppContext) {
     let cx = stage(cx, |_, _| {
         div()
-            .child(ChromaticTextReveal::new("words", "It is", ["one.", "two."]).pause_duration(5.))
+            .child(
+                ChromaticTextReveal::new("words", "It is", ["one.", "two."])
+                    .pause_duration(Duration::from_secs(5)),
+            )
             .child(TextReveal::new("reveal", "One two").split(TextRevealSplit::Char))
-            .child(TextReveal::new("seen", "One two").while_in_view())
+            .child(TextReveal::new("seen", "One two").while_in_view(true))
             .child(TextCascade::new("cascade", "One two"))
             .child(TextScramble::new("scramble", "One two"))
             .into_any_element()

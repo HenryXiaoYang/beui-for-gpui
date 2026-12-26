@@ -10,7 +10,7 @@ pub fn story(window: &mut Window, cx: &mut App) -> AnyElement {
     }
     let preview = stage.child(
         NotificationBell::new("bell")
-            .sound()
+            .sound(true)
             .count(*state.read(cx))
             .on_count_change(move |count, _, cx| state.write(cx, count)),
     );

@@ -216,7 +216,7 @@ impl RenderOnce for MessageGroup {
 /// ```
 #[derive(IntoElement, Default)]
 pub struct MessageAvatar {
-    placeholder: bool,
+    hidden: bool,
     image: Option<ImageSource>,
     children: Vec<AnyElement>,
     style: StyleRefinement,
@@ -228,8 +228,8 @@ impl MessageAvatar {
     }
 
     /// Keeps its place but shows nothing, so that messages of one turn stay in line.
-    pub fn placeholder(mut self) -> Self {
-        self.placeholder = true;
+    pub fn hidden(mut self, hidden: bool) -> Self {
+        self.hidden = hidden;
         self
     }
 
@@ -267,7 +267,7 @@ impl RenderOnce for MessageAvatar {
             .medium()
             .text_color(theme.muted_foreground);
         avatar.style().refine(&self.style);
-        if self.placeholder {
+        if self.hidden {
             return avatar.invisible();
         }
         let image = self.image.map(|image| {
@@ -394,7 +394,7 @@ impl MessageTyping {
     }
 
     /// What assistive technology reads for the dots. "Responding" by default.
-    pub fn label(mut self, label: impl Into<SharedString>) -> Self {
+    pub fn aria_label(mut self, label: impl Into<SharedString>) -> Self {
         self.label = label.into();
         self
     }

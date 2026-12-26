@@ -24,7 +24,7 @@ use std::{cell::Cell, rc::Rc};
 /// The chart's texts, for translation. Names in braces are filled in.
 #[derive(Clone, Debug, PartialEq)]
 pub struct VolumeProfileLabels {
-    /// Names the chart when it has no [`label`](VolumeProfile::label).
+    /// Names the chart when it has no [`aria_label`](VolumeProfile::aria_label).
     pub label: SharedString,
     /// Said after volumes when there is no [`unit`](VolumeProfile::unit).
     pub unit: SharedString,
@@ -85,7 +85,7 @@ impl Default for VolumeProfileLabels {
 ///     let low = 100. + i as f64;
 ///     VolumeProfileBin::new(format!("{low}"), low, low + 1., volume)
 /// });
-/// VolumeProfile::new("session", bins).label("Today's volume").unit("BTC");
+/// VolumeProfile::new("session", bins).aria_label("Today's volume").unit("BTC");
 /// ```
 #[derive(IntoElement)]
 pub struct VolumeProfile {
@@ -98,8 +98,8 @@ pub struct VolumeProfile {
     value_area: Option<f64>,
     color: Hsla,
     poc_color: Hsla,
-    active_id: Option<Option<SharedString>>,
-    default_active_id: Option<SharedString>,
+    active: Option<Option<SharedString>>,
+    default_active: Option<SharedString>,
     on_active_change: Option<OnActiveChange>,
     labels: VolumeProfileLabels,
     children: Vec<AnyElement>,
@@ -121,8 +121,8 @@ impl VolumeProfile {
             value_area: Some(0.7),
             color: rgb(0x0285f7).into(),
             poc_color: rgb(0xf59e0b).into(),
-            active_id: None,
-            default_active_id: None,
+            active: None,
+            default_active: None,
             on_active_change: None,
             labels: VolumeProfileLabels::default(),
             children: Vec::new(),
@@ -131,7 +131,7 @@ impl VolumeProfile {
     }
 
     /// Names the chart for assistive technology.
-    pub fn label(mut self, label: impl Into<SharedString>) -> Self {
+    pub fn aria_label(mut self, label: impl Into<SharedString>) -> Self {
         self.label = Some(label.into());
         self
     }
@@ -180,14 +180,14 @@ impl VolumeProfile {
     }
 
     /// Makes the inspected range controlled.
-    pub fn active_id(mut self, id: Option<impl Into<SharedString>>) -> Self {
-        self.active_id = Some(id.map(Into::into));
+    pub fn active(mut self, id: Option<impl Into<SharedString>>) -> Self {
+        self.active = Some(id.map(Into::into));
         self
     }
 
     /// The range that is inspected at first.
-    pub fn default_active_id(mut self, id: impl Into<SharedString>) -> Self {
-        self.default_active_id = Some(id.into());
+    pub fn default_active(mut self, id: impl Into<SharedString>) -> Self {
+        self.default_active = Some(id.into());
         self
     }
 
@@ -304,8 +304,8 @@ impl RenderOnce for VolumeProfile {
         let (inspection, area) = window.with_id(id.clone(), |window| {
             let inspection = use_inspection(
                 &ids,
-                self.active_id,
-                self.default_active_id,
+                self.active,
+                self.default_active,
                 self.on_active_change,
                 window,
                 cx,

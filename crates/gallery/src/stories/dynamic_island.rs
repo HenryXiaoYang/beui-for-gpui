@@ -101,7 +101,7 @@ pub fn story(window: &mut Window, cx: &mut App) -> AnyElement {
             NumberTicker::new("clock", state.read(cx).seconds)
                 .format(|seconds| format!("{}:{:02}", seconds as u32 / 60, seconds as u32 % 60))
                 .start_on_view(false)
-                .duration(0.5)
+                .duration(Duration::from_millis(500))
                 .type_sm()
                 .medium(),
         );

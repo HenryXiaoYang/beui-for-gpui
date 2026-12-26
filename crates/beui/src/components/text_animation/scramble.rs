@@ -1,4 +1,5 @@
 use crate::{aria::spoken, env, prelude::*};
+use std::time::Duration;
 use unicode_segmentation::UnicodeSegmentation as _;
 
 const GLYPHS: &str = "ABCDEFGHJKLMNPQRSTUVWXYZ0123456789#%&@$?/";
@@ -36,9 +37,9 @@ impl TextScramble {
         }
     }
 
-    /// How many seconds it takes to settle. By default 0.42 to 0.76, depending on the length.
-    pub fn duration(mut self, seconds: f32) -> Self {
-        self.duration = Some(seconds);
+    /// How long it takes to settle. By default 0.42 to 0.76 seconds, depending on the length.
+    pub fn duration(mut self, duration: Duration) -> Self {
+        self.duration = Some(duration.as_secs_f32());
         self
     }
 

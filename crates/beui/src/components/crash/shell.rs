@@ -23,7 +23,7 @@ use crate::{
     text::tracking,
 };
 use gpui::{Entity, FocusHandle, FontFeatures, KeyDownEvent, Role};
-use std::rc::Rc;
+use std::{rc::Rc, time::Duration};
 
 /// What a design draws.
 pub(super) trait Design: 'static {
@@ -391,10 +391,10 @@ fn auto_menu(game: &Game) -> impl IntoElement + use<> {
         Some(auto) => auto.to_string().into(),
     };
     let menu = Select::new("auto")
-        .value(value)
+        .value(Some(value))
         .aria_label(labels.auto.clone())
         .disabled(game.running || game.starting)
-        .trigger(|trigger| {
+        .trigger_style(|trigger| {
             let digits = FontFeatures(std::sync::Arc::new(vec![("tnum".into(), 1)]));
             trigger.h_10().font_features(digits)
         })
@@ -525,8 +525,8 @@ fn result<D: Design>(
                 .format(format_odds)
                 .suffix("×")
                 .start_on_view(false)
-                .duration(0.6)
-                .stagger(0.05)
+                .duration(Duration::from_millis(600))
+                .stagger(Duration::from_millis(50))
                 .into_any_element(),
             None => {
                 let label = format_multiplier(outcome.crash);

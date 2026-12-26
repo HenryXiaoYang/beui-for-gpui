@@ -145,6 +145,11 @@ impl AgentActivitySearch {
         }
     }
 
+    /// One of the [`results`](Self::results).
+    pub fn result(self, result: AgentSearchResult) -> Self {
+        self.results([result])
+    }
+
     pub fn results(mut self, results: impl IntoIterator<Item = AgentSearchResult>) -> Self {
         self.results.extend(results);
         self

@@ -30,8 +30,8 @@ impl AnimatedSidebarMenu {
     }
 
     /// Makes the highlight cover the whole item with its open submenu, not only its button.
-    pub fn highlight_whole_items(mut self) -> Self {
-        self.whole = true;
+    pub fn highlight_whole_items(mut self, whole: bool) -> Self {
+        self.whole = whole;
         self
     }
 

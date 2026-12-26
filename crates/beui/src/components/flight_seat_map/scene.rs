@@ -614,7 +614,7 @@ impl Map {
             Tooltip::new(SharedString::from(format!("{}-tip", seat.id)))
                 .content(tip)
                 .side_offset(px(14.) - (floor.top() - all.top()))
-                .arrow()
+                .arrow(true)
                 .rounded_xl()
                 .px_3()
                 .py_2()

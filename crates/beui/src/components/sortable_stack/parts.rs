@@ -28,6 +28,11 @@ impl SortableListGroup {
         }
     }
 
+    /// One of the [`items`](Self::items).
+    pub fn item(self, item: SortableListItem) -> Self {
+        self.items([item])
+    }
+
     /// The rows, in the order of the list's items.
     pub fn items(mut self, items: impl IntoIterator<Item = SortableListItem>) -> Self {
         self.items.extend(items);

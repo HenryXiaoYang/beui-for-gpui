@@ -421,7 +421,7 @@ impl Face {
                     .on_change(move |checked, window, cx| {
                         let mut answer = flow.answer_to(&id, cx);
                         answer.selected.retain(|picked| *picked != value);
-                        if *checked {
+                        if checked {
                             answer.selected.push(value.clone());
                         }
                         change(answer, window, cx);
@@ -448,7 +448,7 @@ impl Face {
             let (flow, change) = (self.flow.clone(), change.clone());
             let group = RadioGroup::new("options")
                 .aria_label(question.title.clone())
-                .value(answer.selected.first().cloned().unwrap_or_default())
+                .value(answer.selected.first().cloned())
                 .items(items)
                 .gap_0p5()
                 .on_change(move |value, window, cx| {

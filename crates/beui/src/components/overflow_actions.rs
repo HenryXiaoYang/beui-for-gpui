@@ -166,8 +166,8 @@ impl OverflowActions {
     }
 
     /// Hides the extra actions after any action.
-    pub fn collapse_on_action(mut self) -> Self {
-        self.collapse_on_action = true;
+    pub fn collapse_on_action(mut self, collapse_on_action: bool) -> Self {
+        self.collapse_on_action = collapse_on_action;
         self
     }
 
@@ -850,7 +850,7 @@ mod tests {
                     any(cx)
                 })
                 .on_expanded_change(move |_, _, cx| change(cx))
-                .collapse_on_action();
+                .collapse_on_action(true);
             let rail = match self.expanded {
                 Some(expanded) => rail.expanded(expanded),
                 None => rail,

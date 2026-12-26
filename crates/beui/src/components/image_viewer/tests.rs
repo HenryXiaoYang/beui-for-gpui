@@ -18,7 +18,7 @@ impl Render for Stage {
         let images = images.map(|id| LightboxImage::new(id, "/no/such/file.png", id, 100., 100.));
         let viewer = ImageViewer::new("viewer", images)
             .default_value("b")
-            .on_value_change(|id, _, cx| cx.global_mut::<Log>().changes.push(id.cloned()));
+            .on_change(|id, _, cx| cx.global_mut::<Log>().changes.push(id.cloned()));
         crate::interaction::browser_focus(div().size_full().child(viewer), window, cx)
     }
 }

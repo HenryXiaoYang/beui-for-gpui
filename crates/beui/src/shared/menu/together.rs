@@ -148,7 +148,7 @@ fn nested(cx: &mut App) -> AnyElement {
             .into_any_element()
     })
     .placement(crate::morphing_modal::ModalPlacement::Center)
-    .view_id(dialog)
+    .view(dialog)
     .on_close(|_, cx| {
         log(cx, "dialog:close");
         change(cx, |page| page.dialog = None);
@@ -245,7 +245,7 @@ fn menu_to_dialog(cx: &mut App) -> AnyElement {
     let modal = MorphingModal::new("dialog", |_, _, _| {
         Button::new("ok").child(text("OK")).into_any_element()
     })
-    .view_id(dialog)
+    .view(dialog)
     .on_close(|_, cx| change(cx, |page| page.dialog = None));
     div()
         .size_full()
@@ -607,7 +607,7 @@ fn searched(cx: &mut App) -> AnyElement {
             .into_any_element()
     })
     .placement(crate::morphing_modal::ModalPlacement::Center)
-    .view_id(dialog)
+    .view(dialog)
     .on_close(|_, cx| {
         log(cx, "dialog:close");
         change(cx, |page| page.dialog = None);

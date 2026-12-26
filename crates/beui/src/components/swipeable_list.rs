@@ -37,6 +37,15 @@ pub struct SwipeOpen {
     pub side: SwipeSide,
 }
 
+impl SwipeOpen {
+    pub fn new(item: impl Into<SharedString>, side: SwipeSide) -> Self {
+        Self {
+            item: item.into(),
+            side,
+        }
+    }
+}
+
 /// An action that was pressed.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SwipeActionEvent {
@@ -46,7 +55,7 @@ pub struct SwipeActionEvent {
 }
 
 type OnClick = Rc<dyn Fn(&mut Window, &mut App)>;
-type OnChange = Rc<dyn Fn(&Option<SwipeOpen>, &mut Window, &mut App)>;
+type OnChange = Rc<dyn Fn(Option<&SwipeOpen>, &mut Window, &mut App)>;
 type OnAction = Rc<dyn Fn(&SwipeActionEvent, &mut Window, &mut App)>;
 
 /// A round button behind a row of a [`SwipeableList`].
@@ -153,15 +162,25 @@ impl SwipeItem {
         self
     }
 
+    /// One of the [`left_actions`](Self::left_actions).
+    pub fn left_action(self, action: SwipeAction) -> Self {
+        self.left_actions([action])
+    }
+
     /// What swiping right shows.
     pub fn left_actions(mut self, actions: impl IntoIterator<Item = SwipeAction>) -> Self {
-        self.left = actions.into_iter().collect();
+        self.left.extend(actions);
         self
+    }
+
+    /// One of the [`right_actions`](Self::right_actions).
+    pub fn right_action(self, action: SwipeAction) -> Self {
+        self.right_actions([action])
     }
 
     /// What swiping left shows.
     pub fn right_actions(mut self, actions: impl IntoIterator<Item = SwipeAction>) -> Self {
-        self.right = actions.into_iter().collect();
+        self.right.extend(actions);
         self
     }
 
@@ -256,15 +275,15 @@ impl SwipeableList {
     }
 
     /// Which row is open at first.
-    pub fn default_value(mut self, value: Option<SwipeOpen>) -> Self {
-        self.default_value = value;
+    pub fn default_value(mut self, value: SwipeOpen) -> Self {
+        self.default_value = Some(value);
         self
     }
 
     /// Called when a row opens or closes.
     pub fn on_change(
         mut self,
-        handler: impl Fn(&Option<SwipeOpen>, &mut Window, &mut App) + 'static,
+        handler: impl Fn(Option<&SwipeOpen>, &mut Window, &mut App) + 'static,
     ) -> Self {
         self.on_change = Some(Rc::new(handler));
         self
@@ -280,14 +299,14 @@ impl SwipeableList {
     }
 
     /// Width of each action in pixels. 56 by default.
-    pub fn action_width(mut self, width: f32) -> Self {
-        self.action_width = width;
+    pub fn action_width(mut self, width: impl Into<Pixels>) -> Self {
+        self.action_width = f32::from(width.into());
         self
     }
 
     /// The least a row has to be dragged to open when it is let go, in pixels. 34 by default.
-    pub fn reveal_threshold(mut self, distance: f32) -> Self {
-        self.reveal_threshold = distance;
+    pub fn reveal_threshold(mut self, distance: impl Into<Pixels>) -> Self {
+        self.reveal_threshold = f32::from(distance.into());
         self
     }
 
@@ -351,7 +370,7 @@ impl Opening {
             });
         }
         if let Some(on_change) = &self.on_change {
-            on_change(&value, window, cx);
+            on_change(value.as_ref(), window, cx);
         }
     }
 }

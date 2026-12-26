@@ -25,7 +25,7 @@ use std::rc::Rc;
 /// The chart's texts, for translation. Names in braces are filled in.
 #[derive(Clone, Debug, PartialEq)]
 pub struct TreemapLabels {
-    /// Names the chart unless it has a [`label`](Treemap::label).
+    /// Names the chart unless it has an [`aria_label`](Treemap::aria_label).
     pub label: SharedString,
     pub table_caption: SharedString,
     pub item: SharedString,
@@ -80,7 +80,7 @@ impl Default for TreemapLabels {
 ///     ],
 /// )
 /// .format_value(|value| format!("{value} GB"))
-/// .label("Disk usage");
+/// .aria_label("Disk usage");
 /// ```
 #[derive(IntoElement)]
 pub struct Treemap {
@@ -90,8 +90,8 @@ pub struct Treemap {
     format_value: Format,
     colors: Vec<Hsla>,
     text_color: Hsla,
-    active_id: Option<Option<SharedString>>,
-    default_active_id: Option<SharedString>,
+    active: Option<Option<SharedString>>,
+    default_active: Option<SharedString>,
     on_active_change: Option<OnActiveChange>,
     labels: TreemapLabels,
     children: Vec<AnyElement>,
@@ -107,8 +107,8 @@ impl Treemap {
             format_value: Rc::new(|value| NumberFormat::new().max_decimals(2).format(value).into()),
             colors: model::default_colors(),
             text_color: gpui::white(),
-            active_id: None,
-            default_active_id: None,
+            active: None,
+            default_active: None,
             on_active_change: None,
             labels: TreemapLabels::default(),
             children: Vec::new(),
@@ -117,7 +117,7 @@ impl Treemap {
     }
 
     /// Names the chart for assistive technology.
-    pub fn label(mut self, label: impl Into<SharedString>) -> Self {
+    pub fn aria_label(mut self, label: impl Into<SharedString>) -> Self {
         self.label = Some(label.into());
         self
     }
@@ -147,14 +147,14 @@ impl Treemap {
     }
 
     /// Makes the inspected tile controlled. `None` is none.
-    pub fn active_id(mut self, id: Option<impl Into<SharedString>>) -> Self {
-        self.active_id = Some(id.map(Into::into));
+    pub fn active(mut self, id: Option<impl Into<SharedString>>) -> Self {
+        self.active = Some(id.map(Into::into));
         self
     }
 
     /// The tile that is inspected at first.
-    pub fn default_active_id(mut self, id: impl Into<SharedString>) -> Self {
-        self.default_active_id = Some(id.into());
+    pub fn default_active(mut self, id: impl Into<SharedString>) -> Self {
+        self.default_active = Some(id.into());
         self
     }
 
@@ -217,8 +217,8 @@ impl RenderOnce for Treemap {
         let (inspection, plot) = window.with_id(id.clone(), |window| {
             let inspection = use_inspection(
                 &ids,
-                self.active_id,
-                self.default_active_id,
+                self.active,
+                self.default_active,
                 self.on_active_change,
                 window,
                 cx,

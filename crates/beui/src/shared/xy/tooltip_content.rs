@@ -2,6 +2,7 @@
 
 use super::{Format, XYChartLabels};
 use crate::{number::NumberTicker, prelude::*};
+use std::time::Duration;
 
 /// One series at the inspected category.
 #[derive(Clone, Debug, PartialEq)]
@@ -36,8 +37,8 @@ impl RenderOnce for TooltipContent {
                 // As the owner writes it, with its fractions and units.
                 .format(move |_| written)
                 .start_on_view(false)
-                .duration(0.2)
-                .stagger(0.)
+                .duration(Duration::from_millis(200))
+                .stagger(Duration::ZERO)
         };
         let gap = if self.compact { 4. } else { 6. };
         let line = || div().flex().items_center().gap_2().type_px(11., LINE);

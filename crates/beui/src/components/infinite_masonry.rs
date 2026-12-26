@@ -170,8 +170,8 @@ impl InfiniteMasonry {
     }
 
     /// The narrowest a column gets before there is one less, 208px by default.
-    pub fn min_column_width(mut self, pixels: f32) -> Self {
-        self.min_column_width = pixels;
+    pub fn min_column_width(mut self, pixels: impl Into<Pixels>) -> Self {
+        self.min_column_width = f32::from(pixels.into());
         self
     }
 
@@ -182,8 +182,8 @@ impl InfiniteMasonry {
     }
 
     /// The space between items, 12px by default.
-    pub fn gap(mut self, pixels: f32) -> Self {
-        self.gap = pixels;
+    pub fn gap(mut self, pixels: impl Into<Pixels>) -> Self {
+        self.gap = f32::from(pixels.into());
         self
     }
 

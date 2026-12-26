@@ -73,6 +73,6 @@ pub fn story(_: &mut Window, _: &mut App) -> AnyElement {
     };
     SwipeDeck::new("deck")
         .cards(STAYS.map(stay))
-        .sound()
+        .sound(true)
         .into_any_element()
 }

@@ -175,14 +175,14 @@ impl Timeline {
     }
 
     /// The width of the card in focus, 340 by default. It shrinks to fit a narrow timeline.
-    pub fn item_width(mut self, width: f32) -> Self {
-        self.item_width = width;
+    pub fn item_width(mut self, width: impl Into<Pixels>) -> Self {
+        self.item_width = f32::from(width.into());
         self
     }
 
     /// 600 by default.
-    pub fn height(mut self, height: f32) -> Self {
-        self.height = height;
+    pub fn height(mut self, height: impl Into<Pixels>) -> Self {
+        self.height = f32::from(height.into());
         self
     }
 

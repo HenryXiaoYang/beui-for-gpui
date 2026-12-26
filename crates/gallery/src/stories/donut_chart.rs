@@ -61,8 +61,8 @@ pub fn story(window: &mut Window, cx: &mut App) -> AnyElement {
         .child(
             DonutChart::new("revenue", segments)
                 .format_value(|value| NumberFormat::new().currency("$").decimals(0).format(value))
-                .label("Monthly revenue by plan")
-                .selected_id(selected)
+                .aria_label("Monthly revenue by plan")
+                .selected(selected)
                 .on_select(move |id, _, cx| {
                     state.update(cx, |selected, cx| {
                         *selected = (selected.as_ref() != Some(id)).then(|| id.clone());

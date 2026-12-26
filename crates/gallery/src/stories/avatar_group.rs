@@ -27,6 +27,6 @@ pub fn story(_: &mut Window, _: &mut App) -> AnyElement {
     AvatarGroup::new("members", members)
         .max(4)
         .size(AvatarSize::Lg)
-        .label("Project members")
+        .aria_label("Project members")
         .into_any_element()
 }

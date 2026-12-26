@@ -6,6 +6,7 @@ mod state;
 mod tests;
 mod views;
 
+use crate::work::work;
 use crate::{
     interaction::{BoundsTracker, focus_visible},
     laid_out::laid_out,
@@ -17,7 +18,7 @@ use crate::{
 use gpui::{AvailableSpace, CursorStyle, Entity, Role, Task, accesskit::HasPopup};
 use shell::Shell;
 use state::{OnSubmit, Status, Widget};
-use std::rc::Rc;
+use std::{fmt::Debug, rc::Rc};
 use views::View;
 
 /// What the user wrote.
@@ -113,13 +114,12 @@ impl FeedbackWidget {
 
     /// Sends the feedback. The form waits for the task, and an error keeps the message for
     /// another try.
-    pub fn on_submit<E: 'static>(
+    pub fn on_submit<E: Debug + 'static>(
         mut self,
         handler: impl Fn(FeedbackData, &mut Window, &mut App) -> Task<Result<(), E>> + 'static,
     ) -> Self {
         self.on_submit = Some(Rc::new(move |data, window, cx| {
-            let sent = handler(data, window, cx);
-            cx.spawn(async move |_| sent.await.is_ok())
+            work(handler(data, window, cx))
         }));
         self
     }

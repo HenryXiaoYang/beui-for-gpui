@@ -12,7 +12,7 @@ use gpui::{
     AvailableSpace, Bounds, DefiniteLength, Element, GlobalElementId, InspectorElementId, LayoutId,
     Role, Style, TextAlign,
 };
-use std::{cell::RefCell, collections::HashMap, panic::Location, rc::Rc};
+use std::{cell::RefCell, collections::HashMap, panic::Location, rc::Rc, time::Duration};
 use unicode_segmentation::UnicodeSegmentation as _;
 
 /// What a [`TextReveal`] brings in at a time.
@@ -28,8 +28,10 @@ pub enum TextRevealSplit {
 ///
 /// ```
 /// # use beui::{prelude::*, text_animation::TextReveal};
+/// # use std::time::Duration;
 /// TextReveal::new("title", "Motion that feels considered.").type_3xl().semibold();
-/// TextReveal::lines("lines", ["One line,", "then another."]).stagger(0.05);
+/// TextReveal::lines("lines", ["One line,", "then another."])
+///     .stagger(Duration::from_millis(50));
 /// ```
 #[derive(IntoElement)]
 pub struct TextReveal {
@@ -92,21 +94,21 @@ impl TextReveal {
         self
     }
 
-    /// Seconds between two words or characters, 0.09 by default.
-    pub fn stagger(mut self, seconds: f32) -> Self {
-        self.stagger = seconds;
+    /// Time between two words or characters, 90ms by default.
+    pub fn stagger(mut self, stagger: Duration) -> Self {
+        self.stagger = stagger.as_secs_f32();
         self
     }
 
-    /// Seconds before the first one.
-    pub fn delay(mut self, seconds: f32) -> Self {
-        self.delay = seconds;
+    /// Time before the first one.
+    pub fn delay(mut self, delay: Duration) -> Self {
+        self.delay = delay.as_secs_f32();
         self
     }
 
     /// How blurred each starts, 12px by default.
-    pub fn blur(mut self, pixels: f32) -> Self {
-        self.blur = pixels;
+    pub fn blur(mut self, pixels: impl Into<Pixels>) -> Self {
+        self.blur = f32::from(pixels.into());
         self
     }
 
@@ -124,8 +126,8 @@ impl TextReveal {
     }
 
     /// Waits until the text is visible.
-    pub fn while_in_view(mut self) -> Self {
-        self.while_in_view = true;
+    pub fn while_in_view(mut self, while_in_view: bool) -> Self {
+        self.while_in_view = while_in_view;
         self
     }
 

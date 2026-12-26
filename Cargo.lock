@@ -448,6 +448,7 @@ dependencies = [
  "gpui",
  "gpui_scheduler",
  "jiff",
+ "log",
  "rodio",
  "serde_json",
  "smallvec",

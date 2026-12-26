@@ -11,7 +11,7 @@ use crate::{
 use gpui::{ContentMask, CursorStyle, FocusHandle, Role, Toggled, fill};
 use std::rc::Rc;
 
-type OnValueChange = Rc<dyn Fn(&SharedString, &mut Window, &mut App)>;
+type OnChange = Rc<dyn Fn(&SharedString, &mut Window, &mut App)>;
 
 /// A poll you answer with one press. Your ring fills with a check, your bar leads a wave of bars
 /// to their shares, and the percentages and the total count up. Picking another option moves every
@@ -26,7 +26,7 @@ type OnValueChange = Rc<dyn Fn(&SharedString, &mut Window, &mut App)>;
 ///         PollOption::new("springs", "Springs", 42),
 ///         PollOption::new("curves", "Easing curves", 27),
 ///     ])
-///     .on_value_change(|id, _, _| println!("voted for {id}"));
+///     .on_change(|id, _, _| println!("voted for {id}"));
 /// ```
 #[derive(IntoElement)]
 pub struct PollVote {
@@ -34,8 +34,9 @@ pub struct PollVote {
     options: Vec<PollOption>,
     value: Option<Option<SharedString>>,
     default_value: Option<SharedString>,
-    on_value_change: Option<OnValueChange>,
+    on_change: Option<OnChange>,
     labels: PollVoteLabels,
+    aria_label: Option<SharedString>,
     sound: bool,
     style: StyleRefinement,
 }
@@ -90,21 +91,27 @@ impl PollVote {
             options: Vec::new(),
             value: None,
             default_value: None,
-            on_value_change: None,
+            on_change: None,
             labels: PollVoteLabels::default(),
+            aria_label: None,
             sound: false,
             style: StyleRefinement::default(),
         }
     }
 
+    /// One of the [`options`](Self::options).
+    pub fn option(self, option: PollOption) -> Self {
+        self.options([option])
+    }
+
     pub fn options(mut self, options: impl IntoIterator<Item = PollOption>) -> Self {
-        self.options = options.into_iter().collect();
+        self.options.extend(options);
         self
     }
 
     /// The id of the viewer's choice, or `None` before they vote, when the caller keeps that.
-    pub fn value(mut self, value: Option<SharedString>) -> Self {
-        self.value = Some(value);
+    pub fn value(mut self, value: Option<impl Into<SharedString>>) -> Self {
+        self.value = Some(value.map(Into::into));
         self
     }
 
@@ -115,22 +122,29 @@ impl PollVote {
     }
 
     /// Called with an option's id when the viewer votes for it or moves their vote there.
-    pub fn on_value_change(
+    pub fn on_change(
         mut self,
         handler: impl Fn(&SharedString, &mut Window, &mut App) + 'static,
     ) -> Self {
-        self.on_value_change = Some(Rc::new(handler));
+        self.on_change = Some(Rc::new(handler));
         self
     }
 
+    /// Names the poll for assistive technology. "Poll" by default.
+    pub fn aria_label(mut self, label: impl Into<SharedString>) -> Self {
+        self.aria_label = Some(label.into());
+        self
+    }
+
+    /// Its words, for translation.
     pub fn labels(mut self, labels: PollVoteLabels) -> Self {
         self.labels = labels;
         self
     }
 
     /// Plays a crisp select on a vote.
-    pub fn sound(mut self) -> Self {
-        self.sound = true;
+    pub fn sound(mut self, sound: bool) -> Self {
+        self.sound = sound;
         self
     }
 }
@@ -216,8 +230,8 @@ impl RenderOnce for PollVote {
             });
 
             let sound = self.sound;
-            let on_value_change = self.on_value_change;
-            let vote: OnValueChange = Rc::new(move |id, window, cx| {
+            let on_change = self.on_change;
+            let vote: OnChange = Rc::new(move |id, window, cx| {
                 if sound {
                     crate::sounds::SELECT.play(cx);
                 }
@@ -227,8 +241,8 @@ impl RenderOnce for PollVote {
                         cx.notify();
                     });
                 }
-                if let Some(on_value_change) = &on_value_change {
-                    on_value_change(id, window, cx);
+                if let Some(on_change) = &on_change {
+                    on_change(id, window, cx);
                 }
             });
             let rows: Vec<_> = self
@@ -270,7 +284,7 @@ impl RenderOnce for PollVote {
                 .flex_col()
                 .gap_2()
                 .role(Role::Group)
-                .aria_label(self.labels.poll)
+                .aria_label(self.aria_label.unwrap_or(self.labels.poll))
                 .children(rows)
                 .child(
                     div()
@@ -301,7 +315,7 @@ impl Row {
         &self,
         option: PollOption,
         percent_label: &str,
-        vote: &OnValueChange,
+        vote: &OnChange,
         window: &mut Window,
         cx: &mut App,
     ) -> AnyElement {
@@ -517,9 +531,7 @@ mod tests {
                     PollOption::new("a", "First", 20_000_000),
                     PollOption::new("b", "Second", 1),
                 ])
-                .on_value_change(move |id, _, cx| {
-                    this.update(cx, |this, _| this.heard.push(id.clone()))
-                });
+                .on_change(move |id, _, cx| this.update(cx, |this, _| this.heard.push(id.clone())));
             poll.value = self.value.clone();
             poll.default_value = self.default.clone();
             div().size_full().child(poll)

@@ -18,7 +18,7 @@ type OnChange = Rc<dyn Fn(Option<&SharedString>, &mut Window, &mut App)>;
 /// BouncyAccordion::new("faq")
 ///     .item(BouncyAccordionItem::new("price", "What does it cost?").description(text("Nothing.")))
 ///     .item(BouncyAccordionItem::new("where", "Where does it run?").description(text("Anywhere.")))
-///     .default_value(Some("price".into()));
+///     .default_value("price");
 /// ```
 #[derive(IntoElement)]
 pub struct BouncyAccordion {
@@ -105,14 +105,14 @@ impl BouncyAccordion {
     }
 
     /// Controls which row is open, by its id. Without it the component keeps track itself.
-    pub fn value(mut self, value: Option<SharedString>) -> Self {
-        self.value = Some(value);
+    pub fn value(mut self, value: Option<impl Into<SharedString>>) -> Self {
+        self.value = Some(value.map(Into::into));
         self
     }
 
     /// The row that is open at first, when uncontrolled.
-    pub fn default_value(mut self, value: Option<SharedString>) -> Self {
-        self.default_value = value;
+    pub fn default_value(mut self, value: impl Into<SharedString>) -> Self {
+        self.default_value = Some(value.into());
         self
     }
 

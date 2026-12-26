@@ -98,7 +98,7 @@ fn group(cx: &App) -> AnyElement {
     };
     ColorSelector::new("group")
         .default_value("b")
-        .when(state == 1, |this| this.value("b"))
+        .when(state == 1, |this| this.value(Some("b")))
         .items(items.into_iter().take(count))
         .on_change(|value, _, cx| log(cx, value))
         .into_any_element()
@@ -188,7 +188,7 @@ fn a_screen_reader_knows_what_is_asked(cx: &mut TestAppContext) {
     let tree = crate::aria::testing::read(cx, || {
         ColorSelector::new("color")
             .aria_label("Color")
-            .required()
+            .required(true)
             .item(ColorSelectorItem::new("red", gpui::red(), "Red").disabled(true))
     });
     assert_eq!(

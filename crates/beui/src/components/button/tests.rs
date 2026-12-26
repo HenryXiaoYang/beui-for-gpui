@@ -200,7 +200,7 @@ fn a_button_waits_while_it_is_busy(cx: &mut TestAppContext) {
         || {
             Button::new("start")
                 .label("Start")
-                .ripple()
+                .ripple(true)
                 .busy(BUSY.get())
                 .on_click(|_, _, cx| log(cx, "started"))
                 .into_any_element()
@@ -224,7 +224,7 @@ fn a_placed_button_stays_there_with_ripples(cx: &mut TestAppContext) {
     let cx = stage(
         || {
             Button::new("far")
-                .ripple()
+                .ripple(true)
                 .label("Far")
                 .absolute()
                 .left(px(300.))

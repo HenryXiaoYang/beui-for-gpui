@@ -120,8 +120,8 @@ impl DateRangePicker {
 
     /// Picks a single day. The ranges it takes stand for their first day, and those it reports
     /// have that day as both ends.
-    pub fn single(mut self) -> Self {
-        self.rules.single = true;
+    pub fn single(mut self, single: bool) -> Self {
+        self.rules.single = single;
         self
     }
 
@@ -132,8 +132,8 @@ impl DateRangePicker {
     }
 
     /// The selection it starts with when it keeps its own state. None by default.
-    pub fn default_value(mut self, value: impl Into<Option<DateRange>>) -> Self {
-        self.default_value = value.into();
+    pub fn default_value(mut self, value: DateRange) -> Self {
+        self.default_value = Some(value);
         self
     }
 
@@ -184,8 +184,16 @@ impl DateRangePicker {
         self
     }
 
+    pub fn presets(
+        self,
+        presets: impl IntoIterator<Item = (impl Into<SharedString>, DateRange)>,
+    ) -> Self {
+        let add = |this: Self, (label, range)| this.preset(label, range);
+        presets.into_iter().fold(self, add)
+    }
+
     /// Names the calendar and its trigger for assistive technology.
-    pub fn label(mut self, label: impl Into<SharedString>) -> Self {
+    pub fn aria_label(mut self, label: impl Into<SharedString>) -> Self {
         self.label = Some(label.into());
         self
     }
@@ -242,8 +250,8 @@ impl DateRangePicker {
     }
 
     /// Closes the popover once a day, a whole range or a preset has been picked.
-    pub fn close_on_select(mut self) -> Self {
-        self.close_on_select = true;
+    pub fn close_on_select(mut self, close_on_select: bool) -> Self {
+        self.close_on_select = close_on_select;
         self
     }
 

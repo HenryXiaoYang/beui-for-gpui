@@ -99,14 +99,14 @@ impl Token {
     }
 
     /// Lists it first in the picker while nothing is filtered.
-    pub fn trending(mut self) -> Self {
-        self.trending = true;
+    pub fn trending(mut self, trending: bool) -> Self {
+        self.trending = trending;
         self
     }
 
     /// Lists it in the picker's row of popular tokens, which has room for six.
-    pub fn popular(mut self) -> Self {
-        self.popular = true;
+    pub fn popular(mut self, popular: bool) -> Self {
+        self.popular = popular;
         self
     }
 }
@@ -197,6 +197,27 @@ pub struct SwapOrder {
     pub address: Option<SharedString>,
 }
 
+impl SwapOrder {
+    /// The ids of the tokens to sell and to buy, and how much to sell.
+    pub fn new(
+        from: impl Into<SharedString>,
+        to: impl Into<SharedString>,
+        amount: impl Into<SharedString>,
+    ) -> Self {
+        Self {
+            from: from.into(),
+            to: to.into(),
+            amount: amount.into(),
+            address: None,
+        }
+    }
+
+    pub fn address(mut self, address: impl Into<SharedString>) -> Self {
+        self.address = Some(address.into());
+        self
+    }
+}
+
 type OnOrder = Rc<dyn Fn(&SwapOrder, &mut Window, &mut App)>;
 type OnPress = Rc<dyn Fn(&mut Window, &mut App)>;
 
@@ -265,16 +286,26 @@ impl MultiChainSwap {
         }
     }
 
+    /// One of the [`chains`](Self::chains).
+    pub fn chain(self, chain: Chain) -> Self {
+        self.chains([chain])
+    }
+
     /// The networks that the picker filters by. Some well-known ones by default.
     pub fn chains(mut self, chains: impl IntoIterator<Item = Chain>) -> Self {
-        self.chains = Some(chains.into_iter().collect());
+        self.chains.get_or_insert_default().extend(chains);
         self
+    }
+
+    /// One of the [`tokens`](Self::tokens).
+    pub fn token(self, token: Token) -> Self {
+        self.tokens([token])
     }
 
     /// The tokens to pick from. A few with made-up balances by default. One whose chain is unknown
     /// is left out, and without any the card stays empty.
     pub fn tokens(mut self, tokens: impl IntoIterator<Item = Token>) -> Self {
-        self.tokens = Some(tokens.into_iter().collect());
+        self.tokens.get_or_insert_default().extend(tokens);
         self
     }
 

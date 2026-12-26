@@ -49,6 +49,8 @@ type OnSelect = Rc<dyn Fn(&SharedString, &mut Window, &mut App)>;
 pub struct BloomMenu {
     id: ElementId,
     items: Vec<BloomItem>,
+    /// `items` are still the default ones.
+    by_default: bool,
     label: SharedString,
     close_label: SharedString,
     on_select: Option<OnSelect>,
@@ -67,6 +69,7 @@ impl BloomMenu {
                 BloomItem::new("Reminder", lucide::BELL),
                 BloomItem::new("Link", lucide::LINK),
             ],
+            by_default: true,
             label: "Create".into(),
             close_label: "Close menu".into(),
             on_select: None,
@@ -74,9 +77,17 @@ impl BloomMenu {
         }
     }
 
-    /// The entries, in rows of three. By default they are six things to create.
+    /// One of the [`items`](Self::items).
+    pub fn item(self, item: BloomItem) -> Self {
+        self.items([item])
+    }
+
+    /// The entries, in rows of three, in place of the default ones: six things to create.
     pub fn items(mut self, items: impl IntoIterator<Item = BloomItem>) -> Self {
-        self.items = items.into_iter().collect();
+        if std::mem::take(&mut self.by_default) {
+            self.items.clear();
+        }
+        self.items.extend(items);
         self
     }
 

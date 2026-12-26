@@ -192,21 +192,25 @@ impl Ticket {
             .text_color(self.title_color)
             .child(title);
         let readout = div().type_3xl().semibold().child(self.readout);
-        let rows = self.rows.into_iter().map(|(label, value)| {
-            let row = div().id(label.clone());
-            let label = text(label).nowrap().id("name");
-            row.flex()
-                .justify_between()
-                .gap_2()
-                .child(div().text_color(theme.muted_foreground).child(label))
-                .child(
-                    div()
-                        .flex_auto()
-                        .text_right()
-                        .medium()
-                        .child(text(value).tabular().nowrap().id("value")),
-                )
-        });
+        let rows = self
+            .rows
+            .into_iter()
+            .enumerate()
+            .map(|(nth, (label, value))| {
+                let row = div().id(("row", nth));
+                let label = text(label).nowrap().id("name");
+                row.flex()
+                    .justify_between()
+                    .gap_2()
+                    .child(div().text_color(theme.muted_foreground).child(label))
+                    .child(
+                        div()
+                            .flex_auto()
+                            .text_right()
+                            .medium()
+                            .child(text(value).tabular().nowrap().id("value")),
+                    )
+            });
         let rows = div()
             .flex()
             .flex_col()

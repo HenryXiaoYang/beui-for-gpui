@@ -64,7 +64,7 @@ impl Row<'_> {
         let switch = Switch::new("switch")
             .checked(self.state.hours.enabled)
             .aria_label(fill(&self.labels.toggle_day, &name))
-            .on_change(move |on, window, cx| toggle(Change::Enabled(*on), window, cx));
+            .on_change(move |on, window, cx| toggle(Change::Enabled(on), window, cx));
         let title = div()
             .flex()
             .items_center()
@@ -298,7 +298,7 @@ impl Row<'_> {
             .map(|time| SelectItem::new(value(*time)).label((self.format)(*time)));
         let (panel, set) = (self.panel.clone(), self.on_change.clone());
         Select::new(key)
-            .value(value(time))
+            .value(Some(value(time)))
             .items(items)
             .tabular()
             .list_height(px(224.))

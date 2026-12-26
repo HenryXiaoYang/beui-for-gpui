@@ -22,7 +22,7 @@ pub fn story(window: &mut Window, _: &mut App) -> AnyElement {
         .child(
             DotHistogram::new("moves", days)
                 .title("A stock index, day by day")
-                .label("Daily index moves")
+                .aria_label("Daily index moves")
                 .unit("days")
                 .format_value(percent)
                 .domain(-5., 5.)

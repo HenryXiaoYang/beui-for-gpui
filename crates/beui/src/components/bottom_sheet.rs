@@ -1,6 +1,6 @@
 //! Bottom sheet.
 
-use crate::modal::{cycle_focus, inert, trap_focus};
+use crate::modal::{OnOpenChange, Part, cycle_focus, inert, part, trap_focus};
 use crate::{
     Filter,
     interaction::{DragEvent, DragPhase, draggable},
@@ -25,35 +25,37 @@ impl From<f32> for SnapPoint {
     }
 }
 
-type OnOpenChange = Rc<dyn Fn(bool, &mut Window, &mut App)>;
+pub use crate::modal::ModalHandle;
 
 /// A sheet that slides up from the bottom of the window, over a scrim that blurs the page.
 ///
 /// Dragging its handle, or flinging it, moves it between its snap points and dismisses it below
-/// the lowest. It covers the window wherever it is rendered, and takes no space there. Render it
-/// while closed too, so that it can slide out. Children scroll under the title. Focus moves into
-/// the sheet as it opens, stays there, and returns as it closes.
+/// the lowest. It covers the window wherever it is rendered, and only its trigger takes space
+/// there. Children scroll under the title. Focus moves into the sheet as it opens, stays there,
+/// and returns as it closes.
+///
+/// To keep whether it is open yourself, pass [`open`](Self::open), also while that is `false`, so
+/// that it can slide out.
 ///
 /// ```
 /// # use beui::{bottom_sheet::BottomSheet, prelude::*};
-/// # fn render(open: gpui::Entity<bool>, cx: &App) -> impl IntoElement {
+/// # use beui::button::Button;
 /// BottomSheet::new("actions")
 ///     .title("Quick actions")
 ///     .snap_points([0.4, 0.85])
-///     .open(*open.read(cx))
-///     .on_open_change(move |value, _, cx| {
-///         open.update(cx, |open, cx| {
-///             *open = value;
-///             cx.notify();
-///         })
+///     .trigger(|sheet, _, _| {
+///         let sheet = sheet.clone();
+///         Button::new("open")
+///             .label("Actions")
+///             .on_click(move |_, window, cx| sheet.toggle(window, cx))
 ///     })
-///     .child(text("Share"))
-/// # }
+///     .child(text("Share"));
 /// ```
 #[derive(IntoElement)]
 pub struct BottomSheet {
     id: ElementId,
-    open: bool,
+    open: Option<bool>,
+    default_open: bool,
     snap_points: Vec<SnapPoint>,
     default_snap: usize,
     dismiss_threshold: f32,
@@ -62,6 +64,8 @@ pub struct BottomSheet {
     aria_label: SharedString,
     close_label: SharedString,
     on_open_change: Option<OnOpenChange>,
+    trigger: Option<Part>,
+    content: Option<Part>,
     children: Vec<AnyElement>,
     style: StyleRefinement,
 }
@@ -70,7 +74,8 @@ impl BottomSheet {
     pub fn new(id: impl Into<ElementId>) -> Self {
         Self {
             id: id.into(),
-            open: false,
+            open: None,
+            default_open: false,
             snap_points: vec![SnapPoint::Fraction(0.5), SnapPoint::Fraction(0.92)],
             default_snap: 0,
             dismiss_threshold: 120.,
@@ -79,22 +84,49 @@ impl BottomSheet {
             aria_label: "Bottom sheet".into(),
             close_label: "Close bottom sheet".into(),
             on_open_change: None,
+            trigger: None,
+            content: None,
             children: Vec::new(),
             style: StyleRefinement::default(),
         }
     }
 
+    /// Makes it controlled: it shows exactly while this is `true`.
     pub fn open(mut self, open: bool) -> Self {
-        self.open = open;
+        self.open = Some(open);
         self
     }
 
-    /// Called with `false` when a drag, a click on the scrim or Escape asks the sheet to close.
+    /// Whether it is open at first.
+    pub fn default_open(mut self, open: bool) -> Self {
+        self.default_open = open;
+        self
+    }
+
+    /// Called with the new state when it opens or closes, or asks to when controlled.
     pub fn on_open_change(
         mut self,
         handler: impl Fn(bool, &mut Window, &mut App) + 'static,
     ) -> Self {
         self.on_open_change = Some(Rc::new(handler));
+        self
+    }
+
+    /// What opens it, which stays in the page. One that the app opens needs none.
+    pub fn trigger<E: IntoElement>(
+        mut self,
+        trigger: impl FnOnce(&ModalHandle, &mut Window, &mut App) -> E + 'static,
+    ) -> Self {
+        self.trigger = Some(part(trigger));
+        self
+    }
+
+    /// Something in it that can close it, after the children. Only built while it shows.
+    pub fn content<E: IntoElement>(
+        mut self,
+        content: impl FnOnce(&ModalHandle, &mut Window, &mut App) -> E + 'static,
+    ) -> Self {
+        self.content = Some(part(content));
         self
     }
 
@@ -111,8 +143,8 @@ impl BottomSheet {
     }
 
     /// How many pixels down a drag has to go to dismiss the sheet. 120 by default.
-    pub fn dismiss_threshold(mut self, distance: f32) -> Self {
-        self.dismiss_threshold = distance;
+    pub fn dismiss_threshold(mut self, distance: impl Into<Pixels>) -> Self {
+        self.dismiss_threshold = f32::from(distance.into());
         self
     }
 
@@ -200,260 +232,283 @@ fn release(snap: usize, last: usize, offset: f32, velocity: f32, threshold: f32)
 }
 
 impl RenderOnce for BottomSheet {
-    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+    fn render(mut self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let id = self.id.clone();
+        window.with_id(id.clone(), |window| {
+            let on_open_change = self.on_open_change.take();
+            let modal = ModalHandle::new(self.open, self.default_open, on_open_change, window, cx);
+            let trigger = self.trigger.take();
+            let trigger = trigger.map(|trigger| trigger(&modal, window, cx));
+            let layer = self.layer(modal, window, cx);
+            match trigger {
+                Some(trigger) => div()
+                    .id(id)
+                    .flex_none()
+                    .child(trigger)
+                    .children(layer)
+                    .into_any_element(),
+                None => layer.unwrap_or_else(|| gpui::Empty.into_any_element()),
+            }
+        })
+    }
+}
+
+impl BottomSheet {
+    fn layer(
+        mut self,
+        modal: ModalHandle,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> Option<AnyElement> {
         let theme = *cx.theme();
         let reduce = motion::reduced_motion(cx);
-        let open = self.open;
+        let open = modal.is_open();
         let id = self.id.clone();
-        window
-            .with_id(id.clone(), |window| {
-                let focus = trap_focus(open, window, cx);
-                let state = window.use_keyed_state("sheet", cx, |_, _| Sheet::default());
-                let last = self.snap_points.len().saturating_sub(1);
-                let default_snap = self.default_snap;
-                let (snap, held, rebounds) = state.update(cx, |sheet, _| {
-                    if open && !sheet.open {
-                        sheet.snap = default_snap;
-                        sheet.rebounds = false;
-                    }
-                    if !open {
-                        sheet.grab = None;
-                    }
-                    sheet.open = open;
-                    (
-                        sheet.snap.min(last),
-                        sheet.grab.is_some().then_some(sheet.y),
-                        sheet.rebounds,
-                    )
-                });
-                let bounds = bounds_tracker("bounds", window, cx);
-                let transition = if reduce { FADE } else { SLIDE };
-                let scrim = presence("scrim", open, SLIDE, SLIDE, window, cx);
-                let panel = presence("panel", open, transition, transition, window, cx);
-
-                let view = window.viewport_size();
-                let snap = self
-                    .snap_points
-                    .get(snap)
-                    .copied()
-                    .unwrap_or(SnapPoint::Auto);
-                let height = match snap {
-                    SnapPoint::Fraction(fraction) => view.height * fraction,
-                    // Until its first frame has measured it, the sheet stays a whole window away.
-                    SnapPoint::Auto => bounds
-                        .get(cx)
-                        .map_or(view.height, |bounds| bounds.size.height + px(2.)),
-                };
-                // How much of its height the sheet is down, how many pixels more, and whether it is
-                // closed, so that closing without going down still ends the rebound.
-                let (target, transition) = match held {
-                    Some(y) => ([0., y, 0.], Transition::NONE),
-                    None if open && rebounds => ([0., 0., 0.], motion::SPRING_REBOUND),
-                    None if open => ([0., 0., 0.], transition),
-                    None if reduce => ([0., 0., 1.], transition),
-                    None if panel.is_some() => ([1., 0., 1.], transition),
-                    None => ([1., 0., 1.], Transition::NONE),
-                };
-                let from = [if reduce { 0. } else { 1. }, 0., 1.];
-                let [share, dragged, _] = animated_from("y", from, target, transition, window, cx);
-                let y = share * f32::from(height) + dragged;
-                state.update(cx, |sheet, _| sheet.y = y);
-                let panel = panel?;
-
-                let dismiss = self.on_open_change.filter(|_| open);
-                let scrim = scrim.map(|scrim| {
-                    let dismiss = dismiss.clone();
-                    effect(
-                        div()
-                            .id("scrim")
-                            .cover()
-                            .bg(alpha(theme.background, 0.4))
-                            .role(gpui::Role::Button)
-                            .aria_label(self.close_label)
-                            .when_some(dismiss, |this, dismiss| {
-                                this.on_click(move |_, window, cx| dismiss(false, window, cx))
-                            }),
-                    )
-                    .backdrop(Filter::Blur(8.))
-                    .opacity(scrim.progress)
-                });
-
-                let mut handle = div()
-                    .id("handle")
-                    .relative()
-                    .flex()
-                    .items_center()
-                    .justify_center()
-                    .py_1()
-                    .cursor(if held.is_some() {
-                        CursorStyle::ClosedHand
-                    } else {
-                        CursorStyle::OpenHand
-                    })
-                    .child(
-                        div()
-                            .h_1p5()
-                            .w_10()
-                            .rounded_full()
-                            .bg(alpha(theme.muted_foreground, 0.4)),
-                    );
-                if open {
-                    let (state, dismiss) = (state.clone(), dismiss.clone());
-                    let threshold = self.dismiss_threshold;
-                    handle = draggable("drag", handle, window, cx, move |event, window, cx| {
-                        let ended = state.update(cx, |sheet, cx| {
-                            cx.notify();
-                            sheet.drag(event)
-                        });
-                        if !ended {
-                            return;
-                        }
-                        let (offset, velocity) = (event.offset.y.into(), event.velocity.y.into());
-                        let (state, dismiss) = (state.clone(), dismiss.clone());
-                        // As in `motion`, the sheet turns back first and learns where to a frame later.
-                        on_later_frame(motion::now(cx), window, move |window, cx| {
-                            let snap = state.read(cx).snap.min(last);
-                            match (release(snap, last, offset, velocity, threshold), dismiss) {
-                                (Some(snap), _) => state.update(cx, |sheet, cx| {
-                                    sheet.snap = snap;
-                                    cx.notify();
-                                }),
-                                (None, Some(dismiss)) => dismiss(false, window, cx),
-                                (None, None) => {}
-                            }
-                        });
-                    });
-                }
-                let header = div()
-                    .flex()
-                    .flex_none()
-                    .flex_col()
-                    .items_center()
-                    .px_4()
-                    .pb_2()
-                    .pt_3()
-                    .child(handle)
-                    .when(self.title.is_some() || self.description.is_some(), |this| {
-                        this.child(
-                            div()
-                                .mt_2()
-                                .w_full()
-                                .when_some(self.title.clone(), |this, title| {
-                                    this.child(
-                                        div()
-                                            .font_family(crate::font::DISPLAY)
-                                            .type_base()
-                                            .medium()
-                                            .text_color(theme.foreground)
-                                            .child(text(title)),
-                                    )
-                                })
-                                .when_some(self.description.clone(), |this, description| {
-                                    this.child(
-                                        div()
-                                            .mt_0p5()
-                                            .type_sm()
-                                            .text_color(theme.muted_foreground)
-                                            .child(text(description)),
-                                    )
-                                }),
-                        )
-                    });
-
-                let radius = px(16.);
-                let radii = gpui::Corners {
-                    top_left: radius,
-                    top_right: radius,
-                    ..Default::default()
-                };
-                let mut surface = div()
-                    .id("panel")
-                    .track_focus(&focus)
-                    .relative()
-                    .flex()
-                    .flex_col()
-                    .w_full()
-                    .max_w(px(672.))
-                    .map(|this| match snap {
-                        SnapPoint::Fraction(_) => this.h(height),
-                        SnapPoint::Auto => this.max_h(view.height * 0.92),
-                    })
-                    .rounded_t(radius)
-                    .border_1()
-                    .border_color(theme.border)
-                    .bg(theme.background)
-                    .occlude()
-                    .role(gpui::Role::Dialog)
-                    .aria(|node| node.set_modal())
-                    .aria_label(self.title.unwrap_or(self.aria_label))
-                    .when_some(self.description, |this, description| {
-                        this.aria_description(description)
-                    })
-                    .child(
-                        box_shadow(
-                            radii,
-                            [
-                                shadow(0., 20., 25., -5., alpha(gpui::black(), 0.1)),
-                                shadow(0., 8., 10., -6., alpha(gpui::black(), 0.1)),
-                            ],
-                        )
-                        .border(1.),
-                    )
-                    .child(bounds.probe())
-                    .child(header)
-                    .child(
-                        div()
-                            .id("content")
-                            .flex_1()
-                            .min_h_0()
-                            .overflow_y_scroll()
-                            .px_4()
-                            .pb_6()
-                            .children(self.children),
-                    )
-                    .when(open, |this| {
-                        this.on_key_down(move |event, window, cx| {
-                            cycle_focus(event, &focus, window, cx)
-                        })
-                    });
-                surface.style().refine(&self.style);
-
-                let opacity = if reduce { panel.progress } else { 1. };
-                let layer = overlay(
-                    id,
-                    div().size_full().children(scrim).child(
-                        div()
-                            .absolute()
-                            .left_0()
-                            .right_0()
-                            .bottom(px(-y))
-                            .flex()
-                            .justify_center()
-                            .child(inert(effect(surface).opacity(opacity), !open)),
-                    ),
-                );
-                // Its panel tells layers under this one that a press in it is not outside of them.
-                let layer = if open {
-                    layer.modal().panel(&bounds)
-                } else {
-                    layer
-                };
-                Some(match dismiss {
-                    Some(dismiss) => {
-                        layer.on_dismiss(move |reason, window, cx| {
-                            // The scrim takes care of presses, on release.
-                            if reason == Dismiss::Escape {
-                                dismiss(false, window, cx);
-                            }
-                        })
-                    }
-                    None => layer,
-                })
-            })
-            .map_or_else(
-                || gpui::Empty.into_any_element(),
-                |layer| layer.into_any_element(),
+        let focus = trap_focus(open, window, cx);
+        let state = window.use_keyed_state("sheet", cx, |_, _| Sheet::default());
+        let last = self.snap_points.len().saturating_sub(1);
+        let default_snap = self.default_snap;
+        let (snap, held, rebounds) = state.update(cx, |sheet, _| {
+            if open && !sheet.open {
+                sheet.snap = default_snap;
+                sheet.rebounds = false;
+            }
+            if !open {
+                sheet.grab = None;
+            }
+            sheet.open = open;
+            (
+                sheet.snap.min(last),
+                sheet.grab.is_some().then_some(sheet.y),
+                sheet.rebounds,
             )
+        });
+        let bounds = bounds_tracker("bounds", window, cx);
+        let transition = if reduce { FADE } else { SLIDE };
+        let scrim = presence("scrim", open, SLIDE, SLIDE, window, cx);
+        let panel = presence("panel", open, transition, transition, window, cx);
+
+        let view = window.viewport_size();
+        let snap = self
+            .snap_points
+            .get(snap)
+            .copied()
+            .unwrap_or(SnapPoint::Auto);
+        let height = match snap {
+            SnapPoint::Fraction(fraction) => view.height * fraction,
+            // Until its first frame has measured it, the sheet stays a whole window away.
+            SnapPoint::Auto => bounds
+                .get(cx)
+                .map_or(view.height, |bounds| bounds.size.height + px(2.)),
+        };
+        // How much of its height the sheet is down, how many pixels more, and whether it is
+        // closed, so that closing without going down still ends the rebound.
+        let (target, transition) = match held {
+            Some(y) => ([0., y, 0.], Transition::NONE),
+            None if open && rebounds => ([0., 0., 0.], motion::SPRING_REBOUND),
+            None if open => ([0., 0., 0.], transition),
+            None if reduce => ([0., 0., 1.], transition),
+            None if panel.is_some() => ([1., 0., 1.], transition),
+            None => ([1., 0., 1.], Transition::NONE),
+        };
+        let from = [if reduce { 0. } else { 1. }, 0., 1.];
+        let [share, dragged, _] = animated_from("y", from, target, transition, window, cx);
+        let y = share * f32::from(height) + dragged;
+        state.update(cx, |sheet, _| sheet.y = y);
+        let panel = panel?;
+
+        if let Some(content) = self.content.take() {
+            let content = window.with_id("content", |window| content(&modal, window, cx));
+            self.children.push(content);
+        }
+        let dismiss = Some(modal).filter(|modal| open && modal.closes());
+        let scrim = scrim.map(|scrim| {
+            let dismiss = dismiss.clone();
+            effect(
+                div()
+                    .id("scrim")
+                    .cover()
+                    .bg(alpha(theme.background, 0.4))
+                    .role(gpui::Role::Button)
+                    .aria_label(self.close_label)
+                    .when_some(dismiss, |this, dismiss| {
+                        this.on_click(move |_, window, cx| dismiss.close(window, cx))
+                    }),
+            )
+            .backdrop(Filter::Blur(8.))
+            .opacity(scrim.progress)
+        });
+
+        let mut handle = div()
+            .id("handle")
+            .relative()
+            .flex()
+            .items_center()
+            .justify_center()
+            .py_1()
+            .cursor(if held.is_some() {
+                CursorStyle::ClosedHand
+            } else {
+                CursorStyle::OpenHand
+            })
+            .child(
+                div()
+                    .h_1p5()
+                    .w_10()
+                    .rounded_full()
+                    .bg(alpha(theme.muted_foreground, 0.4)),
+            );
+        if open {
+            let (state, dismiss) = (state.clone(), dismiss.clone());
+            let threshold = self.dismiss_threshold;
+            handle = draggable("drag", handle, window, cx, move |event, window, cx| {
+                let ended = state.update(cx, |sheet, cx| {
+                    cx.notify();
+                    sheet.drag(event)
+                });
+                if !ended {
+                    return;
+                }
+                let (offset, velocity) = (event.offset.y.into(), event.velocity.y.into());
+                let (state, dismiss) = (state.clone(), dismiss.clone());
+                // As in `motion`, the sheet turns back first and learns where to a frame later.
+                on_later_frame(motion::now(cx), window, move |window, cx| {
+                    let snap = state.read(cx).snap.min(last);
+                    match (release(snap, last, offset, velocity, threshold), dismiss) {
+                        (Some(snap), _) => state.update(cx, |sheet, cx| {
+                            sheet.snap = snap;
+                            cx.notify();
+                        }),
+                        (None, Some(dismiss)) => dismiss.close(window, cx),
+                        (None, None) => {}
+                    }
+                });
+            });
+        }
+        let header = div()
+            .flex()
+            .flex_none()
+            .flex_col()
+            .items_center()
+            .px_4()
+            .pb_2()
+            .pt_3()
+            .child(handle)
+            .when(self.title.is_some() || self.description.is_some(), |this| {
+                this.child(
+                    div()
+                        .mt_2()
+                        .w_full()
+                        .when_some(self.title.clone(), |this, title| {
+                            this.child(
+                                div()
+                                    .font_family(crate::font::DISPLAY)
+                                    .type_base()
+                                    .medium()
+                                    .text_color(theme.foreground)
+                                    .child(text(title)),
+                            )
+                        })
+                        .when_some(self.description.clone(), |this, description| {
+                            this.child(
+                                div()
+                                    .mt_0p5()
+                                    .type_sm()
+                                    .text_color(theme.muted_foreground)
+                                    .child(text(description)),
+                            )
+                        }),
+                )
+            });
+
+        let radius = px(16.);
+        let radii = gpui::Corners {
+            top_left: radius,
+            top_right: radius,
+            ..Default::default()
+        };
+        let mut surface = div()
+            .id("panel")
+            .track_focus(&focus)
+            .relative()
+            .flex()
+            .flex_col()
+            .w_full()
+            .max_w(px(672.))
+            .map(|this| match snap {
+                SnapPoint::Fraction(_) => this.h(height),
+                SnapPoint::Auto => this.max_h(view.height * 0.92),
+            })
+            .rounded_t(radius)
+            .border_1()
+            .border_color(theme.border)
+            .bg(theme.background)
+            .occlude()
+            .role(gpui::Role::Dialog)
+            .aria(|node| node.set_modal())
+            .aria_label(self.title.unwrap_or(self.aria_label))
+            .when_some(self.description, |this, description| {
+                this.aria_description(description)
+            })
+            .child(
+                box_shadow(
+                    radii,
+                    [
+                        shadow(0., 20., 25., -5., alpha(gpui::black(), 0.1)),
+                        shadow(0., 8., 10., -6., alpha(gpui::black(), 0.1)),
+                    ],
+                )
+                .border(1.),
+            )
+            .child(bounds.probe())
+            .child(header)
+            .child(
+                div()
+                    .id("content")
+                    .flex_1()
+                    .min_h_0()
+                    .overflow_y_scroll()
+                    .px_4()
+                    .pb_6()
+                    .children(self.children),
+            )
+            .when(open, |this| {
+                this.on_key_down(move |event, window, cx| cycle_focus(event, &focus, window, cx))
+            });
+        surface.style().refine(&self.style);
+
+        let opacity = if reduce { panel.progress } else { 1. };
+        let layer = overlay(
+            id,
+            div().size_full().children(scrim).child(
+                div()
+                    .absolute()
+                    .left_0()
+                    .right_0()
+                    .bottom(px(-y))
+                    .flex()
+                    .justify_center()
+                    .child(inert(effect(surface).opacity(opacity), !open)),
+            ),
+        );
+        // Its panel tells layers under this one that a press in it is not outside of them.
+        let layer = if open {
+            layer.modal().panel(&bounds)
+        } else {
+            layer
+        };
+        let layer = match dismiss {
+            Some(dismiss) => {
+                layer.on_dismiss(move |reason, window, cx| {
+                    // The scrim takes care of presses, on release.
+                    if reason == Dismiss::Escape {
+                        dismiss.close(window, cx);
+                    }
+                })
+            }
+            None => layer,
+        };
+        Some(layer.into_any_element())
     }
 }
 

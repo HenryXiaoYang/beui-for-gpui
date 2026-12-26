@@ -34,7 +34,7 @@ pub enum LineChartVariant {
 /// The chart's texts, for translation. Names in braces are filled in.
 #[derive(Clone, Debug, PartialEq)]
 pub struct LineChartLabels {
-    /// Names the chart when it has no [`label`](LineChart::label).
+    /// Names the chart when it has no [`aria_label`](LineChart::aria_label).
     pub label: SharedString,
     /// Shown over the placeholder. Nothing shows when it is empty.
     pub loading: SharedString,
@@ -67,7 +67,7 @@ type OnHiddenChange = Rc<dyn Fn(&[SharedString], &mut Window, &mut App)>;
 /// ```
 /// # use beui::{line_chart::{LineChart, LineChartSeries}, prelude::*};
 /// let visits = LineChartSeries::new("visits", "Visits", rgb(0x2563eb), [12., 30., 24.]);
-/// LineChart::new("traffic", [visits], ["Mon", "Tue", "Wed"]).label("Daily visits");
+/// LineChart::new("traffic", [visits], ["Mon", "Tue", "Wed"]).aria_label("Daily visits");
 /// ```
 #[derive(IntoElement)]
 pub struct LineChart {
@@ -77,8 +77,8 @@ pub struct LineChart {
     variant: LineChartVariant,
     curve: LineChartCurve,
     domain: Option<(f64, f64)>,
-    active_id: Option<Option<SharedString>>,
-    default_active_id: Option<SharedString>,
+    active: Option<Option<SharedString>>,
+    default_active: Option<SharedString>,
     on_active_change: Option<OnActiveChange>,
     hidden_series: Option<Vec<SharedString>>,
     default_hidden_series: Vec<SharedString>,
@@ -111,8 +111,8 @@ impl LineChart {
             variant: LineChartVariant::default(),
             curve: LineChartCurve::default(),
             domain: None,
-            active_id: None,
-            default_active_id: None,
+            active: None,
+            default_active: None,
             on_active_change: None,
             hidden_series: None,
             default_hidden_series: Vec::new(),
@@ -149,14 +149,14 @@ impl LineChart {
     }
 
     /// Makes the inspected category controlled.
-    pub fn active_id(mut self, id: Option<impl Into<SharedString>>) -> Self {
-        self.active_id = Some(id.map(Into::into));
+    pub fn active(mut self, id: Option<impl Into<SharedString>>) -> Self {
+        self.active = Some(id.map(Into::into));
         self
     }
 
     /// The category that is inspected at first.
-    pub fn default_active_id(mut self, id: impl Into<SharedString>) -> Self {
-        self.default_active_id = Some(id.into());
+    pub fn default_active(mut self, id: impl Into<SharedString>) -> Self {
+        self.default_active = Some(id.into());
         self
     }
 
@@ -215,7 +215,7 @@ impl LineChart {
     }
 
     /// Names the chart for assistive technology.
-    pub fn label(mut self, label: impl Into<SharedString>) -> Self {
+    pub fn aria_label(mut self, label: impl Into<SharedString>) -> Self {
         self.label = Some(label.into());
         self
     }
@@ -303,8 +303,8 @@ impl RenderOnce for LineChart {
             let series = use_series(input, window, cx);
             let inspection = use_inspection(
                 &series.table.categories,
-                self.active_id,
-                self.default_active_id,
+                self.active,
+                self.default_active,
                 self.on_active_change,
                 window,
                 cx,

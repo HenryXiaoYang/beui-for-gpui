@@ -151,7 +151,7 @@ pub fn story(window: &mut Window, cx: &mut App) -> AnyElement {
                 } else {
                     BarChartSort::None
                 })
-                .label("Illustrative revenue by region")
+                .aria_label("Illustrative revenue by region")
                 .format_value(|value| format!("${value}K"))
                 .format_tick(|value| match value {
                     0. => "$0".to_owned(),

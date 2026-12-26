@@ -8,13 +8,15 @@ pub use progress::AgentProgress;
 pub use reasoning::{ReasoningText, ReasoningTextVariant};
 
 use crate::{prelude::*, text_animation::TextShimmer};
+use std::time::Duration;
 
 /// "Thinking…", with a highlight that keeps sweeping over it.
 ///
 /// ```
 /// # use beui::{loading_states::ThinkingShimmer, prelude::*};
+/// # use std::time::Duration;
 /// ThinkingShimmer::new("thinking").type_sm();
-/// ThinkingShimmer::new("planning").text("Planning…").duration(2.4);
+/// ThinkingShimmer::new("planning").text("Planning…").duration(Duration::from_millis(2400));
 /// ```
 #[derive(IntoElement)]
 pub struct ThinkingShimmer {
@@ -40,9 +42,9 @@ impl ThinkingShimmer {
         self
     }
 
-    /// How many seconds one sweep takes, 1.8 by default.
-    pub fn duration(mut self, seconds: f32) -> Self {
-        self.duration = seconds;
+    /// How long one sweep takes: 1.8 seconds by default.
+    pub fn duration(mut self, duration: Duration) -> Self {
+        self.duration = duration.as_secs_f32();
         self
     }
 }
@@ -56,7 +58,7 @@ impl Styled for ThinkingShimmer {
 impl RenderOnce for ThinkingShimmer {
     fn render(self, _: &mut Window, _: &mut App) -> impl IntoElement {
         let mut text = TextShimmer::new(self.id, self.text)
-            .duration(self.duration)
+            .duration(Duration::from_secs_f32(self.duration))
             .medium();
         gpui::Refineable::refine(text.style(), &self.style);
         text

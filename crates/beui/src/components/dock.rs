@@ -43,14 +43,18 @@ impl Dock {
     }
 
     /// Width and height of each item in pixels. 44 by default.
-    pub fn size(mut self, size: f32) -> Self {
-        self.size = size;
+    pub fn size(mut self, size: impl Into<Pixels>) -> Self {
+        self.size = f32::from(size.into());
         self
     }
 
     pub fn item(mut self, item: DockItem) -> Self {
         self.entries.push(Entry::Item(Box::new(item)));
         self
+    }
+
+    pub fn items(self, items: impl IntoIterator<Item = DockItem>) -> Self {
+        items.into_iter().fold(self, Self::item)
     }
 }
 

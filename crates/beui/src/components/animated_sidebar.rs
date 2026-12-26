@@ -16,7 +16,7 @@ pub use parts::{
     AnimatedSidebarInset, AnimatedSidebarRail, AnimatedSidebarTrigger,
 };
 
-use crate::prelude::*;
+use crate::{prelude::*, scope::Names};
 use context::{Provide, Shared, State};
 use std::rc::Rc;
 
@@ -64,6 +64,7 @@ pub struct AnimatedSidebarProvider {
     icon_width: Pixels,
     mobile_width: Pixels,
     labels: AnimatedSidebarLabels,
+    fills: bool,
     children: Vec<AnyElement>,
     style: StyleRefinement,
 }
@@ -82,6 +83,7 @@ impl AnimatedSidebarProvider {
             icon_width: px(68.),
             mobile_width: px(288.),
             labels: AnimatedSidebarLabels::default(),
+            fills: false,
             children: Vec::new(),
             style: StyleRefinement::default(),
         }
@@ -152,6 +154,13 @@ impl AnimatedSidebarProvider {
         self.labels = labels;
         self
     }
+
+    /// Makes the sidebar and the page as high as this rather than as the window.
+    #[cfg(feature = "chat-app")]
+    pub(crate) fn fills(mut self) -> Self {
+        self.fills = true;
+        self
+    }
 }
 
 impl ParentElement for AnimatedSidebarProvider {
@@ -190,6 +199,8 @@ impl RenderOnce for AnimatedSidebarProvider {
                 icon_width: self.icon_width,
                 mobile_width: self.mobile_width,
                 labels: self.labels,
+                fills: self.fills,
+                names: Names::default(),
                 variant: now.variant.into(),
                 state: state.downgrade(),
             }));

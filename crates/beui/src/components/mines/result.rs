@@ -15,7 +15,7 @@ use crate::{
     },
     vector::{Placement, Stroke, SvgPath, drawing},
 };
-use std::rc::Rc;
+use std::{rc::Rc, time::Duration};
 
 /// When the round is replayed on the small map, and how much later each pick is.
 const REPLAY_START: f32 = 0.3;
@@ -69,8 +69,8 @@ pub(super) fn element(
                 .format(format_odds)
                 .suffix("×")
                 .start_on_view(false)
-                .duration(0.6)
-                .stagger(0.05)
+                .duration(Duration::from_millis(600))
+                .stagger(Duration::from_millis(50))
                 .into_any_element()
         } else {
             ticket::struck(

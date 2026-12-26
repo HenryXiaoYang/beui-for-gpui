@@ -15,8 +15,8 @@ const GROUPS: [&str; 2] = ["Recent", "Workspaces"];
 pub fn story(window: &mut Window, cx: &mut App) -> AnyElement {
     let value = window.use_keyed_state("value", cx, |_, _| SharedString::from("studio"));
     let combobox = Combobox::new("workspace")
-        .sound()
-        .value(value.read(cx).clone())
+        .sound(true)
+        .value(Some(value.read(cx).clone()))
         .on_change(move |picked, _, cx| value.write(cx, picked.clone()))
         .aria_label("Search workspaces")
         .placeholder("Search workspaces…")
@@ -24,7 +24,7 @@ pub fn story(window: &mut Window, cx: &mut App) -> AnyElement {
         .empty("No workspaces found.")
         .h_12()
         .px_2p5()
-        .panel(|panel| panel.w_72())
+        .panel_style(|panel| panel.w_72())
         .entries(GROUPS.into_iter().enumerate().map(|(nth, group)| {
             ComboboxGroup::new()
                 .entries((nth > 0).then(ComboboxSeparator::new))

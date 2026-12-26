@@ -33,7 +33,7 @@ pub fn story(window: &mut Window, cx: &mut App) -> AnyElement {
         2 => ToolResultOutput::new("output", "GET /v1/activity\nWaiting for response…"),
         _ => ToolResultOutput::new("response", RESPONSE)
             .language(CodeLanguage::Json)
-            .nowrap()
+            .wrap(false)
             .text_color(alpha(cx.theme().foreground, 0.85)),
     };
     let result = ToolResult::new(("result", run), "http.request", title)

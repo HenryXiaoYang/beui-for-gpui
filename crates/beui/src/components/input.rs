@@ -155,8 +155,8 @@ impl Input {
     }
 
     /// Keeps a line free for the message, so that validation doesn't shift nearby content.
-    pub fn reserve_error_line(mut self) -> Self {
-        self.reserve_error_line = true;
+    pub fn reserve_error_line(mut self, reserve_error_line: bool) -> Self {
+        self.reserve_error_line = reserve_error_line;
         self
     }
 

@@ -282,7 +282,7 @@ fn closed_days_cannot_be_picked_or_spanned(cx: &mut TestAppContext) {
 fn the_week_can_start_on_monday(cx: &mut TestAppContext) {
     let draw: Draw = |_, _| {
         inline()
-            .single()
+            .single(true)
             .first_day_of_week(Weekday::Monday)
             .into_any_element()
     };
@@ -344,7 +344,7 @@ fn dropdown(_: &mut Window, _: &mut App) -> AnyElement {
             let line = if open { "open" } else { "close" };
             cx.global_mut::<Log>().lines.push(line.into());
         })
-        .close_on_select()
+        .close_on_select(true)
         .into_any_element()
 }
 

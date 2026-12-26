@@ -27,18 +27,18 @@ pub fn story(window: &mut Window, cx: &mut App) -> AnyElement {
                     "Pour everything into a single showcase.",
                 ),
             ])
-            .allow_custom()
+            .allow_custom(true)
             .custom_placeholder("Describe another scope…"),
         ApprovalQuestion::new("checks", "Which checks should block publishing?")
             .description("Select every check the agent must pass before it can continue.")
-            .multiple()
+            .multiple(true)
             .options([
                 ApprovalOption::new("types", "Type safety"),
                 ApprovalOption::new("accessibility", "Accessibility"),
                 ApprovalOption::new("registry", "Registry validation"),
             ]),
         ApprovalQuestion::new("preserve", "Anything the agent should preserve?")
-            .allow_custom()
+            .allow_custom(true)
             .custom_placeholder("Add a final constraint…"),
     ];
     let card = ApprovalCard::new(("card", run))

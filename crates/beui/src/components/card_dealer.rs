@@ -94,10 +94,15 @@ impl CardDealer {
         }
     }
 
+    /// One of the [`cards`](Self::cards).
+    pub fn card(self, card: DealerCard) -> Self {
+        self.cards([card])
+    }
+
     /// Every card on the table. The order within each zone is that of the stack and of the fan,
     /// with the top card last.
     pub fn cards(mut self, cards: impl IntoIterator<Item = DealerCard>) -> Self {
-        self.cards = cards.into_iter().collect();
+        self.cards.extend(cards);
         self
     }
 
@@ -133,14 +138,15 @@ impl CardDealer {
     }
 
     /// Size of a card in pixels. 84 by 120 by default.
-    pub fn card_size(mut self, width: f32, height: f32) -> Self {
-        (self.card_width, self.card_height) = (width, height);
+    pub fn card_size(mut self, width: impl Into<Pixels>, height: impl Into<Pixels>) -> Self {
+        self.card_width = f32::from(width.into());
+        self.card_height = f32::from(height.into());
         self
     }
 
     /// The most space from one card in the hand to the next, in pixels. 46 by default.
-    pub fn spread(mut self, spread: f32) -> Self {
-        self.spread = spread;
+    pub fn spread(mut self, spread: impl Into<Pixels>) -> Self {
+        self.spread = f32::from(spread.into());
         self
     }
 

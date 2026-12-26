@@ -13,7 +13,7 @@ type OnClick = Box<dyn Fn(&ClickEvent, &mut Window, &mut App)>;
 /// Wraps anything that can be clicked and throws a small burst of stars and dots from each click.
 /// What it wraps keeps its own behaviour. With reduced motion nothing is drawn.
 ///
-/// It can't tell when what it wraps is disabled: turn it off with [`enabled`](Self::enabled) then.
+/// It can't tell when what it wraps is disabled: pass that to [`disabled`](Self::disabled) too.
 ///
 /// ```
 /// # use beui::{click_burst::ClickBurst, prelude::*};
@@ -22,7 +22,7 @@ type OnClick = Box<dyn Fn(&ClickEvent, &mut Window, &mut App)>;
 #[derive(IntoElement)]
 pub struct ClickBurst {
     id: ElementId,
-    enabled: bool,
+    disabled: bool,
     origin: BurstOrigin,
     count: usize,
     spread: f32,
@@ -46,7 +46,7 @@ impl ClickBurst {
     pub fn new(id: impl Into<ElementId>) -> Self {
         Self {
             id: id.into(),
-            enabled: true,
+            disabled: false,
             origin: BurstOrigin::default(),
             count: 12,
             spread: 34.,
@@ -57,10 +57,9 @@ impl ClickBurst {
         }
     }
 
-    /// Whether a click bursts right now, for example only when a task is checked, not unchecked.
-    /// On by default.
-    pub fn enabled(mut self, enabled: bool) -> Self {
-        self.enabled = enabled;
+    /// Stops clicks from bursting, for example while they uncheck a task instead of checking it.
+    pub fn disabled(mut self, disabled: bool) -> Self {
+        self.disabled = disabled;
         self
     }
 
@@ -76,8 +75,8 @@ impl ClickBurst {
     }
 
     /// How far the pieces fly in pixels, 34 by default.
-    pub fn spread(mut self, spread: f32) -> Self {
-        self.spread = spread;
+    pub fn spread(mut self, spread: impl Into<Pixels>) -> Self {
+        self.spread = f32::from(spread.into());
         self
     }
 
@@ -199,7 +198,7 @@ impl RenderOnce for ClickBurst {
                 self.colors
             };
             let (count, spread, origin) = (self.count, self.spread, self.origin);
-            let bursting = self.enabled && !motion::reduced_motion(cx);
+            let bursting = !self.disabled && !motion::reduced_motion(cx);
             let (fired, area) = (state.clone(), bounds.clone());
             let fire = Rc::new(move |at: Option<Point<Pixels>>, cx: &mut App| {
                 let Some(area) = area.get(cx).filter(|_| bursting) else {
@@ -319,7 +318,7 @@ mod tests {
                 .track_focus(&self.focus)
                 .on_click(listen(0));
             ClickBurst::new("burst")
-                .enabled(self.enabled)
+                .disabled(!self.enabled)
                 .on_click(listen(1))
                 .child(button)
         }

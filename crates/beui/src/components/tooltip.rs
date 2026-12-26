@@ -120,8 +120,8 @@ impl Tooltip {
     }
 
     /// Draws an arrow that points at the trigger.
-    pub fn arrow(mut self) -> Self {
-        self.arrow = true;
+    pub fn arrow(mut self, arrow: bool) -> Self {
+        self.arrow = arrow;
         self
     }
 
@@ -140,8 +140,8 @@ impl Tooltip {
 
     /// Stays by the pointer while it is over the trigger. Opened by other means it uses the
     /// trigger, or its [`anchor_point`](Self::anchor_point).
-    pub fn follow_cursor(mut self) -> Self {
-        self.follow_cursor = true;
+    pub fn follow_cursor(mut self, follow_cursor: bool) -> Self {
+        self.follow_cursor = follow_cursor;
         self
     }
 

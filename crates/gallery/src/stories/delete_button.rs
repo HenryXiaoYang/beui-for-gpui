@@ -12,7 +12,7 @@ pub fn story(window: &mut Window, cx: &mut App) -> AnyElement {
     if tick {
         handle.press(window, cx);
     }
-    let preview = stage.child(DeleteButton::new("delete").sound().handle(&handle));
+    let preview = stage.child(DeleteButton::new("delete").sound(true).handle(&handle));
     // What the preview doesn't show.
     let variant = div()
         .absolute()

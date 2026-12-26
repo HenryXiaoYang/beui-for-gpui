@@ -155,7 +155,7 @@ impl MessageScroller {
     }
 
     /// Names the conversation for assistive technology. "Conversation" by default.
-    pub fn label(mut self, label: impl Into<SharedString>) -> Self {
+    pub fn aria_label(mut self, label: impl Into<SharedString>) -> Self {
         self.label = label.into();
         self
     }
@@ -378,7 +378,7 @@ impl RenderOnce for MessageScroller {
                         .position(|key| Some(key) == active.as_ref());
                     let rail = PreviewRail::new("rail")
                         .compact()
-                        .label(self.navigation_label)
+                        .aria_label(self.navigation_label)
                         .items(items)
                         .item_size(px(RAIL_SLOT))
                         .preview_side(PreviewSide::Before)
@@ -388,7 +388,9 @@ impl RenderOnce for MessageScroller {
                         .overflow_hidden()
                         .child(viewport);
                     let rail = match active {
-                        Some(active) => rail.highlight_active().active_id(names[active].clone()),
+                        Some(active) => rail
+                            .highlight_active(true)
+                            .active(Some(names[active].clone())),
                         None => rail,
                     };
                     let (go, scroll) = (go.clone(), scroll.clone());
@@ -497,6 +499,67 @@ fn jump_button(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::shared::agent::stage::{change, frames, stage};
+    use std::cell::RefCell;
+
+    #[derive(Clone, Default)]
+    struct Page {
+        view: f32,
+        last: f32,
+        follows: Rc<RefCell<Vec<bool>>>,
+    }
+
+    impl gpui::Global for Page {}
+
+    fn page(page: &Page, _: &mut Window, _: &mut App) -> AnyElement {
+        let (last, follows) = (page.last, page.follows.clone());
+        MessageScroller::new("messages")
+            .w(px(300.))
+            .h(px(page.view))
+            .on_follow_change(move |follows_now, _, _| follows.borrow_mut().push(follows_now))
+            .messages(0..20usize, move |index, _, _| {
+                let end = index == 19;
+                div()
+                    .h(px(if end { last } else { 50. }))
+                    .when(end, |this| this.debug_selector(|| "last".into()))
+            })
+            .into_any_element()
+    }
+
+    /// Whatever happens while it glides to the end, and in whichever frame, it gets there.
+    #[gpui::test]
+    fn it_always_arrives_at_the_end(cx: &mut gpui::TestAppContext) {
+        let start = Page {
+            view: 400.,
+            last: 50.,
+            ..Page::default()
+        };
+        let follows = start.follows.clone();
+        let cx = stage(start, page, cx);
+        frames(cx, 60);
+        let edits: [fn(&mut Page); 3] = [
+            |page| page.last += 400.,
+            |page| page.view -= 100.,
+            |page| page.view += 100.,
+        ];
+        for edit in edits {
+            for later in 1..12 {
+                cx.update(|_, cx| change(cx, |page: &mut Page| page.last += 40.));
+                frames(cx, later);
+                // It is drawn in the next frame, which may be the one it arrives in.
+                cx.executor()
+                    .advance_clock(std::time::Duration::from_millis(16));
+                cx.update(|_, cx| change(cx, edit));
+                frames(cx, 90);
+                let view = cx.update(|_, cx| cx.global::<Page>().view);
+                let end = cx.debug_bounds("last").map(|last| last.bottom());
+                assert_eq!(end, Some(px(view)), "{later} frames later");
+                cx.update(|_, cx| change(cx, |page: &mut Page| page.view = 400.));
+                frames(cx, 60);
+            }
+        }
+        assert!(follows.borrow().is_empty());
+    }
 
     #[test]
     fn the_rail_shows_the_middle_messages() {

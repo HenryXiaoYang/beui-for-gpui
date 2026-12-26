@@ -1,7 +1,7 @@
 //! What the parts of a sidebar know about each other.
 
 use super::{OnOpen, SidebarVariant};
-use crate::prelude::*;
+use crate::{prelude::*, scope::Names};
 use gpui::{
     Bounds, Context, Element, EntityId, GlobalElementId, InspectorElementId, LayoutId, Point,
     ScrollHandle, Subscription, WeakEntity,
@@ -56,6 +56,10 @@ pub(super) struct Shared {
     pub icon_width: Pixels,
     pub mobile_width: Pixels,
     pub labels: AnimatedSidebarLabels,
+    /// Whether the parts are as high as the provider rather than as the window.
+    pub fills: bool,
+    /// Tells group labels that say the same apart.
+    pub names: Names,
     /// Of the sidebar, which the page's shape depends on.
     pub variant: Cell<SidebarVariant>,
     pub state: WeakEntity<State>,

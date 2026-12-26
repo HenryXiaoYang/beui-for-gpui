@@ -132,8 +132,8 @@ impl Tabs {
     }
 
     /// Plays a soft tick when another tab is picked.
-    pub fn sound(mut self) -> Self {
-        self.sound = true;
+    pub fn sound(mut self, sound: bool) -> Self {
+        self.sound = sound;
         self
     }
 
@@ -149,8 +149,8 @@ impl Tabs {
     }
 
     /// Thickness of the underline in pixels. 1 by default.
-    pub fn indicator_height(mut self, height: f32) -> Self {
-        self.indicator_height = height;
+    pub fn indicator_height(mut self, height: impl Into<Pixels>) -> Self {
+        self.indicator_height = f32::from(height.into());
         self
     }
 
@@ -159,11 +159,25 @@ impl Tabs {
         self
     }
 
+    pub fn tabs(mut self, tabs: impl IntoIterator<Item = Tab>) -> Self {
+        self.tabs.extend(tabs);
+        self
+    }
+
     /// The panel shown below the row while the tab with this value is selected.
     pub fn content(mut self, value: impl Into<SharedString>, content: impl IntoElement) -> Self {
         self.contents
             .push((value.into(), content.into_any_element()));
         self
+    }
+
+    /// Panels by the value of their tab.
+    pub fn contents(
+        self,
+        contents: impl IntoIterator<Item = (impl Into<SharedString>, impl IntoElement)>,
+    ) -> Self {
+        let add = |this: Self, (value, content)| this.content(value, content);
+        contents.into_iter().fold(self, add)
     }
 
     /// Restyles the row of tabs, such as its background or gap.

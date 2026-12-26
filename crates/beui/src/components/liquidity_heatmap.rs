@@ -55,7 +55,7 @@ impl LiquiditySnapshot {
 /// The chart's texts, for translation. Names in braces are filled in.
 #[derive(Clone, Debug, PartialEq)]
 pub struct LiquidityHeatmapLabels {
-    /// Names the chart unless it has a [`label`](LiquidityHeatmap::label).
+    /// Names the chart unless it has an [`aria_label`](LiquidityHeatmap::aria_label).
     pub label: SharedString,
     /// Stands after sizes unless the chart has a [`unit`](LiquidityHeatmap::unit).
     pub unit: SharedString,
@@ -155,7 +155,7 @@ impl LiquidityHeatmap {
     }
 
     /// Names the chart for assistive technology.
-    pub fn label(mut self, label: impl Into<SharedString>) -> Self {
+    pub fn aria_label(mut self, label: impl Into<SharedString>) -> Self {
         self.label = Some(label.into());
         self
     }

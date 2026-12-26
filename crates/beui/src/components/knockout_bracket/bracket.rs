@@ -152,10 +152,15 @@ impl KnockoutBracket {
         }
     }
 
+    /// One of the [`rounds`](Self::rounds).
+    pub fn round(self, round: Round) -> Self {
+        self.rounds([round])
+    }
+
     /// The whole draw, the widest round first. Each round has half the matches of the one before
     /// it, and the winners of a round's matches `2k` and `2k + 1` meet in match `k` of the next.
     pub fn rounds(mut self, rounds: impl IntoIterator<Item = Round>) -> Self {
-        self.rounds = rounds.into_iter().collect();
+        self.rounds.extend(rounds);
         self
     }
 

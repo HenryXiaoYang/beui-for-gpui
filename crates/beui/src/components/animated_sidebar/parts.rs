@@ -4,7 +4,7 @@ use super::{
     SidebarVariant,
     context::{AnimatedSidebarContext, Provide},
 };
-use crate::{interaction::focus_visible, prelude::*};
+use crate::{aria::spoken, interaction::focus_visible, prelude::*};
 use gpui::{ClickEvent, CursorStyle, Role, Stateful};
 
 type OnClick = Box<dyn Fn(&ClickEvent, &mut Window, &mut App)>;
@@ -137,7 +137,11 @@ area!(
             .flex_1()
             .flex_col()
             .min_w_0()
-            .min_h(window.viewport_size().height)
+            .min_h(if shared.fills {
+                px(0.)
+            } else {
+                window.viewport_size().height
+            })
             .bg(cx.theme().background)
             .when(card, |this| {
                 this.m_2()
@@ -174,13 +178,20 @@ impl Styled for AnimatedSidebarGroupLabel {
 
 impl RenderOnce for AnimatedSidebarGroupLabel {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
-        let collapsed = AnimatedSidebarContext::current().is_collapsed();
-        let id = ElementId::from(self.label.clone());
+        let context = AnimatedSidebarContext::current();
+        let collapsed = context.is_collapsed();
+        let id = context.shared().names.id(&self.label);
         let shown = if collapsed { 0. } else { 1. };
-        let shown = window.with_id(id, |window| {
+        let shown = window.with_id(id.clone(), |window| {
             animated("shown", shown, Transition::CSS, window, cx)
         });
-        let mut label = div()
+        let label = div().id(id);
+        let mut label = if collapsed {
+            label
+        } else {
+            spoken(label, self.label.clone())
+        };
+        label = label
             .mb_1()
             .h_7()
             .overflow_hidden()
@@ -197,7 +208,7 @@ impl RenderOnce for AnimatedSidebarGroupLabel {
 
 /// A round button that does something to the sidebar.
 macro_rules! control {
-    ($(#[$doc:meta])* $name:ident, $offset:expr, $label:ident, $run:expr) => {
+    ($(#[$doc:meta])* $name:ident, $offset:expr, $label:ident, $expanded:expr, $run:expr) => {
         $(#[$doc])*
         #[derive(IntoElement)]
         pub struct $name {
@@ -251,9 +262,11 @@ macro_rules! control {
             fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
                 let context = AnimatedSidebarContext::current();
                 let label = context.shared().labels.$label.clone();
+                let expanded: Option<bool> = $expanded(&context);
                 let on_click = self.on_click;
                 let mut button = round_button(self.id, $offset, window, cx)
                     .aria_label(self.aria_label.unwrap_or(label))
+                    .when_some(expanded, |this, expanded| this.aria_expanded(expanded))
                     .on_click({
                         let context = context.clone();
                         move |event, window, cx| {
@@ -310,6 +323,11 @@ control!(
     AnimatedSidebarTrigger,
     2.,
     toggle,
+    |context: &AnimatedSidebarContext| Some(if context.is_mobile() {
+        context.is_open_mobile()
+    } else {
+        context.is_open()
+    }),
     |context, window, cx| context.toggle(window, cx)
 );
 
@@ -318,6 +336,7 @@ control!(
     AnimatedSidebarClose,
     0.,
     close,
+    |_: &AnimatedSidebarContext| None,
     |context, window, cx| {
         if context.is_mobile() {
             context.set_open_mobile(false, window, cx);

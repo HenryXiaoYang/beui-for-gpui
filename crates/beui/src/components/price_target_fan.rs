@@ -29,7 +29,7 @@ use std::rc::Rc;
 /// The chart's texts, for translation. Names in braces are filled in.
 #[derive(Clone, Debug, PartialEq)]
 pub struct PriceTargetFanLabels {
-    /// Names the chart unless it has a [`label`](PriceTargetFan::label).
+    /// Names the chart unless it has an [`aria_label`](PriceTargetFan::aria_label).
     pub label: SharedString,
     pub chart: SharedString,
     pub target: SharedString,
@@ -131,7 +131,7 @@ impl PriceTargetFan {
     }
 
     /// Names the chart for assistive technology.
-    pub fn label(mut self, label: impl Into<SharedString>) -> Self {
+    pub fn aria_label(mut self, label: impl Into<SharedString>) -> Self {
         self.label = Some(label.into());
         self
     }

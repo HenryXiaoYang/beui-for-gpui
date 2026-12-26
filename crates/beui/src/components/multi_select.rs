@@ -91,8 +91,8 @@ impl MultiSelect {
     }
 
     /// Shows a search icon before the search text.
-    pub fn search_icon(mut self) -> Self {
-        self.search_icon = true;
+    pub fn search_icon(mut self, search_icon: bool) -> Self {
+        self.search_icon = search_icon;
         self
     }
 

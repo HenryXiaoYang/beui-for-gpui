@@ -66,7 +66,7 @@ pub fn story(_: &mut Window, cx: &mut App) -> AnyElement {
                 .description(text("Cut off above.")),
         )
         .item(BouncyAccordionItem::new("bare", "Nothing in it"))
-        .default_value(Some("long".into()));
+        .default_value("long");
     let items = ITEMS.map(|(id, title, description, icon)| {
         BouncyAccordionItem::new(id, title)
             .description(text(description))
@@ -82,7 +82,7 @@ pub fn story(_: &mut Window, cx: &mut App) -> AnyElement {
             div().w_full().max_w(px(384.)).h(px(480.)).child(
                 BouncyAccordion::new("accordion")
                     .items(items)
-                    .default_value(Some("calendar".into())),
+                    .default_value("calendar"),
             ),
         )
         .into_any_element()

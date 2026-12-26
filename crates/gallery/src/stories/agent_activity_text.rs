@@ -132,7 +132,7 @@ pub fn story(window: &mut Window, cx: &mut App) -> AnyElement {
     let activity = activity
         .items(texts)
         .content_type(AgentActivityKind::Text)
-        .duration(seconds)
+        .duration(Duration::from_secs_f32(seconds))
         .max_height(180.);
     stage(activity, demo, 512., 330., window, cx)
 }

@@ -91,8 +91,8 @@ impl UpvoteButton {
     }
 
     /// Plays a rising snap on a vote and a falling one when it is taken back.
-    pub fn sound(mut self) -> Self {
-        self.sound = true;
+    pub fn sound(mut self, sound: bool) -> Self {
+        self.sound = sound;
         self
     }
 

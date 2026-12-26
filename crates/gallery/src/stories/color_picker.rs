@@ -51,7 +51,7 @@ pub fn story(window: &mut Window, cx: &mut App) -> AnyElement {
                 _ => fields.child(ColorPickerChannels::new(picker).format(ColorPickerFormat::Hsl)),
             };
             let presets =
-                PRESETS.map(|(hex, name)| ColorPickerPreset::new(picker, hex).label(name));
+                PRESETS.map(|(hex, name)| ColorPickerPreset::new(picker, hex).aria_label(name));
             ColorPickerContent::new(picker)
                 .aria_label("Brand color")
                 .area(ColorPickerArea::new(picker))

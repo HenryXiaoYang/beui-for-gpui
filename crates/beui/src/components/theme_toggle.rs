@@ -80,8 +80,25 @@ pub struct ThemeToggle {
     start: RevealStart,
     icon_size: f32,
     themes: (Theme, Theme),
-    labels: (SharedString, SharedString),
+    labels: ThemeToggleLabels,
     style: StyleRefinement,
+}
+
+/// What a [`ThemeToggle`] is called for assistive technology.
+#[derive(Clone, Debug)]
+pub struct ThemeToggleLabels {
+    /// While it leads to the light theme.
+    pub to_light: SharedString,
+    pub to_dark: SharedString,
+}
+
+impl Default for ThemeToggleLabels {
+    fn default() -> Self {
+        Self {
+            to_light: "Switch to light mode".into(),
+            to_dark: "Switch to dark mode".into(),
+        }
+    }
 }
 
 impl ThemeToggle {
@@ -92,7 +109,7 @@ impl ThemeToggle {
             start: RevealStart::default(),
             icon_size: 24.,
             themes: (Theme::light(), Theme::dark()),
-            labels: ("Switch to light mode".into(), "Switch to dark mode".into()),
+            labels: ThemeToggleLabels::default(),
             style: StyleRefinement::default(),
         }
     }
@@ -110,8 +127,8 @@ impl ThemeToggle {
     }
 
     /// In pixels, 24 by default.
-    pub fn icon_size(mut self, pixels: f32) -> Self {
-        self.icon_size = pixels;
+    pub fn icon_size(mut self, pixels: impl Into<Pixels>) -> Self {
+        self.icon_size = f32::from(pixels.into());
         self
     }
 
@@ -121,13 +138,9 @@ impl ThemeToggle {
         self
     }
 
-    /// What the button is called while it leads to the light and to the dark theme.
-    pub fn labels(
-        mut self,
-        to_light: impl Into<SharedString>,
-        to_dark: impl Into<SharedString>,
-    ) -> Self {
-        self.labels = (to_light.into(), to_dark.into());
+    /// Its words, for translation.
+    pub fn labels(mut self, labels: ThemeToggleLabels) -> Self {
+        self.labels = labels;
         self
     }
 }
@@ -142,7 +155,7 @@ impl RenderOnce for ThemeToggle {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let dark = cx.theme().dark;
         let (light_theme, dark_theme) = self.themes;
-        let (to_light, to_dark) = self.labels;
+        let ThemeToggleLabels { to_light, to_dark } = self.labels;
         let (label, key, icon) = if dark {
             (to_light, "dark", lucide::SUN)
         } else {

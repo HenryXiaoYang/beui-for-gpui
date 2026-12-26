@@ -71,7 +71,7 @@ impl Default for PaginationLabels {
     }
 }
 
-type OnPageChange = Rc<dyn Fn(usize, &mut Window, &mut App)>;
+type OnChange = Rc<dyn Fn(usize, &mut Window, &mut App)>;
 
 /// Buttons for the pages around the current one, which a pill marks. The numbers slide along as
 /// it changes, and the ellipses jump several pages.
@@ -79,21 +79,21 @@ type OnPageChange = Rc<dyn Fn(usize, &mut Window, &mut App)>;
 /// ```
 /// # use beui::{pagination::Pagination, prelude::*};
 /// Pagination::new("pages", 20)
-///     .default_page(6)
-///     .on_page_change(|page, _, _| println!("page {page}"));
+///     .default_value(6)
+///     .on_change(|page, _, _| println!("page {page}"));
 /// ```
 #[derive(IntoElement)]
 pub struct Pagination {
     id: ElementId,
     total: usize,
     page: Option<usize>,
-    default_page: usize,
+    default_value: usize,
     siblings: usize,
     boundaries: usize,
     jump: usize,
     aria_label: SharedString,
     labels: PaginationLabels,
-    on_page_change: Option<OnPageChange>,
+    on_change: Option<OnChange>,
     style: StyleRefinement,
 }
 
@@ -104,27 +104,27 @@ impl Pagination {
             id: id.into(),
             total: total_pages.max(1),
             page: None,
-            default_page: 1,
+            default_value: 1,
             siblings: 1,
             boundaries: 1,
             jump: 5,
             aria_label: "Pagination".into(),
             labels: PaginationLabels::default(),
-            on_page_change: None,
+            on_change: None,
             style: StyleRefinement::default(),
         }
     }
 
     /// The current page. The caller changes it, usually from
-    /// [`on_page_change`](Self::on_page_change).
-    pub fn page(mut self, page: usize) -> Self {
+    /// [`on_change`](Self::on_change).
+    pub fn value(mut self, page: usize) -> Self {
         self.page = Some(page);
         self
     }
 
     /// The page to start on when it keeps its own. The first by default.
-    pub fn default_page(mut self, page: usize) -> Self {
-        self.default_page = page;
+    pub fn default_value(mut self, page: usize) -> Self {
+        self.default_value = page;
         self
     }
 
@@ -158,11 +158,8 @@ impl Pagination {
     }
 
     /// Called with the new page when it changes, or is asked to when controlled.
-    pub fn on_page_change(
-        mut self,
-        handler: impl Fn(usize, &mut Window, &mut App) + 'static,
-    ) -> Self {
-        self.on_page_change = Some(Rc::new(handler));
+    pub fn on_change(mut self, handler: impl Fn(usize, &mut Window, &mut App) + 'static) -> Self {
+        self.on_change = Some(Rc::new(handler));
         self
     }
 }
@@ -190,7 +187,7 @@ struct Row {
     page: usize,
     /// Height and least width.
     size: f32,
-    go: OnPageChange,
+    go: OnChange,
 }
 
 /// How one control differs from the others.
@@ -354,17 +351,17 @@ impl RenderOnce for Pagination {
             id,
             total,
             page,
-            default_page,
+            default_value,
             siblings,
             boundaries,
             jump,
             aria_label,
             labels,
-            on_page_change,
+            on_change,
             style,
         } = self;
         window.with_id(id.clone(), |window| {
-            let own = window.use_keyed_state("page", cx, |_, _| default_page);
+            let own = window.use_keyed_state("page", cx, |_, _| default_value);
             let controlled = page.is_some();
             let page = page.unwrap_or(*own.read(cx)).clamp(1, total);
             let wide = window.viewport_size().width >= SM;
@@ -382,8 +379,8 @@ impl RenderOnce for Pagination {
                             cx.notify();
                         });
                     }
-                    if let Some(on_page_change) = &on_page_change {
-                        on_page_change(target, window, cx);
+                    if let Some(on_change) = &on_change {
+                        on_change(target, window, cx);
                     }
                 }),
             };

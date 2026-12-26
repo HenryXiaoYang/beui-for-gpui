@@ -3,53 +3,16 @@
 use crate::{
     Filter, Transform,
     interaction::focus_visible,
-    modal::{cycle_focus, inert, trap_focus},
+    modal::{OnOpenChange, Part, cycle_focus, inert, part, trap_focus},
     overlay::{Dismiss, Side, overlay},
     prelude::*,
     tooltip::Tooltip,
     vector::{Placement, SvgPath, drawing},
 };
-use gpui::{CursorStyle, Entity, Role};
+use gpui::{CursorStyle, Role};
 use std::rc::Rc;
 
-type OnOpenChange = Rc<dyn Fn(bool, &mut Window, &mut App)>;
-type Part = Box<dyn FnOnce(&ModalHandle, &mut Window, &mut App) -> AnyElement>;
-
-/// Opens and closes a [`CenterMorphModal`], for its trigger and its content.
-#[derive(Clone)]
-pub struct ModalHandle {
-    open: bool,
-    /// Where the modal keeps whether it is open, unless the app does.
-    state: Option<Entity<bool>>,
-    on_open_change: Option<OnOpenChange>,
-}
-
-impl ModalHandle {
-    pub fn is_open(&self) -> bool {
-        self.open
-    }
-
-    /// Opens or closes it. A controlled modal asks the app to.
-    pub fn set_open(&self, open: bool, window: &mut Window, cx: &mut App) {
-        if let Some(state) = &self.state {
-            state.update(cx, |state, cx| {
-                *state = open;
-                cx.notify();
-            });
-        }
-        if let Some(on_open_change) = &self.on_open_change {
-            on_open_change(open, window, cx);
-        }
-    }
-
-    pub fn toggle(&self, window: &mut Window, cx: &mut App) {
-        self.set_open(!self.open, window, cx);
-    }
-
-    pub fn close(&self, window: &mut Window, cx: &mut App) {
-        self.set_open(false, window, cx);
-    }
-}
+pub use crate::modal::ModalHandle;
 
 /// What a [`CenterMorphModal`] says, for translation.
 #[derive(Clone, Debug, PartialEq)]
@@ -110,7 +73,7 @@ pub struct CenterMorphModal {
     aria_label: Option<SharedString>,
     aria_description: Option<SharedString>,
     dismissible: bool,
-    show_close_button: bool,
+    close_button: bool,
     labels: CenterMorphModalLabels,
     style: StyleRefinement,
 }
@@ -127,7 +90,7 @@ impl CenterMorphModal {
             aria_label: None,
             aria_description: None,
             dismissible: true,
-            show_close_button: true,
+            close_button: true,
             labels: CenterMorphModalLabels::default(),
             style: StyleRefinement::default(),
         }
@@ -159,9 +122,7 @@ impl CenterMorphModal {
         mut self,
         trigger: impl FnOnce(&ModalHandle, &mut Window, &mut App) -> E + 'static,
     ) -> Self {
-        self.trigger = Some(Box::new(|modal, window, cx| {
-            trigger(modal, window, cx).into_any_element()
-        }));
+        self.trigger = Some(part(trigger));
         self
     }
 
@@ -170,9 +131,7 @@ impl CenterMorphModal {
         mut self,
         content: impl FnOnce(&ModalHandle, &mut Window, &mut App) -> E + 'static,
     ) -> Self {
-        self.content = Some(Box::new(|modal, window, cx| {
-            content(modal, window, cx).into_any_element()
-        }));
+        self.content = Some(part(content));
         self
     }
 
@@ -195,8 +154,8 @@ impl CenterMorphModal {
     }
 
     /// Whether there is a close button in the top right corner, as by default.
-    pub fn show_close_button(mut self, show: bool) -> Self {
-        self.show_close_button = show;
+    pub fn close_button(mut self, show: bool) -> Self {
+        self.close_button = show;
         self
     }
 
@@ -231,13 +190,8 @@ impl RenderOnce for CenterMorphModal {
     fn render(mut self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let id = self.id.clone();
         window.with_id(id.clone(), |window| {
-            let default_open = self.default_open;
-            let state = window.use_keyed_state("open", cx, |_, _| default_open);
-            let modal = ModalHandle {
-                open: self.open.unwrap_or(*state.read(cx)),
-                state: self.open.is_none().then_some(state),
-                on_open_change: self.on_open_change.take(),
-            };
+            let on_open_change = self.on_open_change.take();
+            let modal = ModalHandle::new(self.open, self.default_open, on_open_change, window, cx);
             let trigger = self.trigger.take();
             let trigger = trigger.map(|trigger| trigger(&modal, window, cx));
             let layer = self.layer(&modal, window, cx);
@@ -255,7 +209,7 @@ impl CenterMorphModal {
     ) -> Option<AnyElement> {
         let theme = *cx.theme();
         let reduce = motion::reduced_motion(cx);
-        let open = modal.open;
+        let open = modal.is_open();
         let focus = trap_focus(open, window, cx);
         let panel_bounds = bounds_tracker("panel-bounds", window, cx);
         let (enter, exit) = match reduce {
@@ -292,7 +246,7 @@ impl CenterMorphModal {
             content.map(|content| content(modal, window, cx))
         });
         let close = self
-            .show_close_button
+            .close_button
             .then(|| close_button(modal, self.labels.close.clone(), window, cx));
         let keys = focus.clone();
         let mut panel = div()
@@ -412,7 +366,7 @@ fn close_button(
 ) -> impl IntoElement {
     let theme = *cx.theme();
     let reduce = motion::reduced_motion(cx);
-    let open = modal.open;
+    let open = modal.is_open();
     window.with_id("close", |window| {
         let pointer = pointer("pointer", window, cx);
         let (background, color) = match pointer.hovered {

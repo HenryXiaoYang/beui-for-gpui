@@ -5,9 +5,23 @@
 
 use gpui::{
     AnyElement, App, Bounds, Element, ElementId, GlobalElementId, InspectorElementId, IntoElement,
-    LayoutId, Pixels, Window,
+    LayoutId, Pixels, SharedString, Window,
 };
-use std::panic::Location;
+use std::{cell::RefCell, collections::HashMap, panic::Location, rc::Rc};
+
+/// Names elements by their words, and tells those with the same words apart. Everything in which
+/// ids have to differ shares one, for one frame.
+#[derive(Clone, Default)]
+pub(crate) struct Names(Rc<RefCell<HashMap<SharedString, u64>>>);
+
+impl Names {
+    pub fn id(&self, words: &SharedString) -> ElementId {
+        let mut names = self.0.borrow_mut();
+        let count = names.entry(words.clone()).or_default();
+        *count += 1;
+        ElementId::NamedInteger(words.clone(), *count)
+    }
+}
 
 /// What `build` returns, with everything in it told apart from the same things elsewhere by `id`.
 ///

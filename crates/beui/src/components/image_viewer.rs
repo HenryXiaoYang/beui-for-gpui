@@ -97,7 +97,7 @@ impl Default for ImageViewerLabels {
     }
 }
 
-type OnValueChange = Rc<dyn Fn(Option<&SharedString>, &mut Window, &mut App)>;
+type OnChange = Rc<dyn Fn(Option<&SharedString>, &mut Window, &mut App)>;
 type Part = Rc<dyn Fn(&Viewer, &mut Window, &mut App) -> AnyElement>;
 type Caption = Rc<dyn Fn(&LightboxImage, &mut Window, &mut App) -> AnyElement>;
 
@@ -113,7 +113,7 @@ type Caption = Rc<dyn Fn(&LightboxImage, &mut Window, &mut App) -> AnyElement>;
 ///     let url = format!("https://example.com/{name}.jpg");
 ///     LightboxImage::new(name, url, name, 1600., 1200.)
 /// });
-/// ImageViewer::new("holiday", images).label("Holiday");
+/// ImageViewer::new("holiday", images).aria_label("Holiday");
 /// ```
 #[derive(IntoElement)]
 pub struct ImageViewer {
@@ -121,7 +121,7 @@ pub struct ImageViewer {
     images: Rc<[LightboxImage]>,
     value: Option<Option<SharedString>>,
     default_value: Option<SharedString>,
-    on_value_change: Option<OnValueChange>,
+    on_change: Option<OnChange>,
     label: SharedString,
     labels: ImageViewerLabels,
     caption: Option<Caption>,
@@ -141,7 +141,7 @@ impl ImageViewer {
             images: images.into_iter().collect(),
             value: None,
             default_value: None,
-            on_value_change: None,
+            on_change: None,
             label: "Image gallery".into(),
             labels: ImageViewerLabels::default(),
             caption: None,
@@ -167,16 +167,16 @@ impl ImageViewer {
     }
 
     /// Called with the image that the user opens or pages to, and `None` when they close it.
-    pub fn on_value_change(
+    pub fn on_change(
         mut self,
         handler: impl Fn(Option<&SharedString>, &mut Window, &mut App) + 'static,
     ) -> Self {
-        self.on_value_change = Some(Rc::new(handler));
+        self.on_change = Some(Rc::new(handler));
         self
     }
 
     /// Names the gallery and the viewer for assistive technology. "Image gallery" by default.
-    pub fn label(mut self, label: impl Into<SharedString>) -> Self {
+    pub fn aria_label(mut self, label: impl Into<SharedString>) -> Self {
         self.label = label.into();
         self
     }
@@ -254,7 +254,7 @@ pub struct Viewer {
     /// The open image and its place, which stay while the viewer leaves.
     shown: Option<(usize, LightboxImage)>,
     controlled: bool,
-    on_value_change: Option<OnValueChange>,
+    on_change: Option<OnChange>,
     labels: Rc<ImageViewerLabels>,
     caption: Option<Caption>,
 }
@@ -295,8 +295,8 @@ impl Viewer {
                 cx.notify();
             });
         }
-        if let Some(on_value_change) = &self.on_value_change {
-            on_value_change(id, window, cx);
+        if let Some(on_change) = &self.on_change {
+            on_change(id, window, cx);
         }
     }
 
@@ -355,7 +355,7 @@ impl RenderOnce for ImageViewer {
                 value,
                 shown,
                 controlled,
-                on_value_change: self.on_value_change,
+                on_change: self.on_change,
                 labels: Rc::new(self.labels),
                 caption: self.caption,
             };

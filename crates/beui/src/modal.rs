@@ -5,10 +5,77 @@
 
 use crate::{interaction::move_focus, prelude::*};
 use gpui::{
-    Bounds, ContentMask, Element, FocusHandle, GlobalElementId, InspectorElementId, KeyContext,
-    KeyDownEvent, LayoutId, Subscription, WeakFocusHandle,
+    Bounds, ContentMask, Element, Entity, FocusHandle, GlobalElementId, InspectorElementId,
+    KeyContext, KeyDownEvent, LayoutId, Subscription, WeakFocusHandle,
 };
-use std::panic::Location;
+use std::{panic::Location, rc::Rc};
+
+pub(crate) type OnOpenChange = Rc<dyn Fn(bool, &mut Window, &mut App)>;
+/// The trigger or the content of something modal.
+pub(crate) type Part = Box<dyn FnOnce(&ModalHandle, &mut Window, &mut App) -> AnyElement>;
+
+pub(crate) fn part<E: IntoElement>(
+    build: impl FnOnce(&ModalHandle, &mut Window, &mut App) -> E + 'static,
+) -> Part {
+    Box::new(|modal, window, cx| build(modal, window, cx).into_any_element())
+}
+
+/// Opens and closes a modal, for its trigger and its content.
+#[derive(Clone)]
+pub struct ModalHandle {
+    open: bool,
+    /// Where the modal keeps whether it is open, unless the app does.
+    state: Option<Entity<bool>>,
+    on_open_change: Option<OnOpenChange>,
+}
+
+impl ModalHandle {
+    /// Call it on every render, inside the modal's id.
+    pub(crate) fn new(
+        open: Option<bool>,
+        default_open: bool,
+        on_open_change: Option<OnOpenChange>,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> Self {
+        let state = window.use_keyed_state("open", cx, |_, _| default_open);
+        Self {
+            open: open.unwrap_or(*state.read(cx)),
+            state: open.is_none().then_some(state),
+            on_open_change,
+        }
+    }
+
+    /// Whether anything hears [`close`](Self::close).
+    pub(crate) fn closes(&self) -> bool {
+        self.state.is_some() || self.on_open_change.is_some()
+    }
+
+    pub fn is_open(&self) -> bool {
+        self.open
+    }
+
+    /// Opens or closes it. A controlled modal asks the app to.
+    pub fn set_open(&self, open: bool, window: &mut Window, cx: &mut App) {
+        if let Some(state) = &self.state {
+            state.update(cx, |state, cx| {
+                *state = open;
+                cx.notify();
+            });
+        }
+        if let Some(on_open_change) = &self.on_open_change {
+            on_open_change(open, window, cx);
+        }
+    }
+
+    pub fn toggle(&self, window: &mut Window, cx: &mut App) {
+        self.set_open(!self.open, window, cx);
+    }
+
+    pub fn close(&self, window: &mut Window, cx: &mut App) {
+        self.set_open(false, window, cx);
+    }
+}
 
 struct FocusTrap {
     panel: FocusHandle,

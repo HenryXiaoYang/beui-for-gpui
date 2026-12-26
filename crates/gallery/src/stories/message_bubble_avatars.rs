@@ -94,7 +94,7 @@ pub fn story(window: &mut Window, cx: &mut App) -> AnyElement {
     });
     let follow_up = (step >= 2).then(|| {
         Message::new("follow-up", MessageFrom::Assistant)
-            .child(MessageAvatar::new().placeholder())
+            .child(MessageAvatar::new().hidden(true))
             .child(MessageContent::new().child(reply(
                 "Do you want the tone to feel more technical or more customer-facing?",
             )))

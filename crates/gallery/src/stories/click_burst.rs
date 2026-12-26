@@ -19,7 +19,7 @@ pub fn story(window: &mut Window, cx: &mut App) -> AnyElement {
     let focus = focus.read(cx).clone();
     // Bursts when it is ticked, not when it is unticked.
     let burst = ClickBurst::new("burst")
-        .enabled(!done)
+        .disabled(done)
         .origin(BurstOrigin::Center)
         .count(14)
         .spread(44.)

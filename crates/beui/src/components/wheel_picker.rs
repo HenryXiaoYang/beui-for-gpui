@@ -17,8 +17,7 @@ use drum::{Curve, Drum, Phase, SCROLL_SETTLE};
 
 type OnChange = Rc<dyn Fn(&SharedString, &mut Window, &mut App)>;
 
-/// A row of a [`WheelPicker`]. A string is both its label and its value; a pair is `(label,
-/// value)`.
+/// A row of a [`WheelPicker`]. A string becomes one with itself as both value and label.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct WheelPickerOption {
     pub label: SharedString,
@@ -46,8 +45,8 @@ impl From<String> for WheelPickerOption {
     }
 }
 
-impl<L: Into<SharedString>, V: Into<SharedString>> From<(L, V)> for WheelPickerOption {
-    fn from((label, value): (L, V)) -> Self {
+impl WheelPickerOption {
+    pub fn new(value: impl Into<SharedString>, label: impl Into<SharedString>) -> Self {
         Self {
             label: label.into(),
             value: value.into(),
@@ -137,8 +136,8 @@ impl WheelPicker {
     }
 
     /// Row height in pixels. 36 by default.
-    pub fn item_height(mut self, height: f32) -> Self {
-        self.item_height = height.max(1.);
+    pub fn item_height(mut self, height: impl Into<Pixels>) -> Self {
+        self.item_height = f32::from(height.into()).max(1.);
         self
     }
 
@@ -149,8 +148,8 @@ impl WheelPicker {
     }
 
     /// Ticks as each row passes the centre.
-    pub fn sound(mut self) -> Self {
-        self.sound = true;
+    pub fn sound(mut self, sound: bool) -> Self {
+        self.sound = sound;
         self
     }
 

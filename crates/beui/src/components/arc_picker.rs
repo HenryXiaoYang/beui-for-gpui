@@ -119,6 +119,11 @@ impl ArcPicker {
         }
     }
 
+    /// One of the [`options`](Self::options).
+    pub fn option(self, option: ArcPickerOption) -> Self {
+        self.options([option])
+    }
+
     pub fn options(mut self, options: impl IntoIterator<Item = ArcPickerOption>) -> Self {
         self.options.extend(options);
         self
@@ -151,15 +156,15 @@ impl ArcPicker {
     }
 
     /// In pixels, 280 by default and at least 120. A larger one curves less.
-    pub fn radius(mut self, radius: f32) -> Self {
-        self.radius = radius;
+    pub fn radius(mut self, radius: impl Into<Pixels>) -> Self {
+        self.radius = f32::from(radius.into());
         self
     }
 
     /// The least space from one choice to the next, 48 by default. Sideways arcs also make room
     /// for the widest label.
-    pub fn item_height(mut self, height: f32) -> Self {
-        self.item_height = height;
+    pub fn item_height(mut self, height: impl Into<Pixels>) -> Self {
+        self.item_height = f32::from(height.into());
         self
     }
 

@@ -68,21 +68,21 @@ impl ChromaticTextReveal {
         self
     }
 
-    /// How many seconds the band takes, 1.2 by default.
-    pub fn duration(mut self, seconds: f32) -> Self {
-        self.duration = seconds;
+    /// How long the band takes: 1.2 seconds by default.
+    pub fn duration(mut self, duration: Duration) -> Self {
+        self.duration = duration.as_secs_f32();
         self
     }
 
-    /// How many seconds a word waits for its band.
-    pub fn delay(mut self, seconds: f32) -> Self {
-        self.delay = seconds;
+    /// How long a word waits for its band.
+    pub fn delay(mut self, delay: Duration) -> Self {
+        self.delay = delay.as_secs_f32();
         self
     }
 
-    /// How many seconds a finished word stays, 0.8 by default.
-    pub fn pause_duration(mut self, seconds: f32) -> Self {
-        self.pause = seconds;
+    /// How long a finished word stays: 0.8 seconds by default.
+    pub fn pause_duration(mut self, pause_duration: Duration) -> Self {
+        self.pause = pause_duration.as_secs_f32();
         self
     }
 
@@ -105,8 +105,8 @@ impl ChromaticTextReveal {
     }
 
     /// Counts the text as visible this many pixels before it scrolls in, or after it if negative.
-    pub fn in_view_margin(mut self, pixels: f32) -> Self {
-        self.in_view_margin = pixels;
+    pub fn in_view_margin(mut self, pixels: impl Into<Pixels>) -> Self {
+        self.in_view_margin = f32::from(pixels.into());
         self
     }
 

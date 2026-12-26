@@ -2,6 +2,7 @@
 
 use super::{Model, VolumeProfileRow, percent};
 use crate::{number::NumberTicker, overlay::Side, prelude::*, tooltip::Tooltip};
+use std::time::Duration;
 
 type Content = Box<dyn FnOnce(&VolumeProfileRow, &mut Window, &mut App) -> AnyElement>;
 
@@ -65,7 +66,7 @@ impl RenderOnce for VolumeProfileTooltip {
         });
         let opening = model.inspection.clone();
         let mut tip = Tooltip::new("tooltip")
-            .follow_cursor()
+            .follow_cursor(true)
             .side(self.side)
             .open(model.inspection.open && active.is_some())
             .on_open_change(move |open, _, cx| opening.set_open(open, cx))
@@ -93,8 +94,8 @@ fn figures(model: &Model, row: &VolumeProfileRow, cx: &App) -> impl IntoElement 
             // As the owner writes it, with its fractions and units.
             .format(move |_| written)
             .start_on_view(false)
-            .duration(0.2)
-            .stagger(0.);
+            .duration(Duration::from_millis(200))
+            .stagger(Duration::ZERO);
         div().flex_none().mono().child(ticker)
     };
     let price = |id, price: f64| ticker(id, price, (model.format_price)(price));

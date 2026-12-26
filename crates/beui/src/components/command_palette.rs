@@ -190,9 +190,14 @@ impl CommandPalette {
         }
     }
 
+    /// One of the [`items`](Self::items).
+    pub fn item(self, item: CommandItem) -> Self {
+        self.items([item])
+    }
+
     /// The commands to search.
     pub fn items(mut self, items: impl IntoIterator<Item = CommandItem>) -> Self {
-        self.items = items.into_iter().collect();
+        self.items.extend(items);
         self
     }
 
@@ -241,8 +246,8 @@ impl CommandPalette {
     /// remembered while the app runs; to keep them longer, save what
     /// [`on_recents_change`](Self::on_recents_change) reports and pass it to
     /// [`default_recents`](Self::default_recents).
-    pub fn recent(mut self) -> Self {
-        self.recent = true;
+    pub fn recent(mut self, recent: bool) -> Self {
+        self.recent = recent;
         self
     }
 
@@ -647,7 +652,7 @@ impl CommandPalette {
     }
 
     fn footer(&self, clear: Option<Stateful<Div>>, theme: &crate::Theme) -> Div {
-        let hint = |keys: &[&'static str], label: &SharedString| {
+        let hint = |id: &'static str, keys: &[&'static str], label: &SharedString| {
             let keys = keys.iter().map(|name| key(*name, 16. / 12., theme));
             div()
                 .flex()
@@ -655,7 +660,7 @@ impl CommandPalette {
                 .items_center()
                 .gap_1p5()
                 .children(keys)
-                .child(text(label.clone()).nowrap().id(label.clone()))
+                .child(text(label.clone()).nowrap().id(id))
         };
         div()
             .flex()
@@ -668,8 +673,8 @@ impl CommandPalette {
             .px_4()
             .type_xs()
             .text_color(theme.muted_foreground)
-            .child(hint(&["↑", "↓"], &self.labels.navigate))
-            .child(hint(&["↵"], &self.labels.select))
+            .child(hint("navigate", &["↑", "↓"], &self.labels.navigate))
+            .child(hint("select", &["↵"], &self.labels.select))
             .child(
                 div()
                     .ml_auto()
@@ -677,7 +682,7 @@ impl CommandPalette {
                     .items_center()
                     .gap_4()
                     .children(clear)
-                    .child(hint(&["Esc"], &self.labels.dismiss)),
+                    .child(hint("dismiss", &["Esc"], &self.labels.dismiss)),
             )
     }
 }

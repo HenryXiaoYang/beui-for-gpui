@@ -63,8 +63,8 @@ const LONG: &str =
 /// A stack of its own that stays open: tints, icons, both buttons and texts that don't fit.
 fn open_stack() -> AnimatedToastStack {
     AnimatedToastStack::new("open")
-        .expand()
-        .rich_colors()
+        .expand(true)
+        .rich_colors(true)
         .duration(Duration::ZERO)
         .position(ToastPosition::TopLeft)
         .hotkey(None)
@@ -94,7 +94,7 @@ pub fn story(_: &mut Window, _: &mut App) -> AnyElement {
         .items_center()
         .justify_center()
         .gap_4()
-        .child(Toaster::new("toaster").sound())
+        .child(Toaster::new("toaster").sound(true))
         .child(
             div()
                 .flex()

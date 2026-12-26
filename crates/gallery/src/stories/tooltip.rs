@@ -5,7 +5,7 @@ pub fn story(window: &mut Window, cx: &mut App) -> AnyElement {
         Tooltip::new(("tip", side as usize))
             .label("More context")
             .side(side)
-            .arrow()
+            .arrow(true)
             .child(button(label, icon, window, cx))
     };
     let top = cell(Side::Top, "Top", lucide::ARROW_UP);

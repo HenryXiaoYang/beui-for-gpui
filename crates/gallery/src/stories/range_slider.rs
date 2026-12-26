@@ -26,9 +26,9 @@ pub fn story(window: &mut Window, cx: &mut App) -> AnyElement {
         )
         .child(
             RangeSlider::new("slider")
-                .sound()
+                .sound(true)
                 .value(current)
-                .on_change(move |next, _, cx| value.write(cx, *next))
+                .on_change(move |next, _, cx| value.write(cx, next))
                 .step(5.)
                 .aria_label("Value"),
         );

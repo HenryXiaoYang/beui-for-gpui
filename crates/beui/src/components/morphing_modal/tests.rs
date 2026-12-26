@@ -25,7 +25,7 @@ impl Render for Stage {
                 .child(stop(3, None, cx))
                 .into_any_element(),
         })
-        .view_id(cx.global::<Log>().view.clone())
+        .view(cx.global::<Log>().view.clone())
         .on_close(|_, cx| show(cx, None));
         let page = div()
             .size_full()

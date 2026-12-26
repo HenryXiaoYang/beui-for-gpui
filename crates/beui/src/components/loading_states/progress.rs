@@ -3,6 +3,7 @@ use crate::{
     vector::{Placement, SvgPath, drawing},
 };
 use gpui::accesskit::Live;
+use std::time::Duration;
 
 /// A pulsing grid, what the agent is doing, and for how long.
 ///
@@ -47,14 +48,14 @@ impl AgentProgress {
     }
 
     /// The time to show, for controlled use. Otherwise it counts by itself.
-    pub fn elapsed_seconds(mut self, seconds: f64) -> Self {
-        self.elapsed = Some(seconds);
+    pub fn elapsed(mut self, elapsed: Duration) -> Self {
+        self.elapsed = Some(elapsed.as_secs_f64());
         self
     }
 
     /// Where its own count starts.
-    pub fn initial_seconds(mut self, seconds: f64) -> Self {
-        self.initial = seconds;
+    pub fn default_elapsed(mut self, elapsed: Duration) -> Self {
+        self.initial = elapsed.as_secs_f64();
         self
     }
 

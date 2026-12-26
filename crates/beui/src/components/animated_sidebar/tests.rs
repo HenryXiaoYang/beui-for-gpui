@@ -134,7 +134,19 @@ fn the_caller_decides_when_controlled(cx: &mut TestAppContext) {
 #[gpui::test]
 fn a_narrow_window_has_a_sheet(cx: &mut TestAppContext) {
     let cx = stage(cx, 400., || app(true));
+    let trigger = crate::aria::testing::tree(cx);
+    assert!(
+        trigger.contains(r#"Button "Toggle sidebar" collapsed"#),
+        "{trigger}"
+    );
     click(cx, 20., 20.);
+    let sheet = crate::aria::testing::tree(cx);
+    for line in [
+        r#"Dialog "Sidebar" modal"#,
+        r#"Button "people" current page expanded"#,
+    ] {
+        assert!(sheet.contains(line), "{sheet}");
+    }
     assert_eq!(lines(cx), "sheet:true");
     // A button that toggles a submenu leaves the sheet open, a page closes it.
     click(cx, 40., 26.);
@@ -196,4 +208,14 @@ fn the_page_is_a_card_on_either_side(cx: &mut TestAppContext) {
         let page = cx.debug_bounds("page").expect("the page is drawn");
         assert_eq!(page.top(), px(8.));
     }
+}
+
+#[gpui::test]
+fn groups_can_have_the_same_label(cx: &mut TestAppContext) {
+    let read = crate::aria::testing::read(cx, || {
+        let group = || AnimatedSidebarGroup::new().child(AnimatedSidebarGroupLabel::new("More"));
+        let content = AnimatedSidebarContent::new().child(group()).child(group());
+        AnimatedSidebarProvider::new("app").child(AnimatedSidebar::new().child(content))
+    });
+    assert_eq!(read.matches("More").count(), 2, "{read}");
 }

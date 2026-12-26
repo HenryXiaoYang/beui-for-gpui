@@ -106,7 +106,7 @@ pub fn story(window: &mut Window, cx: &mut App) -> AnyElement {
     let book = OrderBook::new("book", side(tick, BID_SIZES, -1), side(tick, ASK_SIZES, 1))
         .base_symbol("SOL")
         .quote_symbol("USD")
-        .label("Simulated SOL / USD order book")
+        .aria_label("Simulated SOL / USD order book")
         .on_level_select(move |level, _, _, cx| {
             market.update(cx, |market, cx| {
                 market.selected = Some(level.price);

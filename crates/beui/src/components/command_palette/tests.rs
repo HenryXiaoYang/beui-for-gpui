@@ -29,7 +29,7 @@ impl Render for Stage {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let log = cx.global::<Log>();
         let mut palette = CommandPalette::new("palette")
-            .recent()
+            .recent(true)
             .default_recents(["row 2", "gone"])
             .on_open_change(|open, _, cx| {
                 let log = cx.global_mut::<Log>();

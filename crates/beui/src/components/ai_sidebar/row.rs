@@ -601,14 +601,14 @@ fn entries(
         .filter(|(direction, ..)| menu.can_move(*direction))
         .map(|(direction, icon, label)| {
             let menu = menu.clone();
-            entry(icon, label, window, cx)
+            entry(("move", direction as usize), icon, label, window, cx)
                 .on_click(move |_, window, cx| menu.go(direction, window, cx))
         })
         .collect();
     let rename = menu.clone();
     div()
         .child(
-            entry(lucide::PENCIL, labels.rename.clone(), window, cx)
+            entry("rename", lucide::PENCIL, labels.rename.clone(), window, cx)
                 .on_click(move |_, window, cx| rename.rename(window, cx)),
         )
         .when(!moves.is_empty(), |this| {
@@ -619,13 +619,15 @@ fn entries(
 }
 
 fn entry(
+    id: impl Into<ElementId>,
     icon: Icon,
     label: SharedString,
     window: &mut Window,
     cx: &mut App,
 ) -> gpui::Stateful<gpui::Div> {
     let theme = *cx.theme();
-    window.with_id(label.clone(), |window| {
+    let id = id.into();
+    window.with_id(id.clone(), |window| {
         let focus: FocusHandle = window
             .use_keyed_state("focus", cx, |_, cx| cx.focus_handle())
             .read(cx)
@@ -639,7 +641,7 @@ fn entry(
         };
         let background = animated("background", background, Transition::CSS, window, cx);
         let entry = div()
-            .id(label.clone())
+            .id(id)
             .relative()
             .flex()
             .h_8()

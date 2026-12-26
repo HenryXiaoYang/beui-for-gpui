@@ -40,7 +40,7 @@ pub fn story(window: &mut Window, cx: &mut App) -> AnyElement {
                 .on_click(toggle);
             Tooltip::new(("tip", i))
                 .side(Side::Bottom)
-                .arrow()
+                .arrow(true)
                 .content(
                     div()
                         .flex()
@@ -63,7 +63,7 @@ pub fn story(window: &mut Window, cx: &mut App) -> AnyElement {
         .label("Insert link")
         .side(Side::Bottom)
         .align(Align::End)
-        .arrow()
+        .arrow(true)
         .disabled(none)
         .child(link);
     let bar = div()

@@ -92,7 +92,7 @@ pub fn story(window: &mut Window, cx: &mut App) -> AnyElement {
         )
         .child(
             BumpChart::new("leaderboard", series, PERIODS)
-                .label("Illustrative product rankings, April to September")
+                .aria_label("Illustrative product rankings, April to September")
                 .child(BumpChartPlot::new())
                 .child(BumpChartLegend::new()),
         )

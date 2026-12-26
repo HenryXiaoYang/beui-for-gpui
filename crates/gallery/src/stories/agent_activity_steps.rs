@@ -3,6 +3,7 @@ use beui::{
     agent_activity::{AgentActivityKind, AgentActivityStep, AgentStepStatus},
     prelude::*,
 };
+use std::time::Duration;
 
 pub fn story(window: &mut Window, cx: &mut App) -> AnyElement {
     let steps = [
@@ -18,7 +19,7 @@ pub fn story(window: &mut Window, cx: &mut App) -> AnyElement {
     let steps = steps.into_iter().take(visible).enumerate();
     let activity = activity
         .content_type(AgentActivityKind::Step)
-        .duration(4.2)
+        .duration(Duration::from_millis(4200))
         .items(steps.map(|(nth, item)| {
             item.status(if step >= 4 || nth + 1 < visible {
                 AgentStepStatus::Complete

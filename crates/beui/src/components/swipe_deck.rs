@@ -173,6 +173,11 @@ impl SwipeDeck {
         }
     }
 
+    /// One of the [`cards`](Self::cards).
+    pub fn card(self, card: SwipeCard) -> Self {
+        self.cards([card])
+    }
+
     /// Every card, top of the deck first. Swiped cards stay in the list and are skipped.
     pub fn cards(mut self, cards: impl IntoIterator<Item = SwipeCard>) -> Self {
         self.cards.extend(cards);
@@ -226,14 +231,14 @@ impl SwipeDeck {
     }
 
     /// How many cards are drawn in the stack, the top one included. 3 by default.
-    pub fn visible(mut self, cards: usize) -> Self {
+    pub fn max_visible(mut self, cards: usize) -> Self {
         self.visible = cards.max(1);
         self
     }
 
-    /// Leaves out the pass, undo and like buttons under the deck.
-    pub fn hide_controls(mut self) -> Self {
-        self.controls = false;
+    /// Whether the pass, undo and like buttons are under the deck. They are by default.
+    pub fn show_controls(mut self, show: bool) -> Self {
+        self.controls = show;
         self
     }
 
@@ -256,8 +261,8 @@ impl SwipeDeck {
     }
 
     /// Plays a whoosh on each swipe and a lift on undo.
-    pub fn sound(mut self) -> Self {
-        self.sound = true;
+    pub fn sound(mut self, sound: bool) -> Self {
+        self.sound = sound;
         self
     }
 

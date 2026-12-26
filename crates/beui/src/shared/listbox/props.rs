@@ -237,8 +237,8 @@ macro_rules! listbox_methods {
             }
 
             /// Styles the panel, which is as wide as the field by default and never narrower:
-            /// `.panel(|panel| panel.w_72())`.
-            pub fn panel(
+            /// `.panel_style(|panel| panel.w_72())`.
+            pub fn panel_style(
                 mut self,
                 change: impl FnOnce(StyleRefinement) -> StyleRefinement,
             ) -> Self {

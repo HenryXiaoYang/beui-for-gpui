@@ -28,12 +28,29 @@ pub struct NotificationBell {
     count: Option<usize>,
     default_count: usize,
     max: usize,
-    labels: (SharedString, SharedString),
+    labels: NotificationBellLabels,
     sound: bool,
     disabled: bool,
     focus: Option<FocusHandle>,
     on_count_change: Option<OnCountChange>,
     style: StyleRefinement,
+}
+
+/// What a [`NotificationBell`] is called for assistive technology.
+#[derive(Clone, Debug)]
+pub struct NotificationBellLabels {
+    pub notifications: SharedString,
+    /// With unread ones. `{count}` is how many.
+    pub unread: SharedString,
+}
+
+impl Default for NotificationBellLabels {
+    fn default() -> Self {
+        Self {
+            notifications: "Notifications".into(),
+            unread: "Notifications, {count} unread".into(),
+        }
+    }
 }
 
 impl NotificationBell {
@@ -43,10 +60,7 @@ impl NotificationBell {
             count: None,
             default_count: 0,
             max: 9,
-            labels: (
-                "Notifications".into(),
-                "Notifications, {count} unread".into(),
-            ),
+            labels: NotificationBellLabels::default(),
             sound: false,
             disabled: false,
             focus: None,
@@ -82,20 +96,15 @@ impl NotificationBell {
         self
     }
 
-    /// Its names for assistive technology without and with unread notifications, where `{count}`
-    /// stands for how many.
-    pub fn labels(
-        mut self,
-        notifications: impl Into<SharedString>,
-        unread: impl Into<SharedString>,
-    ) -> Self {
-        self.labels = (notifications.into(), unread.into());
+    /// Its words, for translation.
+    pub fn labels(mut self, labels: NotificationBellLabels) -> Self {
+        self.labels = labels;
         self
     }
 
     /// Plays a small bell when the count goes up, and a tap when a press clears it.
-    pub fn sound(mut self) -> Self {
-        self.sound = true;
+    pub fn sound(mut self, sound: bool) -> Self {
+        self.sound = sound;
         self
     }
 
@@ -211,9 +220,12 @@ impl RenderOnce for NotificationBell {
             };
             let badge = badge(count > 0, shown.into(), moves.bumps, reduce, window, cx);
             let label = if count > 0 {
-                self.labels.1.replace("{count}", &count.to_string()).into()
+                self.labels
+                    .unread
+                    .replace("{count}", &count.to_string())
+                    .into()
             } else {
-                self.labels.0
+                self.labels.notifications
             };
             let ringed = focus_visible("ringed", &focus, window, cx) && !self.disabled;
             // GPUI paints an element's own border over its children, and this one passes under the

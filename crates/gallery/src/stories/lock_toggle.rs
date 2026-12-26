@@ -8,7 +8,7 @@ pub fn story(window: &mut Window, cx: &mut App) -> AnyElement {
     }
     let preview = stage.child(
         LockToggle::new("locked")
-            .sound()
+            .sound(true)
             .locked(*locked.read(cx))
             .on_locked_change(move |next, _, cx| {
                 locked.update(cx, |locked, cx| {
@@ -24,7 +24,7 @@ pub fn story(window: &mut Window, cx: &mut App) -> AnyElement {
         .top(px(160.))
         .flex()
         .gap_2()
-        .child(LockToggle::new("icon").icon_only())
+        .child(LockToggle::new("icon").icon_only(true))
         .child(
             LockToggle::new("disabled")
                 .disabled(true)

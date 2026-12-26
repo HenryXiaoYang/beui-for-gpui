@@ -66,7 +66,7 @@ pub fn story(window: &mut Window, cx: &mut App) -> AnyElement {
                     })
                 })
                 .shortcut("j")
-                .recent()
+                .recent(true)
                 .items([
                     item("home", "Go to Home", "Navigation", lucide::HOUSE).hint("G H"),
                     item("profile", "Open profile", "Navigation", lucide::USER).hint("G P"),

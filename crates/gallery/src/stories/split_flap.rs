@@ -64,7 +64,7 @@ pub fn story(window: &mut Window, cx: &mut App) -> AnyElement {
                 SplitFlap::new((label, row), departure[column])
                     .length(length)
                     .initial_value("")
-                    .delay(row as f32 * 0.12)
+                    .delay(Duration::from_secs_f32(row as f32 * 0.12))
             }))
     };
     div()

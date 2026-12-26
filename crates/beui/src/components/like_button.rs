@@ -80,8 +80,8 @@ impl LikeButton {
     }
 
     /// Plays a soft tap, higher on like than on unlike.
-    pub fn sound(mut self) -> Self {
-        self.sound = true;
+    pub fn sound(mut self, sound: bool) -> Self {
+        self.sound = sound;
         self
     }
 

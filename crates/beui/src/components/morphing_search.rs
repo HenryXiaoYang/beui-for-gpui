@@ -166,9 +166,14 @@ impl MorphingSearch {
         }
     }
 
+    /// One of the [`items`](Self::items).
+    pub fn item(self, item: MorphingSearchItem) -> Self {
+        self.items([item])
+    }
+
     /// What is searched, by title, description and keywords.
     pub fn items(mut self, items: impl IntoIterator<Item = MorphingSearchItem>) -> Self {
-        self.items = items.into_iter().collect();
+        self.items.extend(items);
         self
     }
 
@@ -186,8 +191,8 @@ impl MorphingSearch {
     }
 
     /// Shows a round button with an icon in place of the closed field.
-    pub fn icon_only(mut self) -> Self {
-        self.icon_only = true;
+    pub fn icon_only(mut self, icon_only: bool) -> Self {
+        self.icon_only = icon_only;
         self
     }
 

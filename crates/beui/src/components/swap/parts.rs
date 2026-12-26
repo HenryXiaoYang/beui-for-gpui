@@ -612,7 +612,7 @@ pub(super) fn quote_row(
         let value = text(value.clone()).id(id);
         value.tabular().into_any_element()
     };
-    let row = |label: &SharedString, value: AnyElement| {
+    let row = |id: &'static str, label: &SharedString, value: AnyElement| {
         let cell = || div().flex_1().min_w_0();
         div()
             .flex()
@@ -620,7 +620,7 @@ pub(super) fn quote_row(
             .child(
                 cell()
                     .text_color(theme.muted_foreground)
-                    .child(text(label.clone()).id(label.clone())),
+                    .child(text(label.clone()).id(id)),
             )
             .child(cell().flex().justify_end().text_right().child(value))
     };
@@ -633,10 +633,18 @@ pub(super) fn quote_row(
         .py_2p5()
         .type_ratio(11.)
         .text_color(theme.foreground)
-        .child(row(&labels.rate, rate))
-        .child(row(&labels.network_fee, term("fee", &terms.network_fee)))
-        .child(row(&labels.slippage, term("slippage", &terms.slippage)))
-        .child(row(&labels.eta, term("eta", &terms.eta)))
+        .child(row("rate-name", &labels.rate, rate))
+        .child(row(
+            "fee-name",
+            &labels.network_fee,
+            term("fee", &terms.network_fee),
+        ))
+        .child(row(
+            "slippage-name",
+            &labels.slippage,
+            term("slippage", &terms.slippage),
+        ))
+        .child(row("eta-name", &labels.eta, term("eta", &terms.eta)))
 }
 
 pub(super) fn destination(

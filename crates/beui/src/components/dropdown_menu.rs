@@ -122,8 +122,8 @@ impl DropdownMenu {
     }
 
     /// Plays a soft sweep as the menu opens and closes, and a tick for checkbox and radio rows.
-    pub fn sound(mut self) -> Self {
-        self.sound = true;
+    pub fn sound(mut self, sound: bool) -> Self {
+        self.sound = sound;
         self
     }
 

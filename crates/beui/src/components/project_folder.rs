@@ -136,9 +136,14 @@ impl ProjectFolder {
         self
     }
 
+    /// One of the [`previews`](Self::previews).
+    pub fn preview(self, preview: ProjectFolderPreview) -> Self {
+        self.previews([preview])
+    }
+
     /// The cards. Only the first five show.
     pub fn previews(mut self, previews: impl IntoIterator<Item = ProjectFolderPreview>) -> Self {
-        self.previews = previews.into_iter().collect();
+        self.previews.extend(previews);
         self
     }
 

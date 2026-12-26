@@ -1,4 +1,9 @@
-use beui::{Transform, prelude::*, switch::Switch, wheel_picker::WheelPicker};
+use beui::{
+    Transform,
+    prelude::*,
+    switch::Switch,
+    wheel_picker::{WheelPicker, WheelPickerOption},
+};
 use gpui::{Entity, FontWeight};
 
 const MONTHS: [&str; 12] = [
@@ -68,7 +73,7 @@ pub fn story(window: &mut Window, cx: &mut App) -> AnyElement {
             })
             .visible_count(7)
             .item_height(42.)
-            .when(sounding, |this| this.sound())
+            .sound(sounding)
             .aria_label(name)
             .w(px(width))
             .border_0()
@@ -125,18 +130,28 @@ pub fn story(window: &mut Window, cx: &mut App) -> AnyElement {
                 Switch::new("sound")
                     .checked(sounding)
                     .label("Tick sound")
-                    .on_change(move |on, _, cx| sound.write(cx, *on)),
+                    .on_change(move |on, _, cx| sound.write(cx, on)),
             )
             .transform(Transform::new().scale(0.85))
             .origin(0., 0.5),
         );
     let cell = |width: f32| div().w(px(width)).flex().justify_center();
-    let sizes = [("Small", "Small"), ("Medium", "m"), ("Large", "Large")];
+    let sizes: [WheelPickerOption; 3] = [
+        "Small".into(),
+        WheelPickerOption::new("m", "Medium"),
+        "Large".into(),
+    ];
     div()
         .flex()
         .items_center()
         .child(cell(420.).child(preview))
-        .child(cell(120.).child(WheelPicker::new("size", sizes).default_value("m").w_24()))
+        .child(
+            cell(120.).child(
+                WheelPicker::new("size", sizes.clone())
+                    .default_value("m")
+                    .w_24(),
+            ),
+        )
         .child(
             cell(120.).child(
                 WheelPicker::new("disabled", sizes)

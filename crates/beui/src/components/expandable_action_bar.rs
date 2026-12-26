@@ -87,7 +87,7 @@ impl ExpandableActionBarItem {
     }
 
     /// Highlights the item while the pointer is on no other. See also
-    /// [`ExpandableActionBar::active_id`].
+    /// [`ExpandableActionBar::active`].
     pub fn active(mut self, active: bool) -> Self {
         self.active = active;
         self
@@ -126,7 +126,7 @@ pub struct ExpandableActionBar {
     expanded: Option<bool>,
     default_expanded: bool,
     on_expanded_change: Option<state::OnExpandedChange>,
-    active_id: Option<SharedString>,
+    active: Option<SharedString>,
     on_action: Option<OnAction>,
     size: ExpandableActionBarSize,
     expand_on_hover: bool,
@@ -144,7 +144,7 @@ impl ExpandableActionBar {
             expanded: None,
             default_expanded: false,
             on_expanded_change: None,
-            active_id: None,
+            active: None,
             on_action: None,
             size: ExpandableActionBarSize::default(),
             expand_on_hover: true,
@@ -186,9 +186,10 @@ impl ExpandableActionBar {
         self
     }
 
-    /// The item to mark as active, in place of its own [`active`](ExpandableActionBarItem::active).
-    pub fn active_id(mut self, id: impl Into<SharedString>) -> Self {
-        self.active_id = Some(id.into());
+    /// The item to mark as active. With `None` the items' own
+    /// [`active`](ExpandableActionBarItem::active) decides.
+    pub fn active(mut self, id: Option<impl Into<SharedString>>) -> Self {
+        self.active = id.map(Into::into);
         self
     }
 
@@ -367,10 +368,9 @@ impl ExpandableActionBar {
             .map(|(_, item)| item.id.clone());
         let hovered = expansion.update(cx, |expansion, _| expansion.hover_item(on_item));
 
-        let is_active = |item: &ExpandableActionBarItem| {
-            item.active || self.active_id.as_ref() == Some(&item.id)
-        };
-        let active = match &self.active_id {
+        let is_active =
+            |item: &ExpandableActionBarItem| item.active || self.active.as_ref() == Some(&item.id);
+        let active = match &self.active {
             Some(id) => Some(id.clone()),
             None => self
                 .items

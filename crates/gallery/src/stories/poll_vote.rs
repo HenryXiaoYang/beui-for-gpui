@@ -23,14 +23,14 @@ pub fn story(window: &mut Window, cx: &mut App) -> AnyElement {
     let value = STEPS[*step.read(cx)];
     let preview = stage.w(px(288.)).child(
         PollVote::new("poll")
-            .sound()
+            .sound(true)
             .options([
                 PollOption::new("springs", "Springs", 42),
                 PollOption::new("curves", "Easing curves", 27),
                 PollOption::new("both", "Both, it depends", 31),
             ])
-            .value(value.map(Into::into))
-            .on_value_change(move |next, _, cx| {
+            .value(value)
+            .on_change(move |next, _, cx| {
                 let next = STEPS.iter().position(|step| *step == Some(next.as_ref()));
                 step.write(cx, next.unwrap_or(0));
             }),

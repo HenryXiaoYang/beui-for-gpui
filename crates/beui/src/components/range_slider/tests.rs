@@ -49,8 +49,8 @@ impl Render for Stage {
                     .disabled(self.disabled)
                     .on_change(move |value, _, cx| {
                         app.update(cx, |app, cx| {
-                            app.heard.push(*value);
-                            if let (Some(_), Some(value)) = (app.value, (app.accepts)(*value)) {
+                            app.heard.push(value);
+                            if let (Some(_), Some(value)) = (app.value, (app.accepts)(value)) {
                                 app.value = Some(value);
                             }
                             cx.notify();

@@ -86,7 +86,7 @@ impl Pace {
     fn duration(self, distance: f64) -> f64 {
         match self {
             Self::Key => 0.15,
-            Self::Smooth => distance.abs().sqrt().min(43.2) / 60.,
+            Self::Smooth => (distance.abs().sqrt() / 60.).min(1.5),
         }
     }
 
@@ -108,7 +108,7 @@ struct Part {
 impl Part {
     /// How far it still has to go.
     fn left(&self, now: f64) -> f64 {
-        let progress = (now - self.since) / self.pace.duration(self.distance);
+        let progress = ((now - self.since) / self.pace.duration(self.distance)).max(0.);
         if progress >= 1. || self.distance == 0. {
             return 0.;
         }
@@ -182,8 +182,8 @@ impl HandleGlide {
         }
     }
 
-    pub(crate) fn go(&mut self, scroll: &ScrollHandle, to: f32, pace: Pace, cx: &App) {
-        let now = motion::now(cx);
+    /// Sets off for `to` at the time `start`.
+    pub(crate) fn go(&mut self, scroll: &ScrollHandle, to: f32, pace: Pace, start: f64, cx: &App) {
         self.check(scroll);
         self.at = f32::from(-scroll.offset().y);
         match &mut self.glide {
@@ -191,8 +191,8 @@ impl HandleGlide {
                 scroll.set_offset(point(scroll.offset().x, px(-to)));
                 self.glide = None;
             }
-            Some(glide) => glide.extend(to.into(), pace, now),
-            None => self.glide = Some(Glide::new(self.at.into(), to.into(), pace, now)),
+            Some(glide) => glide.extend(to.into(), pace, start),
+            None => self.glide = Some(Glide::new(self.at.into(), to.into(), pace, start)),
         }
     }
 
@@ -233,7 +233,7 @@ impl HandleGlide {
         if to == goal {
             return false;
         }
-        self.go(scroll, to as f32, Pace::Key, cx);
+        self.go(scroll, to as f32, Pace::Key, motion::now(cx), cx);
         true
     }
 
@@ -258,6 +258,11 @@ mod tests {
             assert!((glide.at(at).0 - y).abs() < 30., "{:?}", glide.at(at));
         }
         assert_eq!(glide.at(1.67), (1600., true));
+        // 5,000px took it 1.18s, and 20,000 or 55,000 took 1.5s.
+        for (distance, seconds) in [(5_000., 1.18), (20_000., 1.5), (55_000., 1.5)] {
+            let glide = Glide::new(0., distance, Pace::Smooth, 0.);
+            assert!(!glide.at(seconds - 0.02).1 && glide.at(seconds + 0.01).1);
+        }
     }
 
     /// Chrome was at 262 after 303ms and at 336 after 371ms, with the arrow pressed every 33ms.

@@ -81,7 +81,7 @@ impl StatusBarStatus {
 /// The chart's texts, for translation. Names in braces are filled in.
 #[derive(Clone, Debug, PartialEq)]
 pub struct StatusBarLabels {
-    /// Names the chart unless it has a [`label`](StatusBar::label).
+    /// Names the chart unless it has an [`aria_label`](StatusBar::aria_label).
     pub label: SharedString,
     pub table_caption: SharedString,
     pub period: SharedString,
@@ -147,7 +147,7 @@ impl StatusBarLabels {
 ///         StatusBarDatum::new("oct-7", "Oct 7", "outage").description("Down for 4 minutes."),
 ///     ],
 /// )
-/// .label("API status");
+/// .aria_label("API status");
 /// ```
 #[derive(IntoElement)]
 pub struct StatusBar {
@@ -155,8 +155,8 @@ pub struct StatusBar {
     data: Vec<StatusBarDatum>,
     statuses: Option<Vec<StatusBarStatus>>,
     label: Option<SharedString>,
-    active_id: Option<Option<SharedString>>,
-    default_active_id: Option<SharedString>,
+    active: Option<Option<SharedString>>,
+    default_active: Option<SharedString>,
     on_active_change: Option<OnActiveChange>,
     labels: StatusBarLabels,
     children: Vec<AnyElement>,
@@ -171,8 +171,8 @@ impl StatusBar {
             data: data.into_iter().collect(),
             statuses: None,
             label: None,
-            active_id: None,
-            default_active_id: None,
+            active: None,
+            default_active: None,
             on_active_change: None,
             labels: StatusBarLabels::default(),
             children: Vec::new(),
@@ -180,28 +180,33 @@ impl StatusBar {
         }
     }
 
+    /// One of the [`statuses`](Self::statuses).
+    pub fn status(self, status: StatusBarStatus) -> Self {
+        self.statuses([status])
+    }
+
     /// Replaces the [default](StatusBarStatus::defaults) states. A period whose status isn't among
     /// them shows in gray, named by the status's id.
     pub fn statuses(mut self, statuses: impl IntoIterator<Item = StatusBarStatus>) -> Self {
-        self.statuses = Some(statuses.into_iter().collect());
+        self.statuses.get_or_insert_default().extend(statuses);
         self
     }
 
     /// Names the chart for assistive technology.
-    pub fn label(mut self, label: impl Into<SharedString>) -> Self {
+    pub fn aria_label(mut self, label: impl Into<SharedString>) -> Self {
         self.label = Some(label.into());
         self
     }
 
     /// Makes the inspected period controlled. `None` is none.
-    pub fn active_id(mut self, id: Option<impl Into<SharedString>>) -> Self {
-        self.active_id = Some(id.map(Into::into));
+    pub fn active(mut self, id: Option<impl Into<SharedString>>) -> Self {
+        self.active = Some(id.map(Into::into));
         self
     }
 
     /// The period that is inspected at first.
-    pub fn default_active_id(mut self, id: impl Into<SharedString>) -> Self {
-        self.default_active_id = Some(id.into());
+    pub fn default_active(mut self, id: impl Into<SharedString>) -> Self {
+        self.default_active = Some(id.into());
         self
     }
 
@@ -286,8 +291,8 @@ impl RenderOnce for StatusBar {
         let (inspection, plot) = window.with_id(id.clone(), |window| {
             let inspection = use_inspection(
                 &ids,
-                self.active_id,
-                self.default_active_id,
+                self.active,
+                self.default_active,
                 self.on_active_change,
                 window,
                 cx,
@@ -373,8 +378,8 @@ impl StatusBarLegend {
     }
 
     /// Says after each name how many periods have that status.
-    pub fn show_counts(mut self) -> Self {
-        self.show_counts = true;
+    pub fn show_counts(mut self, show_counts: bool) -> Self {
+        self.show_counts = show_counts;
         self
     }
 }

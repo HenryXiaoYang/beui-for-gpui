@@ -43,7 +43,7 @@ pub fn story(window: &mut Window, cx: &mut App) -> AnyElement {
                 .value(address)
                 .on_change(move |text, _, cx| email.write(cx, text.to_owned().into()))
                 .error(error)
-                .reserve_error_line(),
+                .reserve_error_line(true),
         )
         .child(
             Input::new("password")
@@ -51,7 +51,7 @@ pub fn story(window: &mut Window, cx: &mut App) -> AnyElement {
                 .default_value("hunter2")
                 .masked(!shown)
                 .right_icon(toggle)
-                .reserve_error_line(),
+                .reserve_error_line(true),
         )
         .child(
             Input::new("search")
@@ -60,7 +60,7 @@ pub fn story(window: &mut Window, cx: &mut App) -> AnyElement {
                 .success(searched.chars().count() > 1)
                 .value(searched)
                 .on_change(move |text, _, cx| query.write(cx, text.to_owned().into()))
-                .reserve_error_line(),
+                .reserve_error_line(true),
         );
 
     // Beyond beUI's preview: disabled, wrong without a message, and with one that makes its room.

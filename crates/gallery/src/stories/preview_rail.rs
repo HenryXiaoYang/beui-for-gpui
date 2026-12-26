@@ -85,7 +85,7 @@ pub fn story(_: &mut Window, _: &mut App) -> AnyElement {
                     .description(description)
                     .href(format!("#{id}"))
             }))
-            .default_active_id("docs")
+            .default_active("docs")
             // The addresses lead nowhere outside of beUI's page.
             .on_item_select(|_, _, _| {})
             .mx_auto()

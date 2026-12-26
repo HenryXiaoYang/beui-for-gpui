@@ -21,7 +21,7 @@ impl Render for Stage {
 struct Log {
     open: bool,
     nested: bool,
-    dismissable: bool,
+    dismissible: bool,
     clicks: usize,
     clicks_behind: usize,
     closes: usize,
@@ -35,7 +35,7 @@ fn stage(draw: Draw, cx: &mut TestAppContext) -> &mut VisualTestContext {
         crate::init(cx);
         let handles = (0..4).map(|_| cx.focus_handle()).collect();
         cx.set_global(Log {
-            dismissable: true,
+            dismissible: true,
             handles,
             ..Log::default()
         });
@@ -93,7 +93,7 @@ fn page(_: &mut Window, cx: &mut App) -> AnyElement {
         .child(
             Drawer::new("drawer")
                 .open(log.open)
-                .dismissable(log.dismissable)
+                .dismissible(log.dismissible)
                 .on_open_change(|open, _, cx| {
                     change(cx, |log| {
                         log.open = open;
@@ -174,7 +174,7 @@ fn dismissal(cx: &mut TestAppContext) {
     assert!(!open(cx), "a click on the scrim did not close it");
     frames(cx, 40);
 
-    cx.update(|_, cx| change(cx, |log| (log.dismissable, log.open) = (false, true)));
+    cx.update(|_, cx| change(cx, |log| (log.dismissible, log.open) = (false, true)));
     frames(cx, 40);
     click(cx, 100., height - 20.);
     cx.simulate_keystrokes("escape");
@@ -279,4 +279,55 @@ fn a_press_in_the_panel_is_not_outside_of_what_is_under_it(cx: &mut TestAppConte
     assert_eq!(state(cx), (true, false));
     cx.simulate_mouse_up(scrim, MouseButton::Left, Modifiers::default());
     assert_eq!(state(cx), (false, false));
+}
+
+/// Keeps itself whether it is open. Stop 0 opens it, and stop 1 in it closes it.
+fn on_its_own(_: &mut Window, cx: &mut App) -> AnyElement {
+    let (trigger, close) = (stop(0, cx), stop(1, cx));
+    Drawer::new("drawer")
+        .on_open_change(|open, _, cx| change(cx, |log| log.open = open))
+        .trigger(move |drawer, _, _| {
+            let drawer = drawer.clone();
+            trigger.on_click(move |_, window, cx| drawer.toggle(window, cx))
+        })
+        .content(move |drawer, _, _| {
+            let drawer = drawer.clone();
+            close.on_click(move |_, window, cx| drawer.close(window, cx))
+        })
+        .into_any_element()
+}
+
+#[gpui::test]
+fn it_needs_no_state_in_the_app(cx: &mut TestAppContext) {
+    let cx = stage(on_its_own, cx);
+    let open = |cx: &mut VisualTestContext| cx.update(|_, cx| cx.global::<Log>().open);
+    let view = cx.update(|window, _| window.viewport_size());
+    for how in ["escape", "scrim", "content"] {
+        click(cx, 20., 20.);
+        frames(cx, 40);
+        assert!(open(cx));
+        assert_eq!(focused(cx), Some(1), "{how}");
+        match how {
+            "escape" => cx.simulate_keystrokes("escape"),
+            "scrim" => click(cx, 20., 300.),
+            _ => click(cx, f32::from(view.width) - 300., 20.),
+        }
+        frames(cx, 40);
+        assert!(!open(cx), "{how}");
+        assert_eq!(focused(cx), Some(0), "{how}");
+    }
+}
+
+#[gpui::test]
+fn it_can_start_open(cx: &mut TestAppContext) {
+    let draw: Draw = |_, cx| {
+        let drawer = Drawer::new("drawer").default_open(true);
+        drawer.child(stop(1, cx)).into_any_element()
+    };
+    let cx = stage(draw, cx);
+    frames(cx, 40);
+    assert_eq!(focused(cx), Some(1));
+    cx.simulate_keystrokes("escape");
+    frames(cx, 40);
+    assert_eq!(focused(cx), None);
 }

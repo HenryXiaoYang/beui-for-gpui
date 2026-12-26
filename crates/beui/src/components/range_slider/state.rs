@@ -7,7 +7,7 @@ use crate::{
 use gpui::{AccessibleAction, CursorStyle, Div, Entity, FocusHandle, Role, Stateful, accesskit};
 use std::rc::Rc;
 
-pub(super) type OnChange = Rc<dyn Fn(&f64, &mut Window, &mut App)>;
+pub(super) type OnChange = Rc<dyn Fn(f64, &mut Window, &mut App)>;
 pub(super) type Format = Rc<dyn Fn(f64) -> SharedString>;
 type Commit = Rc<dyn Fn(f64, &mut Window, &mut App)>;
 
@@ -68,7 +68,7 @@ macro_rules! slider_options {
             /// Called with the snapped value on every step of a drag and on every key press.
             pub fn on_change(
                 mut self,
-                handler: impl Fn(&f64, &mut Window, &mut App) + 'static,
+                handler: impl Fn(f64, &mut Window, &mut App) + 'static,
             ) -> Self {
                 self.options.on_change = Some(std::rc::Rc::new(handler));
                 self
@@ -116,8 +116,8 @@ macro_rules! slider_options {
             }
 
             /// Plays a tiny tick per step, higher towards the maximum.
-            pub fn sound(mut self) -> Self {
-                self.options.sound = true;
+            pub fn sound(mut self, sound: bool) -> Self {
+                self.options.sound = sound;
                 self
             }
 
@@ -257,7 +257,7 @@ pub(super) fn slider(options: Options, window: &mut Window, cx: &mut App) -> Sli
             crate::sounds::TICK.play_with(1., 0.85 + 0.35 * along as f32, cx);
         }
         if let Some(on_change) = &on_change {
-            on_change(&value, window, cx);
+            on_change(value, window, cx);
         }
     });
     Slider {

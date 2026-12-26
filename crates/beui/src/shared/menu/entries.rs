@@ -172,8 +172,8 @@ impl MenuItem {
     }
 
     /// Indents the row to line up with rows that start with an icon.
-    pub fn inset(mut self) -> Self {
-        self.0.inset = true;
+    pub fn inset(mut self, inset: bool) -> Self {
+        self.0.inset = inset;
         self
     }
 }
@@ -249,7 +249,7 @@ impl MenuRadioGroup {
 }
 
 /// A row that opens a menu of its own beside it, on hover, click or the right arrow key. What
-/// `Styled` and children set is the row; [`panel`](Self::panel) styles the menu.
+/// `Styled` and children set is the row; [`panel_style`](Self::panel_style) styles the menu.
 pub struct MenuSub(Row);
 row!(MenuSub);
 
@@ -266,8 +266,8 @@ impl MenuSub {
     }
 
     /// Indents the row to line up with rows that start with an icon.
-    pub fn inset(mut self) -> Self {
-        self.0.inset = true;
+    pub fn inset(mut self, inset: bool) -> Self {
+        self.0.inset = inset;
         self
     }
 
@@ -282,8 +282,8 @@ impl MenuSub {
         self
     }
 
-    /// Styles the submenu's panel: `.panel(|panel| panel.w(px(176.)))`.
-    pub fn panel(mut self, change: impl FnOnce(StyleRefinement) -> StyleRefinement) -> Self {
+    /// Styles the submenu's panel: `.panel_style(|panel| panel.w(px(176.)))`.
+    pub fn panel_style(mut self, change: impl FnOnce(StyleRefinement) -> StyleRefinement) -> Self {
         if let RowKind::Sub { style, .. } = &mut self.0.kind {
             **style = change(std::mem::take(&mut **style));
         }
@@ -316,8 +316,8 @@ impl MenuLabel {
     }
 
     /// Indents the text to line up with rows that start with an icon.
-    pub fn inset(mut self) -> Self {
-        self.inset = true;
+    pub fn inset(mut self, inset: bool) -> Self {
+        self.inset = inset;
         self
     }
 }

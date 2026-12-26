@@ -279,10 +279,8 @@ mod tests {
                 vec![(2025, vec![-100.; 12])],
             ];
             let chart = ReturnsCalendar::new("chart", years[self.0].clone()).default_selection(
-                ReturnsCalendarSelection {
-                    start: ReturnsCalendarCell::total(2),
-                    end: Some(ReturnsCalendarCell::new(0, 3)),
-                },
+                ReturnsCalendarSelection::new(ReturnsCalendarCell::total(2))
+                    .end(ReturnsCalendarCell::new(0, 3)),
             );
             crate::interaction::browser_focus(div().size_full().child(chart), window, cx)
         }

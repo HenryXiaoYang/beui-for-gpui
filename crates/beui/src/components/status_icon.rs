@@ -21,7 +21,7 @@ pub enum Status {
 }
 
 impl Status {
-    /// What assistive technology is told unless [`StatusIcon::label`] says otherwise.
+    /// What assistive technology is told unless [`StatusIcon::aria_label`] says otherwise.
     pub fn label(self) -> &'static str {
         match self {
             Self::Idle => "Idle",
@@ -84,19 +84,19 @@ impl StatusIcon {
     }
 
     /// Width and height in pixels, 20 by default.
-    pub fn size(mut self, size: f32) -> Self {
-        self.size = size;
+    pub fn size(mut self, size: impl Into<Pixels>) -> Self {
+        self.size = f32::from(size.into());
         self
     }
 
     /// Hides the icon from assistive technology, for when text next to it says the same.
-    pub fn decorative(mut self) -> Self {
-        self.decorative = true;
+    pub fn decorative(mut self, decorative: bool) -> Self {
+        self.decorative = decorative;
         self
     }
 
     /// Replaces [`Status::label`], such as with a translation.
-    pub fn label(mut self, label: impl Into<SharedString>) -> Self {
+    pub fn aria_label(mut self, label: impl Into<SharedString>) -> Self {
         self.label = Some(label.into());
         self
     }

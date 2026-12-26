@@ -75,8 +75,8 @@ impl BackToTop {
     }
 
     /// Plays a rising lift when pressed.
-    pub fn sound(mut self) -> Self {
-        self.sound = true;
+    pub fn sound(mut self, sound: bool) -> Self {
+        self.sound = sound;
         self
     }
 

@@ -5,7 +5,7 @@ struct Page;
 
 impl Render for Page {
     fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
-        div().size_full().child(Toaster::new("toaster").sound())
+        div().size_full().child(Toaster::new("toaster").sound(true))
     }
 }
 
@@ -340,7 +340,7 @@ impl Render for Form {
         div()
             .size_full()
             .child(div().id("field").size(px(20.)).track_focus(&self.0))
-            .child(Toaster::new("toaster").close_button())
+            .child(Toaster::new("toaster").close_button(true))
     }
 }
 

@@ -16,7 +16,7 @@ use crate::{
 use gpui::{ClickEvent, CursorStyle, Entity, FocusHandle, Role, deferred};
 use morph::{Morph, Part, Shape, fading};
 use parts::{Entrance, bar, ring as arc, shade};
-use std::rc::Rc;
+use std::{rc::Rc, time::Duration};
 
 type FormatTokens = Rc<dyn Fn(u64) -> SharedString>;
 type OnCompact = Rc<dyn Fn(&mut Window, &mut App)>;
@@ -554,7 +554,11 @@ impl ContextMeter {
         let mut entrance = Entrance::new(still, window, cx);
         let format = self.format_tokens.clone();
         let number = AnimatedNumber::new("used", usage.used as f64)
-            .duration(if still { 0. } else { 0.6 })
+            .duration(if still {
+                Duration::ZERO
+            } else {
+                Duration::from_millis(600)
+            })
             .start_on_view(false)
             .format(move |tokens| format(tokens.round().max(0.) as u64))
             .tracking(crate::text::tracking::TIGHT)

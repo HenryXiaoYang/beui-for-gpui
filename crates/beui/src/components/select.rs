@@ -113,8 +113,11 @@ impl Select {
         self
     }
 
-    /// Styles the button: `.trigger(|trigger| trigger.h_9())`. Its corners are its own.
-    pub fn trigger(mut self, change: impl FnOnce(StyleRefinement) -> StyleRefinement) -> Self {
+    /// Styles the button: `.trigger_style(|trigger| trigger.h_9())`. Its corners are its own.
+    pub fn trigger_style(
+        mut self,
+        change: impl FnOnce(StyleRefinement) -> StyleRefinement,
+    ) -> Self {
         self.trigger = change(self.trigger);
         self
     }
@@ -131,9 +134,9 @@ impl Select {
         self
     }
 
-    /// Styles the list's panel: `.panel(|panel| panel.max_h(px(240.)))`. It is as wide as the
+    /// Styles the list's panel: `.panel_style(|panel| panel.max_h(px(240.)))`. It is as wide as the
     /// button unless you say otherwise.
-    pub fn panel(mut self, change: impl FnOnce(StyleRefinement) -> StyleRefinement) -> Self {
+    pub fn panel_style(mut self, change: impl FnOnce(StyleRefinement) -> StyleRefinement) -> Self {
         self.panel = change(self.panel);
         self
     }

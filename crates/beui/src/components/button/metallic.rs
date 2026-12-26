@@ -110,7 +110,7 @@ forward!(MetallicButton:
     aria_label(label: impl Into<SharedString>),
     size(size: ButtonSize),
     press_scale(scale: f32),
-    sound(),
+    sound(sound: bool),
     disabled(disabled: bool),
     aria_disabled(disabled: bool),
     toggled(on: bool),

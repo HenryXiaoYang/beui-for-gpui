@@ -19,7 +19,7 @@ pub enum CylinderCarouselVariant {
     Convex,
 }
 
-type OnIndexChange = Rc<dyn Fn(&usize, &mut Window, &mut App)>;
+type OnChange = Rc<dyn Fn(usize, &mut Window, &mut App)>;
 
 /// A looping row of items that roll along the wall of a cylinder. Drag, scroll or press the left
 /// and right arrow keys to roll it; a flick keeps rolling and settles on an item.
@@ -30,7 +30,7 @@ type OnIndexChange = Rc<dyn Fn(&usize, &mut Window, &mut App)>;
 /// # use beui::{cylinder_carousel::CylinderCarousel, prelude::*};
 /// CylinderCarousel::new("planets")
 ///     .item_size(160.)
-///     .on_index_change(|index, _, _| println!("item {index} is in the center"))
+///     .on_change(|index, _, _| println!("item {index} is in the center"))
 ///     .child(div().size_full().rounded_full().bg(rgb(0xe11d48)))
 ///     .child(div().size_full().rounded_full().bg(rgb(0x2563eb)));
 /// ```
@@ -47,12 +47,12 @@ pub struct CylinderCarousel {
     snap: bool,
     auto_rotate: bool,
     auto_rotate_speed: f32,
-    default_index: usize,
+    default_value: usize,
     height: Option<f32>,
     role_description: SharedString,
     aria_label: Option<SharedString>,
     focus: Option<FocusHandle>,
-    on_index_change: Option<OnIndexChange>,
+    on_change: Option<OnChange>,
     style: StyleRefinement,
 }
 
@@ -70,20 +70,20 @@ impl CylinderCarousel {
             snap: true,
             auto_rotate: false,
             auto_rotate_speed: 0.4,
-            default_index: 0,
+            default_value: 0,
             height: None,
             role_description: "carousel".into(),
             aria_label: None,
             focus: None,
-            on_index_change: None,
+            on_change: None,
             style: StyleRefinement::default(),
         }
     }
 
     /// The side of an item's box in pixels at full size, which it has at the carousel's edge. 200
     /// by default. Items get smaller than this where the carousel is too narrow for them.
-    pub fn item_size(mut self, size: f32) -> Self {
-        self.item_size = size;
+    pub fn item_size(mut self, size: impl Into<Pixels>) -> Self {
+        self.item_size = f32::from(size.into());
         self
     }
 
@@ -113,8 +113,8 @@ impl CylinderCarousel {
 
     /// How many pixels the row curves up or down between the center and the edges; 0 is a flat
     /// line. 35% of the item size by default.
-    pub fn arc(mut self, depth: f32) -> Self {
-        self.arc = Some(depth);
+    pub fn arc(mut self, depth: impl Into<Pixels>) -> Self {
+        self.arc = Some(f32::from(depth.into()));
         self
     }
 
@@ -125,8 +125,8 @@ impl CylinderCarousel {
     }
 
     /// Rolls on its own until interacted with, and pauses under the pointer.
-    pub fn auto_rotate(mut self) -> Self {
-        self.auto_rotate = true;
+    pub fn auto_rotate(mut self, auto_rotate: bool) -> Self {
+        self.auto_rotate = auto_rotate;
         self
     }
 
@@ -137,23 +137,20 @@ impl CylinderCarousel {
     }
 
     /// The item in the center at first.
-    pub fn default_index(mut self, index: usize) -> Self {
-        self.default_index = index;
+    pub fn default_value(mut self, index: usize) -> Self {
+        self.default_value = index;
         self
     }
 
     /// Called with an item's index when it reaches the center.
-    pub fn on_index_change(
-        mut self,
-        handler: impl Fn(&usize, &mut Window, &mut App) + 'static,
-    ) -> Self {
-        self.on_index_change = Some(Rc::new(handler));
+    pub fn on_change(mut self, handler: impl Fn(usize, &mut Window, &mut App) + 'static) -> Self {
+        self.on_change = Some(Rc::new(handler));
         self
     }
 
     /// Height in pixels. That of an item by default.
-    pub fn height(mut self, height: f32) -> Self {
-        self.height = Some(height);
+    pub fn height(mut self, height: impl Into<Pixels>) -> Self {
+        self.height = Some(f32::from(height.into()));
         self
     }
 
@@ -462,7 +459,7 @@ impl RenderOnce for CylinderCarousel {
             let count = self.items.len();
             let snap = self.snap;
 
-            let index = self.default_index;
+            let index = self.default_value;
             let roll = window.use_keyed_state("roll", cx, |_, _| Roll::new(index, now));
             let rotate = (self.auto_rotate && !reduced && count > 0)
                 .then_some(f64::from(self.auto_rotate_speed));
@@ -480,9 +477,9 @@ impl RenderOnce for CylinderCarousel {
             if more {
                 window.request_animation_frame();
             }
-            if let (Some(index), Some(handler)) = (arrived, self.on_index_change.take()) {
+            if let (Some(index), Some(handler)) = (arrived, self.on_change.take()) {
                 // The caller's own view is being drawn now, and could not be changed.
-                window.defer(cx, move |window, cx| handler(&index, window, cx));
+                window.defer(cx, move |window, cx| handler(index, window, cx));
             }
 
             let focus = self.focus.unwrap_or_else(|| {
@@ -728,9 +725,9 @@ mod tests {
             let stage = cx.weak_entity();
             div().size_full().child(
                 CylinderCarousel::new("carousel")
-                    .on_index_change(move |index, _, cx| {
+                    .on_change(move |index, _, cx| {
                         stage
-                            .update(cx, |stage, _| stage.reached.push(*index))
+                            .update(cx, |stage, _| stage.reached.push(index))
                             .unwrap();
                     })
                     .children((0..self.items).map(|_| div().size_full())),

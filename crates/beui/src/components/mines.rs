@@ -21,7 +21,7 @@ use crate::{
 };
 use game::{Game, Phase};
 use gpui::{Context, Entity, FocusHandle, KeyDownEvent, Role, Task};
-use std::rc::Rc;
+use std::{rc::Rc, time::Duration};
 
 type OnMinesChange = Rc<dyn Fn(usize, &mut Window, &mut App)>;
 type OnReveal = Rc<dyn Fn(usize, MinesTile, f64, &mut Window, &mut App)>;
@@ -472,7 +472,7 @@ impl RenderOnce for Mines {
                             .child(text(mines.to_string()).tabular())
                     })
                     .on_change(move |mines, window, cx| {
-                        let (mines, now) = (*mines as usize, motion::now(cx));
+                        let (mines, now) = (mines as usize, motion::now(cx));
                         state.update(cx, |state, cx| {
                             // A finished board shows the old count's mines.
                             if state.game.is_over() {
@@ -501,7 +501,7 @@ impl RenderOnce for Mines {
                     .format(format_odds)
                     .suffix("×")
                     .start_on_view(false)
-                    .duration(0.35)
+                    .duration(Duration::from_millis(350))
                     .into_any_element()
             };
             let safe = (tiles - mines - gems) as f64 / (tiles - gems) as f64;

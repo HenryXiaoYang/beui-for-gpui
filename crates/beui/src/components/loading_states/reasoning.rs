@@ -33,7 +33,7 @@ pub struct ReasoningText {
     id: ElementId,
     phrases: Vec<SharedString>,
     variant: ReasoningTextVariant,
-    interval: f32,
+    interval: Duration,
     shimmer_duration: f32,
     indicator: Option<AnyElement>,
     style: StyleRefinement,
@@ -45,16 +45,22 @@ impl ReasoningText {
             id: id.into(),
             phrases: Vec::new(),
             variant: ReasoningTextVariant::default(),
-            interval: 1.8,
+            interval: Duration::from_millis(1800),
             shimmer_duration: 2.2,
             indicator: None,
             style: StyleRefinement::default(),
         }
     }
 
-    /// Replaces its own phrases, unless there are none. An ellipsis is added to each.
+    /// One of the [`phrases`](Self::phrases).
+    pub fn phrase(self, phrase: impl Into<SharedString>) -> Self {
+        self.phrases([phrase])
+    }
+
+    /// What to say in place of its own phrases, unless there are none. An ellipsis is added to
+    /// each.
     pub fn phrases<P: Into<SharedString>>(mut self, phrases: impl IntoIterator<Item = P>) -> Self {
-        self.phrases = phrases.into_iter().map(Into::into).collect();
+        self.phrases.extend(phrases.into_iter().map(Into::into));
         self
     }
 
@@ -63,15 +69,15 @@ impl ReasoningText {
         self
     }
 
-    /// For how many seconds each phrase shows: 1.8 by default, and at least 0.6.
-    pub fn interval(mut self, seconds: f32) -> Self {
-        self.interval = seconds;
+    /// How long each phrase shows: 1.8 seconds by default, and at least 0.6.
+    pub fn interval(mut self, interval: Duration) -> Self {
+        self.interval = interval;
         self
     }
 
-    /// How many seconds one sweep of the highlight takes, 2.2 by default.
-    pub fn shimmer_duration(mut self, seconds: f32) -> Self {
-        self.shimmer_duration = seconds;
+    /// How long one sweep of the highlight takes: 2.2 seconds by default.
+    pub fn shimmer_duration(mut self, shimmer_duration: Duration) -> Self {
+        self.shimmer_duration = shimmer_duration.as_secs_f32();
         self
     }
 
@@ -146,8 +152,9 @@ impl RenderOnce for ReasoningText {
         window.with_id(self.id.clone(), |window| {
             window.with_text_style(Some(style), |window| {
                 let turns = window.use_keyed_state("turns", cx, |_, _| Turns::default());
-                let interval = Duration::try_from_secs_f32(self.interval).unwrap_or_default();
-                let interval = interval.max(Duration::from_millis(600));
+                // A timer for longer than the clock can count would stop the app.
+                let longest = Duration::from_secs(24 * 60 * 60);
+                let interval = self.interval.clamp(Duration::from_millis(600), longest);
                 let index = turns.update(cx, |turns, cx| {
                     turns.keep(interval, self.phrases.len(), cx);
                     turns.index
@@ -168,9 +175,9 @@ impl RenderOnce for ReasoningText {
                     Loader::new("loader")
                         .variant(LoaderVariant::AsciiLine)
                         .size(14.)
-                        .speed(0.8)
+                        .duration(Duration::from_millis(800))
                         // The phrase says it.
-                        .label("")
+                        .aria_label("")
                         .into_any_element()
                 });
                 root.id(self.id)
@@ -246,7 +253,7 @@ mod tests {
     use crate::shared::agent::stage::{change, frames, stage};
 
     #[derive(Clone)]
-    struct Page(usize, f32);
+    struct Page(usize, Duration);
 
     impl gpui::Global for Page {}
 
@@ -266,7 +273,7 @@ mod tests {
 
     #[gpui::test]
     fn phrases_can_change_at_any_time(cx: &mut gpui::TestAppContext) {
-        let cx = stage(Page(3, 0.), page, cx);
+        let cx = stage(Page(3, Duration::ZERO), page, cx);
         // At the third phrase, and halfway to it.
         for at in [80, 3, 40] {
             frames(cx, at);
@@ -275,7 +282,7 @@ mod tests {
                 frames(cx, 4);
             }
         }
-        cx.update(|_, cx| change(cx, |page: &mut Page| page.1 = f32::NAN));
+        cx.update(|_, cx| change(cx, |page: &mut Page| page.1 = Duration::MAX));
         frames(cx, 1);
     }
 
@@ -286,7 +293,7 @@ mod tests {
             let progress = crate::loading_states::AgentProgress::new("progress");
             div().child(texts).child(progress).into_any_element()
         };
-        let cx = stage(Page(0, 0.), draw, cx);
+        let cx = stage(Page(0, Duration::ZERO), draw, cx);
         let expected = "Label =\"One\" polite\nLabel =\"Churning, in progress\" polite\n";
         assert_eq!(crate::aria::testing::tree(cx), expected);
     }

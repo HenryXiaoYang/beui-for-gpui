@@ -445,8 +445,8 @@ impl SmoothScroll {
         self
     }
 
-    pub fn horizontal(mut self) -> Self {
-        self.horizontal = true;
+    pub fn horizontal(mut self, horizontal: bool) -> Self {
+        self.horizontal = horizontal;
         self
     }
 

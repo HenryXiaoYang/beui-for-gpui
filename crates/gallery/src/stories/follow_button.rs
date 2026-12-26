@@ -9,7 +9,7 @@ pub fn story(window: &mut Window, cx: &mut App) -> AnyElement {
     stage
         .child(
             FollowButton::new("following")
-                .sound()
+                .sound(true)
                 .following(*following.read(cx))
                 .on_following_change(move |next, _, cx| {
                     following.update(cx, |following, cx| {

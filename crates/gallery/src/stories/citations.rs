@@ -77,7 +77,7 @@ pub fn story(window: &mut Window, cx: &mut App) -> AnyElement {
                 .citation(
                     Citation::new("marker-3", 3)
                         .source(PREFIX, "guidelines")
-                        .label("Citation 3: Motion guidelines"),
+                        .aria_label("Citation 3: Motion guidelines"),
                 )
                 .text("."),
         )

@@ -7,7 +7,7 @@ use crate::{
 };
 use gpui::{CursorStyle, FocusHandle, Role, Toggled};
 
-type OnChange = Box<dyn Fn(&bool, &mut Window, &mut App)>;
+type OnChange = Box<dyn Fn(bool, &mut Window, &mut App)>;
 
 const CHECK: &str = "M5 13l4 4L19 7";
 const DASH: &str = "M6 12h12";
@@ -75,7 +75,7 @@ impl Checkbox {
     }
 
     /// Called with the new state when it is toggled, controlled or not.
-    pub fn on_change(mut self, handler: impl Fn(&bool, &mut Window, &mut App) + 'static) -> Self {
+    pub fn on_change(mut self, handler: impl Fn(bool, &mut Window, &mut App) + 'static) -> Self {
         self.on_change = Some(Box::new(handler));
         self
     }
@@ -267,7 +267,7 @@ impl RenderOnce for Checkbox {
                         own.write(cx, next);
                     }
                     if let Some(on_change) = &self.on_change {
-                        on_change(&next, window, cx);
+                        on_change(next, window, cx);
                     }
                 })
         })

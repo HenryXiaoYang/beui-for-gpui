@@ -1,6 +1,6 @@
 //! Cards.
 
-use crate::{interaction::BoundsTracker, prelude::*, text::Text};
+use crate::{interaction::BoundsTracker, prelude::*, scope::Names, text::Text};
 use gpui::{
     AbsoluteLength, AvailableSpace, Bounds, ContentMask, Edges, Element, FocusHandle,
     GlobalElementId, InspectorElementId, LayoutId, MouseButton, Overflow, TextStyleRefinement,
@@ -39,6 +39,7 @@ struct Surroundings {
     size: CardSize,
     bounds: BoundsTracker,
     above: Rc<RefCell<Vec<Above>>>,
+    names: Names,
 }
 
 /// An element that is painted after the rest of the card, with what it inherits where it stands.
@@ -51,6 +52,14 @@ struct Above {
 
 thread_local! {
     static SURROUNDINGS: RefCell<Option<Surroundings>> = const { RefCell::new(None) };
+}
+
+/// Tells a part named by these words from others in the card that say the same.
+fn name(words: &SharedString) -> ElementId {
+    SURROUNDINGS.with_borrow(|card| match card {
+        Some(card) => card.names.id(words),
+        None => words.clone().into(),
+    })
 }
 
 fn inset() -> Pixels {
@@ -112,8 +121,8 @@ impl Card {
 
     /// Adds hover, press and keyboard focus feedback, for a card that is one target as a whole.
     /// Visual only: put the control that owns it inside, in a [`card_target`].
-    pub fn interactive(mut self) -> Self {
-        self.interactive = true;
+    pub fn interactive(mut self, interactive: bool) -> Self {
+        self.interactive = interactive;
         self
     }
 
@@ -249,6 +258,7 @@ impl RenderOnce for Card {
                     size: self.size,
                     bounds,
                     above: Rc::default(),
+                    names: Names::default(),
                 },
                 focus,
                 around: around.into_any_element(),
@@ -388,7 +398,7 @@ type Stretch = Box<dyn FnOnce(Edges<Pixels>) -> AnyElement>;
 /// # use beui::{card::{Card, CardHeader, card_target}, prelude::*};
 /// # let checkbox = div();
 /// Card::new("invoice")
-///     .interactive()
+///     .interactive(true)
 ///     .child(CardHeader::new().title("Invoice").action(card_target(checkbox)));
 /// ```
 pub fn card_target(control: impl IntoElement + Styled + 'static) -> CardTarget {
@@ -435,7 +445,7 @@ impl RenderOnce for CardTarget {
 /// # use beui::{card::{Card, CardFooter, CardHeader, above_card_target, card_target}, prelude::*};
 /// # let (checkbox, preview) = (div(), div());
 /// Card::new("invoice")
-///     .interactive()
+///     .interactive(true)
 ///     .child(CardHeader::new().title("Invoice").action(card_target(checkbox)))
 ///     .child(CardFooter::new().child(above_card_target(preview)));
 /// ```
@@ -658,10 +668,10 @@ impl RenderOnce for CardTitle {
         // A heading is read as a whole.
         let title = match self.level {
             Some(_) => title,
-            None => title.id(self.title.clone()),
+            None => title.id("text"),
         };
         let mut title = div()
-            .id("card-title")
+            .id(name(&self.title))
             .type_px(16., 22.)
             .medium()
             .text_color(cx.theme().foreground)
@@ -692,13 +702,18 @@ impl RenderOnce for CardTitle {
 #[derive(IntoElement)]
 pub struct CardDescription {
     description: Text,
+    /// Its words, unless it has an id of its own.
+    words: Option<SharedString>,
     style: StyleRefinement,
 }
 
 impl CardDescription {
     pub fn new(description: impl Into<SharedString>) -> Self {
-        let description = description.into();
-        Self::rich(text(description.clone()).id(description))
+        let words = description.into();
+        Self {
+            words: Some(words.clone()),
+            ..Self::rich(text(words))
+        }
     }
 
     /// Text with emphasized parts, from [`rich_text`]. A screen reader reads it if it has an
@@ -706,6 +721,7 @@ impl CardDescription {
     pub fn rich(description: Text) -> Self {
         Self {
             description,
+            words: None,
             style: StyleRefinement::default(),
         }
     }
@@ -719,10 +735,14 @@ impl Styled for CardDescription {
 
 impl RenderOnce for CardDescription {
     fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
+        let description = match &self.words {
+            Some(words) => self.description.id(name(words)),
+            None => self.description,
+        };
         let mut description = div()
             .type_px(14., 22.75)
             .text_color(cx.theme().muted_foreground)
-            .child(self.description);
+            .child(description);
         description.style().refine(&self.style);
         description
     }

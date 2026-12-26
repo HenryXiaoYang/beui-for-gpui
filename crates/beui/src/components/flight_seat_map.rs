@@ -94,6 +94,16 @@ impl SeatMapLayout {
         self
     }
 
+    pub fn sections(mut self, sections: impl IntoIterator<Item = SeatSection>) -> Self {
+        self.sections.extend(sections);
+        self
+    }
+
+    /// One of the [`exit_rows`](Self::exit_rows).
+    pub fn exit_row(self, row: u32) -> Self {
+        self.exit_rows([row])
+    }
+
     /// Rows with an emergency exit beside them, marked in green at both edges of the floor.
     pub fn exit_rows(mut self, rows: impl IntoIterator<Item = u32>) -> Self {
         self.exit_rows.extend(rows);
@@ -254,6 +264,11 @@ impl FlightSeatMap {
         }
     }
 
+    /// One of the [`passengers`](Self::passengers).
+    pub fn passenger(self, passenger: SeatPassenger) -> Self {
+        self.passengers([passenger])
+    }
+
     /// Everyone who needs a seat. One passenger makes it a single-seat picker.
     pub fn passengers(mut self, passengers: impl IntoIterator<Item = SeatPassenger>) -> Self {
         self.passengers.extend(passengers);
@@ -302,8 +317,8 @@ impl FlightSeatMap {
 
     /// Plays a pop when a head lands in a seat, a flick when a seat is given up, a click when
     /// switching passengers and a buzz on a taken seat.
-    pub fn sound(mut self) -> Self {
-        self.sound = true;
+    pub fn sound(mut self, sound: bool) -> Self {
+        self.sound = sound;
         self
     }
 

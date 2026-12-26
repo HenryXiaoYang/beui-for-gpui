@@ -7,11 +7,11 @@ pub fn story(_: &mut Window, _: &mut App) -> AnyElement {
         .gap_3()
         .child(
             Switch::new("notifications")
-                .sound()
+                .sound(true)
                 .default_checked(true)
                 .label("Enable notifications"),
         )
-        .child(Switch::new("off").sound().checked(false).label("Off"))
+        .child(Switch::new("off").sound(true).checked(false).label("Off"))
         .child(
             Switch::new("disabled")
                 .checked(true)

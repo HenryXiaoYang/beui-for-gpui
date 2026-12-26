@@ -31,7 +31,7 @@ impl Render for Stage {
                     .return_focus(&handles[0])
                     .on_open_change(|open, _, cx| cx.global_mut::<Log>().changes.push(open))
                     .action(action)
-                    .closable(),
+                    .close_button(true),
             )
     }
 }

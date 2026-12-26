@@ -35,7 +35,7 @@ pub fn story(window: &mut Window, cx: &mut App) -> AnyElement {
     let preview = stage
         // The badges stand on the baseline of a line of the page's text, which leaves room below.
         .h(px(26.))
-        .child(MessageStatus::new("status", status).show_label());
+        .child(MessageStatus::new("status", status).show_label(true));
     div()
         .size_full()
         .flex()
