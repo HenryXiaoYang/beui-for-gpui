@@ -532,7 +532,11 @@ impl Charge {
         present
             .into_iter()
             .map(|item| {
-                let charging = Transition::tween(self.total, Ease::LINEAR);
+                let charging = if self.reduce {
+                    Transition::NONE
+                } else {
+                    Transition::tween(self.total, Ease::LINEAR)
+                };
                 let filled = window.with_id(("charge", item.key), |window| {
                     let filled = animated_from("filled", 0., 1., charging, window, cx);
                     if self.reduce && item.presence.open {
