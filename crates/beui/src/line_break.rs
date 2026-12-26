@@ -53,6 +53,7 @@ mod tests {
             pieces("well-known f(x) a-1 -1"),
             "well-|known |f(x) |a-|1 |-1"
         );
+        assert_eq!(pieces("a --coverage --1"), "a |-|-|coverage |-|-1");
         assert_eq!(pieces("一二 three,four"), "一|二 |three,four");
         assert_eq!(pieces("one\ntwo"), "one\n|two");
         assert_eq!(super::opportunities("one\ntwo"), [(4, true)]);

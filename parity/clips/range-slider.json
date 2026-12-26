@@ -1,0 +1,19 @@
+{
+  "story": "motion/range-slider-bubble",
+  "size": [464, 320],
+  "crop": [24, 94, 416, 132],
+  "steps": [
+    { "skip": 600 },
+    { "wait": 150 },
+    { "move": [158, 186] },
+    { "down": true },
+    { "wait": 250 },
+    { "drag": {"to": [350, 186], "ms": 220} },
+    { "still": true },
+    { "wait": 450 },
+    { "drag": {"to": [158, 186], "ms": 220} },
+    { "wait": 450 },
+    { "up": true },
+    { "wait": 400 }
+  ]
+}

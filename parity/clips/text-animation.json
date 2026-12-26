@@ -1,0 +1,10 @@
+{
+  "story": "motion/chromatic-text-reveal",
+  "size": [720, 200],
+  "crop": [30, 50, 660, 110],
+  "steps": [
+    { "wait": 640 },
+    { "still": true },
+    { "wait": 3260 }
+  ]
+}

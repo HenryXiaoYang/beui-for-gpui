@@ -1,0 +1,31 @@
+{
+  "story": "motion/button-base",
+  "size": [640, 424],
+  "crop": [80, 76, 470, 270],
+  "steps": [
+    { "skip": 600 },
+    { "wait": 150 },
+    { "move": [180, 118] },
+    { "wait": 150 },
+    { "slow": 4 },
+    { "down": true },
+    { "wait": 160 },
+    { "up": true },
+    { "wait": 120 },
+    { "slow": 1 },
+    { "wait": 150 },
+    { "move": [262, 260] },
+    { "slow": 2 },
+    { "down": true },
+    { "wait": 160 },
+    { "still": true },
+    { "up": true },
+    { "wait": 500 },
+    { "slow": 1 },
+    { "move": [362, 260] },
+    { "down": true },
+    { "wait": 120 },
+    { "up": true },
+    { "wait": 500 }
+  ]
+}

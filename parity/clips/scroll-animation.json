@@ -1,0 +1,17 @@
+{
+  "story": "motion/scroll-progress",
+  "size": [420, 320],
+  "crop": [-16, 16, 452, 288],
+  "steps": [
+    { "skip": 600 },
+    { "wait": 150 },
+    { "move": [200, 160] },
+    { "scroll": [0, 480] },
+    { "wait": 500 },
+    { "still": true },
+    { "scroll": [0, 360] },
+    { "wait": 700 },
+    { "scroll": [0, -840] },
+    { "wait": 900 }
+  ]
+}

@@ -88,3 +88,8 @@ when	area	decision	why	evidence
 2026-12-26	difference	Task Check takes one press of Tab	in beUI the label is a stop of its own, probably because of its press animation, and shows the browser outline before the checkbox shows the ring written for it	shot micro-interactions/task-check tab, cause read from the code
 2026-12-26	difference	Buttons with round ends, such as Follow Button, take the pointer in their whole box	Chrome leaves out the corners beyond the curve; GPUI knows only rectangles	seen at a corner of the spinner circle
 2026-12-26	difference	Particle Morph sends single dots along other paths	the same shapes and times, but not every dot starts from the same place, cause not found	clip particle-morph, worst moment 13
+2026-12-26	difference	Infinite Masonry asks for the next page as soon as its end comes near	beUI looks only when its set of visible cards changes, about 0.2s later in the clip	read from the code, clip infinite-masonry
+2026-12-26	difference	AI Sidebar keeps the active row when another is moved from its menu	beUI makes the moved row active, probably because the click passes from the menu to the row through the portal	clip ai-sidebar
+2026-12-26	difference	Bottom Sheet selects no text while its handle is dragged	beUI selects the sheet's text during a fast drag down, because its handle allows selection	clip bottom-sheet, not checked in plain Chrome
+2026-12-26	difference	File Tree rows jump along when the app moves the tree itself	beUI lets them glide to the new place	seen on a stage that centres the tree
+2026-12-26	difference	Context Meter shows no label again after compacting while the pointer rests on the button	beUI shows it again	clip context-meter

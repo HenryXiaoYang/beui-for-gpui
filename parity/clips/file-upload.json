@@ -1,0 +1,13 @@
+{
+  "story": "blocks/file-upload",
+  "size": [460, 640],
+  "crop": [0, 10, 460, 620],
+  "steps": [
+    {"skip": 600},
+    {"wait": 100},
+    {"click": [377, 547]},
+    {"wait": 1800},
+    {"still": true},
+    {"wait": 3250}
+  ]
+}

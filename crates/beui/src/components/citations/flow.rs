@@ -2,6 +2,7 @@
 
 use super::{Citation, MARKER_PADDING, MARKER_SIZE};
 use crate::{
+    line_break::opportunities,
     prelude::*,
     text::{Line, Shaped, paint_line},
 };
@@ -218,10 +219,10 @@ impl Element for Flow {
                 }
             }
         }
-        for (at, kind) in unicode_linebreak::linebreaks(&source) {
+        for (at, must) in opportunities(&source) {
             if let Ok(cell) = starts.binary_search(&at) {
                 cells[cell].may_start = true;
-                cells[cell].must_start = kind == unicode_linebreak::BreakOpportunity::Mandatory;
+                cells[cell].must_start = must;
             }
         }
         let line = text("").shape(&style, window);
@@ -336,11 +337,11 @@ mod tests {
                 must_start: false,
             })
             .collect();
-        for (at, kind) in unicode_linebreak::linebreaks(text) {
+        for (at, must) in opportunities(text) {
             let at = text[..at].chars().count();
             if let Some(cell) = cells.get_mut(at) {
                 cell.may_start = true;
-                cell.must_start = kind == unicode_linebreak::BreakOpportunity::Mandatory;
+                cell.must_start = must;
             }
         }
         cells

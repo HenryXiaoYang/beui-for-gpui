@@ -1,0 +1,18 @@
+{
+  "size": [480, 460],
+  "story": "blocks/morphing-search",
+  "crop": [42, 190, 438, 262],
+  "steps": [
+    {"skip": 700},
+    {"wait": 200},
+    {"click": [180, 230]},
+    {"wait": 900},
+    {"still": true},
+    {"key": "ArrowDown"},
+    {"wait": 350},
+    {"type": "guide"},
+    {"wait": 600},
+    {"key": "Escape"},
+    {"wait": 800}
+  ]
+}

@@ -6,8 +6,11 @@ use std::{cell::RefCell, rc::Rc};
 #[test]
 fn typing_dots_bob_one_after_the_other() {
     assert_eq!(dot(0, 0.), (0.28, 0.));
+    // Highest halfway, but brightest long before, because the opacity is eased as a whole.
     let (opacity, y) = dot(0, TYPING_SECONDS / 2.);
-    assert!((opacity - 0.85).abs() < 1e-3 && (y + 2.).abs() < 1e-2);
+    assert!(opacity < 0.5 && (y + 2.).abs() < 1e-2);
+    let brightest = (0..100).map(|i| dot(0, TYPING_SECONDS * i as f32 / 200.).0);
+    assert!((brightest.fold(0., f32::max) - 0.85).abs() < 1e-2);
     // The last one waits for its turn.
     assert_eq!(dot(2, 0.2), (0.28, 0.));
     let (late, first) = (dot(1, 0.14 + 0.3), dot(0, 0.3));

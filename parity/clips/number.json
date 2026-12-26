@@ -1,0 +1,10 @@
+{
+  "story": "motion/number-ticker",
+  "size": [480, 240],
+  "crop": [83, 55, 314, 130],
+  "steps": [
+    { "wait": 400 },
+    { "still": true },
+    { "wait": 3000 }
+  ]
+}

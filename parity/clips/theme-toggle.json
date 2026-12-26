@@ -1,0 +1,15 @@
+{
+  "frameLimit": true,
+  "size": [480, 320],
+  "crop": [60, 40, 360, 240],
+  "steps": [
+    { "skip": 600 },
+    { "wait": 150 },
+    { "click": [214, 155] },
+    { "wait": 150 },
+    { "still": true },
+    { "wait": 750 },
+    { "click": [214, 155] },
+    { "wait": 800 }
+  ]
+}

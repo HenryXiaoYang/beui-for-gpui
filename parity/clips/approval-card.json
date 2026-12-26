@@ -1,0 +1,18 @@
+{
+  "story": "agents/approval-card-question",
+  "size": [420, 520],
+  "crop": [-10, 14, 440, 316],
+  "steps": [
+    { "skip": 600 },
+    { "wait": 150 },
+    { "click": [136, 94] },
+    { "wait": 700 },
+    { "click": [136, 136] },
+    { "wait": 60 },
+    { "click": [136, 212] },
+    { "wait": 200 },
+    { "still": true },
+    { "click": [387, 262] },
+    { "wait": 800 }
+  ]
+}

@@ -1,0 +1,20 @@
+{
+  "size": [480, 200],
+  "crop": [20, 40, 440, 160],
+  "steps": [
+    { "skip": 600 },
+    { "wait": 150 },
+    { "click": [186, 100] },
+    { "wait": 300 },
+    { "key": "Tab" },
+    { "wait": 400 },
+    { "key": "Tab" },
+    { "wait": 350 },
+    { "still": true },
+    { "wait": 50 },
+    { "key": "Tab" },
+    { "wait": 400 },
+    { "key": "Enter" },
+    { "wait": 500 }
+  ]
+}

@@ -406,8 +406,12 @@ const TYPING_SECONDS: f32 = 1.05;
 fn dot(index: usize, seconds: f32) -> (f32, f32) {
     let seconds = (seconds - index as f32 * 0.14).max(0.);
     let progress = seconds % TYPING_SECONDS / TYPING_SECONDS;
-    let at = |frames: [f32; 3]| motion::keyframes(&frames, &[], Ease::OUT, progress);
-    (at([0.28, 0.85, 0.28]), at([0., -2., 0.]))
+    // The browser plays the opacity, and eases it once over all of its frames.
+    let eased = Ease::OUT.at(progress);
+    (
+        motion::keyframes(&[0.28, 0.85, 0.28], &[], Ease::LINEAR, eased),
+        motion::keyframes(&[0., -2., 0.], &[], Ease::OUT, progress),
+    )
 }
 
 impl RenderOnce for MessageTyping {

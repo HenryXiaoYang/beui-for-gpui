@@ -425,7 +425,8 @@ impl ImageGeneration {
                 theme.foreground
             })
             .child(div().flex_none().child(icon))
-            .child(div().relative().min_w_0().children(lines))
+            // As wide as there is room, because a label that leaves would wrap in one that is shorter.
+            .child(div().relative().flex_1().min_w_0().children(lines))
     }
 }
 

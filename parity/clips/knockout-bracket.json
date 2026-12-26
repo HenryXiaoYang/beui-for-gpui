@@ -1,0 +1,17 @@
+{
+  "story": "blocks/knockout-bracket",
+  "size": [900, 1500],
+  "crop": [300, 40, 580, 844],
+  "steps": [
+    {"skip": 800},
+    {"wait": 250},
+    {"click": [843, 68]},
+    {"wait": 900},
+    {"still": true},
+    {"wait": 200},
+    {"key": "Shift+Tab"},
+    {"wait": 250},
+    {"key": "Enter"},
+    {"wait": 1000}
+  ]
+}

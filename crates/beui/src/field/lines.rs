@@ -1,8 +1,10 @@
 //! The lines of a field's text. Only what changed since the last frame is shaped again.
 
-use crate::text::{Cluster, Line, Shaped};
+use crate::{
+    line_break::opportunities,
+    text::{Cluster, Line, Shaped},
+};
 use std::{cell::RefCell, ops::Range, rc::Rc};
-use unicode_linebreak::{BreakOpportunity, linebreaks};
 use unicode_segmentation::UnicodeSegmentation as _;
 
 /// How many bytes of a paragraph are shaped at once.
@@ -84,12 +86,7 @@ fn cut(text: &str, known: impl Fn(usize) -> bool) -> (usize, Option<bool>) {
     let seen = &text[..text.floor_char_boundary(2 * PIECE)];
     let reused = |at: usize| at >= PIECE / 2 && known(at);
     let mut last = None;
-    for (at, kind) in linebreaks(seen) {
-        let must = kind == BreakOpportunity::Mandatory;
-        if at == seen.len() {
-            // Reported whatever is there.
-            break;
-        }
+    for (at, must) in opportunities(seen) {
         if must || reused(at) {
             return (at, Some(must));
         }
@@ -114,11 +111,9 @@ fn cut(text: &str, known: impl Fn(usize) -> bool) -> (usize, Option<bool>) {
 impl Piece {
     fn new(text: &str, after: Option<bool>, shaped: Shaped) -> Self {
         let clusters = &shaped.clusters;
-        let breaks = linebreaks(text)
-            .map(|(at, kind)| {
-                let cluster = clusters.partition_point(|cluster| cluster.start < at);
-                (cluster, kind == BreakOpportunity::Mandatory)
-            })
+        let breaks = opportunities(text)
+            .into_iter()
+            .map(|(at, must)| (clusters.partition_point(|cluster| cluster.start < at), must))
             .filter(|(cluster, _)| *cluster < clusters.len())
             .collect();
         let blank = |cluster: &Cluster| {

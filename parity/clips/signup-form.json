@@ -1,0 +1,33 @@
+{
+  "size": [480, 800],
+  "crop": [0, 46, 480, 716],
+  "steps": [
+    {"skip": 300},
+    {"key": "Tab"},
+    {"key": "A"},
+    {"key": "d"},
+    {"key": "a"},
+    {"key": "Tab"},
+    {"key": "a"},
+    {"key": "d"},
+    {"key": "a"},
+    {"key": "@"},
+    {"key": "b"},
+    {"key": "."},
+    {"key": "c"},
+    {"key": "o"},
+    {"key": "Tab"},
+    {"skip": 700},
+    {"type": "Blue-Horse-2026!"},
+    {"wait": 150},
+    {"key": "Tab"},
+    {"key": "Tab"},
+    {"type": "Blue-Horse-2026!"},
+    {"wait": 150},
+    {"click": [83, 609]},
+    {"wait": 100},
+    {"still": true},
+    {"click": [240, 663]},
+    {"wait": 2150}
+  ]
+}

@@ -2,6 +2,7 @@
 
 use crate::{
     interaction::focus_visible,
+    line_break::opportunities,
     prelude::*,
     shadow::browser_ring,
     text::{Line, Shaped, paint_line},
@@ -12,7 +13,6 @@ use gpui::{
     Style, TextStyle, fill,
 };
 use std::{ops::Range, panic::Location, rc::Rc};
-use unicode_linebreak::BreakOpportunity;
 
 /// Text with links and code in it, which may be growing. Strings turn into it.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -119,7 +119,7 @@ struct Cell {
     before: f32,
     width: f32,
     blank: bool,
-    breaks: Option<BreakOpportunity>,
+    breaks: Option<bool>,
 }
 
 /// Cells of a line, as ranges.
@@ -130,7 +130,7 @@ fn wrap(cells: &[Cell], width: f32) -> Vec<Range<usize>> {
     let mut candidate = None;
     for (i, cell) in cells.iter().enumerate() {
         match cell.breaks {
-            Some(BreakOpportunity::Mandatory) if i > start => {
+            Some(true) if i > start => {
                 lines.push(start..i);
                 (start, used, candidate) = (i, 0., None);
             }
@@ -318,9 +318,9 @@ fn lay_out(
         );
         pieces.push((part, Rc::new(shaped)));
     }
-    for (at, kind) in unicode_linebreak::linebreaks(&text.source[start..]) {
+    for (at, must) in opportunities(&text.source[start..]) {
         if let Ok(cell) = cells.binary_search_by_key(&(start + at), |cell| cell.at) {
-            cells[cell].breaks = Some(kind);
+            cells[cell].breaks = Some(must);
         }
     }
     let mut rows = Vec::new();

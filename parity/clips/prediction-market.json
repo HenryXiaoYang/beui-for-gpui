@@ -1,0 +1,16 @@
+{
+  "size": [500, 760],
+  "story": "blocks/prediction-market",
+  "crop": [42, 108, 416, 540],
+  "steps": [
+    {"skip": 800},
+    {"wait": 200},
+    {"click": [314, 448]},
+    {"wait": 700},
+    {"still": true},
+    {"click": [342, 226]},
+    {"wait": 600},
+    {"click": [250, 599]},
+    {"wait": 1500}
+  ]
+}

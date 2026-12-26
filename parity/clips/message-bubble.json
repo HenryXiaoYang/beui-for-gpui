@@ -1,0 +1,18 @@
+{
+  "story": "agents/message-bubble",
+  "size": [420, 460],
+  "crop": [-8, 0, 436, 460],
+  "steps": [
+    { "skip": 600 },
+    { "wait": 150 },
+    { "click": [150, 390] },
+    { "type": "Hi there" },
+    { "wait": 100 },
+    { "slow": 4 },
+    { "key": "Enter" },
+    { "wait": 320 },
+    { "still": true },
+    { "slow": 1 },
+    { "wait": 1100 }
+  ]
+}

@@ -1,0 +1,13 @@
+{
+  "story": "agents/agent-activity-mixed",
+  "size": [420, 390],
+  "crop": [-10, 20, 440, 260],
+  "steps": [
+    { "skip": 1500 },
+    { "wait": 2800 },
+    { "still": true },
+    { "wait": 1000 },
+    { "click": [60, 44] },
+    { "wait": 700 }
+  ]
+}

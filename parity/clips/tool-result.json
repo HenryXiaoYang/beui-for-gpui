@@ -1,0 +1,13 @@
+{
+  "story": "agents/tool-result-terminal",
+  "size": [420, 400],
+  "crop": [-10, 26, 440, 240],
+  "steps": [
+    { "skip": 900 },
+    { "wait": 2800 },
+    { "click": [210, 52] },
+    { "wait": 300 },
+    { "still": true },
+    { "wait": 600 }
+  ]
+}
