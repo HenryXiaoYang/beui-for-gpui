@@ -1,0 +1,27 @@
+{
+  "size": [700, 520],
+  "steps": [
+    { "wait": 16 },
+    { "shot": "start" },
+    { "wait": 48 },
+    { "shot": "rising" },
+    { "wait": 144 },
+    { "shot": "syllable" },
+    { "wait": 160 },
+    { "shot": "falling" },
+    { "wait": 1200 },
+    { "shot": "loud" },
+    { "click": [276, 430] },
+    { "wait": 32 },
+    { "shot": "pausing-32ms" },
+    { "wait": 48 },
+    { "shot": "pausing-80ms" },
+    { "wait": 2400 },
+    { "shot": "paused" },
+    { "click": [276, 430] },
+    { "wait": 48 },
+    { "shot": "resuming-48ms" },
+    { "wait": 4800 },
+    { "shot": "later" }
+  ]
+}

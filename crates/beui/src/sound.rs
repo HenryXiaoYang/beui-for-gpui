@@ -6,7 +6,7 @@
 
 use crate::env::random;
 use gpui::{App, Global};
-use std::f32::consts::TAU;
+use std::{f32::consts::TAU, sync::OnceLock};
 
 const RATE: f32 = 48_000.;
 /// Keeps a sum of voices well under clipping at volume 1.
@@ -280,6 +280,15 @@ impl Noise {
     }
 }
 
+/// One second of white noise, shared by every noise burst.
+fn white_noise() -> &'static [f32] {
+    static BUFFER: OnceLock<Vec<f32>> = OnceLock::new();
+    BUFFER.get_or_init(|| {
+        let mut noise = Noise(0x2545_f491);
+        (0..RATE as usize).map(|_| noise.next()).collect()
+    })
+}
+
 /// What a recipe adds its layers to.
 pub struct Voice {
     samples: Vec<f32>,
@@ -303,15 +312,23 @@ fn ramp(from: f32, to: f32, t: f32) -> f32 {
 }
 
 impl Voice {
-    fn add(&mut self, at: f32, length: f32, mut sample: impl FnMut(f32, &mut Noise) -> f32) {
-        let start = (at * RATE) as usize;
-        let count = (length * RATE) as usize;
+    fn add(&mut self, at: f32, length: f32, mut sample: impl FnMut(f32) -> f32) {
+        // Between two samples it starts at the later one, already a little way in, as Web Audio does.
+        let exact = (at * RATE * 1024.).round() / 1024.;
+        let start = exact.ceil() as usize;
+        let late = start as f32 - exact;
+        let count = (length * RATE - late).round() as usize;
         if self.samples.len() < start + count {
             self.samples.resize(start + count, 0.);
         }
         for i in 0..count {
-            self.samples[start + i] += sample(i as f32 / RATE, &mut self.noise);
+            self.samples[start + i] += sample((i as f32 + late) / RATE);
         }
+    }
+
+    /// From 0 to 1, for a recipe that differs on every play.
+    pub fn random(&mut self) -> f32 {
+        self.noise.next() * 0.5 + 0.5
     }
 
     pub fn tone(&mut self, tone: Tone) {
@@ -321,7 +338,7 @@ impl Voice {
         let settle = if tone.bend.is_some() { SETTLE } else { 0. };
         let glide = tone.glide.unwrap_or(tone.attack + tone.decay).max(SETTLE);
         let mut phase = 0f32;
-        self.add(tone.at, tone.attack + tone.decay + 0.02, |t, _| {
+        self.add(tone.at, tone.attack + tone.decay + 0.02, |t| {
             let freq = if t < settle {
                 ramp(base * bend, base, t / settle)
             } else {
@@ -342,7 +359,10 @@ impl Voice {
         let length = burst.attack + burst.decay;
         let mut filter = Biquad::default();
         let mut count = 0;
-        self.add(burst.at, length + 0.02, |t, noise| {
+        // A random offset into the buffer keeps each burst a little different.
+        let offset = (self.random() * 0.5 * RATE).round();
+        let source = |i: usize| white_noise().get(i).copied().unwrap_or(0.);
+        self.add(burst.at, length + 0.02, |t| {
             // The sweep is slow next to 16 samples, and coefficients are the costly part.
             if count % 16 == 0 && (count == 0 || to.is_some()) {
                 filter.tune(
@@ -352,7 +372,10 @@ impl Voice {
                 );
             }
             count += 1;
-            filter.next(noise.next()) * envelope(t, burst.attack, burst.decay, burst.gain)
+            let at = offset + t * RATE;
+            let (before, after) = (source(at as usize), source(at as usize + 1));
+            let input = before + (after - before) * at.fract();
+            filter.next(input) * envelope(t, burst.attack, burst.decay, burst.gain)
         });
     }
 
@@ -391,25 +414,31 @@ impl Voice {
     }
 }
 
-/// Built from harmonics below the Nyquist frequency, as Web Audio's oscillators are.
+/// Built from the harmonics below the Nyquist frequency and scaled to peak at 1, as Web Audio's
+/// oscillators are.
 fn wave(wave: Wave, phase: f32, freq: f32) -> f32 {
-    let harmonics = ((RATE / 2. / freq) as usize).clamp(1, 24);
-    let sine = |n: usize| (phase * n as f32 * TAU).sin() / n as f32;
-    let pi = TAU / 2.;
-    match wave {
-        Wave::Sine => sine(1),
-        Wave::Square => (1..=harmonics).step_by(2).map(|n| 4. / pi * sine(n)).sum(),
-        Wave::Sawtooth => (1..=harmonics)
-            .map(|n| if n % 2 == 1 { 2. / pi } else { -2. / pi } * sine(n))
-            .sum(),
-        Wave::Triangle => (1..=harmonics)
-            .step_by(2)
-            .map(|n| {
-                let sign = if n % 4 == 1 { 1. } else { -1. };
-                sign * 8. / (pi * pi * n as f32) * sine(n)
-            })
-            .sum(),
+    // How far the sum of a wave with a jump overshoots 1.
+    const OVERSHOOT: f64 = 1.179;
+    let pi = std::f64::consts::PI;
+    let (sin, cos) = (phase as f64 * 2. * pi).sin_cos();
+    if wave == Wave::Sine {
+        return sin as f32;
     }
+    let harmonics = ((RATE / 2. / freq) as usize).clamp(1, 2048);
+    let (mut before, mut harmonic, mut sum) = (0., sin, 0.);
+    for n in 1..=harmonics {
+        let odd = n % 2 == 1;
+        let level = match wave {
+            Wave::Sawtooth => 2. / pi / OVERSHOOT * if odd { 1. } else { -1. },
+            Wave::Square if odd => 4. / pi / OVERSHOOT,
+            Wave::Triangle if odd => 8. / (pi * pi * n as f64) * if n % 4 == 1 { 1. } else { -1. },
+            _ => 0.,
+        };
+        sum += level * harmonic / n as f64;
+        // sin((n + 1)x) = 2 cos(x) sin(nx) - sin((n - 1)x)
+        (before, harmonic) = (harmonic, 2. * cos * harmonic - before);
+    }
+    sum as f32
 }
 
 /// Web Audio's `BiquadFilterNode`.
@@ -634,5 +663,57 @@ mod tests {
             "{tail} next to {}",
             level(&dry)
         );
+    }
+
+    #[test]
+    fn waves_peak_at_one() {
+        for kind in [Wave::Sine, Wave::Triangle, Wave::Square, Wave::Sawtooth] {
+            let peak = (0..1000).fold(0f32, |peak, i| peak.max(wave(kind, i as f32 / 1000., 125.)));
+            assert!((peak - 1.).abs() < 0.03, "{kind:?} {peak}");
+        }
+        assert!(wave(Wave::Square, 0.25, 0.).is_finite());
+    }
+
+    #[test]
+    #[cfg(feature = "sounds")]
+    fn a_random_recipe_differs_on_every_play() {
+        let play = |seed| crate::sounds::DELETE.render(1., 1., seed);
+        assert_eq!(play(1), play(1));
+        assert_ne!(play(1), play(3));
+    }
+
+    /// Run by `parity/sounds.mjs`, which renders the same sounds with the same random numbers.
+    #[test]
+    #[cfg(feature = "sounds")]
+    #[ignore = "needs Chrome's renders from parity/sounds.mjs"]
+    fn sounds_match_chrome() {
+        let folder = concat!(env!("CARGO_MANIFEST_DIR"), "/../../parity/out/sounds");
+        let mut failed = Vec::new();
+        for sound in crate::sounds::ALL {
+            for (take, (volume, pitch, seed)) in
+                [(1., 1., 1), (0.5, 1.25, 12345)].iter().enumerate()
+            {
+                let bytes = std::fs::read(format!("{folder}/{}.{take}.f32", sound.name)).unwrap();
+                let chrome: Vec<f32> = bytes
+                    .as_chunks()
+                    .0
+                    .iter()
+                    .map(|bytes| f32::from_le_bytes(*bytes))
+                    .collect();
+                let ours = sound.render(*volume, *pitch, *seed);
+                assert!(ours.len() <= chrome.len());
+                let ours = |i: usize| ours.get(i).copied().unwrap_or(0.);
+                let energy =
+                    |values: &mut dyn Iterator<Item = f32>| values.map(|v| v * v).sum::<f32>();
+                let level = energy(&mut chrome.iter().copied());
+                let error = energy(&mut chrome.iter().enumerate().map(|(i, v)| v - ours(i)));
+                let decibels = 10. * (error / level).log10();
+                println!("{:12} {take} {decibels:7.1} dB", sound.name);
+                if decibels > -30. {
+                    failed.push((sound.name, take));
+                }
+            }
+        }
+        assert!(failed.is_empty(), "{failed:?}");
     }
 }

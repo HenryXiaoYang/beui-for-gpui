@@ -422,62 +422,19 @@ pub const COPY: Sound = Sound::new("Copy", 0.1, |v| {
 
 /// A short paper crumple that drops away, for removing or trashing an item.
 pub const DELETE: Sound = Sound::new("Delete", 0.2, |v| {
-    v.click(Click {
-        freq: 3000.,
-        q: 1.2,
-        at: 0.006348,
-        decay: 0.008839,
-        gain: 0.7,
-        ..Default::default()
-    });
-    v.click(Click {
-        freq: 2700.,
-        q: 1.2,
-        at: 0.016363,
-        decay: 0.011633,
-        gain: 0.63,
-        ..Default::default()
-    });
-    v.click(Click {
-        freq: 2400.,
-        q: 1.2,
-        at: 0.040038,
-        decay: 0.009224,
-        gain: 0.56,
-        ..Default::default()
-    });
-    v.click(Click {
-        freq: 2100.,
-        q: 1.2,
-        at: 0.049377,
-        decay: 0.008317,
-        gain: 0.49,
-        ..Default::default()
-    });
-    v.click(Click {
-        freq: 1800.,
-        q: 1.2,
-        at: 0.072708,
-        decay: 0.00993,
-        gain: 0.42,
-        ..Default::default()
-    });
-    v.click(Click {
-        freq: 1500.,
-        q: 1.2,
-        at: 0.087041,
-        decay: 0.00824,
-        gain: 0.35,
-        ..Default::default()
-    });
-    v.click(Click {
-        freq: 1200.,
-        q: 1.2,
-        at: 0.105826,
-        decay: 0.011653,
-        gain: 0.28,
-        ..Default::default()
-    });
+    // Crackles at random moments, each a little lower and quieter, so every crumple is different.
+    for i in 0..7 {
+        let i = i as f32;
+        let at = i * 0.016 + v.random() * 0.012;
+        let decay = 0.006 + v.random() * 0.006;
+        v.click(Click {
+            freq: 3000. - i * 300.,
+            q: 1.2,
+            at,
+            decay,
+            gain: 0.7 - i * 0.07,
+        });
+    }
     v.noise(NoiseBurst {
         filter: FilterKind::Lowpass,
         freq: 2200.,

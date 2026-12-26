@@ -46,3 +46,4 @@ when	area	decision	why	evidence
 2026-12-26	difference	Table columns can be made narrower than their content	beUI asks for a fixed layout but its table has no width, so minColumnWidth and truncate do nothing	seen in plain Chrome with a real clock; shot narrower-than-content
 2026-12-26	difference	Context Meter counts its tokens up when it opens	beUI wants that, but its number is set at once because an effect runs again	seen in plain Chrome
 2026-12-26	difference	Message Scroller stays at the end when the view itself gets smaller, and starts there	beUI loses the end when the prompt grows and shows the top for one frame	read from the code and seen in Chrome
+2026-12-26	difference	Swipe Deck's cards always end fully opaque and in place	in beUI a card grabbed while it fades in stays translucent, and one undone into an empty deck rests 0.23px low	seen in plain Chrome with a real clock
