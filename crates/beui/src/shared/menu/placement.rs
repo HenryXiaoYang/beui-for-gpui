@@ -3,8 +3,8 @@
 use crate::overlay::{Align, Side};
 use gpui::{Bounds, Pixels, Point, Size, point, px, size};
 
-/// Kept free between a panel and the edges of the window.
-const VIEWPORT_PADDING: Pixels = px(8.);
+/// What menus keep free between a panel and the edges of the window.
+pub(crate) const VIEWPORT_PADDING: Pixels = px(8.);
 /// The panel's border and padding, so a submenu's first row lines up with the row that opened it.
 const SUB_ALIGN_OFFSET: Pixels = px(9.);
 /// How far a submenu stacked under its row sits in, so it reads as nested.
@@ -26,36 +26,37 @@ pub(crate) fn clamp(value: Pixels, min: Pixels, max: Pixels) -> Pixels {
 
 /// Places `panel` on the preferred `side` of `anchor`. A panel above or below goes to the roomier
 /// side when it doesn't fit. One beside its anchor switches sides when only the other one fits,
-/// and drops below when neither does.
+/// and drops below when neither does. It stays `margin` away from the edges of the window.
 pub(crate) fn place(
     anchor: Bounds<Pixels>,
     panel: Size<Pixels>,
     side: Side,
     align: Align,
     gap: Pixels,
+    margin: Pixels,
     view: Size<Pixels>,
 ) -> Placement {
-    let fits_right = anchor.right() + gap + panel.width <= view.width - VIEWPORT_PADDING;
-    let fits_left = anchor.left() - panel.width - gap >= VIEWPORT_PADDING;
+    let fits_right = anchor.right() + gap + panel.width <= view.width - margin;
+    let fits_left = anchor.left() - panel.width - gap >= margin;
     let right = match side {
-        Side::Top => return vertical(anchor, panel, true, align, gap, view),
-        Side::Bottom => return vertical(anchor, panel, false, align, gap, view),
+        Side::Top => return vertical(anchor, panel, true, align, gap, margin, view),
+        Side::Bottom => return vertical(anchor, panel, false, align, gap, margin, view),
         _ if !fits_right && !fits_left => {
             let indented = Bounds::new(
                 anchor.origin + point(SUB_STACK_INDENT, px(0.)),
                 size(anchor.size.width - SUB_STACK_INDENT, anchor.size.height),
             );
-            return vertical(indented, panel, false, Align::Start, px(2.), view);
+            return vertical(indented, panel, false, Align::Start, px(2.), margin, view);
         }
         Side::Right => fits_right,
         Side::Left => !fits_left,
     };
-    let max_height = view.height - VIEWPORT_PADDING * 2.;
+    let max_height = view.height - margin * 2.;
     let height = panel.height.min(max_height);
     let top = clamp(
         anchor.top() - SUB_ALIGN_OFFSET,
-        VIEWPORT_PADDING,
-        view.height - height - VIEWPORT_PADDING,
+        margin,
+        view.height - height - margin,
     );
     let origin_y = clamp(anchor.center().y - top, px(0.), height);
     let (left, side, origin_x) = if right {
@@ -77,11 +78,12 @@ fn vertical(
     prefer_top: bool,
     align: Align,
     gap: Pixels,
+    margin: Pixels,
     view: Size<Pixels>,
 ) -> Placement {
     let below = anchor.bottom() + gap;
-    let room_below = view.height - VIEWPORT_PADDING - below;
-    let room_above = anchor.top() - gap - VIEWPORT_PADDING;
+    let room_below = view.height - margin - below;
+    let room_above = anchor.top() - gap - margin;
     let top = if prefer_top {
         panel.height <= room_above || room_above >= room_below
     } else {
@@ -95,11 +97,7 @@ fn vertical(
         Align::Center => (anchor.center().x, panel.width / 2.),
         Align::End => (anchor.right(), panel.width),
     };
-    let left = clamp(
-        edge - inside,
-        VIEWPORT_PADDING,
-        view.width - panel.width - VIEWPORT_PADDING,
-    );
+    let left = clamp(edge - inside, margin, view.width - panel.width - margin);
     Placement {
         at: point(
             left,
@@ -147,7 +145,8 @@ mod tests {
     fn placed(anchor: (f32, f32), panel: (f32, f32), side: Side, align: Align) -> Placement {
         let anchor = Bounds::new(at(anchor.0, anchor.1), sized(100., 40.));
         let panel = sized(panel.0, panel.1);
-        place(anchor, panel, side, align, px(6.), sized(640., 480.))
+        let view = sized(640., 480.);
+        place(anchor, panel, side, align, px(6.), VIEWPORT_PADDING, view)
     }
 
     #[test]

@@ -21,6 +21,7 @@ struct Glide {
 pub(crate) struct Highlight {
     active: Option<ElementId>,
     now: [f32; 4],
+    trips: usize,
     rows: Rows,
 }
 
@@ -66,10 +67,21 @@ impl Highlight {
                 Self {
                     active,
                     now: glide.now,
+                    trips,
                     rows: glide.rows.clone(),
                 }
             })
         })
+    }
+
+    /// Whether it has been on another row than the active one.
+    pub(crate) fn moved(&self) -> bool {
+        self.trips > 1
+    }
+
+    /// Where the active row was last laid out.
+    pub(crate) fn bounds(&self) -> Option<Bounds<Pixels>> {
+        self.rows.borrow().get(self.active.as_ref()?).copied()
     }
 
     /// The first child of every row, which must be `relative()`. Draws the highlight if the row is

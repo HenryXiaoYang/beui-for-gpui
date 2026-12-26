@@ -40,6 +40,30 @@ pub(crate) struct Typeahead {
 }
 
 impl Typeahead {
+    /// Like [`find`](Self::find), but for the options of a listbox: a word that is typed on stays
+    /// on the row it already matches, letters are only taken as typed, and a space is none.
+    pub(crate) fn find_option(
+        &mut self,
+        typed: &str,
+        now: f64,
+        texts: &[SharedString],
+        active: Option<usize>,
+    ) -> Option<usize> {
+        if typed == " " {
+            return None;
+        }
+        if now - self.at >= TYPEAHEAD_RESET {
+            self.query.clear();
+        }
+        self.at = now;
+        self.query.push_str(&typed.to_lowercase());
+        let starts_word = self.query.chars().count() == 1;
+        let from = active.unwrap_or(0) + usize::from(starts_word);
+        (0..texts.len())
+            .map(|i| (from + i) % texts.len())
+            .find(|&i| texts[i].to_lowercase().starts_with(&self.query))
+    }
+
     /// Adds `typed` at `now` seconds, and returns the row it leads to. A space that starts a word
     /// is not one: it presses the row instead.
     pub(crate) fn find(
@@ -100,6 +124,18 @@ mod tests {
         assert_eq!(typeahead.find("é", 12., &texts, None), Some(3));
         assert_eq!(typeahead.find("x", 13., &texts, None), None);
         assert_eq!(typeahead.find("x", 14., &[], None), None);
+    }
+
+    #[test]
+    fn a_word_stays_on_the_option_it_matches() {
+        let texts = ["Seven", "Six", "Seventy"].map(SharedString::from);
+        let mut typeahead = Typeahead::default();
+        assert_eq!(typeahead.find_option("s", 1., &texts, Some(1)), Some(2));
+        assert_eq!(typeahead.find_option("e", 1.1, &texts, Some(2)), Some(2));
+        assert_eq!(typeahead.find_option("x", 1.2, &texts, Some(2)), None);
+        assert_eq!(typeahead.find_option("s", 2., &texts, Some(2)), Some(0));
+        assert_eq!(typeahead.find_option(" ", 2.1, &texts, Some(0)), None);
+        assert_eq!(typeahead.find_option("s", 3., &[], None), None);
     }
 
     #[test]

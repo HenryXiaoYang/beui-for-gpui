@@ -1,6 +1,6 @@
 //! Panels that float over the window next to an anchor, and the way a dropdown's do.
 
-use super::{Body, Level, Menu, Part, Placement, Request, place};
+use super::{Body, Level, Menu, Part, Placement, Request, VIEWPORT_PADDING, place};
 use crate::{
     Effect, Transform,
     interaction::BoundsTracker,
@@ -150,6 +150,17 @@ pub(crate) fn mounted(open: bool, window: &mut Window, cx: &mut App) -> (Entity<
     (state, now)
 }
 
+/// Moves focus to the first thing in `panel` that Tab reaches, or to the panel itself. Both have to
+/// be on screen already.
+pub(crate) fn focus_first(panel: &FocusHandle, window: &mut Window, cx: &mut App) {
+    panel.focus(window, cx);
+    window.focus_next(cx);
+    // Tab goes through the panel right after the panel itself.
+    if !panel.contains_focused(window, cx) {
+        panel.focus(window, cx);
+    }
+}
+
 const EXIT: Transition = Transition::tween(0.12, Ease::OUT);
 /// The panel grows out of its trigger from this scale and distance, and leaves less far.
 const HIDDEN: [f32; 2] = [0.94, 6.];
@@ -238,7 +249,8 @@ impl Popup {
                     let placement: Placement = match (open, held, anchor(cx)) {
                         (false, Some(held), _) => held,
                         (_, _, Some(anchor)) => {
-                            place(anchor, size, side, align, gap, window.viewport_size())
+                            let view = window.viewport_size();
+                            place(anchor, size, side, align, gap, VIEWPORT_PADDING, view)
                         }
                         _ => return None,
                     };

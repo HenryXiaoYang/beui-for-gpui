@@ -12,12 +12,12 @@ use crate::{
 };
 use gpui::{
     Bounds, DispatchPhase, Entity, FocusHandle, FontWeight, HoverListenerMode, KeyDownEvent,
-    MouseMoveEvent, Orientation, Point, Role, ScrollHandle, TextAlign, Toggled,
+    MouseMoveEvent, Orientation, Point, Role, ScrollHandle, Task, TextAlign, Toggled,
 };
-use std::rc::Rc;
+use std::{rc::Rc, time::Duration};
 
-/// Seconds, long enough to skip the submenus a pointer crosses on its way somewhere else.
-const SUB_OPEN_DELAY: f64 = 0.1;
+/// Long enough to skip the submenus a pointer crosses on its way somewhere else.
+const SUB_OPEN_DELAY: Duration = Duration::from_millis(100);
 /// Seconds a pointer heading for an open submenu may cross sibling rows.
 const SUB_GRACE: f64 = 0.3;
 
@@ -71,8 +71,8 @@ pub(crate) struct Level {
     sub: Option<ElementId>,
     sub_request: Request,
     sub_instant: bool,
-    /// The submenu that opens when the pointer has rested on its row, and since when it does.
-    pending: Option<(ElementId, f64)>,
+    /// The submenu that opens when the pointer has rested on its row, and what waits for that.
+    pending: Option<(ElementId, Task<()>)>,
     /// The submenu's row that the pointer is on.
     over: Option<ElementId>,
     /// The corridor to an open submenu, and until when it counts.
@@ -185,17 +185,6 @@ impl Body {
             .collect();
         if present {
             answer(&level, request, &targets, window, cx);
-            let now = motion::now(cx);
-            let waiting = level.update(cx, |level, _| {
-                let due = |(_, since): &mut (ElementId, f64)| now - *since >= SUB_OPEN_DELAY;
-                if let Some((row, _)) = level.pending.take_if(due) {
-                    level.open_sub(Some(row), Focus::None, false);
-                }
-                level.pending.is_some()
-            });
-            if waiting {
-                window.request_animation_frame();
-            }
         }
 
         let (active, glide, scroll) = {
@@ -701,8 +690,18 @@ fn rest_on_sub(level: &Entity<Level>, id: &ElementId, cx: &mut App) {
         if waiting || level.sub.as_ref() == Some(id) {
             return;
         }
-        level.pending = Some((id.clone(), motion::now(cx)));
-        cx.notify();
+        let wait = cx.spawn(async move |level, cx| {
+            cx.background_executor().timer(SUB_OPEN_DELAY).await;
+            level
+                .update(cx, |level, cx| {
+                    if let Some((row, _)) = level.pending.take() {
+                        level.open_sub(Some(row), Focus::None, false);
+                        cx.notify();
+                    }
+                })
+                .ok();
+        });
+        level.pending = Some((id.clone(), wait));
     });
 }
 
