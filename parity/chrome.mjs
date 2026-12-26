@@ -64,6 +64,7 @@ async function play(browser, theme) {
   await page.addInitScript(() => {
     window.__realFrame = window.requestAnimationFrame.bind(window);
     window.__observers = { made: 0, fired: false };
+    for (const kind of ["scroll", "scrollend"]) addEventListener(kind, () => (window.__scrolls = kind === "scroll"), true);
     for (const name of ["ResizeObserver", "IntersectionObserver"]) {
       const Real = window[name];
       window[name] = class extends Real {
@@ -119,6 +120,79 @@ async function play(browser, theme) {
       };
       return animation;
     };
+    // Chrome scrolls smoothly on its own clock. This is the same scroll on the fake one, measured in
+    // Chrome 159: √distance / 60 seconds, 1.5 at most, starting over when it is sent on.
+    const { scrollTo, scrollIntoView } = Element.prototype;
+    const glides = new Map();
+    const place = (box) => [box.scrollLeft, box.scrollTop];
+    const end = (box) => [box.scrollWidth - box.clientWidth, box.scrollHeight - box.clientHeight];
+    const curve = (x) => {
+      // cubic-bezier(0.4, 0, 0, 1)
+      let [low, high] = [0, 1];
+      for (let i = 0; i < 40; i++) {
+        const t = (low + high) / 2;
+        if (1.2 * (1 - t) ** 2 * t + t ** 3 < x) low = t;
+        else high = t;
+      }
+      return 3 * (1 - low) * low ** 2 + low ** 3;
+    };
+    const put = (box, [left, top]) => scrollTo.call(box, { left, top, behavior: "instant" });
+    const glide = (box, to) => {
+      const from = place(box), last = end(box);
+      to = to.map((to, i) => Math.max(0, Math.min(to, last[i])));
+      const distance = Math.hypot(to[0] - from[0], to[1] - from[1]);
+      if (!distance) return glides.delete(box);
+      const now = Math.round(performance.now());
+      // Asked for in a frame it starts with that one, and else with the next.
+      const start = Math.ceil(now / 16) * 16;
+      const ms = Math.min(Math.sqrt(distance) / 60, 1.5) * 1000;
+      const own = { at: from };
+      glides.set(box, own);
+      const step = () => {
+        if (glides.get(box) !== own) return;
+        // Something else has scrolled it, and that ends this. Less content does not.
+        if (place(box).some((at, i) => Math.abs(at - Math.min(own.at[i], end(box)[i])) > 1)) return glides.delete(box);
+        const t = Math.max(0, (Math.round(performance.now()) - start) / ms);
+        own.at = from.map((from, i) => from + (to[i] - from) * (t < 1 ? curve(t) : 1));
+        put(box, own.at);
+        requestAnimationFrame(t < 1 ? step : arrive);
+      };
+      const arrive = () => {
+        if (glides.get(box) !== own) return;
+        glides.delete(box);
+        const page = box === document.scrollingElement;
+        (page ? document : box).dispatchEvent(new Event("scrollend", { bubbles: page }));
+      };
+      requestAnimationFrame(step);
+    };
+    const go = (box, args, by) => {
+      const to = typeof args[0] === "object" ? args[0] : { left: args[0], top: args[1] };
+      const at = place(box), from = by ? at : [0, 0];
+      const target = [to?.left, to?.top].map((to, i) => (to === undefined ? at[i] : from[i] + to));
+      if (to?.behavior === "smooth") return glide(box, target);
+      glides.delete(box);
+      put(box, target);
+    };
+    Element.prototype.scrollTo = Element.prototype.scroll = function (...args) { go(this, args, false); };
+    Element.prototype.scrollBy = function (...args) { go(this, args, true); };
+    window.scrollTo = window.scroll = (...args) => go(document.scrollingElement, args, false);
+    window.scrollBy = (...args) => go(document.scrollingElement, args, true);
+    Element.prototype.scrollIntoView = function (options) {
+      if (options?.behavior !== "smooth") return scrollIntoView.call(this, options);
+      const boxes = [];
+      for (let box = this.parentElement; box; box = box.parentElement) boxes.push([box, place(box)]);
+      scrollIntoView.call(this, { ...options, behavior: "instant" });
+      for (const [box, from] of boxes) {
+        const to = place(box);
+        if (to[0] === from[0] && to[1] === from[1]) continue;
+        put(box, from);
+        glide(box, to);
+      }
+    };
+    // The browser takes every step for a scroll of its own, which ends at once.
+    addEventListener("scrollend", (event) => {
+      if (glides.has(event.target === document ? document.scrollingElement : event.target)) event.stopImmediatePropagation();
+    }, true);
     // Same generator as beui's `random` in the GPUI player.
     let state = seed;
     window.__reseed = () => {
@@ -269,9 +343,12 @@ async function play(browser, theme) {
   }, STEP);
   const wait = async (ms) => {
     for (let passed = 0; passed < ms; passed += STEP) {
+      const real = performance.now();
       await tick();
       await settle();
       await css(STEP);
+      // The scrolls that keys and the wheel start stay Chrome's, which must not fall behind this clock.
+      if (await page.evaluate(() => window.__scrolls)) await new Promise((done) => setTimeout(done, Math.max(0, STEP - performance.now() + real)));
     }
   };
   const shoot = async (name) => {
