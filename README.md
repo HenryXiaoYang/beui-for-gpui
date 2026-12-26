@@ -241,6 +241,8 @@ flowchart LR
   B -- "blur, masks, 3D" --> D[beui-enhance]
   C --> E[Window]
   D --> E
+  E ~~~ F[" "]
+  style F fill:none,stroke:none
 ```
 
 - **Components** (`crates/beui`) are ordinary GPUI elements. They keep state in GPUI under the id you
