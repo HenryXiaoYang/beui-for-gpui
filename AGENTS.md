@@ -48,6 +48,7 @@ cargo fmt --all --check
 cargo test -p beui --no-default-features --features tabs    # one component, much faster
 scripts/check-alone.sh tabs                                 # lints it as an app builds it alone
 parity/audit.sh tabs                                        # its stories with a screen reader connected
+cargo run --release -p beui-gallery -- measure motion/tabs     # what its frames cost, without a name for all
 node parity/pages.mjs && node parity/check-docs.mjs         # after a change to documentation or options
 ```
 

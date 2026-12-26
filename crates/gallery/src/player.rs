@@ -184,6 +184,8 @@ pub fn measure(story: &'static Story) -> Result<()> {
             shown = now;
         }
     }
+    // The clock above is not the real one, by which unused textures are released.
+    std::thread::sleep(Duration::from_millis(2100));
     #[cfg(target_os = "macos")]
     let graphics = objc2_metal::MTLCreateSystemDefaultDevice().map_or(0., |device| {
         objc2_metal::MTLDevice::currentAllocatedSize(&*device) as f64 / 1e6
