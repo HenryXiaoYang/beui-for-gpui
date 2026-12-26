@@ -245,6 +245,7 @@ impl RenderOnce for ExpandableButton {
                 .track_focus(&focus.tab_stop(!disabled))
                 .role(Role::Button)
                 .aria_expanded(expanded)
+                .aria_disabled(disabled)
                 .when_some(aria_label, |this, label| this.aria_label(label));
             button.style().refine(&style);
             // The surface draws its own outline.
@@ -412,6 +413,7 @@ impl RenderOnce for ExpandableChip {
                 .track_focus(&focus.clone().tab_stop(!disabled))
                 .role(Role::Button)
                 .aria_expanded(expanded)
+                .aria_disabled(disabled)
                 .when_some(aria_label, |this, label| this.aria_label(label))
                 .when(!disabled, |this| {
                     this.cursor(CursorStyle::PointingHand)
@@ -431,6 +433,7 @@ impl RenderOnce for ExpandableChip {
                     .track_focus(&action_focus.tab_stop(live))
                     .role(Role::Button)
                     .aria_label(action_label)
+                    .aria_disabled(disabled)
                     .children(icon);
                 if live {
                     action = pointer

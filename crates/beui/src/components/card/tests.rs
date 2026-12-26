@@ -134,3 +134,14 @@ fn every_control_in_a_card_works_by_keyboard_and_does_not_press_it(cx: &mut Test
     assert_eq!(log.len(), 3, "{log:?}");
     assert_eq!(log[0], "target");
 }
+
+#[gpui::test]
+fn its_texts_are_read(cx: &mut TestAppContext) {
+    let card = || {
+        let header = CardHeader::new().title("Invoice").description("Due in May");
+        let section = CardHeader::new().child(CardTitle::new("Plan").heading(3));
+        Card::new("card").child(header).child(section)
+    };
+    let expected = "Label =\"Invoice\"\nLabel =\"Due in May\"\nHeading \"Plan\"\n";
+    assert_eq!(crate::aria::testing::read(cx, card), expected);
+}

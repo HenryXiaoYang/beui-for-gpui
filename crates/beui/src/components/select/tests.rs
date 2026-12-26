@@ -136,6 +136,20 @@ fn the_pointer_opens_and_picks(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
+fn a_screen_reader_hears_the_name_the_value_and_the_options(cx: &mut TestAppContext) {
+    let cx = stage(|_| select().aria_label("Fruit").into_any_element(), cx);
+    keys(cx, "tab enter");
+    let tree = crate::aria::testing::tree(cx);
+    for line in [
+        r#"Button "Fruit" ="Select" opens listbox expanded"#,
+        r#"ListBox "Fruit""#,
+        r#"ListBoxOption "banana" disabled unselected"#,
+    ] {
+        assert!(tree.contains(line), "{line} is missing in {tree}");
+    }
+}
+
+#[gpui::test]
 fn the_keyboard_opens_moves_and_picks(cx: &mut TestAppContext) {
     let cx = stage(|_| select().into_any_element(), cx);
     keys(cx, "tab enter down enter");

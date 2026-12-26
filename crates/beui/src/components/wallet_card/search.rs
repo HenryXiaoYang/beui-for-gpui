@@ -303,7 +303,7 @@ fn nothing(label: &SharedString, cx: &App) -> AnyElement {
             div()
                 .type_sm()
                 .text_color(theme.muted_foreground)
-                .child(text(label.clone())),
+                .child(text(label.clone()).id("nothing").live()),
         )
         .into_any_element()
 }

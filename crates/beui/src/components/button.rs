@@ -29,7 +29,7 @@ use crate::{
     interaction::{PointerTracker, focus_visible},
     prelude::*,
 };
-use gpui::{ClickEvent, CursorStyle, FocusHandle};
+use gpui::{ClickEvent, CursorStyle, FocusHandle, accesskit::HasPopup};
 
 /// Visual style.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -87,6 +87,7 @@ pub struct Button {
     busy: bool,
     blocked: bool,
     toggled: Option<bool>,
+    opens: Option<(HasPopup, bool)>,
     aria_label: Option<SharedString>,
     focus: Option<FocusHandle>,
     children: Vec<AnyElement>,
@@ -112,6 +113,7 @@ impl Button {
             busy: false,
             blocked: false,
             toggled: None,
+            opens: None,
             aria_label: None,
             focus: None,
             children: Vec::new(),
@@ -197,6 +199,13 @@ impl Button {
     /// Makes it a toggle for assistive technology, and says whether it is on: `aria-pressed`.
     pub fn toggled(mut self, on: bool) -> Self {
         self.toggled = Some(on);
+        self
+    }
+
+    /// Tells assistive technology what it opens, and whether that is open: `aria-haspopup` and
+    /// `aria-expanded`.
+    pub fn opens(mut self, what: HasPopup, open: bool) -> Self {
+        self.opens = Some((what, open));
         self
     }
 
@@ -314,7 +323,11 @@ impl RenderOnce for Button {
                 .role(self.role)
                 .when_some(self.aria_label, |this, label| this.aria_label(label))
                 .when_some(self.toggled, |this, on| this.aria_toggled(on.into()))
+                .when_some(self.opens, |this, (_, open)| this.aria_expanded(open))
                 .aria(move |node| {
+                    if let Some((what, _)) = self.opens {
+                        node.set_has_popup(what);
+                    }
                     if unavailable {
                         node.set_disabled();
                     }

@@ -654,6 +654,12 @@ impl Styled for CardTitle {
 
 impl RenderOnce for CardTitle {
     fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
+        let title = text(self.title.clone());
+        // A heading is read as a whole.
+        let title = match self.level {
+            Some(_) => title,
+            None => title.id(self.title.clone()),
+        };
         let mut title = div()
             .id("card-title")
             .type_px(16., 22.)
@@ -668,13 +674,13 @@ impl RenderOnce for CardTitle {
             })
             .map(|this| {
                 if self.icon.is_none() && self.children.is_empty() {
-                    return this.child(text(self.title));
+                    return this.child(title);
                 }
                 this.flex()
                     .items_center()
                     .gap_2()
                     .children(self.icon)
-                    .child(div().min_w_0().child(text(self.title)))
+                    .child(div().min_w_0().child(title))
                     .children(self.children)
             });
         title.style().refine(&self.style);
@@ -691,10 +697,12 @@ pub struct CardDescription {
 
 impl CardDescription {
     pub fn new(description: impl Into<SharedString>) -> Self {
-        Self::rich(text(description))
+        let description = description.into();
+        Self::rich(text(description.clone()).id(description))
     }
 
-    /// Text with emphasized parts, from [`rich_text`].
+    /// Text with emphasized parts, from [`rich_text`]. A screen reader reads it if it has an
+    /// [`id`](Text::id).
     pub fn rich(description: Text) -> Self {
         Self {
             description,

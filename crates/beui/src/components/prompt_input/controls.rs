@@ -12,7 +12,7 @@ use crate::{
     tooltip::Tooltip,
     vector::{Placement, Stroke, SvgPath, drawing},
 };
-use gpui::{Entity, Role};
+use gpui::{Entity, Role, accesskit::HasPopup};
 
 /// Turns with the spring that icons change with.
 fn turn(id: &'static str, degrees: f32, window: &mut Window, cx: &mut App) -> f32 {
@@ -104,6 +104,7 @@ fn add_button(
         .aria_label(label.clone())
         .disabled(disabled)
         .track_focus(&trigger.focus_handle)
+        .opens(HasPopup::Menu, trigger.open)
         .bg(background)
         .text_color(color)
         .child(lucide::PLUS.size_4().rotate(degrees));
@@ -233,11 +234,6 @@ fn model_button(
         .type_xs()
         .text_color(color)
         .aria_label(label.clone())
-        .aria(move |node| {
-            if disabled {
-                node.set_disabled();
-            }
-        })
         .when(ringed, |this| {
             this.child(box_shadow(px(16.), [ring(2., theme.ring)]))
         })
@@ -246,6 +242,12 @@ fn model_button(
         .child(lucide::CHEVRON_DOWN.size_3p5().rotate(degrees));
     let focus = trigger.focus_handle.clone().tab_stop(!disabled);
     let button = pointer.track(trigger.attach(button)).track_focus(&focus);
+    let button = button.aria(move |node| {
+        node.set_has_popup(HasPopup::Menu);
+        if disabled {
+            node.set_disabled();
+        }
+    });
     if disabled {
         button
     } else {
@@ -304,11 +306,7 @@ impl Send {
                 .text_color(color)
                 .role(Role::Button)
                 .aria_label(self.label.clone())
-                .aria(move |node| {
-                    if !enabled {
-                        node.set_disabled();
-                    }
-                })
+                .aria_disabled(!enabled)
                 .track_focus(&focus.tab_index(0).tab_stop(enabled))
                 .when(ringed, |this| {
                     this.child(crate::shadow::browser_ring(px(9999.), 0.))

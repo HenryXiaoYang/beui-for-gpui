@@ -12,7 +12,7 @@ use crate::{
     shadow::browser_ring,
     vector::{Placement, Stroke, SvgPath, drawing},
 };
-use gpui::{CursorStyle, Entity, Role};
+use gpui::{CursorStyle, Entity, Role, accesskit::Live};
 use std::f32::consts::TAU;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -204,10 +204,16 @@ fn form(
 fn error(widget: &Entity<Widget>, labels: &FeedbackLabels, cx: &App) -> impl IntoElement + use<> {
     let theme = *cx.theme();
     let widget = widget.clone();
-    card(cx)
+    let words = div()
         .id("apology")
-        .role(Role::Alert)
-        .aria_label(labels.error_title.clone())
+        .announce(
+            format!("{}. {}", labels.error_title, labels.error_description),
+            Live::Assertive,
+        )
+        .w_full()
+        .child(heading(&labels.error_title, cx))
+        .child(description(&labels.error_description, cx).mt_1());
+    card(cx)
         .flex()
         .flex_col()
         .items_center()
@@ -225,8 +231,7 @@ fn error(widget: &Entity<Widget>, labels: &FeedbackLabels, cx: &App) -> impl Int
                 .text_color(theme.destructive)
                 .child(lucide::CIRCLE_ALERT.size_5()),
         )
-        .child(heading(&labels.error_title, cx).w_full().mt_3())
-        .child(description(&labels.error_description, cx).w_full().mt_1())
+        .child(words.mt_3())
         .child(
             Button::new("retry")
                 .size(ButtonSize::Sm)
@@ -303,6 +308,11 @@ fn sent(
         .bg(theme.success)
         .child(check);
     card(cx)
+        .id("thanks")
+        .announce(
+            format!("{}. {}", labels.sent_title, labels.sent_description),
+            Live::Polite,
+        )
         .flex()
         .flex_col()
         .items_center()

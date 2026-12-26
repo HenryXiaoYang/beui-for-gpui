@@ -3,6 +3,7 @@
 use crate::{
     Transform,
     action_swap::ActionSwapText,
+    aria::announcement,
     format::NumberFormat,
     interaction::focus_visible,
     motion::{SPRING_LAYOUT, SPRING_LAYOUT_FROM_REST, SPRING_SWAP},
@@ -11,7 +12,7 @@ use crate::{
     shared::agent::{Openness, ResizeFrame, scroller, use_lasting_state},
     vector::{Placement, Stroke, SvgPath, drawing},
 };
-use gpui::{Role, accesskit::Live};
+use gpui::Role;
 use std::{
     collections::{HashMap, HashSet},
     rc::Rc,
@@ -114,6 +115,13 @@ impl TodoListLabels {
             TodoItemStatus::Completed => &self.completed,
             TodoItemStatus::Cancelled => &self.cancelled,
         }
+    }
+
+    /// What a task is for assistive technology.
+    fn spoken(&self, item: &TodoItem) -> String {
+        let detail = item.detail.as_ref().map(|detail| format!(" {detail}"));
+        let detail = detail.unwrap_or_default();
+        format!("{}: {}{detail}", self.status(item.status), item.title)
     }
 
     fn progress(&self, completed: usize, total: usize) -> String {
@@ -355,7 +363,14 @@ impl RenderOnce for TodoList {
                     .when(!open, |this| this.absolute().top_11().left_0())
                     .child(effect(tasks).opacity(shown))
             });
-            let content = div().relative().w_full().child(header).children(body);
+            let content = div()
+                .id("region")
+                .role(Role::Region)
+                .aria_label(self.labels.label.clone())
+                .relative()
+                .w_full()
+                .child(header)
+                .children(body);
             let mut frame = ResizeFrame::new(self.id, content).w_full();
             frame.style().refine(&self.style);
             frame
@@ -526,13 +541,28 @@ fn rows(
     let keys: Vec<_> = items.iter().map(|item| item.id.clone()).collect();
     let present = motion::presence_list("rows", &keys, fade, fade, window, cx);
     // The last of each task and its place, for the ones that are gone.
-    let known = window.use_keyed_state("known", cx, |_, _| HashMap::new());
-    let known = known.update(cx, |known, _| {
+    let known = window.use_keyed_state("known", cx, |_, _| {
+        (
+            HashMap::<_, (TodoItem, usize)>::new(),
+            SharedString::default(),
+        )
+    });
+    let (known, news) = known.update(cx, |(known, news), _| {
+        // Tasks that are new or have changed are read out, but not a plan that has just appeared.
+        let words = |item: &TodoItem| (item.status, item.title.clone(), item.detail.clone());
+        let changed = items.iter().filter(|item| {
+            let before = known.get(&item.id);
+            before.is_none_or(|(before, _)| words(before) != words(item))
+        });
+        let changed: Vec<_> = changed.map(|item| labels.spoken(item)).collect();
+        if !known.is_empty() && !changed.is_empty() {
+            *news = changed.join(". ").into();
+        }
         let items = items.into_iter().enumerate();
         known.extend(items.map(|(i, item)| (item.id.clone(), (item, i))));
         let shown: HashSet<_> = present.iter().map(|row| &row.key).collect();
         known.retain(|id, _| shown.contains(id));
-        known.clone()
+        (known.clone(), news.clone())
     });
     let mut rows = Vec::with_capacity(present.len());
     for row in present {
@@ -560,12 +590,17 @@ fn rows(
             },
         ));
     }
-    div()
+    let list = div()
         .id("rows")
         .role(Role::List)
         .relative()
         .h(px(height))
-        .children(rows)
+        .children(rows);
+    let news = (!news.is_empty()).then(|| announcement("news", news));
+    div()
+        .relative()
+        .child(list)
+        .children(news)
         .into_any_element()
 }
 
@@ -592,8 +627,7 @@ fn task(
     div()
         .id("task")
         .role(Role::ListItem)
-        .aria_label(format!("{}: {}", labels.status(item.status), item.title))
-        .aria(|node| node.set_live(Live::Polite))
+        .aria_label(labels.spoken(item))
         .flex()
         .h(px(ROW))
         .items_center()
@@ -728,5 +762,11 @@ mod tests {
         ] {
             assert!(tree.contains(words), "{words}");
         }
+        let news = |cx: &mut gpui::VisualTestContext| {
+            let tree = crate::aria::testing::tree(cx);
+            let news = tree.lines().filter(|line| line.contains("polite"));
+            news.map(str::trim).collect::<Vec<_>>().join(", ")
+        };
+        assert_eq!(news(cx), r#"Label ="Completed: Task 1" polite"#);
     }
 }

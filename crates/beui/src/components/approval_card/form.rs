@@ -589,7 +589,7 @@ fn dots(
     div()
         .id("progress")
         .role(Role::Label)
-        .aria_label(label)
+        .aria_value(label)
         .flex()
         .flex_none()
         .gap_1p5()

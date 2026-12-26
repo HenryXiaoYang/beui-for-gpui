@@ -50,7 +50,7 @@ impl RenderOnce for TooltipContent {
                 Some(value) => ticker(value).into_any_element(),
                 None => text(no_data.clone()).tabular().into_any_element(),
             };
-            let name = text(row.name).truncate();
+            let name = text(row.name).truncate().id("name");
             line()
                 .id(row.id)
                 .child(div().flex_none().h_2p5().w_1().rounded_full().bg(row.color))
@@ -79,7 +79,7 @@ impl RenderOnce for TooltipContent {
                 .mb(px(if self.compact { 6. } else { 8. }))
                 .type_xs()
                 .medium()
-                .child(text(self.title)),
+                .child(text(self.title).id("title")),
         )
         .child(div().relative().h(px(height)).children(rows))
         .children(self.total.map(|total| {
@@ -93,7 +93,7 @@ impl RenderOnce for TooltipContent {
                     div()
                         .flex_1()
                         .text_color(theme.muted_foreground)
-                        .child(text(self.labels.total)),
+                        .child(text(self.labels.total).id("name")),
                 )
                 .child(div().mono().medium().child(ticker(total)))
         }))

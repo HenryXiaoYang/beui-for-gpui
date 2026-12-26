@@ -1,6 +1,6 @@
 use super::VISIBLE;
-use crate::{Transform, interaction::in_view, prelude::*, shared::shimmer::Gradient};
-use gpui::{Role, Task};
+use crate::{Transform, aria::spoken, interaction::in_view, prelude::*, shared::shimmer::Gradient};
+use gpui::Task;
 use std::time::Duration;
 
 const PALETTE: [u32; 5] = [0x60a5fa, 0x22d3ee, 0xf472b6, 0xfb7185, 0xfbbf24];
@@ -169,10 +169,7 @@ impl RenderOnce for ChromaticTextReveal {
         let mut root = div().id(self.id.clone()).relative().flex().items_baseline();
         root.style().refine(&self.style);
         let Some(count) = Some(self.words.len()).filter(|count| *count > 0) else {
-            return root
-                .role(Role::Label)
-                .aria_value(self.prefix.clone())
-                .child(setting(self.prefix));
+            return spoken(root, self.prefix.clone()).child(setting(self.prefix));
         };
 
         window.with_id(self.id, |window| {
@@ -231,8 +228,7 @@ impl RenderOnce for ChromaticTextReveal {
             let shown = word.clone();
             let painted =
                 gradient(sweep, &colors, foreground).clip_to(move || setting(shown.clone()));
-            root.role(Role::Label)
-                .aria_value(format!("{} {word}", self.prefix))
+            spoken(root, format!("{} {word}", self.prefix))
                 .child(view.probe())
                 .child(
                     div()

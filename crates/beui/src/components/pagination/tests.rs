@@ -167,3 +167,15 @@ fn the_focus_goes_on_from_an_arrow_that_has_no_further_page(cx: &mut TestAppCont
     let waiting = cx.update(|window, cx| window.simulate_next_frame(cx));
     assert_eq!(waiting, 0, "at rest");
 }
+
+#[gpui::test]
+fn a_screen_reader_hears_the_current_page(cx: &mut TestAppContext) {
+    let tree = crate::aria::testing::read(cx, || Pagination::new("pages", 3));
+    for line in [
+        r#"Button "Previous page" disabled"#,
+        r#"Button "Page 1" current page"#,
+        "Button \"Page 2\"\n",
+    ] {
+        assert!(tree.contains(line), "{line} is missing in {tree}");
+    }
+}

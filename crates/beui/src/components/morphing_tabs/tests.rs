@@ -195,3 +195,11 @@ fn a_disabled_tab_never_takes_over(cx: &mut TestAppContext) {
     let waiting = cx.update(|window, cx| window.simulate_next_frame(cx));
     assert_eq!(waiting, 0, "at rest");
 }
+
+#[gpui::test]
+fn a_screen_reader_hears_which_tabs_are_off(cx: &mut TestAppContext) {
+    let cx = stage("c", cx);
+    let tree = crate::aria::testing::tree(cx);
+    let disabled = tree.lines().filter(|line| line.contains("disabled"));
+    assert_eq!(disabled.count(), 1, "{tree}");
+}

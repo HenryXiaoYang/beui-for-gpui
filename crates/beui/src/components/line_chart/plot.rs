@@ -16,7 +16,7 @@ use crate::{
     text_animation::TextShimmer,
     vector::{Placement, Stroke, SvgPath, drawing},
 };
-use gpui::{Bounds, Role, linear_color_stop, linear_gradient};
+use gpui::{Bounds, Role, accesskit::Live, linear_color_stop, linear_gradient};
 use std::rc::Rc;
 
 /// The left gutter for the values.
@@ -473,17 +473,16 @@ impl Frame {
             8. * (1. - presence.progress)
         };
         let labels = &self.model.labels;
-        let status = if labels.loading.is_empty() {
-            &labels.loading_status
+        let label = div().id("loading-status");
+        let label = if labels.loading.is_empty() {
+            label.announce(labels.loading_status.clone(), Live::Polite)
         } else {
-            &labels.loading
+            label
+                .role(Role::Group)
+                .aria(|node| node.set_live(Live::Polite))
+                .child(TextShimmer::new("loading-label", labels.loading.clone()))
         };
-        let label = (!labels.loading.is_empty())
-            .then(|| TextShimmer::new("loading-label", labels.loading.clone()));
-        let label = div()
-            .id("loading-status")
-            .role(Role::Status)
-            .aria_label(status.clone())
+        let label = label
             .absolute()
             .left(px(AXIS))
             .top(px(TOP))
@@ -493,8 +492,7 @@ impl Frame {
             .items_center()
             .justify_center()
             .type_xs()
-            .text_color(cx.theme().muted_foreground)
-            .children(label);
+            .text_color(cx.theme().muted_foreground);
         let sunk = crate::Transform::new().translate(0., sink);
         Some(effect(label).opacity(presence.progress).transform(sunk))
     }

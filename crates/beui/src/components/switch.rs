@@ -201,6 +201,7 @@ impl RenderOnce for Switch {
                 .track_focus(&focus.clone().tab_index(0).tab_stop(!self.disabled))
                 .role(Role::Switch)
                 .aria_toggled(Toggled::from(checked))
+                .aria_disabled(self.disabled)
                 .when_some(self.aria_label.or(self.label.clone()), |this, name| {
                     this.aria_label(name)
                 });

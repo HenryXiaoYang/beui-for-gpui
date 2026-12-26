@@ -375,6 +375,7 @@ impl Slider {
                 this.aria_label(label)
             })
             .when_some(self.value_text.clone(), |this, text| this.aria_value(text))
+            .aria_disabled(self.disabled)
             .track_focus(&self.focus.clone().tab_stop(!self.disabled));
         if self.disabled {
             return surface;

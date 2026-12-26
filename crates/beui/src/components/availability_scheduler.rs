@@ -13,7 +13,7 @@ use crate::{
     prelude::*,
 };
 use day::{Change, Panel, RangeKey, Row};
-use gpui::{CursorStyle, FocusHandle, Role};
+use gpui::{CursorStyle, FocusHandle, Role, accesskit::HasPopup};
 use jiff::civil::{Time, Weekday};
 use model::{WEEKDAYS, index};
 use std::rc::Rc;
@@ -416,7 +416,10 @@ impl RenderOnce for IconButton {
                 .cursor(CursorStyle::PointingHand)
                 .role(Role::Button)
                 .aria_label(self.label)
-                .when_some(self.expanded, |this, open| this.aria_expanded(open))
+                .when_some(self.expanded, |this, open| {
+                    this.aria_expanded(open)
+                        .aria(|node| node.set_has_popup(HasPopup::Dialog))
+                })
                 .track_focus(&self.focus.tab_index(0).tab_stop(true))
                 .when(ringed, |this| {
                     this.child(box_shadow(px(16.), [ring(2., theme.ring)]))

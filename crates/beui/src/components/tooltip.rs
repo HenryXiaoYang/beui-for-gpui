@@ -26,7 +26,8 @@ type OnOpenChange = Rc<dyn Fn(bool, &mut Window, &mut App)>;
 /// keyboard. The element keeps its own place in the layout and all its handlers.
 ///
 /// It stays while the pointer moves onto it, and leaves on Escape or a press anywhere, which also
-/// do what they do without it. Give a trigger without text an `aria_label` too: the tooltip doesn't name it.
+/// do what they do without it. Nothing links the two for a screen reader: say the same in the
+/// trigger's `aria_description`, or in its `aria_label` if it has no text.
 ///
 /// ```
 /// # use beui::{prelude::*, tooltip::Tooltip};
@@ -90,7 +91,7 @@ impl Tooltip {
         if label.is_empty() {
             return self;
         }
-        self.content(text(label))
+        self.content(text(label).id("label"))
     }
 
     /// Any content in place of a [`label`](Self::label).

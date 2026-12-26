@@ -265,7 +265,8 @@ impl RenderOnce for FollowButton {
                 press: 0.95,
                 gap: false,
             };
-            self.pill.show(pointer, shape, press, window, cx, |button| {
+            let pill = self.pill.busy(face == Face::Loading);
+            pill.show(pointer, shape, press, window, cx, |button| {
                 button
                     .px_2()
                     .aria_label(name)

@@ -5,7 +5,7 @@ use beui::{
     popover::Popover,
     prelude::*,
 };
-use gpui::Entity;
+use gpui::{Entity, accesskit::HasPopup};
 
 pub fn story(window: &mut Window, cx: &mut App) -> AnyElement {
     let width = window.use_keyed_state("width", cx, |window, cx| {
@@ -21,6 +21,7 @@ pub fn story(window: &mut Window, cx: &mut App) -> AnyElement {
             Button::new("button")
                 .variant(ButtonVariant::Secondary)
                 .track_focus(&popover.focus_handle)
+                .opens(HasPopup::Dialog, popover.open)
                 .label("Edit profile")
         })
         .w_72()
@@ -59,6 +60,7 @@ pub fn story(window: &mut Window, cx: &mut App) -> AnyElement {
             Button::new("button")
                 .variant(ButtonVariant::Outline)
                 .track_focus(&popover.focus_handle)
+                .opens(HasPopup::Dialog, popover.open)
                 .label("Hover me")
         })
         .w_56()

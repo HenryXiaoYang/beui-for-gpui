@@ -174,3 +174,14 @@ fn live_data_can_do_anything(cx: &mut TestAppContext) {
         }
     }
 }
+
+#[gpui::test]
+fn loading_is_read_out(cx: &mut TestAppContext) {
+    let tree = crate::aria::testing::read(cx, || {
+        let series = LineChartSeries::new("a", "A", gpui::black(), [Some(1.)]);
+        let chart = LineChart::new("chart", [series], ["Jan"]).loading(true);
+        div().w(px(460.)).child(chart)
+    });
+    assert!(tree.contains(" busy\n"), "{tree}");
+    assert!(tree.contains("  Label =\"Loading"), "{tree}");
+}

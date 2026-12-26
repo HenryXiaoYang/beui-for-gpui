@@ -519,6 +519,7 @@ impl Control {
         cx: &mut App,
     ) -> Vec<Stateful<Div>> {
         let active = self.active_index(cx);
+        let count = items.len();
         self.state.update(cx, |state, _| {
             let usual = state.near.any_height().unwrap_or(ROW);
             let State { near, scroll, .. } = state;
@@ -541,6 +542,9 @@ impl Control {
                 .role(Role::ListBoxOption)
                 .aria_label(label.clone())
                 .aria_selected(selected)
+                .aria_disabled(item.disabled)
+                .aria_position_in_set(index + 1)
+                .aria_size_of_set(count)
                 .when(active == Some(index), |this| this.aria_active_descendant())
                 .child(highlight.behind(&id, shade))
                 .child(

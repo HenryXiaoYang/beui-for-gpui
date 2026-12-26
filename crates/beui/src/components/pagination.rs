@@ -5,7 +5,7 @@ use crate::{
     motion::{SPRING_LAYOUT, SPRING_LAYOUT_FROM_REST},
     prelude::*,
 };
-use gpui::{FontWeight, Role};
+use gpui::{FontWeight, Role, accesskit::AriaCurrent};
 use std::rc::Rc;
 
 /// One thing to press between the arrows.
@@ -266,7 +266,14 @@ impl Row {
             .text_color(ink)
             .role(Role::Button)
             .aria_label(control.label)
-            .aria_selected(control.current)
+            .aria(move |node| {
+                if control.current {
+                    node.set_aria_current(AriaCurrent::Page);
+                }
+                if !control.enabled {
+                    node.set_disabled();
+                }
+            })
             .track_focus(&focus.tab_stop(control.enabled))
             .when(control.enabled, |this| {
                 let (go, target) = (self.go.clone(), control.target);

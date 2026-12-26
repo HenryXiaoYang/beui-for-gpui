@@ -441,7 +441,7 @@ impl AddToCart {
             .w(px(width))
             .role(Role::Button)
             .aria_label(self.labels.add.clone())
-            .when(self.disabled, |this| this.aria(|node| node.set_disabled()))
+            .aria_disabled(self.disabled)
             .when(ringed && side.open, |this| {
                 let ring = ring(2., alpha(side.ink, 0.6)).inset();
                 this.child(box_shadow(px(20.), [ring]))
@@ -511,11 +511,7 @@ impl AddToCart {
             .replace("{count}", &quantity.to_string());
         let count = div()
             .id("quantity")
-            .role(Role::Status)
-            .aria(move |node| {
-                node.set_value(label);
-                node.set_live(Live::Polite);
-            })
+            .announce(label, Live::Polite)
             .flex()
             .flex_none()
             .min_w_8()
@@ -608,7 +604,7 @@ impl StepButton<'_> {
                 .bg(background)
                 .role(Role::Button)
                 .aria_label(self.label)
-                .when(!self.enabled, |this| this.aria(|node| node.set_disabled()))
+                .aria_disabled(!self.enabled)
                 .when(ringed && side.open, |this| {
                     let ring = ring(2., alpha(side.ink, 0.6)).inset();
                     this.child(box_shadow(px(16.), [ring]))
@@ -731,5 +727,12 @@ mod tests {
         assert!(right > px(200.));
         double_click(cx, 92.);
         assert_eq!(heard.take(), [2, 3]);
+        let tree = crate::aria::testing::tree(cx);
+        for line in [
+            r#"Label ="3 in cart" polite"#,
+            r#"Button "Add one" disabled"#,
+        ] {
+            assert!(tree.contains(line), "{tree}");
+        }
     }
 }

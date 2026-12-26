@@ -275,6 +275,7 @@ impl RenderOnce for ActionSwapButton {
                     item.aria_label.as_ref().or(item.label.as_text()).cloned(),
                     |this, label| this.aria_label(label),
                 )
+                .aria_disabled(self.disabled)
                 .map(|this| match self.size {
                     ActionSwapButtonSize::Sm => this.h_8().px_3().type_xs().gap_1p5(),
                     ActionSwapButtonSize::Md => this.h_10().px_4().type_sm().gap_2(),

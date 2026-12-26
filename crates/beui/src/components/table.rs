@@ -465,7 +465,8 @@ impl<T: 'static> RenderOnce for Table<T> {
                 .role(Role::Table)
                 .aria_row_count(self.rows.len() + 1)
                 .aria_column_count(self.columns.len() + usize::from(self.selectable))
-                .when_some(self.aria_label.take(), |this, label| this.aria_label(label));
+                .when_some(self.aria_label.take(), |this, label| this.aria_label(label))
+                .when(self.loading, |this| this.aria(|node| node.set_busy()));
             root.style().refine(&self.style);
             let corners = root.style().corner_radii.clone();
             let rem = window.rem_size();

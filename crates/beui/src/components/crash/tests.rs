@@ -219,7 +219,7 @@ fn what_a_screen_reader_finds(cx: &mut TestAppContext) {
     Label ="0.0s"
     Label ="Auto target"
     Label ="Off"
-  Button "Auto" collapsed
+  Button "Auto" ="Off" opens listbox collapsed
   Button "Play again" focused
 "#;
     assert_eq!(tree(cx), expected);

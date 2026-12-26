@@ -15,7 +15,7 @@ use crate::{
     shared::menu::{Placed, Placement, VIEWPORT_PADDING, floating, place, rounded},
     vector::{self, SvgPath, drawing},
 };
-use gpui::{Corners, Div, FontWeight, Role, Stateful, TextAlign};
+use gpui::{Corners, Div, FontWeight, Role, Stateful, TextAlign, accesskit::HasPopup};
 use list::{Common, Control, OnOpenChange, forward};
 use morph::Surface;
 use std::rc::Rc;
@@ -200,7 +200,7 @@ impl RenderOnce for Select {
             let label = common.chosen(&control);
             let chosen = label.is_some();
             let label = label.unwrap_or(common.placeholder);
-            let name = common.label.unwrap_or_else(|| label.clone());
+            let name = Name::new(common.label, &label);
             let value = value(label, chosen, common.tabular, instant, window, cx);
             let value = match self.trigger_content {
                 Some(content) => content(value, window, cx),
@@ -215,7 +215,7 @@ impl RenderOnce for Select {
                 radii: corners(TRIGGER_RADIUS, near, !above),
                 turn,
                 disabled: common.disabled,
-                label: name,
+                name: name.clone(),
                 style: self.trigger,
                 surface: None,
             };
@@ -279,6 +279,7 @@ impl RenderOnce for Select {
                     .font_weight(FontWeight::NORMAL)
                     .text_align(TextAlign::Left)
                     .role(Role::ListBox)
+                    .aria_label(name.name)
                     .track_focus(&control.list(cx))
                     .occlude()
                     .on_scroll(|_, _, cx| cx.stop_propagation())
@@ -419,13 +420,37 @@ fn uncovered(progress: f32, radii: Corners<Pixels>, above: bool) -> impl IntoEle
     .size_full()
 }
 
+/// What assistive technology calls the button of a select, and what it says is chosen.
+#[derive(Clone)]
+struct Name {
+    name: SharedString,
+    value: Option<SharedString>,
+}
+
+impl Name {
+    /// Without a name of its own the button goes by what it shows.
+    fn new(name: Option<SharedString>, shown: &SharedString) -> Self {
+        Self {
+            value: name.is_some().then(|| shown.clone()),
+            name: name.unwrap_or_else(|| shown.clone()),
+        }
+    }
+
+    fn give(self, button: Stateful<Div>) -> Stateful<Div> {
+        button
+            .role(Role::Button)
+            .aria_label(self.name)
+            .when_some(self.value, |this, value| this.aria_value(value))
+    }
+}
+
 /// The button both selects have, without what it does.
 struct Trigger {
     radii: Corners<Pixels>,
     /// Of the chevron, in degrees.
     turn: f32,
     disabled: bool,
-    label: SharedString,
+    name: Name,
     style: StyleRefinement,
     /// What its background and border are drawn as while it is on its way to the panel.
     surface: Option<Surface>,
@@ -449,8 +474,10 @@ impl Trigger {
         };
         let border = animated("border", border, Transition::CSS, window, cx);
         let ringed = focus_visible("ring", &focus, window, cx);
-        let mut trigger = div()
-            .id("trigger")
+        let disabled = self.disabled;
+        let mut trigger = self
+            .name
+            .give(div().id("trigger"))
             .relative()
             .flex()
             .w_full()
@@ -464,9 +491,13 @@ impl Trigger {
             .px_4()
             .type_sm()
             .text_color(theme.foreground)
-            .role(Role::Button)
             .aria_expanded(control.open)
-            .aria_label(self.label);
+            .aria(move |node| {
+                node.set_has_popup(HasPopup::Listbox);
+                if disabled {
+                    node.set_disabled();
+                }
+            });
         trigger.style().refine(&self.style);
         trigger.style().corner_radii = corner_style(self.radii);
         let trigger = trigger

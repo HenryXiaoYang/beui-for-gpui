@@ -167,3 +167,18 @@ fn an_empty_message_is_no_error() {
     let input = Input::new("name").invalid(true).error(None::<&str>);
     assert!(input.invalid);
 }
+
+#[gpui::test]
+fn a_mistake_is_read_out(cx: &mut TestAppContext) {
+    let input = || {
+        Input::new("email")
+            .label("Email")
+            .error(Some("Not an address"))
+    };
+    let tree = crate::aria::testing::read(cx, input);
+    let expected = r#"
+TextInput "Email" ="" (Not an address) invalid
+Label ="Not an address" assertive
+"#;
+    assert_eq!(tree, expected.trim_start());
+}

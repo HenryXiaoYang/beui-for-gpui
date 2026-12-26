@@ -165,6 +165,8 @@ fn an_app_that_controls_the_level_is_told_once(cx: &mut TestAppContext) {
 #[gpui::test]
 fn prices_are_buttons(cx: &mut TestAppContext) {
     let (stage, log, cx) = stage(cx);
+    let tree = crate::aria::testing::tree(cx);
+    assert!(!tree.contains("polite"), "nothing is inspected: {tree}");
     cx.simulate_click(point(px(26.), px(16.)), Modifiers::default());
     frames(cx, 2);
     assert!(drain(&log).contains(&"Ask 3 of 103".to_string()));

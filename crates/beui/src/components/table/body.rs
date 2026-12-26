@@ -199,7 +199,7 @@ pub(super) fn body<T: 'static>(
                     div()
                         .w_full()
                         .text_center()
-                        .child(text(table.labels.empty.clone()))
+                        .child(text(table.labels.empty.clone()).id("empty"))
                         .into_any_element()
                 })),
         )
@@ -329,7 +329,7 @@ fn cell<T: 'static>(
         (_, Some(content)) => div()
             .w_full()
             .min_w_0()
-            .child(text(content(row)).truncate())
+            .child(text(content(row)).truncate().id("text"))
             .into_any_element(),
         _ => div().into_any_element(),
     }
@@ -440,6 +440,9 @@ fn row<T: 'static>(
                         .items_center()
                         .text_align(column.align)
                         .child(content);
+                    // What draws itself may have no text of its own to be read.
+                    let said = column.cell.as_ref().and(column.text.as_ref());
+                    let said = said.map(|text| text(&table.rows[row]));
                     div()
                         .id(column.key.clone())
                         .absolute()
@@ -449,6 +452,7 @@ fn row<T: 'static>(
                         .overflow_hidden()
                         .role(Role::Cell)
                         .aria_column_index(at + usize::from(table.selectable) + 1)
+                        .when_some(said, |this, said| this.aria_label(said))
                         .child(exactly_at(this.left(at), justify(content, column.align)))
                 })
                 .collect();

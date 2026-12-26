@@ -14,7 +14,7 @@ use crate::{
     prelude::*,
     shadow::browser_ring,
 };
-use gpui::{AvailableSpace, CursorStyle, Entity, Role, Task};
+use gpui::{AvailableSpace, CursorStyle, Entity, Role, Task, accesskit::HasPopup};
 use shell::Shell;
 use state::{OnSubmit, Status, Widget};
 use std::rc::Rc;
@@ -277,6 +277,7 @@ impl FeedbackWidget {
                         .track(button)
                         .role(Role::Button)
                         .aria_label(self.labels.title.clone())
+                        .aria(|node| node.set_has_popup(HasPopup::Dialog))
                         .track_focus(&focus)
                         .cursor(CursorStyle::PointingHand)
                         .on_click(move |_, window, cx| {

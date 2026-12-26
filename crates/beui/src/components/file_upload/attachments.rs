@@ -851,7 +851,7 @@ impl AttachmentUpload {
                 button = button.cursor(CursorStyle::PointingHand);
                 button = opens_dialog(button, &intake, self.accept.clone(), multiple, add);
             } else {
-                button = button.aria(|node| node.set_disabled());
+                button = button.aria_disabled(true);
             }
             effect(button)
                 .transform(Transform::new().scale(scale))

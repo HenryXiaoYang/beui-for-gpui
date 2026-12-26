@@ -43,6 +43,21 @@ pub trait AriaExt: StatefulInteractiveElement {
 
 impl<T: StatefulInteractiveElement> AriaExt for T {}
 
+/// Has an element read as one text, which is announced where the texts around it are.
+#[cfg_attr(not(feature = "all"), allow(dead_code))]
+pub(crate) fn spoken<E: StatefulInteractiveElement>(
+    element: E,
+    words: impl Into<SharedString>,
+) -> E {
+    let (words, live) = (words.into(), crate::text::live());
+    element.role(Role::Label).aria(move |node| {
+        node.set_value(words.as_ref());
+        if let Some(live) = live {
+            node.set_live(live);
+        }
+    })
+}
+
 /// Words that nobody sees, and that assistive technology reads out when they change: what has just
 /// happened, or the active row of a list whose text field keeps the focus. GPUI passes an
 /// `aria_active_descendant` on only if the focus is around it.

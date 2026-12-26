@@ -152,3 +152,9 @@ fn tab_goes_on_from_one_that_was_disabled_or_removed(cx: &mut TestAppContext) {
         assert_eq!(lines(cx), "two:false");
     }
 }
+
+#[gpui::test]
+fn a_screen_reader_hears_that_it_is_disabled(cx: &mut TestAppContext) {
+    let tree = crate::aria::testing::read(cx, || Switch::new("a").label("A").disabled(true));
+    assert_eq!(tree, "Switch \"A\" disabled off\n");
+}

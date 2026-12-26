@@ -7,6 +7,7 @@ use super::{
 };
 use crate::{
     action_swap::{ActionSwapIcon, SwapContent},
+    aria::announcement,
     modal::{inert, trap_focus},
     overlay::overlay,
     palette,
@@ -184,6 +185,7 @@ pub(super) fn switcher(
             let close = set_open.clone();
             let head_button = plain("head", label.clone(), window, cx)
                 .aria_expanded(true)
+                .aria(|node| node.set_has_popup(HasPopup::Listbox))
                 .on_click(move |_, _, cx| close(false, cx))
                 .child(head(account, true).h(px(HEAD)));
             let list = div()
@@ -196,6 +198,7 @@ pub(super) fn switcher(
                 .id("panel")
                 .track_focus(&trap)
                 .role(Role::ListBox)
+                .aria_label(labels.select_account.clone())
                 .occlude()
                 .relative()
                 .border_1()
@@ -263,6 +266,7 @@ fn row(
     pointer
         .track(plain(("row", at), account.name.clone(), window, cx))
         .role(Role::ListBoxOption)
+        .aria_description(shortened(&account.address))
         .aria_selected(selected)
         .flex()
         .items_center()
@@ -344,6 +348,9 @@ fn copy_button(
         .bg(background)
         .text_color(color)
         .child(ActionSwapIcon::new("icon", key, icon).cascade().size_3p5())
+        .when(done, |this| {
+            this.child(announcement("announcement", labels.copied.clone()))
+        })
         .on_click(move |_, _, cx| {
             // The row is not picked.
             cx.stop_propagation();

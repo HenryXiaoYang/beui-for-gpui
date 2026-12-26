@@ -525,7 +525,10 @@ impl RenderOnce for KnockoutWheel {
                                     [ring(2., theme.background), ring(4., theme.foreground)];
                                 this.child(box_shadow(px(9999.), rings))
                             });
-                        let caption = text(node.caption.clone()).balance().break_words();
+                        let caption = text(node.caption.clone())
+                            .balance()
+                            .break_words()
+                            .id("caption");
                         let tip = Tooltip::new(node.id.clone())
                             .content(div().text_center().child(caption))
                             .child(button);

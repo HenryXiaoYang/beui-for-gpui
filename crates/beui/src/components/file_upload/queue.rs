@@ -8,7 +8,8 @@ use super::{
     turn::turn,
 };
 use crate::{
-    Transform, icon::IconElement, palette, prelude::*, tooltip::Tooltip, vector::dashed_border,
+    Transform, aria::spoken, icon::IconElement, palette, prelude::*, tooltip::Tooltip,
+    vector::dashed_border,
 };
 use gpui::{CursorStyle, Entity, Role};
 use std::{path::PathBuf, rc::Rc};
@@ -738,7 +739,7 @@ impl FileUpload {
                 button = button.cursor(CursorStyle::PointingHand);
                 button = opens_dialog(button, &intake, accept, self.multiple, add);
             } else {
-                button = button.aria(|node| node.set_disabled());
+                button = button.aria_disabled(true);
             }
             let scale = if pointer.pressed && enabled { 0.99 } else { 1. };
             effect(button)
@@ -936,10 +937,7 @@ fn status_icon(
     } else {
         away * (1. - turn.progress)
     };
-    let icon = div()
-        .id("status")
-        .role(Role::Status)
-        .aria_label(label.clone())
+    let icon = spoken(div().id("status"), label.clone())
         .flex()
         .items_center()
         .justify_center()

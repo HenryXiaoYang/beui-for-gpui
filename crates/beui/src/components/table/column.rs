@@ -59,7 +59,8 @@ impl<T: 'static> TableColumn<T> {
         self
     }
 
-    /// Draws the cells, instead of [`text`](Self::text).
+    /// Draws the cells, instead of [`text`](Self::text), which still names them for a screen reader.
+    /// Without it, only the texts in them that have an [`id`](crate::text::Text::id) are read.
     pub fn cell<E: IntoElement>(
         mut self,
         cell: impl Fn(&T, &mut Window, &mut App) -> E + 'static,

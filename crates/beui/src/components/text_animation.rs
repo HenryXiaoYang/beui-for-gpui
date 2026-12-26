@@ -10,8 +10,7 @@ pub use chromatic::ChromaticTextReveal;
 pub use reveal::{TextReveal, TextRevealSplit};
 pub use scramble::TextScramble;
 
-use crate::{action_swap::ActionSwapText, prelude::*, shared::shimmer::Shimmer};
-use gpui::Role;
+use crate::{action_swap::ActionSwapText, aria::spoken, prelude::*, shared::shimmer::Shimmer};
 
 /// Muted text with a highlight that keeps sweeping over it, for something that is loading.
 ///
@@ -60,10 +59,7 @@ impl Styled for TextShimmer {
 
 impl RenderOnce for TextShimmer {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
-        let mut root = div()
-            .id(self.id.clone())
-            .role(Role::Label)
-            .aria_value(self.text.clone());
+        let mut root = spoken(div().id(self.id.clone()), self.text.clone());
         root.style().refine(&self.style);
         window.with_id(self.id, |window| {
             let label = || text(self.text.clone()).tracking(self.tracking);

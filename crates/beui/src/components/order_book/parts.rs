@@ -1,5 +1,6 @@
 use super::{BookSide, DepthSummary, Model};
 use crate::{
+    aria::spoken,
     format::to_fixed,
     motion::SPRING_PANEL,
     palette,
@@ -84,11 +85,12 @@ impl RenderOnce for OrderBookHeader {
             .py_3()
             .text_color(cx.theme().muted_foreground)
             .children(columns.into_iter().enumerate().map(|(index, name)| {
+                let title = text(name.to_uppercase()).tracking(0.05).tabular();
                 div()
                     .w(relative(1. / 3.))
                     .px_4()
                     .when(index > 0, |this| this.text_right())
-                    .child(text(name.to_uppercase()).tracking(0.05).tabular())
+                    .child(spoken(div().id(index), name).child(title))
             }));
         root.style().refine(&self.style);
         root
@@ -139,7 +141,7 @@ impl RenderOnce for OrderBookSpread {
                 div()
                     .id("reference-price")
                     .role(Role::Label)
-                    .aria_label(format!("{} {price}", labels.reference_price))
+                    .aria_value(format!("{} {price}", labels.reference_price))
                     .type_base()
                     .medium()
                     .child(text(price).tracking(-0.025).tabular()),
@@ -278,8 +280,6 @@ impl RenderOnce for OrderBookDepthSummary {
         let model = Model::of_part();
         let mut root = div()
             .id("depth-summary")
-            .role(Role::Status)
-            .aria(|node| node.set_live(Live::Polite))
             .flex()
             .min_h_10()
             .flex_wrap()
@@ -294,19 +294,18 @@ impl RenderOnce for OrderBookDepthSummary {
             .text_color(theme.muted_foreground);
         root = match (model.summary(), self.placeholder, self.readout) {
             (None, placeholder, _) => {
-                let hint = &model.labels.depth_placeholder;
-                let root = match &placeholder {
-                    Some(_) => root,
-                    None => root.aria_label(hint.clone()),
-                };
-                let hint = || text(hint.clone()).tabular().into_any_element();
+                let hint = model.labels.depth_placeholder.clone();
+                let hint = || text(hint).tabular().id("hint").into_any_element();
                 root.child(
                     div()
                         .font_family(crate::font::SANS)
                         .child(placeholder.unwrap_or_else(hint)),
                 )
             }
-            (Some(summary), _, Some(readout)) => root.child(readout(&summary)),
+            (Some(summary), _, Some(readout)) => root
+                .role(Role::Group)
+                .aria(|node| node.set_live(Live::Polite))
+                .child(readout(&summary)),
             (Some(summary), _, None) => {
                 let with = |value: SharedString, symbol: &SharedString| {
                     if symbol.is_empty() {
@@ -328,7 +327,7 @@ impl RenderOnce for OrderBookDepthSummary {
                     span(size).color(theme.foreground),
                     span(format!(" · {quote}")),
                 ];
-                root.aria_label(spoken)
+                root.announce(spoken, Live::Polite)
                     .child(rich_text(average).tabular())
                     .child(rich_text(depth).tabular())
             }

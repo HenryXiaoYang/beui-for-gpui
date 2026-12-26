@@ -7,7 +7,8 @@ use gpui::{Div, FocusHandle, Role, Stateful, accesskit::HasPopup};
 ///
 /// Focus returns to [`focus_handle`](Self::focus_handle) when the menu closes, so the element
 /// should track it: `Button::new("more").track_focus(&trigger.focus_handle)`, or
-/// [`attach`](Self::attach) for an element of your own.
+/// [`attach`](Self::attach) for an element of your own. A button also takes
+/// `.opens(HasPopup::Menu, trigger.open)` for assistive technology.
 pub struct MenuTrigger {
     /// Whether the menu is open, to style the element by.
     pub open: bool,

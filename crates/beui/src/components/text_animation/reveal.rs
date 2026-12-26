@@ -1,6 +1,7 @@
 use super::VISIBLE;
 use crate::{
     Transform,
+    aria::spoken,
     interaction::in_view,
     prelude::*,
     text::{Shaped, paint_line},
@@ -189,14 +190,13 @@ struct Unit {
 
 impl RenderOnce for TextReveal {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
-        let spoken = self.lines.join(" ");
+        let whole = self.lines.join(" ");
         let mut root = div()
             .id(self.id.clone())
             .relative()
-            .role(self.role)
             .map(|this| match self.role {
-                Role::Label => this.aria_value(spoken),
-                _ => this.aria_label(spoken),
+                Role::Label => spoken(this, whole),
+                role => this.role(role).aria_label(whole),
             });
         root.style().refine(&self.style);
         window.with_id(self.id, |window| {

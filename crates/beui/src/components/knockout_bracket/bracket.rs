@@ -1,12 +1,13 @@
 use super::{Match, MatchSide, Round, Team, Winner, fill};
 use crate::{
+    aria::announcement,
     interaction::focus_visible,
     overlay::Side,
     prelude::*,
     tooltip::Tooltip,
     vector::{Placement, Stroke, SvgPath, SvgPathBuilder, drawing},
 };
-use gpui::{FocusHandle, ObjectFit, Role, accesskit::Live};
+use gpui::{FocusHandle, ObjectFit, Role};
 use std::{cell::Cell, rc::Rc};
 
 const CARD_W: f32 = 250.;
@@ -432,14 +433,7 @@ impl RenderOnce for KnockoutBracket {
                 .relative()
                 .mx_auto()
                 .w(px(width))
-                .child(
-                    div()
-                        .id("status")
-                        .absolute()
-                        .role(Role::Status)
-                        .aria_label(status)
-                        .aria(|node| node.set_live(Live::Polite)),
-                )
+                .child(announcement("status", status))
                 .child(header)
                 .child(stage)
                 .children(third)

@@ -309,3 +309,10 @@ fn no_setting_breaks_it(cx: &mut TestAppContext) {
         }
     }
 }
+
+#[gpui::test]
+fn a_screen_reader_hears_that_it_is_disabled(cx: &mut TestAppContext) {
+    let slider = || RangeSlider::new("a").aria_label("Volume").disabled(true);
+    let tree = crate::aria::testing::read(cx, slider);
+    assert!(tree.starts_with("Slider \"Volume\" disabled"), "{tree}");
+}

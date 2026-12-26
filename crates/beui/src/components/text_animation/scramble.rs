@@ -1,5 +1,4 @@
-use crate::{env, prelude::*};
-use gpui::Role;
+use crate::{aria::spoken, env, prelude::*};
 use unicode_segmentation::UnicodeSegmentation as _;
 
 const GLYPHS: &str = "ABCDEFGHJKLMNPQRSTUVWXYZ0123456789#%&@$?/";
@@ -70,10 +69,7 @@ impl Styled for TextScramble {
 
 impl RenderOnce for TextScramble {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
-        let mut root = div()
-            .id(self.id.clone())
-            .role(Role::Label)
-            .aria_value(self.text.clone());
+        let mut root = spoken(div().id(self.id.clone()), self.text.clone());
         root.style().refine(&self.style);
         window.with_id(self.id, |window| {
             let scramble = Scramble {

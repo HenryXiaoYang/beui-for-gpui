@@ -290,6 +290,7 @@ impl PasswordReveal {
             .role(Role::Button)
             .aria_label(self.labels.show.clone())
             .aria_toggled(visible.into())
+            .aria_disabled(self.disabled)
             .when(ringed, |this| {
                 let rings = [ring(2., theme.background), ring(4., theme.ring)];
                 this.child(box_shadow(px(14.), rings))

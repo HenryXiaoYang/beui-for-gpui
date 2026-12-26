@@ -180,7 +180,7 @@ impl Row<'_> {
                             .type_sm()
                             .py(px(if self.wide { 8. } else { 4. }))
                             .text_color(theme.muted_foreground)
-                            .child(text(self.labels.unavailable.clone()))
+                            .child(text(self.labels.unavailable.clone()).id("unavailable"))
                             .into_any_element(),
                         Line::Range(key) => {
                             // One on its way out can't be changed.
@@ -245,6 +245,11 @@ impl Row<'_> {
         div()
             .id("range")
             .role(Role::Group)
+            .aria_label(format!(
+                "{} – {}",
+                (self.format)(range.start),
+                (self.format)(range.end)
+            ))
             .relative()
             .flex()
             .items_center()
@@ -297,7 +302,7 @@ impl Row<'_> {
             .items(items)
             .tabular()
             .list_height(px(224.))
-            .aria_label(format!("{name}: {}", (self.format)(time)))
+            .aria_label(name.clone())
             .open(open)
             .on_open_change(move |open, _, cx| {
                 panel.update(cx, |panel, cx| {

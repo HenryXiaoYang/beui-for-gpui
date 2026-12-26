@@ -676,6 +676,7 @@ impl List {
                 .justify_center()
                 .role(gpui::Role::Button)
                 .aria_label(action.label)
+                .aria_disabled(action.disabled)
                 .track_focus(focus)
                 .when(ringed, |this| {
                     this.child(box_shadow(

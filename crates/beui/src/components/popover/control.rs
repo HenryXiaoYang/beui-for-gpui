@@ -24,7 +24,8 @@ type Content = Box<dyn FnOnce(&PopoverHandle, &mut Window, &mut App) -> AnyEleme
 ///
 /// Focus returns to [`focus_handle`](Self::focus_handle) when the popover closes, so the trigger
 /// should track it: `Button::new("edit").track_focus(&popover.focus_handle)`, or
-/// [`attach`](Self::attach) for an element of your own.
+/// [`attach`](Self::attach) for an element of your own. A button also takes
+/// `.opens(HasPopup::Dialog, popover.open)` for assistive technology.
 #[derive(Clone)]
 pub struct PopoverHandle {
     /// Whether the popover is open, to style the trigger by.

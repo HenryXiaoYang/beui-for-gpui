@@ -77,7 +77,7 @@ pub fn badge(status: Status, dark: bool) -> impl IntoElement {
         .type_xs()
         .bg(alpha(ground, 0.1))
         .text_color(if dark { dark_ink } else { light_ink })
-        .child(text(label).nowrap())
+        .child(text(label).nowrap().id("status"))
 }
 
 pub fn story(window: &mut Window, cx: &mut App) -> AnyElement {
@@ -120,7 +120,7 @@ pub fn story(window: &mut Window, cx: &mut App) -> AnyElement {
                             div()
                                 .min_w_0()
                                 .medium()
-                                .child(text(p.name.clone()).truncate())
+                                .child(text(p.name.clone()).truncate().id("name"))
                         }),
                 )
                 .column(TableColumn::new("email", "Email").text(|p: &Person| p.email.clone()))
@@ -142,7 +142,9 @@ pub fn story(window: &mut Window, cx: &mut App) -> AnyElement {
                         .width(px(110.))
                         .sort_by(|p: &Person| p.mrr)
                         .cell(|p, _, _| {
-                            div().w_full().child(text(format!("${}", p.mrr)).tabular())
+                            div()
+                                .w_full()
+                                .child(text(format!("${}", p.mrr)).tabular().id("mrr"))
                         }),
                 )
                 .row_id(|p, _| p.id.to_string())

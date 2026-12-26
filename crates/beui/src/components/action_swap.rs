@@ -7,12 +7,13 @@ mod timeline;
 pub use button::{ActionSwapButton, ActionSwapButtonSize, ActionSwapButtonVariant, ActionSwapItem};
 
 use crate::{
+    aria::spoken,
     prelude::*,
     text::{Shaped, paint_line},
     vector::drawing,
 };
 use beui_enhance::without_font_smoothing;
-use gpui::{Refineable as _, Role, TextStyle};
+use gpui::{Refineable as _, TextStyle};
 use std::rc::Rc;
 use timeline::{Look, SHOWN, Shot, Swap, Variant};
 use unicode_segmentation::UnicodeSegmentation as _;
@@ -301,9 +302,7 @@ impl RenderOnce for ActionSwapText {
             .my(-room)
             .py(room)
             .max_w_full()
-            .when_some(label, |this, label| {
-                this.role(Role::Label).aria_value(label)
-            });
+            .when_some(label, spoken);
         root.style().refine(&self.style);
         window.with_id(self.id, |window| {
             let shots = swap(

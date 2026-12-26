@@ -96,7 +96,16 @@ fn a_failed_message_is_kept_and_sent_again_once(cx: &mut TestAppContext) {
         wait(cx, 32);
     }
     assert_eq!(asked(&stage, cx), ["  Hi"]);
+    let tree = crate::aria::testing::tree(cx);
+    for line in [
+        r#"Button "Sending" disabled busy"#,
+        r#"Button "Cancel" disabled"#,
+    ] {
+        assert!(tree.contains(line), "{tree}");
+    }
     wait(cx, 900);
+    let tree = crate::aria::testing::tree(cx);
+    assert!(tree.contains(" assertive"), "{tree}");
     click(RETRY_AT, cx);
     click(RETRY_AT, cx);
     wait(cx, 550);
@@ -105,6 +114,8 @@ fn a_failed_message_is_kept_and_sent_again_once(cx: &mut TestAppContext) {
     wait(cx, 300);
     assert_eq!(asked(&stage, cx), ["  Hi", "  Hi"]);
     assert_eq!(stage.read_with(cx, |stage, _| stage.sent), 1);
+    let tree = crate::aria::testing::tree(cx);
+    assert!(tree.contains(" polite"), "{tree}");
 }
 
 #[gpui::test]

@@ -607,6 +607,7 @@ impl Rail {
             .track_focus(&focus)
             .aria_label(tab.label.clone())
             .aria_selected(active)
+            .aria_disabled(tab.disabled)
             .aria_position_in_set(index + 1)
             .aria_size_of_set(self.ids.len())
             .children(ring)

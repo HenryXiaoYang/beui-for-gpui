@@ -294,13 +294,13 @@ fn audio(
         true => (item.current_time / item.duration).clamp(0., 1.),
         false => 0.,
     };
-    let time = |seconds: f32| {
+    let time = |id: &'static str, seconds: f32| {
         div()
             .flex_none()
             .w_9()
             .type_xs()
             .text_color(theme.muted_foreground)
-            .child(text(clock(seconds)).tabular().nowrap())
+            .child(text(clock(seconds)).tabular().nowrap().id(id))
     };
     // In beUI they only pulse in rows that came later: `initial={false}` stills what is in the others.
     let pulsing = if playing && !reduce { 1. } else { 0. };
@@ -362,7 +362,7 @@ fn audio(
         .min_w_0()
         .items_center()
         .gap_3()
-        .child(time(item.current_time))
+        .child(time("now", item.current_time))
         .child(
             div()
                 .flex_1()
@@ -371,7 +371,7 @@ fn audio(
                 .overflow_hidden()
                 .child(wave.size_full()),
         )
-        .child(time(item.duration).text_right())
+        .child(time("length", item.duration).text_right())
         .child(button)
 }
 
@@ -393,9 +393,7 @@ fn action(
         div()
             .id(id)
             .when_some(kept(), |this, focus| this.track_focus(&focus))
-            .role(Role::Status)
-            .aria(|node| node.set_live(Live::Polite))
-            .aria_label(label)
+            .announce(label, Live::Polite)
             .flex()
             .flex_none()
             .items_center()

@@ -3,6 +3,7 @@
 use super::{OnValue, PromptCommand};
 use crate::{
     Transform,
+    aria::announcement,
     field::Field,
     overlay::{Dismiss, overlay},
     prelude::*,
@@ -268,6 +269,16 @@ impl Slash {
             (state.glide, state.scroll.clone())
         };
         let current = shown.get(active).cloned();
+        let spoken = self
+            .commands
+            .iter()
+            .find(|c| Some(&c.value) == current.as_ref());
+        // The field keeps the focus, so it is said which row the keys have reached.
+        let spoken = spoken.filter(|_| open).map(|command| {
+            let description = command.description.as_ref();
+            let description = description.map_or(String::new(), |words| format!(", {words}"));
+            announcement("active", format!("{}{description}", command.label))
+        });
         let id = |value: &SharedString| ElementId::from(value.clone());
         let present = motion::presence_list("rows", &shown, ROW_IN, ROW_OUT, window, cx);
         let places = self.state.update(cx, |state, _| {
@@ -330,7 +341,7 @@ impl Slash {
         }
         // Where the rows rest, for scrolling to them.
         let stops = (0..shown.len()).map(|_| div().flex_none().h(px(ROW)));
-        div()
+        let list = div()
             .id("list")
             .role(Role::ListBox)
             .aria_label(label)
@@ -341,7 +352,8 @@ impl Slash {
             .overflow_y_scroll()
             .track_scroll(&scroll)
             .children(stops)
-            .children(rows)
+            .children(rows);
+        div().child(list).children(spoken)
     }
 
     fn row(
@@ -359,6 +371,9 @@ impl Slash {
             .text_color(theme.foreground)
             .role(Role::ListBoxOption)
             .aria_label(command.label.clone())
+            .when_some(command.description.clone(), |this, words| {
+                this.aria_description(words)
+            })
             .aria_selected(active)
             .when(active && present, |this| this.aria_active_descendant())
             .children(command.icon.as_ref().map(|icon| {

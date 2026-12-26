@@ -1,7 +1,7 @@
 //! A select whose button grows into the list.
 
 use super::{
-    Common, Control, PANEL_RADIUS, SelectItem, TRIGGER_RADIUS, Trigger, border_box, corners,
+    Common, Control, Name, PANEL_RADIUS, SelectItem, TRIGGER_RADIUS, Trigger, border_box, corners,
     dismissible, forward, line,
 };
 use crate::{
@@ -13,7 +13,7 @@ use crate::{
     shared::menu::{Placed, floating, mounted, rounded},
     vector::{Placement, SvgPath, drawing},
 };
-use gpui::{FontWeight, Role, TextAlign};
+use gpui::{FontWeight, Role, TextAlign, accesskit::HasPopup};
 
 /// Shorter than the way there and without its bounce, so that the panel settles as it leaves.
 fn close() -> Transition {
@@ -196,7 +196,7 @@ impl RenderOnce for MorphSelect {
             let chosen = common.chosen(&control);
             let is_chosen = chosen.is_some();
             let label = (chosen.unwrap_or(common.placeholder), is_chosen);
-            let name = common.label.unwrap_or_else(|| label.0.clone());
+            let name = Name::new(common.label, &label.0);
             let tabular = common.tabular;
             let shown = |(label, chosen): (SharedString, bool), cx: &App| {
                 let line = line(label, chosen, tabular, cx);
@@ -208,7 +208,7 @@ impl RenderOnce for MorphSelect {
                     radii: corners(radius, radius, false),
                     turn: 0.,
                     disabled: common.disabled,
-                    label: name.clone(),
+                    name: name.clone(),
                     style: StyleRefinement::default(),
                     surface: (!arrived).then_some(surface),
                 };
@@ -267,7 +267,7 @@ impl RenderOnce for MorphSelect {
 }
 
 struct Panel<'a> {
-    name: SharedString,
+    name: Name,
     surface: Surface,
     /// Without being stretched.
     height: f32,
@@ -296,8 +296,10 @@ impl Panel<'_> {
         };
         let turn = animated_from("turn", 0., 180., turn, window, cx);
         let close = control.clone();
-        let head = div()
-            .id("head")
+        let list_name = self.name.name.clone();
+        let head = self
+            .name
+            .give(div().id("head"))
             .flex()
             .w_full()
             .h(px(ROW))
@@ -305,9 +307,8 @@ impl Panel<'_> {
             .justify_between()
             .gap_2()
             .px_4()
-            .role(Role::Button)
-            .aria_label(self.name)
             .aria_expanded(true)
+            .aria(|node| node.set_has_popup(HasPopup::Listbox))
             .cursor_pointer()
             .on_click(move |_, window, cx| close.set_open(false, false, window, cx))
             .child(label)
@@ -401,6 +402,7 @@ impl Panel<'_> {
             .text_align(TextAlign::Left)
             .type_sm()
             .role(Role::ListBox)
+            .aria_label(list_name)
             .track_focus(&control.list(cx))
             .occlude()
             .on_key_down(move |event, window, cx| {

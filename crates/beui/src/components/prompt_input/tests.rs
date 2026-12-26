@@ -126,7 +126,17 @@ fn commands_are_picked_by_key(cx: &mut TestAppContext) {
     cx.simulate_accessibility_activation();
     cx.simulate_input("é /pla");
     frames(cx, 1);
-    press(cx, "down tab");
+    let tree = crate::aria::testing::tree(cx);
+    for line in [
+        r#"Label ="Plan" polite"#,
+        r#"Button "Add to prompt" opens menu collapsed"#,
+    ] {
+        assert!(tree.contains(line), "{line} is missing in {tree}");
+    }
+    press(cx, "down");
+    let tree = crate::aria::testing::tree(cx);
+    assert!(tree.contains(r#"Label ="Explain" polite"#), "{tree}");
+    press(cx, "tab");
     assert_eq!(heard(cx), ["/explain"]);
     assert_eq!(written(&field, cx), "é /explain ");
     cx.simulate_input("/");

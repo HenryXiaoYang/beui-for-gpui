@@ -244,7 +244,7 @@ impl RenderOnce for SortableListHandle {
             if disabled {
                 let button = button
                     .cursor(gpui::CursorStyle::OperationNotAllowed)
-                    .aria(|node| node.set_disabled());
+                    .aria_disabled(true);
                 return effect(button).opacity(0.4);
             }
             let (keys, moving) = (list.clone(), id.clone());
@@ -370,7 +370,7 @@ impl RenderOnce for SortableListUndo {
                 button.children(self.children)
             };
             let button = if disabled {
-                button.aria(|node| node.set_disabled())
+                button.aria_disabled(true)
             } else {
                 button
                     .track_focus(&focus)

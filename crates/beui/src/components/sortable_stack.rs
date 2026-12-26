@@ -6,7 +6,7 @@ mod rows;
 mod state;
 
 use crate::{prelude::*, scope::scoped};
-use gpui::{Entity, Role, ScrollHandle, accesskit::Live};
+use gpui::{Entity, ScrollHandle};
 use list::List;
 use state::State;
 use std::{collections::HashMap, rc::Rc};
@@ -335,7 +335,7 @@ impl<T: Clone + 'static> SortableList<T> {
                         let id = (self.item_id)(item);
                         let content = match &self.render_item {
                             Some(render) => render(item, index, window, cx),
-                            None => text((self.item_label)(item)).into_any_element(),
+                            None => text((self.item_label)(item)).id("label").into_any_element(),
                         };
                         let handle = items.handle(id.clone());
                         let content = div().min_w_0().flex_1().child(content);
@@ -353,15 +353,7 @@ impl<T: Clone + 'static> SortableList<T> {
         let mut root = div().id("list").relative().w_full().max_w(px(448.));
         root.style().refine(&self.style);
         root.child(content).when(!announcement.is_empty(), |this| {
-            this.child(
-                div()
-                    .id("announcement")
-                    .absolute()
-                    .size(px(1.))
-                    .role(Role::Status)
-                    .aria_label(announcement)
-                    .aria(|node| node.set_live(Live::Polite)),
-            )
+            this.child(crate::aria::announcement("announcement", announcement))
         })
     }
 }

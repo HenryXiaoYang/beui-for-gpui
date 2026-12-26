@@ -150,7 +150,7 @@ fn what_a_screen_reader_finds(cx: &mut TestAppContext) {
   TextInput "Bet amount" ="1"
   Button "Halve bet"
   Button "Double bet"
-  Button "Target" collapsed
+  Button "Target" ="2×" opens listbox collapsed
   Label ="Win chance"
   Label ="49.50%"
   Label ="Profit on win"

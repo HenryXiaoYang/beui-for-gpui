@@ -363,3 +363,25 @@ fn fills_its_parent(cx: &mut TestAppContext) {
         assert_eq!(lines(cx), r#"["99"]"#);
     }
 }
+
+#[gpui::test]
+fn a_screen_reader_reads_the_cells(cx: &mut TestAppContext) {
+    let drawn = || TableColumn::new("mark", "Mark").text(|row: &Row| row.1);
+    let page = move |_: &mut App| {
+        table(ROWS)
+            .column(drawn().cell(|_, _, _| div()))
+            .loading(true)
+    };
+    let cx = stage(cx, page);
+    let tree = crate::aria::testing::tree(cx);
+    let row = r#"
+      Cell
+        Label ="b"
+      Cell
+        Label ="10"
+      Cell "b"
+"#;
+    for part in ["Table busy\n", row] {
+        assert!(tree.contains(part), "{part} is missing in {tree}");
+    }
+}

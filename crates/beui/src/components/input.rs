@@ -5,7 +5,7 @@ use crate::{
     prelude::*,
     vector::{Placement, Stroke, SvgPath, drawing},
 };
-use gpui::{CursorStyle, Entity, Focusable as _, MouseButton, Role};
+use gpui::{CursorStyle, Entity, Focusable as _, MouseButton};
 use std::rc::Rc;
 
 /// A labelled text field that shakes and explains itself when its value is wrong.
@@ -355,9 +355,7 @@ impl RenderOnce for Input {
             let message = (told || shown > 0.).then(|| {
                 let line = div()
                     .id("error")
-                    .role(Role::Alert)
-                    .aria(|node| node.set_live(gpui::accesskit::Live::Assertive))
-                    .aria_label(last.clone())
+                    .announce(last.clone(), gpui::accesskit::Live::Assertive)
                     .px_1()
                     .type_xs()
                     .text_color(theme.destructive)
