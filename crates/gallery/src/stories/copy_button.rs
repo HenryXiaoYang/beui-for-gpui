@@ -1,5 +1,9 @@
-use gpui::{AnyElement, App, Window};
+use beui::{copy_button::CopyButton, prelude::*};
 
 pub fn story(_: &mut Window, _: &mut App) -> AnyElement {
-    crate::not_ported("micro-interactions/copy-button")
+    CopyButton::new("copy")
+        .sound()
+        .value("npx shadcn@latest add @beui/copy-button")
+        .show_label()
+        .into_any_element()
 }

@@ -49,6 +49,8 @@ The build turns on only your unit's feature and what it depends on, so another u
 - No `unsafe`, no new dependencies, no `unwrap` on anything input can reach, no `todo!`, no silent omissions. Something you can't match is reported, not hidden.
 - Reuse other beUI components through `crate::<module>` where beUI does.
 
+Previews with `useAutoplay` use `crate::autoplay::autoplay` of the gallery.
+
 ## Things that differ between Chrome and GPUI
 
 - `motion` defaults: with `transition={{ duration }}` and no `ease` it is `Ease::CSS_OUT`. With no transition at all it is `spring(500, 25, 1)` for x/y/rotate, `spring(550, 30, 1)` for scale, `tween(0.3, Ease(0.25, 0.1, 0.35, 1.))` for opacity and colors, and 0.8s keyframes for more than two values. `{ type: "spring", duration, bounce }` is `Transition::spring_for`; `visualDuration` is `spring_visual`.

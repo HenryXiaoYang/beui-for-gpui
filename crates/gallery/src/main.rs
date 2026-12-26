@@ -6,6 +6,8 @@
 //! cargo run -p beui-gallery -- compare <story>    # compare with Chrome's images there
 //! ```
 
+#[allow(dead_code)] // Only some stories play by themselves.
+mod autoplay;
 mod browser;
 mod compare;
 mod photos;
