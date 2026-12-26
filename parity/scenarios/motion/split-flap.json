@@ -1,0 +1,25 @@
+{
+  "size": [720, 280],
+  "steps": [
+    { "wait": 96 },
+    { "shot": "96ms" },
+    { "wait": 160 },
+    { "shot": "256ms" },
+    { "wait": 160 },
+    { "shot": "416ms" },
+    { "wait": 160 },
+    { "shot": "576ms" },
+    { "wait": 160 },
+    { "shot": "736ms" },
+    { "wait": 160 },
+    { "shot": "896ms" },
+    { "wait": 160 },
+    { "shot": "1056ms" },
+    { "wait": 1600 },
+    { "shot": "settled" },
+    { "wait": 2000 },
+    { "shot": "second-board-turning" },
+    { "wait": 2400 },
+    { "shot": "second-board" }
+  ]
+}

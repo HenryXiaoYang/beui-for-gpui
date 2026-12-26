@@ -1,0 +1,17 @@
+{
+  "size": [640, 160],
+  "steps": [
+    { "wait": 160 },
+    { "shot": "160ms" },
+    { "wait": 2000 },
+    { "shot": "2160ms" },
+    { "move": [320, 80] },
+    { "wait": 800 },
+    { "shot": "paused" },
+    { "move": [320, 5] },
+    { "wait": 800 },
+    { "shot": "resumed" },
+    { "wait": 22400 },
+    { "shot": "second-loop" }
+  ]
+}
