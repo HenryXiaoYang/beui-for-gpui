@@ -454,7 +454,7 @@ impl PromptInput {
         self
     }
 
-    /// Fades the input, and takes no text and no dropped files. Its own menus and buttons are off.
+    /// Fades the input, and takes no text and no files. Its own menus and buttons are off.
     pub fn disabled(mut self, disabled: bool) -> Self {
         self.disabled = disabled;
         self
@@ -498,6 +498,7 @@ impl RenderOnce for PromptInput {
         let theme = *cx.theme();
         let id = self.id;
         let locked = self.disabled || self.loading;
+        let on_attach = self.on_attach.filter(|_| !self.disabled);
         window.with_id(id.clone(), |window| {
             let controlled = self.text.value.is_some();
             let state = self.text.field(window, cx);
@@ -546,7 +547,7 @@ impl RenderOnce for PromptInput {
                 window,
                 cx,
             );
-            let keys = (slash, submit.clone(), self.on_attach.clone());
+            let keys = (slash, submit.clone(), on_attach.clone());
             let prompt = div()
                 .child(prompt)
                 .capture_key_down(move |event, window, cx| {
@@ -623,7 +624,7 @@ impl RenderOnce for PromptInput {
                 .child(toolbar)
                 .children(commands);
             root.style().refine(&self.style);
-            if let Some(on_attach) = self.on_attach.filter(|_| !self.disabled) {
+            if let Some(on_attach) = on_attach {
                 root = root.on_drop(move |paths: &ExternalPaths, window, cx| {
                     let files = paths.paths().iter().cloned().map(PromptAttachment::File);
                     on_attach(&files.collect::<Vec<_>>(), window, cx);

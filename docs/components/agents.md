@@ -1321,7 +1321,7 @@ Takes GPUI's style methods.
 - `.leading_action(impl IntoElement)`: More controls, between the add menu and the model menu.
 - `.placeholder(impl Into<SharedString>)`: Shown while the prompt is empty, "Ask the agent to do something…" by default. Set it after `labels`, which replaces it.
 - `.labels(PromptInputLabels)`: The input's texts in another language, with the placeholder. English by default.
-- `.disabled(bool)`: Fades the input, and takes no text and no dropped files. Its own menus and buttons are off.
+- `.disabled(bool)`: Fades the input, and takes no text and no files. Its own menus and buttons are off.
 
 **`PromptIcon`** An icon in the prompt input's menus: one of Lucide's, or anything else through
 `draw`.

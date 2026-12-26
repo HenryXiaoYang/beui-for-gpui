@@ -17,6 +17,7 @@ fn a_slash_counts_at_the_start_of_a_word() {
 struct Demo {
     field: Option<Entity<Field>>,
     loading: bool,
+    disabled: bool,
     heard: Vec<String>,
 }
 
@@ -45,6 +46,7 @@ fn page(demo: &Demo, window: &mut Window, cx: &mut App) -> AnyElement {
             PromptCommand::new("explain", "Explain"),
         ])
         .loading(demo.loading)
+        .disabled(demo.disabled)
         .on_submit(|prompt, model, _, cx| hear(cx, format!("{prompt}|{}", model.unwrap())))
         .on_command(|command, _, cx| hear(cx, format!("/{command}")))
         .on_stop(|_, cx| hear(cx, "stop"))
@@ -166,6 +168,23 @@ fn files_are_pasted_as_attachments(cx: &mut TestAppContext) {
     cx.update(|_, cx| cx.write_to_clipboard(ClipboardItem::new_string("words".into())));
     press(cx, paste);
     assert_eq!(written(&field, cx), "words");
+}
+
+#[gpui::test]
+fn a_disabled_input_that_has_the_focus_takes_no_files(cx: &mut TestAppContext) {
+    let (field, cx) = start(cx);
+    cx.update(|_, cx| change(cx, |demo: &mut Demo| demo.disabled = true));
+    frames(cx, 2);
+    assert!(cx.update(|window, cx| field.read(cx).is_focused(window)));
+    let paths = ExternalPaths(["a.txt".into()].into_iter().collect());
+    let entries = vec![ClipboardEntry::ExternalPaths(paths.clone())];
+    cx.update(|_, cx| cx.write_to_clipboard(ClipboardItem { entries }));
+    press(cx, "cmd-v");
+    press(cx, "ctrl-v");
+    let position = point(px(50.), px(230.));
+    cx.simulate_event(gpui::FileDropEvent::Entered { position, paths });
+    cx.simulate_event(gpui::FileDropEvent::Submit { position });
+    assert!(heard(cx).is_empty(), "it took files");
 }
 
 #[gpui::test]

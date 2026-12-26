@@ -247,8 +247,8 @@ type OnItem = Rc<dyn Fn(&AttachmentUploadItem, &mut Window, &mut App)>;
 /// Files come from the Finder or, when the dropzone is pressed, from the system's dialog. New ones
 /// show a short upload of their own, which lasts as long as the app gives them
 /// [`AttachmentStatus::Uploading`], and ends at once if it gives them
-/// [`AttachmentStatus::Failed`]. For uploads whose progress should show, use
-/// [`FileUpload`](super::FileUpload).
+/// [`AttachmentStatus::Failed`]. For uploads whose progress should show, or that the user can
+/// cancel, use [`FileUpload`](super::FileUpload): a row here has no remove button while it uploads.
 ///
 /// ```
 /// # use beui::{file_upload::*, prelude::*};
