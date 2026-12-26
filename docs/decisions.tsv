@@ -37,3 +37,5 @@ when	area	decision	why	evidence
 2026-12-26	difference	Shared Layout Background's highlight goes back to the focused row when the pointer leaves	beUI leaves it on the last hovered row, though its comment says it keeps the keyboard position visible	read from the code
 2026-12-26	difference	Follow Button always shows its spinner	in beUI following again after an early cancel skips the spinner and the check	seen in plain Chrome with a real clock
 2026-12-26	difference	Refresh Button's arrows come to rest upright when the refresh fails	beUI leaves them at the angle they had	read from the code
+2026-12-26	difference	Returns Calendar and Price Target Fan darken the values in their tooltips on a light page	the chart sets --ink-l for this, but its tooltip is portaled out of the chart, so Chrome shows the bright color	read from the source and the shots
+2026-12-26	difference	Sankey Chart takes its real width at once	in beUI the links start from a 640px layout and spring into place, against its own comment	seen in plain Chrome with a real clock
