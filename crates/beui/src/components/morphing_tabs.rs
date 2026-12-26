@@ -96,6 +96,8 @@ pub struct MorphingTabs {
 }
 
 impl MorphingTabs {
+    /// Draws nothing until it gets a tab. `id` is unique among its siblings, and the order of the
+    /// tabs and the active one are kept under it.
     pub fn new(id: impl Into<ElementId>) -> Self {
         Self {
             id: id.into(),
@@ -111,12 +113,14 @@ impl MorphingTabs {
         }
     }
 
-    /// Adds a tab. Ids must be unique.
+    /// Adds a tab with an id that no other has. A new tab goes to the end: the order given counts
+    /// only at first, as the user may have changed it since.
     pub fn tab(mut self, tab: MorphingTab) -> Self {
         self.tabs.push(tab);
         self
     }
 
+    /// Adds many tabs, each as [`tab`](Self::tab) does.
     pub fn tabs(mut self, tabs: impl IntoIterator<Item = MorphingTab>) -> Self {
         self.tabs.extend(tabs);
         self

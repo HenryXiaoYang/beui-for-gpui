@@ -150,16 +150,18 @@ impl ActionSwapText {
         }
     }
 
-    /// Blur by default.
+    /// How old content leaves and new content arrives, [`SwapAnimation::Blur`] by default.
     pub fn animation(mut self, animation: SwapAnimation) -> Self {
         self.animation = animation;
         self
     }
 
+    /// Rolls the old content up and out while the new follows from below, instead of the blur.
     pub fn roll(self) -> Self {
         self.animation(SwapAnimation::Roll)
     }
 
+    /// Rolls a string one letter at a time. Any other content rolls as a whole.
     pub fn cascade(self) -> Self {
         self.animation(SwapAnimation::Cascade)
     }
@@ -397,16 +399,19 @@ impl ActionSwapIcon {
         }
     }
 
-    /// Blur by default. An icon is one piece, so a cascade plays as a roll.
+    /// How the old icon leaves and the new one arrives, [`SwapAnimation::Blur`] by default. An icon
+    /// is one piece, so a cascade plays as a roll.
     pub fn animation(mut self, animation: SwapAnimation) -> Self {
         self.animation = animation;
         self
     }
 
+    /// Rolls the old icon up and out while the new one follows from below, instead of the blur.
     pub fn roll(self) -> Self {
         self.animation(SwapAnimation::Roll)
     }
 
+    /// The same as [`roll`](Self::roll), because an icon has no letters to go one by one.
     pub fn cascade(self) -> Self {
         self.animation(SwapAnimation::Cascade)
     }

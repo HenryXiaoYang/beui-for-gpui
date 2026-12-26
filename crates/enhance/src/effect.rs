@@ -13,26 +13,40 @@ use std::{panic::Location, rc::Rc};
 /// Gaussian's standard deviation.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Filter {
+    /// The radius in pixels.
     Blur(f32),
+    /// 1 changes nothing, 0 is black, 2 twice as bright.
     Brightness(f32),
+    /// 1 changes nothing, 0 is gray.
     Contrast(f32),
+    /// From 0, which changes nothing, to 1, which leaves no color.
     Grayscale(f32),
+    /// 1 changes nothing, 0 leaves no color, 2 has twice as much.
     Saturate(f32),
+    /// From 0, which changes nothing, to 1, the negative.
     Invert(f32),
+    /// From 0, which changes nothing, to 1.
     Sepia(f32),
     /// Degrees.
     HueRotate(f32),
     /// SVG `feColorMatrix`: four rows of red, green, blue, alpha and offset, on straight alpha.
     ColorMatrix([[f32; 5]; 4]),
+    /// A shadow in the shape of what is painted, under it.
     DropShadow {
+        /// How far it is moved to the right.
         x: f32,
+        /// How far it is moved down.
         y: f32,
+        /// The Gaussian's standard deviation, as in [`Filter::Blur`]. That of a CSS `box-shadow` is
+        /// half its radius.
         blur: f32,
+        /// The shadow's color.
         color: Hsla,
     },
 }
 
-/// CSS `mix-blend-mode`.
+/// CSS `mix-blend-mode`, by the same names. `Normal` draws over what is behind.
+#[allow(missing_docs)]
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum BlendMode {
     #[default]
@@ -89,6 +103,7 @@ pub fn effect(child: impl IntoElement) -> Effect {
     }
 }
 
+/// An element drawn as one layer, from [`effect`]. It takes no styles: it is as large as its child.
 pub struct Effect {
     child: AnyElement,
     mask: Option<AnyElement>,
@@ -134,6 +149,7 @@ impl Effect {
         self
     }
 
+    /// CSS `blur()`, in pixels. Appends to the filters.
     pub fn blur(self, radius: f32) -> Self {
         self.filter(Filter::Blur(radius))
     }
@@ -193,6 +209,7 @@ impl Effect {
         self
     }
 
+    /// Mixes the layer's colors with what is behind it.
     pub fn blend(mut self, mode: BlendMode) -> Self {
         self.blend = mode;
         self

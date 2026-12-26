@@ -12,6 +12,8 @@ pub struct TreemapLegend {
 }
 
 impl TreemapLegend {
+    /// A dot and a name for each outermost node. Drawing it panics outside a
+    /// [`Treemap`](super::Treemap).
     #[expect(
         clippy::new_without_default,
         reason = "every component starts with `new`"

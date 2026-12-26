@@ -36,6 +36,8 @@ impl DateRange {
         Self::new(date, date)
     }
 
+    /// Whether `date` is one of the days, the first and the last included. Without a last day only
+    /// the first one counts.
     pub fn contains(&self, date: Date) -> bool {
         self.from <= date && date <= self.to.unwrap_or(self.from)
     }
@@ -70,9 +72,12 @@ pub(super) fn shift_month(date: Date, months: i32) -> Option<Date> {
 /// What to show instead of days, to jump to a month or a year.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum DateRangePickerView {
+    /// The dates of one month.
     #[default]
     Days,
+    /// The twelve months of a year.
     Months,
+    /// Twelve years at a time.
     Years,
 }
 

@@ -112,20 +112,41 @@ fn shortened(address: &str) -> String {
 /// The card's texts, for translation.
 #[derive(Clone, Debug, PartialEq)]
 pub struct WalletCardLabels {
+    /// Name of the bell for screen readers, "Notifications" by default.
     pub notifications: SharedString,
+    /// Above the balance, "Balance" by default.
     pub balance: SharedString,
+    /// Name of the eye button while the balance is hidden, for screen readers, "Show balance" by
+    /// default.
     pub show_balance: SharedString,
+    /// Name of the eye button while the balance shows, for screen readers, "Hide balance" by
+    /// default.
     pub hide_balance: SharedString,
+    /// Name of the search button and its field for screen readers, "Search" by default.
     pub search: SharedString,
+    /// Shown in the empty search field, "Search" by default. [`WalletCard::search_placeholder`]
+    /// replaces it.
     pub search_placeholder: SharedString,
+    /// Shown when no recent search has what is typed in it, "No matches" by default.
     pub no_matches: SharedString,
+    /// Shown before anything is typed when there are no recent searches, "No recent searches" by
+    /// default.
     pub no_recent: SharedString,
+    /// Name of the list of accounts for screen readers, "Select account" by default.
     pub select_account: SharedString,
+    /// On the first button below the balance, "Send" by default.
     pub send: SharedString,
+    /// On the second button below the balance, "Deposit" by default.
     pub deposit: SharedString,
+    /// On the third button below the balance, "Swap" by default.
     pub swap: SharedString,
+    /// On the last button below the balance, "Buy" by default.
     pub buy: SharedString,
+    /// Read out after an address was copied, and the button's name for that moment, "Copied" by
+    /// default.
     pub copied: SharedString,
+    /// Name of the button that copies an account's address, for screen readers, "Copy address" by
+    /// default.
     pub copy_address: SharedString,
 }
 
@@ -264,27 +285,31 @@ impl WalletCard {
         self
     }
 
+    /// Called when "Send" is pressed. The button is there without it too, but does nothing.
     pub fn on_send(mut self, handler: impl Fn(&mut Window, &mut App) + 'static) -> Self {
         self.on_send = Some(Rc::new(handler));
         self
     }
 
+    /// Called when "Deposit" is pressed. The button is there without it too, but does nothing.
     pub fn on_deposit(mut self, handler: impl Fn(&mut Window, &mut App) + 'static) -> Self {
         self.on_deposit = Some(Rc::new(handler));
         self
     }
 
+    /// Called when "Swap" is pressed. The button is there without it too, but does nothing.
     pub fn on_swap(mut self, handler: impl Fn(&mut Window, &mut App) + 'static) -> Self {
         self.on_swap = Some(Rc::new(handler));
         self
     }
 
+    /// Called when "Buy" is pressed. The button is there without it too, but does nothing.
     pub fn on_buy(mut self, handler: impl Fn(&mut Window, &mut App) + 'static) -> Self {
         self.on_buy = Some(Rc::new(handler));
         self
     }
 
-    /// In place of the one in the [`labels`](Self::labels).
+    /// Shown in the empty search field, in place of the one in the [`labels`](Self::labels).
     pub fn search_placeholder(mut self, placeholder: impl Into<SharedString>) -> Self {
         self.search_placeholder = Some(placeholder.into());
         self
@@ -323,12 +348,13 @@ impl WalletCard {
         self
     }
 
-    /// Called when the bell is pressed.
+    /// Called when the bell is pressed. The bell is there without it too, but does nothing.
     pub fn on_notifications(mut self, handler: impl Fn(&mut Window, &mut App) + 'static) -> Self {
         self.on_notifications = Some(Rc::new(handler));
         self
     }
 
+    /// Replaces the card's texts, which are English by default.
     pub fn labels(mut self, labels: WalletCardLabels) -> Self {
         self.labels = labels;
         self

@@ -16,6 +16,8 @@ pub struct VolumeProfileTooltip {
 }
 
 impl VolumeProfileTooltip {
+    /// Says the prices, the volume, the share and the level. Drawing it panics outside a
+    /// [`VolumeProfile`](super::VolumeProfile).
     #[expect(
         clippy::new_without_default,
         reason = "every component starts with `new`"

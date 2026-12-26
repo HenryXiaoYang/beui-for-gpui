@@ -20,13 +20,18 @@ type OnClick = Rc<dyn Fn(&ClickEvent, &mut Window, &mut App)>;
 /// The fill, border and text color of a [`MessageBubble`].
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum MessageBubbleVariant {
+    /// The primary color, with text in its foreground color.
     Solid,
+    /// The muted color, without a border.
     #[default]
     Soft,
+    /// Looks the same as [`Soft`](Self::Soft).
     Tint,
+    /// The color of the page inside a thin border.
     Outline,
     /// No surface: the text stands on the page, as wide as there is room.
     Ghost,
+    /// Red text on a faint red, for a message that failed.
     Danger,
 }
 
@@ -40,6 +45,9 @@ const RADIUS: f32 = 16.;
 const TIGHT_RADIUS: f32 = 6.;
 
 /// What somebody said, on a surface as wide as its text.
+///
+/// For a row with an avatar, a header or a footer, put it in a `Message` of `beui::message`, which
+/// exports this type again. The bubble is then on the side of who wrote it by itself.
 ///
 /// Give its [`text`] an `id`, or assistive technology won't read it. Its styles apply to that
 /// surface. It is a button with [`on_click`](Self::on_click) and a link
@@ -67,6 +75,8 @@ pub struct MessageBubble {
 }
 
 impl MessageBubble {
+    /// A bubble without content, up to 82% as wide as its parent. `id` is unique among its
+    /// siblings.
     pub fn new(id: impl Into<ElementId>) -> Self {
         Self {
             id: id.into(),
@@ -82,6 +92,7 @@ impl MessageBubble {
         }
     }
 
+    /// The fill, border and text color, [`MessageBubbleVariant::Soft`] by default.
     pub fn variant(mut self, variant: MessageBubbleVariant) -> Self {
         self.variant = variant;
         self
@@ -113,7 +124,8 @@ impl MessageBubble {
         self
     }
 
-    /// Makes it a button.
+    /// Makes it a button, and is called when it is clicked or Enter or Space is pressed. With an
+    /// [`href`](Self::href) it stays a link, which this handles instead of the browser.
     pub fn on_click(
         mut self,
         handler: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
@@ -122,7 +134,8 @@ impl MessageBubble {
         self
     }
 
-    /// Names a button or a link for assistive technology.
+    /// Names a button or a link for assistive technology. Does nothing without
+    /// [`on_click`](Self::on_click) or [`href`](Self::href).
     pub fn aria_label(mut self, label: impl Into<SharedString>) -> Self {
         self.aria_label = Some(label.into());
         self
@@ -286,8 +299,10 @@ impl RenderOnce for MessageBubble {
 /// The gap between the bubbles of a [`MessageBubbleGroup`] or the messages of a group.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum MessageSpacing {
+    /// 6px.
     #[default]
     Compact,
+    /// 12px between bubbles and 16px between messages.
     Default,
 }
 
@@ -308,21 +323,25 @@ pub struct MessageBubbleGroup {
 }
 
 impl MessageBubbleGroup {
+    /// An empty group with 6px between its bubbles.
     pub fn new() -> Self {
         Self::default()
     }
 
-    /// 6px for `Compact`, which it is by default, and 12px for `Default`.
+    /// The space between bubbles: 6px for `Compact`, which it is by default, and 12px for
+    /// `Default`.
     pub fn spacing(mut self, spacing: MessageSpacing) -> Self {
         self.spacing = spacing;
         self
     }
 
+    /// Adds a bubble under the others. After one on the same side its near corner is tight.
     pub fn bubble(mut self, bubble: MessageBubble) -> Self {
         self.bubbles.push(bubble);
         self
     }
 
+    /// Adds many bubbles, each as [`bubble`](Self::bubble) does.
     pub fn bubbles(mut self, bubbles: impl IntoIterator<Item = MessageBubble>) -> Self {
         self.bubbles.extend(bubbles);
         self

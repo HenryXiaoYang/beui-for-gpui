@@ -14,11 +14,16 @@ use unicode_segmentation::UnicodeSegmentation as _;
 /// What a [`StatefulButton`] is doing.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum ButtonState {
+    /// Shows the label, followed by the icon if there is one.
     #[default]
     Idle,
-    /// Also disables the button.
+    /// Shows a spinner before the loading text, and disables the button.
     Loading,
+    /// Shows a check before the success text. The button takes clicks again, and stays like this
+    /// until you set another state.
     Success,
+    /// Shows a cross before the error text. The button takes clicks again, so that the user can
+    /// retry.
     Error,
 }
 
@@ -48,7 +53,7 @@ pub struct StatefulButton {
 }
 
 impl StatefulButton {
-    /// See [`Button::new`].
+    /// An idle button without a label. `id` must be unique among its siblings.
     pub fn new(id: impl Into<ElementId>) -> Self {
         Self {
             button: Button::new(id),
@@ -73,19 +78,19 @@ impl StatefulButton {
         self
     }
 
-    /// "Loading" by default.
+    /// The text while loading, "Loading" by default.
     pub fn loading_text(mut self, text: impl Into<SharedString>) -> Self {
         self.loading_text = text.into();
         self
     }
 
-    /// "Done" by default.
+    /// The text after a success, "Done" by default.
     pub fn success_text(mut self, text: impl Into<SharedString>) -> Self {
         self.success_text = text.into();
         self
     }
 
-    /// "Try again" by default.
+    /// The text after an error, "Try again" by default.
     pub fn error_text(mut self, text: impl Into<SharedString>) -> Self {
         self.error_text = text.into();
         self

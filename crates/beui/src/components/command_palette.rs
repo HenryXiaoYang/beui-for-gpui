@@ -138,19 +138,23 @@ pub struct CommandPalette {
 /// The palette's other texts, for translation.
 #[derive(Clone, Debug, PartialEq)]
 pub struct CommandPaletteLabels {
-    /// Names the scrim for assistive technology.
+    /// Names the scrim for assistive technology. "Close command palette" by default.
     pub close: SharedString,
-    /// Names the dialog.
+    /// Names the dialog. "Command palette" by default.
     pub dialog: SharedString,
-    /// Names the list.
+    /// Names the list. "Commands" by default.
     pub list: SharedString,
-    /// Heading of the commands without a group.
+    /// Heading of the commands without a group. "Results" by default.
     pub results: SharedString,
+    /// Beside the up and down keys at the bottom of the palette, "Navigate" by default.
     pub navigate: SharedString,
+    /// Beside the Enter key at the bottom of the palette, "Select" by default.
     pub select: SharedString,
+    /// Beside the Esc key at the bottom of the palette, "Close" by default.
     pub dismiss: SharedString,
-    /// Heading of the recent commands.
+    /// Heading of the recent commands. "Recent" by default.
     pub recent: SharedString,
+    /// The button at the bottom that forgets the recent commands, "Clear recent" by default.
     pub clear_recent: SharedString,
 }
 
@@ -171,6 +175,8 @@ impl Default for CommandPaletteLabels {
 }
 
 impl CommandPalette {
+    /// Closed and without commands; it opens with ⌘K or Ctrl+K. The recent commands and whether it
+    /// is open are kept under `id`, so it must be unique among its siblings.
     pub fn new(id: impl Into<ElementId>) -> Self {
         Self {
             id: id.into(),
@@ -190,7 +196,7 @@ impl CommandPalette {
         }
     }
 
-    /// One of the [`items`](Self::items).
+    /// Adds one command to search. For a whole list use [`items`](Self::items).
     pub fn item(self, item: CommandItem) -> Self {
         self.items([item])
     }

@@ -30,18 +30,31 @@ pub enum FunnelChartDirection {
 /// The chart's texts, for translation. Names in braces are filled in.
 #[derive(Clone, Debug, PartialEq)]
 pub struct FunnelChartLabels {
-    /// Names the chart unless it has an [`aria_label`](FunnelChart::aria_label).
+    /// Names the chart for screen readers unless it has an [`aria_label`](FunnelChart::aria_label),
+    /// "Conversion funnel" by default.
     pub label: SharedString,
-    /// Follows counts unless the chart has a [`unit`](FunnelChart::unit).
+    /// Follows counts unless the chart has a [`unit`](FunnelChart::unit), "people" by default.
     pub unit: SharedString,
+    /// Shown in place of the plot when there are no stages, "No funnel data" by default.
     pub empty: SharedString,
+    /// Name of the list of stages for screen readers, "Funnel stages" by default.
     pub stages: SharedString,
+    /// In the tooltip of every stage but the first, "{percent} from previous stage" by default.
     pub from_previous: SharedString,
+    /// In the tooltip of a stage with more than the one before it, "{value} gained" by default.
     pub gained: SharedString,
+    /// In the tooltip of a stage with less than the one before it or as much, "{value} dropped" by
+    /// default.
     pub dropped: SharedString,
+    /// Last line of a stage's tooltip, "{percent} of starting total" by default.
     pub of_start: SharedString,
+    /// Read out by screen readers for a stage, "{stage}: {value} {unit}, {percent} of starting
+    /// total" by default.
     pub stage: SharedString,
+    /// First and last count, at the left of the summary. "{first} → {last} {unit}" by default.
     pub range: SharedString,
+    /// Before the conversion from first to last stage, at the right of the summary. "Overall
+    /// conversion" by default.
     pub overall: SharedString,
 }
 
@@ -110,6 +123,7 @@ impl FunnelChart {
         }
     }
 
+    /// Which way it narrows, from top to bottom by default.
     pub fn direction(mut self, direction: FunnelChartDirection) -> Self {
         self.direction = direction;
         self
@@ -121,13 +135,14 @@ impl FunnelChart {
         self
     }
 
-    /// Names the chart for assistive technology.
+    /// Names the chart for screen readers, in place of the one in [`labels`](Self::labels).
     pub fn aria_label(mut self, label: impl Into<SharedString>) -> Self {
         self.label = Some(label.into());
         self
     }
 
-    /// Writes the counts.
+    /// Writes counts in the plot, its tooltips and the summary. With commas and up to two decimals
+    /// by default.
     pub fn format_value<S: Into<SharedString>>(
         mut self,
         format: impl Fn(f64) -> S + 'static,
@@ -136,6 +151,7 @@ impl FunnelChart {
         self
     }
 
+    /// Replaces the chart's own texts, which are in English by default.
     pub fn labels(mut self, labels: FunnelChartLabels) -> Self {
         self.labels = labels;
         self
@@ -217,6 +233,8 @@ pub struct FunnelChartSummary {
 }
 
 impl FunnelChartSummary {
+    /// A line across the chart, or nothing when there are no stages. Panics when it is drawn
+    /// outside a [`FunnelChart`].
     #[expect(
         clippy::new_without_default,
         reason = "every component starts with `new`"

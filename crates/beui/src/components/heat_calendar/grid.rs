@@ -31,6 +31,8 @@ pub struct HeatCalendarGrid {
 }
 
 impl HeatCalendarGrid {
+    /// Only the days and the names of the months: the tooltip is a child of it. Panics when it is
+    /// drawn outside a [`HeatCalendar`](super::HeatCalendar).
     #[expect(
         clippy::new_without_default,
         reason = "every component starts with `new`"

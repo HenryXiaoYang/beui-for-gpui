@@ -25,17 +25,30 @@ use std::rc::Rc;
 /// The chart's texts, for translation. Names in braces are filled in.
 #[derive(Clone, Debug, PartialEq)]
 pub struct TreemapLabels {
-    /// Names the chart unless it has an [`aria_label`](Treemap::aria_label).
+    /// Name of the chart for screen readers without an [`aria_label`](Treemap::aria_label),
+    /// "Treemap" by default.
     pub label: SharedString,
+    /// Name of the table with all values, which only screen readers find, "{label} data" by
+    /// default.
     pub table_caption: SharedString,
+    /// Heading of the names in the table for screen readers, "Item" by default. It is never read
+    /// out, as each row begins with the name itself.
     pub item: SharedString,
+    /// Read out before a value in the table for screen readers, "Value" by default.
     pub value: SharedString,
+    /// Read out before a share in the table for screen readers, "Share of total" by default.
     pub share: SharedString,
+    /// Read out before a description in the table for screen readers, "Details" by default.
     pub details: SharedString,
+    /// Name of the legend for screen readers, "Treemap legend" by default.
     pub legend: SharedString,
+    /// Name of the group of tiles for screen readers, "Treemap tiles" by default.
     pub tiles: SharedString,
+    /// Read out with each tile, "{share}% of total" by default.
     pub of_total: SharedString,
+    /// Shown in place of the tiles when no value is above zero, "No positive values" by default.
     pub no_positive: SharedString,
+    /// Shown in place of the tiles when there is no data, "No treemap data" by default.
     pub empty: SharedString,
 }
 
@@ -99,6 +112,8 @@ pub struct Treemap {
 }
 
 impl Treemap {
+    /// `data` is the outermost nodes, which take the chart's colors in turn. `id` is unique among
+    /// its siblings.
     pub fn new(id: impl Into<ElementId>, data: impl IntoIterator<Item = TreemapNode>) -> Self {
         Self {
             id: id.into(),
@@ -116,7 +131,8 @@ impl Treemap {
         }
     }
 
-    /// Names the chart for assistive technology.
+    /// Names the chart for assistive technology. "Treemap" by default, from the
+    /// [`labels`](Self::labels).
     pub fn aria_label(mut self, label: impl Into<SharedString>) -> Self {
         self.label = Some(label.into());
         self
@@ -146,19 +162,22 @@ impl Treemap {
         self
     }
 
-    /// Makes the inspected tile controlled. `None` is none.
+    /// The id of the tile that is lit up and in the tooltip, for controlled use. `None` is none. It
+    /// only shows while the pointer or the focus is in the chart.
     pub fn active(mut self, id: Option<impl Into<SharedString>>) -> Self {
         self.active = Some(id.map(Into::into));
         self
     }
 
-    /// The tile that is inspected at first.
+    /// The id of the tile that is inspected at first. It hardly shows, as the pointer and the focus
+    /// bring a tile of their own.
     pub fn default_active(mut self, id: impl Into<SharedString>) -> Self {
         self.default_active = Some(id.into());
         self
     }
 
-    /// Called with the id of the tile that is now inspected.
+    /// Called with the id of a tile when the pointer or the focus comes to it, but not when they
+    /// leave.
     pub fn on_active_change(
         mut self,
         handler: impl Fn(Option<&SharedString>, &mut Window, &mut App) + 'static,
@@ -167,6 +186,7 @@ impl Treemap {
         self
     }
 
+    /// Replaces the chart's texts, which are English by default.
     pub fn labels(mut self, labels: TreemapLabels) -> Self {
         self.labels = labels;
         self

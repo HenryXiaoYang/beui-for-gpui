@@ -15,6 +15,8 @@ pub struct TreemapTooltip {
 }
 
 impl TreemapTooltip {
+    /// Says a tile's groups, name, value, share and description. Drawing it panics outside a
+    /// [`Treemap`](super::Treemap).
     #[expect(
         clippy::new_without_default,
         reason = "every component starts with `new`"

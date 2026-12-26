@@ -12,9 +12,10 @@ use gpui::Role;
 /// The edge of the page that a sidebar is on.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum SidebarSide {
+    /// The left edge. The sidebar goes before the page in the provider.
     #[default]
     Left,
-    /// The sidebar goes behind the page in the provider then.
+    /// The right edge. The sidebar goes after the page in the provider.
     Right,
 }
 
@@ -63,20 +64,28 @@ pub struct AnimatedSidebar {
 }
 
 impl AnimatedSidebar {
+    /// A sidebar on the left that folds into a rail of icons. It panics when it is drawn outside an
+    /// [`AnimatedSidebarProvider`](super::AnimatedSidebarProvider).
     pub fn new() -> Self {
         Self::default()
     }
 
+    /// The edge of the page it is on, [`SidebarSide::Left`] by default. The order of the children
+    /// in the provider has to match.
     pub fn side(mut self, side: SidebarSide) -> Self {
         self.side = side;
         self
     }
 
+    /// How it stands out from the page, [`SidebarVariant::Sidebar`] by default. The sheet of a
+    /// narrow window ignores it.
     pub fn variant(mut self, variant: SidebarVariant) -> Self {
         self.variant = variant;
         self
     }
 
+    /// What it does when it isn't open, [`SidebarCollapsible::Icon`] by default. The sheet of a
+    /// narrow window ignores it.
     pub fn collapsible(mut self, collapsible: SidebarCollapsible) -> Self {
         self.collapsible = collapsible;
         self
@@ -89,7 +98,8 @@ impl AnimatedSidebar {
         self
     }
 
-    /// Restyles the panel, which holds the children inside the space the sidebar takes up.
+    /// Restyles the panel, which holds the children inside the space the sidebar takes up. The
+    /// sheet of a narrow window ignores it and has the styles of the sidebar itself.
     pub fn panel_style(
         mut self,
         style: impl FnOnce(StyleRefinement) -> StyleRefinement + 'static,

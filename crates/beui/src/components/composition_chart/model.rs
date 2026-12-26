@@ -6,15 +6,20 @@ use std::collections::HashSet;
 /// One part of the whole.
 #[derive(Clone, Debug, PartialEq)]
 pub struct CompositionSeries {
+    /// Tells the part from the others. Of parts with the same id only the first one shows.
     pub id: SharedString,
     /// Its name in the legend and the tooltip.
     pub name: SharedString,
+    /// Fills its share of the plot, and marks it in the legend and the tooltip.
     pub color: Hsla,
     /// One for each period. A missing, negative or infinite one leaves a gap in the whole chart.
     pub values: Vec<Option<f64>>,
 }
 
 impl CompositionSeries {
+    /// One part of the whole, with one of `values` for each period of the chart in the same order.
+    /// They can be in any unit, since the chart turns them into shares. Values past the last period
+    /// are ignored.
     pub fn new<V: Into<Option<f64>>>(
         id: impl Into<SharedString>,
         name: impl Into<SharedString>,

@@ -10,6 +10,7 @@ impl Default for Transform {
 }
 
 impl Transform {
+    /// Changes nothing.
     pub const IDENTITY: Self = Self([
         [1., 0., 0., 0.],
         [0., 1., 0., 0.],
@@ -17,6 +18,7 @@ impl Transform {
         [0., 0., 0., 1.],
     ]);
 
+    /// Changes nothing until you add functions to it.
     pub fn new() -> Self {
         Self::IDENTITY
     }
@@ -26,6 +28,7 @@ impl Transform {
         Self(matrix)
     }
 
+    /// The row-major 4x4 matrix, in CSS pixels.
     pub fn matrix(&self) -> [[f32; 4]; 4] {
         self.0
     }
@@ -38,20 +41,25 @@ impl Transform {
         }))
     }
 
+    /// Moves it right and down, in pixels.
     pub fn translate(self, x: f32, y: f32) -> Self {
         self.translate_3d(x, y, 0.)
     }
 
+    /// Moves it right, down and towards the viewer, in pixels. `z` shows only after a
+    /// [`perspective`](Self::perspective).
     pub fn translate_3d(self, x: f32, y: f32, z: f32) -> Self {
         let mut m = Self::IDENTITY.0;
         (m[0][3], m[1][3], m[2][3]) = (x, y, z);
         self.then(Self(m))
     }
 
+    /// Makes it `factor` times as large.
     pub fn scale(self, factor: f32) -> Self {
         self.scale_xy(factor, factor)
     }
 
+    /// Makes it `x` times as wide and `y` times as high.
     pub fn scale_xy(self, x: f32, y: f32) -> Self {
         let mut m = Self::IDENTITY.0;
         (m[0][0], m[1][1]) = (x, y);
@@ -66,6 +74,7 @@ impl Transform {
         self.then(Self(m))
     }
 
+    /// Tips it over its horizontal axis, in degrees. The top goes away from the viewer.
     pub fn rotate_x(self, degrees: f32) -> Self {
         let (s, c) = degrees.to_radians().sin_cos();
         let mut m = Self::IDENTITY.0;
@@ -73,6 +82,7 @@ impl Transform {
         self.then(Self(m))
     }
 
+    /// Turns it around its vertical axis, in degrees. The right side goes away from the viewer.
     pub fn rotate_y(self, degrees: f32) -> Self {
         let (s, c) = degrees.to_radians().sin_cos();
         let mut m = Self::IDENTITY.0;
@@ -80,24 +90,28 @@ impl Transform {
         self.then(Self(m))
     }
 
+    /// Slants its vertical lines, in degrees.
     pub fn skew_x(self, degrees: f32) -> Self {
         let mut m = Self::IDENTITY.0;
         m[0][1] = degrees.to_radians().tan();
         self.then(Self(m))
     }
 
+    /// Slants its horizontal lines, in degrees.
     pub fn skew_y(self, degrees: f32) -> Self {
         let mut m = Self::IDENTITY.0;
         m[1][0] = degrees.to_radians().tan();
         self.then(Self(m))
     }
 
+    /// Has what follows look as if seen from `distance` pixels away. Write it first.
     pub fn perspective(self, distance: f32) -> Self {
         let mut m = Self::IDENTITY.0;
         m[3][2] = -1. / distance;
         self.then(Self(m))
     }
 
+    /// Whether it changes nothing.
     pub fn is_identity(&self) -> bool {
         *self == Self::IDENTITY
     }

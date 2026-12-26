@@ -40,6 +40,8 @@ pub struct ColorSelector {
 }
 
 impl ColorSelector {
+    /// A selector without colors and with none picked. The pick is kept under `id`, so it must be
+    /// unique among its siblings.
     pub fn new(id: impl Into<ElementId>) -> Self {
         Self {
             id: id.into(),
@@ -100,11 +102,13 @@ impl ColorSelector {
         self
     }
 
+    /// Adds one color at the end of the row.
     pub fn item(mut self, item: ColorSelectorItem) -> Self {
         self.items.push(item);
         self
     }
 
+    /// Adds colors at the end of the row, after those that are already there.
     pub fn items(mut self, items: impl IntoIterator<Item = ColorSelectorItem>) -> Self {
         self.items.extend(items);
         self

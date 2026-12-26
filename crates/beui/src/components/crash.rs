@@ -33,6 +33,8 @@ pub struct CrashReveal {
 }
 
 impl CrashReveal {
+    /// `round` is the number that `on_start` was called with, and `value` the multiplier it crashes
+    /// at.
     pub const fn new(round: u64, value: f64) -> Self {
         Self { round, value }
     }
@@ -64,6 +66,9 @@ macro_rules! design {
         pub struct $name(Options);
 
         impl $name {
+            /// A game that waits for its first round, up to 448px wide, silent and without an
+            /// automatic cash out. The round and its history are kept under `id`, so it must be
+            /// unique among its siblings.
             pub fn new(id: impl Into<ElementId>) -> Self {
                 Self(Options {
                     id: id.into(),

@@ -108,17 +108,23 @@ pub struct ReactionPicker {
 /// The words of a [`ReactionPicker`].
 #[derive(Clone, Debug, PartialEq)]
 pub struct ReactionPickerLabels {
-    /// The button's name for assistive technology before a pick.
+    /// The button's name for assistive technology before a pick, "Add reaction" by default.
     pub react: SharedString,
-    /// The same after it, where `{reaction}` stands for the picked one.
+    /// The button's name for assistive technology after a pick, "Reacted with {reaction}" by
+    /// default.
     pub reacted: SharedString,
-    /// The tray's name for assistive technology.
+    /// The tray's name for assistive technology, "Reactions" by default.
     pub reactions: SharedString,
-    /// The names of the default reactions.
+    /// Name of the default thumb up, "Like" by default. As the next four, it only counts without
+    /// [`ReactionPicker::reactions`].
     pub like: SharedString,
+    /// Name of the default heart, "Love" by default.
     pub love: SharedString,
+    /// Name of the default laughing face, "Haha" by default.
     pub haha: SharedString,
+    /// Name of the default flame, "Fire" by default.
     pub fire: SharedString,
+    /// Name of the default party popper, "Party" by default.
     pub party: SharedString,
 }
 
@@ -175,6 +181,8 @@ impl ReactionPickerHandle {
 }
 
 impl ReactionPicker {
+    /// `id` is unique among its siblings: the picked reaction is kept under it. It has five
+    /// reactions and a count of 0.
     pub fn new(id: impl Into<ElementId>) -> Self {
         Self {
             id: id.into(),
@@ -190,12 +198,13 @@ impl ReactionPicker {
         }
     }
 
-    /// One of the [`reactions`](Self::reactions).
+    /// Adds one choice. The first one takes the place of the five default ones.
     pub fn reaction(self, reaction: Reaction) -> Self {
         self.reactions([reaction])
     }
 
-    /// The choices, in order. Like, love, haha, fire and party by default. Their ids must differ.
+    /// Adds choices in order, in place of the default like, love, haha, fire and party. Their ids
+    /// must differ.
     pub fn reactions(mut self, reactions: impl IntoIterator<Item = Reaction>) -> Self {
         self.reactions.get_or_insert_default().extend(reactions);
         self
@@ -228,6 +237,8 @@ impl ReactionPicker {
         self
     }
 
+    /// The button's texts and the names of the default reactions in another language. English by
+    /// default.
     pub fn labels(mut self, labels: ReactionPickerLabels) -> Self {
         self.labels = labels;
         self
@@ -239,7 +250,7 @@ impl ReactionPicker {
         self
     }
 
-    /// Lets code work the picker.
+    /// Lets code open the tray and pick, with a handle that you keep.
     pub fn handle(mut self, handle: &ReactionPickerHandle) -> Self {
         self.handle = Some(handle.clone());
         self

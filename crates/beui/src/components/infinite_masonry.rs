@@ -64,7 +64,8 @@ pub struct InfiniteMasonry {
 }
 
 impl InfiniteMasonry {
-    /// `count` items, each drawn by `render_item` from its index.
+    /// `count` items, each drawn by `render_item` from its index. `id` is unique among its
+    /// siblings: the scroll position is kept under it.
     pub fn new(
         id: impl Into<ElementId>,
         count: usize,
@@ -142,13 +143,15 @@ impl InfiniteMasonry {
         self
     }
 
-    /// Why the last page didn't load, in a card at the end. No more are asked for meanwhile.
+    /// Why the last page didn't load, in a card at the end. Nothing more is asked for until this is
+    /// left out again.
     pub fn error(mut self, error: impl IntoElement) -> Self {
         self.error = Some(error.into_any_element());
         self
     }
 
-    /// Adds a button to the [`error`](Self::error) card.
+    /// Adds a button to the [`error`](Self::error) card, and is called when that is pressed. Does
+    /// nothing without an error.
     pub fn on_retry(
         mut self,
         handler: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
@@ -205,12 +208,14 @@ impl InfiniteMasonry {
         self
     }
 
+    /// Names the feed for screen readers, "Infinite masonry feed" by default.
     pub fn aria_label(mut self, label: impl Into<SharedString>) -> Self {
         self.aria_label = label.into();
         self
     }
 
-    /// The default empty message.
+    /// Title and description of the message shown without items, "No items yet" by default. An
+    /// [`empty_state`](Self::empty_state) replaces it.
     pub fn empty_label(
         mut self,
         title: impl Into<SharedString>,
@@ -221,18 +226,19 @@ impl InfiniteMasonry {
         self
     }
 
-    /// The title of the error card.
+    /// The title of the [`error`](Self::error) card, "Couldn't load more" by default.
     pub fn error_label(mut self, label: impl Into<SharedString>) -> Self {
         self.error_label = label.into();
         self
     }
 
+    /// Text of the button that [`on_retry`](Self::on_retry) adds, "Try again" by default.
     pub fn retry_label(mut self, label: impl Into<SharedString>) -> Self {
         self.retry_label = label.into();
         self
     }
 
-    /// What assistive technology hears while more load.
+    /// Read out by screen readers while more items load, "Loading more items" by default.
     pub fn loading_label(mut self, label: impl Into<SharedString>) -> Self {
         self.loading_label = label.into();
         self

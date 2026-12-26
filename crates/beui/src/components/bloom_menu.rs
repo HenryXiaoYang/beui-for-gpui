@@ -58,6 +58,8 @@ pub struct BloomMenu {
 }
 
 impl BloomMenu {
+    /// Has the text "Create" and six sample items until you set [`label`](Self::label) and
+    /// [`items`](Self::items). `id` must be unique among its siblings.
     pub fn new(id: impl Into<ElementId>) -> Self {
         Self {
             id: id.into(),
@@ -77,7 +79,8 @@ impl BloomMenu {
         }
     }
 
-    /// One of the [`items`](Self::items).
+    /// Adds one entry, as [`items`](Self::items) does for several. The first one replaces the
+    /// samples.
     pub fn item(self, item: BloomItem) -> Self {
         self.items([item])
     }

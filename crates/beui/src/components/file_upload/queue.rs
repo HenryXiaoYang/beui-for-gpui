@@ -17,9 +17,12 @@ use std::{path::PathBuf, rc::Rc};
 /// How far along a file is.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum FileUploadStatus {
+    /// Waits for its upload, without a progress bar.
     #[default]
     Queued,
+    /// Shows a spinner and a bar with [`FileUploadItem::progress`].
     Uploading,
+    /// Shows a green check and a full bar.
     Success,
     /// Shows [`FileUploadItem::error`] and a retry button.
     Error,
@@ -28,25 +31,27 @@ pub enum FileUploadStatus {
 /// A file in the queue of a [`FileUpload`].
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct FileUploadItem {
-    /// Tells it from the others in the queue.
+    /// Tells it from the others in the queue, so it must be unique there.
     pub id: SharedString,
     /// Its extension picks the icon and the kind that the row shows.
     pub name: SharedString,
-    /// In bytes.
+    /// File size in bytes, written after the kind as KB, MB and so on.
     pub size: u64,
     /// The MIME type, for the icon and for a name without an extension.
     pub mime: Option<SharedString>,
-    /// From 0 to 100. A file that is uploaded always shows 100.
+    /// How much is uploaded, from 0 to 100. Only shown while uploading: a file that is done always
+    /// shows 100.
     pub progress: f32,
+    /// How far its upload is, [`FileUploadStatus::Queued`] by default.
     pub status: FileUploadStatus,
     /// What went wrong, shown while the status is [`FileUploadStatus::Error`].
     pub error: Option<SharedString>,
-    /// Where the file is, if the user chose it here.
+    /// Where the file is on this computer, set only for one that the user chose here.
     pub path: Option<PathBuf>,
 }
 
 impl FileUploadItem {
-    /// A file that waits for its upload.
+    /// A file that waits for its upload. `id` is unique in the queue, and `size` is in bytes.
     pub fn new(id: impl Into<SharedString>, name: impl Into<SharedString>, size: u64) -> Self {
         Self {
             id: id.into(),
@@ -62,12 +67,14 @@ impl FileUploadItem {
         self
     }
 
-    /// From 0 to 100.
+    /// How much is uploaded, from 0 to 100. Only shown while the status is
+    /// [`FileUploadStatus::Uploading`].
     pub fn progress(mut self, progress: f32) -> Self {
         self.progress = progress;
         self
     }
 
+    /// How far its upload is, [`FileUploadStatus::Queued`] by default.
     pub fn status(mut self, status: FileUploadStatus) -> Self {
         self.status = status;
         self
@@ -166,19 +173,29 @@ pub enum FileUploadVariant {
 /// What a [`FileUpload`] says, for translation. `{name}` stands for the name of a file.
 #[derive(Clone, Debug, PartialEq)]
 pub struct FileUploadLabels {
+    /// Heading of the dropzone, "Drop files here" by default.
     pub title: SharedString,
+    /// Line under the heading of the dropzone, "Add files to the upload queue" by default.
     pub description: SharedString,
+    /// Text of the pill in the dropzone that looks like a button, "Browse" by default.
     pub browse: SharedString,
-    /// Shown when the queue is full.
+    /// Heading of the dropzone while the queue is full, "Upload limit reached" by default.
     pub limit_title: SharedString,
-    /// The same, with `{count}` and `{max}`.
+    /// Line under the heading while the queue is full, "{count} of {max} files added" by default.
     pub limit_description: SharedString,
+    /// Name of a waiting file's status icon for screen readers, "Queued" by default.
     pub queued: SharedString,
+    /// Name of the spinner for screen readers while a file uploads, "Uploading" by default.
     pub uploading: SharedString,
+    /// Name of an uploaded file's check for screen readers, "Uploaded" by default.
     pub success: SharedString,
+    /// Name of a failed file's status icon for screen readers, "Failed" by default.
     pub error: SharedString,
+    /// Tooltip and name of the retry button, "Retry {name}" by default.
     pub retry: SharedString,
+    /// Tooltip and name of the remove button, "Remove {name}" by default.
     pub remove: SharedString,
+    /// Name of a file's progress bar for screen readers, "{name} upload progress" by default.
     pub progress: SharedString,
 }
 
@@ -257,6 +274,8 @@ pub struct FileUpload {
 }
 
 impl FileUpload {
+    /// `id` is unique among its siblings: the queue is kept under it, unless [`value`](Self::value)
+    /// is given.
     pub fn new(id: impl Into<ElementId>) -> Self {
         Self {
             id: id.into(),
@@ -280,13 +299,14 @@ impl FileUpload {
         }
     }
 
-    /// The queue, for an app that keeps it. Needed to show progress. The ids must differ.
+    /// Makes the queue controlled: it shows these, whose ids must differ. Needed to show progress,
+    /// which the app reports by changing the items.
     pub fn value(mut self, items: impl IntoIterator<Item = FileUploadItem>) -> Self {
         self.value = Some(items.into_iter().collect());
         self
     }
 
-    /// The queue at first, when it is kept here.
+    /// The files in the queue at first, when no [`value`](Self::value) is given.
     pub fn default_value(mut self, items: impl IntoIterator<Item = FileUploadItem>) -> Self {
         self.default_value = items.into_iter().collect();
         self
@@ -332,7 +352,8 @@ impl FileUpload {
         self
     }
 
-    /// Called with a file when its retry button is pressed, reset to uploading.
+    /// Called with a file when its retry button is pressed, reset to uploading. Failed files have
+    /// that button also without this.
     pub fn on_retry(
         mut self,
         handler: impl Fn(&FileUploadItem, &mut Window, &mut App) + 'static,
@@ -366,6 +387,7 @@ impl FileUpload {
         self
     }
 
+    /// How the dropzone is laid out, [`FileUploadVariant::Default`] by default.
     pub fn variant(mut self, variant: FileUploadVariant) -> Self {
         self.variant = variant;
         self
@@ -377,19 +399,21 @@ impl FileUpload {
         self
     }
 
-    /// The line under the heading.
+    /// The line under the heading, in place of the one in [`labels`](Self::labels).
     pub fn description(mut self, description: impl Into<SharedString>) -> Self {
         self.description = Some(description.into());
         self
     }
 
-    /// The text of the pill that looks like a button.
+    /// The text of the pill that looks like a button, in place of the one in
+    /// [`labels`](Self::labels).
     pub fn browse_label(mut self, label: impl Into<SharedString>) -> Self {
         self.browse_label = Some(label.into());
         self
     }
 
-    /// Replaces all texts.
+    /// Replaces all texts. [`title`](Self::title), [`description`](Self::description) and
+    /// [`browse_label`](Self::browse_label) win over the ones in here.
     pub fn labels(mut self, labels: FileUploadLabels) -> Self {
         self.labels = labels;
         self

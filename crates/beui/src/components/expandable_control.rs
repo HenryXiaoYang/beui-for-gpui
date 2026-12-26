@@ -70,6 +70,7 @@ macro_rules! expansion {
                 self
             }
 
+            /// Fades it, and takes no presses and no focus from Tab. It stays expanded if it was.
             pub fn disabled(mut self, disabled: bool) -> Self {
                 self.disabled = disabled;
                 self
@@ -120,6 +121,8 @@ pub struct ExpandableButton {
 }
 
 impl ExpandableButton {
+    /// `id` is unique among its siblings: whether the button is expanded is kept under it. Add an
+    /// [`icon`](Self::icon) and a [`label`](Self::label).
     pub fn new(id: impl Into<ElementId>) -> Self {
         Self {
             id: id.into(),
@@ -134,31 +137,33 @@ impl ExpandableButton {
         }
     }
 
-    /// Always shown.
+    /// The icon in the round button, which shows whether it is expanded or not.
     pub fn icon(mut self, icon: impl IntoElement) -> Self {
         self.icon = Some(icon.into_any_element());
         self
     }
 
-    /// Shown while expanded. Also names the button for assistive technology.
+    /// Text shown while expanded, which always names the button for screen readers.
     pub fn label(mut self, label: impl Into<SharedString>) -> Self {
         let label = label.into();
         self.aria_label.get_or_insert_with(|| label.clone());
         self.content(text(label).nowrap())
     }
 
-    /// Any content in place of a [`label`](Self::label). Give it an
+    /// Any content in place of a [`label`](Self::label), shown while expanded. Give the button an
     /// [`aria_label`](Self::aria_label) too.
     pub fn content(mut self, content: impl IntoElement) -> Self {
         self.content = Some(content.into_any_element());
         self
     }
 
+    /// Names the button for screen readers, in place of its [`label`](Self::label).
     pub fn aria_label(mut self, label: impl Into<SharedString>) -> Self {
         self.aria_label = Some(label.into());
         self
     }
 
+    /// Uses this handle instead of one of its own, to focus the button from code.
     pub fn track_focus(mut self, focus: &FocusHandle) -> Self {
         self.focus = Some(focus.clone());
         self
@@ -312,6 +317,8 @@ pub struct ExpandableChip {
 }
 
 impl ExpandableChip {
+    /// `id` is unique among its siblings: whether the chip is expanded is kept under it. Add a
+    /// [`label`](Self::label) and an [`action`](Self::action).
     pub fn new(id: impl Into<ElementId>) -> Self {
         Self {
             id: id.into(),
@@ -327,26 +334,29 @@ impl ExpandableChip {
         }
     }
 
-    /// Always shown. Also names the chip for assistive technology.
+    /// The chip's text, which always shows and names it for screen readers.
     pub fn label(mut self, label: impl Into<SharedString>) -> Self {
         let label = label.into();
         self.aria_label = Some(label.clone());
         self.content(text(label).nowrap())
     }
 
-    /// Any content in place of a [`label`](Self::label).
+    /// Any content in place of the text. Only [`label`](Self::label) names the chip for screen
+    /// readers, so call that first.
     pub fn content(mut self, content: impl IntoElement) -> Self {
         self.label = Some(content.into_any_element());
         self
     }
 
-    /// The button shown while expanded, and its name for assistive technology.
+    /// Icon of the button shown while expanded, and its name for screen readers. Without it that
+    /// button is empty.
     pub fn action(mut self, icon: impl IntoElement, label: impl Into<SharedString>) -> Self {
         self.icon = Some(icon.into_any_element());
         self.action_label = label.into();
         self
     }
 
+    /// Called when the button beside the label is pressed, before the chip collapses.
     pub fn on_action(mut self, handler: impl Fn(&mut Window, &mut App) + 'static) -> Self {
         self.on_action = Some(Rc::new(handler));
         self

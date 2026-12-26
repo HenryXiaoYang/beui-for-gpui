@@ -29,15 +29,21 @@ const MONTH_ROW: f32 = 12.;
 /// The chart's texts, for translation. Names in braces are filled in.
 #[derive(Clone, Debug, PartialEq)]
 pub struct HeatCalendarLabels {
-    /// Follows every count unless there is a [`unit`](HeatCalendar::unit).
+    /// Follows every count unless there is a [`unit`](HeatCalendar::unit), "commits" by default.
     pub unit: SharedString,
-    /// What a screen reader says of a day.
+    /// Read out by screen readers for a day, "{count} {unit} on {date}" by default.
     pub cell: SharedString,
+    /// First and last date, in the legend and in the tooltip of a range. "{start} – {end}" by
+    /// default.
     pub range: SharedString,
+    /// Length of a range in its tooltip, "{days} days" by default.
     pub days: SharedString,
+    /// Before the faintest color in the legend, "less" by default.
     pub less: SharedString,
+    /// After the strongest color in the legend, "more" by default.
     pub more: SharedString,
-    /// What a screen reader says of a step in the legend.
+    /// Read out by screen readers for a color in the legend, "Show activity level {level}" by
+    /// default. `{level}` goes from 0 to 4.
     pub level: SharedString,
 }
 
@@ -157,13 +163,14 @@ impl HeatCalendar {
         self
     }
 
-    /// Makes the selection controlled. `None` is none.
+    /// Makes the selection controlled: this day or range, or `None` for none. One with a day
+    /// outside the calendar doesn't show.
     pub fn selection(mut self, selection: Option<HeatCalendarSelection>) -> Self {
         self.selection = Some(selection);
         self
     }
 
-    /// What is selected at first.
+    /// What is selected at first. One with a day outside the calendar is dropped.
     pub fn default_selection(mut self, selection: HeatCalendarSelection) -> Self {
         self.default_selection = Some(selection);
         self
@@ -187,7 +194,8 @@ impl HeatCalendar {
         self
     }
 
-    /// Its other texts, for translation.
+    /// Replaces the chart's own texts, which are in English by default. Dates come from
+    /// [`format_date`](Self::format_date).
     pub fn labels(mut self, labels: HeatCalendarLabels) -> Self {
         self.labels = labels;
         self

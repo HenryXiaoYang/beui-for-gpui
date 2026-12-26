@@ -9,6 +9,8 @@ use std::rc::Rc;
 /// Whether the pointer is over an element and holding it down.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Pointer {
+    /// The pointer is over the element. Stays `true` while the element is held and the pointer
+    /// leaves it.
     pub hovered: bool,
     /// Down since it was pressed on this element, wherever it is now, or Enter is held on it:
     /// `motion`'s `whileTap`.
@@ -38,6 +40,7 @@ pub fn pointer(id: impl Into<ElementId>, window: &mut Window, cx: &mut App) -> P
     PointerTracker { now, by_key, state }
 }
 
+/// The [`Pointer`] of one element, from [`pointer()`]. Read `.hovered` and `.pressed` right from it.
 pub struct PointerTracker {
     now: Pointer,
     by_key: bool,
@@ -59,6 +62,7 @@ impl PointerTracker {
         self.by_key && self.now.pressed
     }
 
+    /// Adds the listeners that keep it up to date. Pass the element whose pointer it is.
     pub fn track(&self, element: Stateful<Div>) -> Stateful<Div> {
         let change = |change: fn(&mut Pointer, bool)| {
             let state = self.state.clone();
@@ -129,6 +133,7 @@ pub fn bounds_tracker(
     BoundsTracker(state)
 }
 
+/// Knows where an element is, from [`bounds_tracker`].
 #[derive(Clone)]
 pub struct BoundsTracker(Entity<Option<Bounds<Pixels>>>);
 
@@ -182,6 +187,7 @@ pub fn in_view(id: impl Into<ElementId>, amount: f32, window: &mut Window, cx: &
     }
 }
 
+/// Knows whether an element has been scrolled into view, from [`in_view`].
 pub struct InView {
     seen: Entity<bool>,
     amount: f32,
@@ -202,6 +208,7 @@ impl InView {
         self
     }
 
+    /// Whether enough of it is visible, or was before. `false` in its first frame.
     pub fn seen(&self, cx: &App) -> bool {
         *self.seen.read(cx)
     }
@@ -229,6 +236,7 @@ impl InView {
 /// A step of a drag that started on an element, whose pointer may now be anywhere.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct DragEvent {
+    /// Whether the drag starts, goes on or ends here.
     pub phase: DragPhase,
     /// Where the pointer is, in window coordinates.
     pub position: Point<Pixels>,
@@ -238,10 +246,12 @@ pub struct DragEvent {
     pub velocity: Point<Pixels>,
 }
 
+/// Where in a drag a [`DragEvent`] is.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum DragPhase {
     /// The press itself, before any movement.
     Start,
+    /// The pointer has moved.
     Move,
     /// The button came up, wherever that was.
     End,

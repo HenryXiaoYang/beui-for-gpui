@@ -15,8 +15,12 @@ use std::sync::OnceLock;
 /// the variants with one shape in the middle draw it in a square.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ShaderFit {
+    /// The box keeps its [`world_size`](ShaderBackground::world_size), however large the element
+    /// is.
     None,
+    /// The box is as large as it can be without reaching past the element.
     Contain,
+    /// The box is just large enough to leave none of the element out.
     Cover,
 }
 
@@ -90,6 +94,8 @@ pub struct Shader {
 }
 
 impl ShaderBackground {
+    /// `shader` is one of the variants with its settings, such as `Warp::new()`, or
+    /// `Warp::new().swirl(0.2)`. `id` is unique among its siblings.
     pub fn new(id: impl Into<ElementId>, shader: impl Into<Shader>) -> Self {
         let shader = shader.into();
         Self {
@@ -116,12 +122,14 @@ impl ShaderBackground {
         self
     }
 
+    /// How the shader's box fits the element. Every variant has its own default:
+    /// [`ShaderFit::None`] for patterns without an end, and [`ShaderFit::Contain`] for the others.
     pub fn fit(mut self, fit: ShaderFit) -> Self {
         self.sizing.fit = fit;
         self
     }
 
-    /// Zooms the picture.
+    /// Zooms the picture: 2 makes it twice as large. Every variant has its own default.
     pub fn scale(mut self, scale: f32) -> Self {
         self.sizing.scale = scale;
         self

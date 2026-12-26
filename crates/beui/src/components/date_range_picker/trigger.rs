@@ -22,6 +22,9 @@ pub struct DateRangePickerTrigger {
 }
 
 impl DateRangePickerTrigger {
+    /// `picker` is what the closure of
+    /// [`DateRangePicker::trigger`](super::DateRangePicker::trigger) is given. The button is 40px
+    /// high and as wide as its text.
     pub fn new(picker: &DateRangePickerHandle) -> Self {
         Self {
             picker: picker.clone(),

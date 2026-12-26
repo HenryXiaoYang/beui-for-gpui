@@ -32,6 +32,8 @@ macro_rules! page {
         }
 
         impl $name {
+            /// Says 404 over two buttons, as wide as its parent and at least 420px high. `id` is
+            /// unique among its siblings.
             pub fn new(id: impl Into<ElementId>) -> Self {
                 Self {
                     page: crate::components::not_found::page::Page::new(id.into()),
@@ -51,7 +53,8 @@ macro_rules! page {
                 self
             }
 
-            /// The line under the heading.
+            /// The line under the heading. "The page you are looking for moved, vanished, or never
+            /// existed." by default.
             pub fn description(mut self, description: impl Into<SharedString>) -> Self {
                 self.page.description = description.into();
                 self
@@ -69,7 +72,8 @@ macro_rules! page {
                 self
             }
 
-            /// What the first button does.
+            /// Called when the first button is clicked or Enter is pressed on it. Without this the
+            /// button is there but does nothing.
             pub fn on_home(
                 mut self,
                 handler: impl Fn(&gpui::ClickEvent, &mut Window, &mut App) + 'static,
@@ -78,7 +82,8 @@ macro_rules! page {
                 self
             }
 
-            /// What the second button does.
+            /// Called when the second button is clicked or Enter is pressed on it. Without this the
+            /// button is there but does nothing.
             pub fn on_browse(
                 mut self,
                 handler: impl Fn(&gpui::ClickEvent, &mut Window, &mut App) + 'static,

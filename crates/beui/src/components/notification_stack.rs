@@ -96,14 +96,18 @@ impl NotificationStackItem {
 /// What a [`NotificationStack`] says, for translation.
 #[derive(Clone, Debug, PartialEq)]
 pub struct NotificationStackLabels {
-    /// The text under the stack, and under the list.
+    /// The text under the cards while they lie on one another, after their count. "Notifications"
+    /// by default.
     pub collapsed: SharedString,
+    /// The text under the cards while they are a list. "View all" by default.
     pub expanded: SharedString,
-    /// Shown when there are no notifications.
+    /// Shown in place of the cards when there are no notifications. "All caught up" by default.
     pub empty: SharedString,
-    /// Names the stack for assistive technology, with `{count}`.
+    /// Names the stack for assistive technology. `{count}` is how many notifications there are.
+    /// "Notifications: {count}. Expand notifications." by default.
     pub collapsed_aria: SharedString,
-    /// The same for the list, also with `{label}` for the text under it.
+    /// Names the list for assistive technology, with `{count}` and with the text under it for
+    /// `{label}`. "Notifications: {count}. {label}." by default.
     pub expanded_aria: SharedString,
 }
 

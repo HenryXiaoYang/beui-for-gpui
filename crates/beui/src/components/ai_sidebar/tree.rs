@@ -9,9 +9,14 @@ pub(super) type Items = Rc<[SidebarResource]>;
 /// What a resource is, which decides its icon. Folders and projects can hold others.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum SidebarResourceKind {
+    /// Opens and closes, and shows a folder.
     Folder,
+    /// Works and looks like a folder. [`AiSidebar::icon`](super::AiSidebar::icon) can tell them
+    /// apart.
     Project,
+    /// Can be selected, and shows a page of text.
     File,
+    /// Can be selected, and shows a bookmark.
     Bookmark,
 }
 
@@ -20,14 +25,18 @@ pub enum SidebarResourceKind {
 pub struct SidebarResource {
     /// Tells it from all others, wherever they are.
     pub id: SharedString,
+    /// Its name in the row, which the user can change.
     pub label: SharedString,
+    /// What it is: its icon, and whether it opens or is selected when pressed.
     pub kind: SidebarResourceKind,
+    /// What is inside it, in order. They only show in a folder or project that is open.
     pub children: Vec<SidebarResource>,
-    /// Dims it. It then can't be selected, renamed, moved or dropped into.
+    /// Dims it. It then can't be opened, selected, renamed, moved or dropped into.
     pub disabled: bool,
 }
 
 impl SidebarResource {
+    /// `id` must be unique in the whole tree, at every depth.
     pub fn new(
         id: impl Into<SharedString>,
         label: impl Into<SharedString>,
@@ -42,23 +51,27 @@ impl SidebarResource {
         }
     }
 
+    /// A folder, which opens and closes and can hold others. `id` must be unique in the whole tree.
     pub fn folder(id: impl Into<SharedString>, label: impl Into<SharedString>) -> Self {
         Self::new(id, label, SidebarResourceKind::Folder)
     }
 
+    /// A project, which works and looks like a folder. `id` must be unique in the whole tree.
     pub fn project(id: impl Into<SharedString>, label: impl Into<SharedString>) -> Self {
         Self::new(id, label, SidebarResourceKind::Project)
     }
 
+    /// A file, which is selected when pressed. `id` must be unique in the whole tree.
     pub fn file(id: impl Into<SharedString>, label: impl Into<SharedString>) -> Self {
         Self::new(id, label, SidebarResourceKind::File)
     }
 
+    /// A bookmark, which is selected when pressed. `id` must be unique in the whole tree.
     pub fn bookmark(id: impl Into<SharedString>, label: impl Into<SharedString>) -> Self {
         Self::new(id, label, SidebarResourceKind::Bookmark)
     }
 
-    /// One of the [`children`](Self::children).
+    /// Puts one more inside it, as [`children`](Self::children) does for several.
     pub fn child(self, child: SidebarResource) -> Self {
         self.children([child])
     }
@@ -69,6 +82,7 @@ impl SidebarResource {
         self
     }
 
+    /// Dims it, and stops it from being opened, selected, renamed, moved or dropped into.
     pub fn disabled(mut self, disabled: bool) -> Self {
         self.disabled = disabled;
         self
@@ -87,8 +101,11 @@ impl SidebarResource {
 /// Where a resource goes, from the one it is dropped on.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum SidebarDropPosition {
+    /// Just above it, in the same list.
     Before,
+    /// Into it, after everything in there. Only for folders and projects that aren't disabled.
     Inside,
+    /// Just below it, in the same list.
     After,
 }
 
@@ -99,6 +116,7 @@ pub struct SidebarResourceMove {
     pub item_id: SharedString,
     /// The one it goes next to or into. `None` for the end of the list.
     pub target_id: Option<SharedString>,
+    /// Where it goes from the target. Always [`SidebarDropPosition::After`] when there is none.
     pub position: SidebarDropPosition,
 }
 

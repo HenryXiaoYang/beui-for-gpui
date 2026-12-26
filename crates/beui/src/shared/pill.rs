@@ -69,11 +69,13 @@ macro_rules! pill_button {
                 self
             }
 
+            /// Dims it and takes it out of the Tab order. It can't be pressed.
             pub fn disabled(mut self, disabled: bool) -> Self {
                 self.pill.disabled = disabled;
                 self
             }
 
+            /// Lets the app focus it, with a handle of the app's own.
             pub fn track_focus(mut self, focus: &gpui::FocusHandle) -> Self {
                 self.pill.focus = Some(focus.clone());
                 self

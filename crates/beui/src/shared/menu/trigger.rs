@@ -12,6 +12,7 @@ use gpui::{Div, FocusHandle, Role, Stateful, accesskit::HasPopup};
 pub struct MenuTrigger {
     /// Whether the menu is open, to style the element by.
     pub open: bool,
+    /// The handle the opening element has to track, or the focus is lost when the menu closes.
     pub focus_handle: FocusHandle,
 }
 

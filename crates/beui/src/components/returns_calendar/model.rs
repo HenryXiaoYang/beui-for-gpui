@@ -5,7 +5,7 @@
 pub struct ReturnsCalendarCell {
     /// The row, 0 for the first year.
     pub year: usize,
-    /// From 0 to 11, or [`TOTAL`](Self::TOTAL).
+    /// The column: 0 for January to 11 for December, or [`TOTAL`](Self::TOTAL).
     pub month: usize,
 }
 
@@ -13,10 +13,13 @@ impl ReturnsCalendarCell {
     /// The column of a year's total, in place of a month.
     pub const TOTAL: usize = 12;
 
+    /// `year` is the row, 0 for the first one, and not a year such as 2026. `month` is 0 for
+    /// January to 11 for December.
     pub const fn new(year: usize, month: usize) -> Self {
         Self { year, month }
     }
 
+    /// The total of the year in this row, 0 for the first one.
     pub const fn total(year: usize) -> Self {
         Self::new(year, Self::TOTAL)
     }
@@ -46,10 +49,13 @@ pub struct ReturnsCalendarSelection {
 }
 
 impl ReturnsCalendarSelection {
+    /// Selects one cell, as the first click does. [`end`](Self::end) makes it a range.
     pub const fn new(start: ReturnsCalendarCell) -> Self {
         Self { start, end: None }
     }
 
+    /// Makes it the range from the start to this cell, which may come before it. Both have to be
+    /// months or both totals, or nothing is selected.
     pub const fn end(mut self, end: ReturnsCalendarCell) -> Self {
         self.end = Some(end);
         self

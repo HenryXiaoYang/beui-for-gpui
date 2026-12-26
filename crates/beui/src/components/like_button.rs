@@ -37,6 +37,7 @@ pub struct LikeButton {
 }
 
 impl LikeButton {
+    /// `id` is unique among its siblings: whether it is liked is kept under it.
     pub fn new(id: impl Into<ElementId>) -> Self {
         Self {
             id: id.into(),
@@ -85,6 +86,7 @@ impl LikeButton {
         self
     }
 
+    /// Fades it, and takes no presses and no focus from Tab.
     pub fn disabled(mut self, disabled: bool) -> Self {
         self.disabled = disabled;
         self
@@ -96,6 +98,7 @@ impl LikeButton {
         self
     }
 
+    /// Uses this handle instead of one of its own, to focus the button from code.
     pub fn track_focus(mut self, focus: &FocusHandle) -> Self {
         self.focus = Some(focus.clone());
         self

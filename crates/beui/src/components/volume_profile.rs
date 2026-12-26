@@ -24,26 +24,52 @@ use std::{cell::Cell, rc::Rc};
 /// The chart's texts, for translation. Names in braces are filled in.
 #[derive(Clone, Debug, PartialEq)]
 pub struct VolumeProfileLabels {
-    /// Names the chart when it has no [`aria_label`](VolumeProfile::aria_label).
+    /// Name of the chart for screen readers without an [`aria_label`](VolumeProfile::aria_label),
+    /// "Volume profile" by default.
     pub label: SharedString,
-    /// Said after volumes when there is no [`unit`](VolumeProfile::unit).
+    /// Said after volumes when there is no [`unit`](VolumeProfile::unit), "units" by default.
     pub unit: SharedString,
+    /// Shown in place of the bars when there is no data, "No volume data" by default.
     pub empty: SharedString,
+    /// Name of the bars for screen readers, "{label}: inspect price level" by default.
     pub inspect: SharedString,
+    /// Name of the table with all values, which only screen readers find, "{label} data" by
+    /// default.
     pub caption: SharedString,
+    /// Heading of the prices in the table for screen readers, "Price range" by default. It is never
+    /// read out, as each row begins with the prices themselves.
     pub price_range: SharedString,
+    /// Read out before a volume in the table for screen readers, "Volume ({unit})" by default.
     pub volume: SharedString,
+    /// Read out before a share in the table for screen readers, "Share" by default.
     pub share: SharedString,
+    /// Read out in the table for screen readers before where a range is, such as "Inside value
+    /// area". "Level" by default.
     pub level: SharedString,
+    /// How a range of prices is read out, "{low} to {high}" by default.
     pub range: SharedString,
+    /// How a volume is read out, and written as the total in the summary, "{volume} {unit}" by
+    /// default.
     pub amount: SharedString,
+    /// Read out with the inspected bar, "{share} of total volume" by default. The share has its
+    /// percent sign.
     pub share_of_total: SharedString,
+    /// Name of the price with the most volume, in the tooltip and the summary, "Point of control"
+    /// by default.
     pub poc: SharedString,
+    /// On the line through the point of control, "POC" by default.
     pub poc_badge: SharedString,
+    /// In the tooltip of a range in the value area, "Inside value area" by default.
     pub inside: SharedString,
+    /// Read out in the table for screen readers for a range that isn't in the value area, "Outside
+    /// value area" by default.
     pub outside: SharedString,
+    /// Above the total in the summary, "Total volume" by default.
     pub total_volume: SharedString,
+    /// Above the value area in the summary, "Value area · {target}% target" by default.
     pub value_area: SharedString,
+    /// Below the value area in the summary, "{share} of volume" by default. The share has its
+    /// percent sign.
     pub share_of_volume: SharedString,
 }
 
@@ -130,13 +156,14 @@ impl VolumeProfile {
         }
     }
 
-    /// Names the chart for assistive technology.
+    /// Names the chart for assistive technology. "Volume profile" by default, from the
+    /// [`labels`](Self::labels).
     pub fn aria_label(mut self, label: impl Into<SharedString>) -> Self {
         self.label = Some(label.into());
         self
     }
 
-    /// Said after volumes, such as "BTC".
+    /// Said after volumes, such as "BTC". "units" by default, from the [`labels`](Self::labels).
     pub fn unit(mut self, unit: impl Into<SharedString>) -> Self {
         self.unit = Some(unit.into());
         self
@@ -179,19 +206,21 @@ impl VolumeProfile {
         self
     }
 
-    /// Makes the inspected range controlled.
+    /// The id of the range that is lit up and in the tooltip, for controlled use. `None` is none.
+    /// It only shows while the pointer or the focus is on the bars.
     pub fn active(mut self, id: Option<impl Into<SharedString>>) -> Self {
         self.active = Some(id.map(Into::into));
         self
     }
 
-    /// The range that is inspected at first.
+    /// The id of the range where the keyboard starts. It only shows once the bars have the focus.
     pub fn default_active(mut self, id: impl Into<SharedString>) -> Self {
         self.default_active = Some(id.into());
         self
     }
 
-    /// Called with the id of the range that is now inspected.
+    /// Called with the id of a range when the pointer or a key comes to it, but not when the
+    /// pointer leaves.
     pub fn on_active_change(
         mut self,
         handler: impl Fn(Option<&SharedString>, &mut Window, &mut App) + 'static,
@@ -200,6 +229,7 @@ impl VolumeProfile {
         self
     }
 
+    /// Replaces the chart's texts, which are English by default.
     pub fn labels(mut self, labels: VolumeProfileLabels) -> Self {
         self.labels = labels;
         self

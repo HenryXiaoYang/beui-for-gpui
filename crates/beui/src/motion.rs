@@ -13,21 +13,28 @@ use std::f32::consts::PI;
 pub struct Ease(pub f32, pub f32, pub f32, pub f32);
 
 impl Ease {
+    /// Moves at the same speed all the way.
     pub const LINEAR: Self = Self(0., 0., 1., 1.);
-    /// beUI's own curves, from its `lib/ease.ts`.
+    /// beUI's curve for most things that arrive: fast at first, then slowly to rest.
     pub const OUT: Self = Self(0.16, 1., 0.3, 1.);
     /// Accelerates, for things that fall.
     pub const IN: Self = Self(0.55, 0., 1., 0.45);
+    /// beUI's curve for what starts and ends slowly.
     pub const IN_OUT: Self = Self(0.77, 0., 0.175, 1.);
+    /// beUI's curve for sheets that slide in from an edge.
     pub const DRAWER: Self = Self(0.32, 0.72, 0., 1.);
-    /// The curves CSS and the `motion` package call `ease-in`, `ease-out` and `ease-in-out`.
+    /// CSS `ease`.
     pub const CSS_EASE: Self = Self(0.25, 0.1, 0.25, 1.);
+    /// CSS `ease-in`.
     pub const CSS_IN: Self = Self(0.42, 0., 1., 1.);
+    /// CSS `ease-out`. Gentler than [`OUT`](Self::OUT).
     pub const CSS_OUT: Self = Self(0., 0., 0.58, 1.);
+    /// CSS `ease-in-out`.
     pub const CSS_IN_OUT: Self = Self(0.42, 0., 0.58, 1.);
     /// What Tailwind's `transition-*` classes use.
     pub const TAILWIND: Self = Self(0.4, 0., 0.2, 1.);
 
+    /// How far the movement is after `x` of its time, both from 0 to 1.
     pub fn at(self, x: f32) -> f32 {
         // As often as `motion` does, whose rounding shows in numbers that count up.
         self.solve(x, 11)
@@ -67,18 +74,28 @@ impl Ease {
 /// How a value travels to a new target.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Transition {
+    /// Physics: how long it takes depends on the way. Make one with [`Transition::spring`],
+    /// [`spring_visual`](Transition::spring_visual) or [`spring_for`](Transition::spring_for).
     Spring {
+        /// How hard it pulls towards the target.
         stiffness: f32,
+        /// How soon it stops swinging.
         damping: f32,
+        /// How heavy the thing it moves is.
         mass: f32,
+        /// Seconds before it sets off.
         delay: f32,
         /// When the spring stops even if it is still moving. Only springs made by time have one,
         /// and `motion` lets those ignore the speed of what they interrupt.
         cutoff: Option<f32>,
     },
+    /// A curve over a fixed time. Make one with [`Transition::tween`] or [`Transition::css`].
     Tween {
+        /// In seconds.
         duration: f32,
+        /// Its speed along the way.
         ease: Ease,
+        /// Seconds before it sets off.
         delay: f32,
         /// Whether it is a CSS transition, which takes less time when it is reversed halfway.
         css: bool,
@@ -228,6 +245,7 @@ impl Transition {
         }
     }
 
+    /// The same, setting off `seconds` after the target has changed. For staggered lists.
     pub const fn delay(self, seconds: f32) -> Self {
         match self {
             Self::Spring {
@@ -749,6 +767,7 @@ struct Run {
 }
 
 impl MotionValue {
+    /// At rest at `value`. `now` is [`now(cx)`](now).
     pub fn new(value: f32, now: f64) -> Self {
         Self {
             value,
@@ -759,6 +778,7 @@ impl MotionValue {
         }
     }
 
+    /// Where it was at the last [`step`](Self::step), [`set`](Self::set) or [`jump`](Self::jump).
     pub fn get(&self) -> f32 {
         self.value
     }
@@ -838,6 +858,7 @@ impl MotionValue {
         self
     }
 
+    /// Whether an animation is running. Ask for the next frame while it is.
     pub fn is_moving(&self) -> bool {
         self.run.is_some()
     }
@@ -1005,7 +1026,9 @@ pub fn presence(
 /// One item of a list whose items animate in and out.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Present<K> {
+    /// The key that was passed in.
     pub key: K,
+    /// How far in it is, and whether it is leaving.
     pub presence: Presence,
     /// It was there on the first render, so `AnimatePresence initial={false}` would not animate it.
     pub initial: bool,

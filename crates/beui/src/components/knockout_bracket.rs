@@ -24,6 +24,8 @@ pub struct Team {
 }
 
 impl Team {
+    /// `name` is what the team is called. The initials of its first two words show until there is a
+    /// [`logo`](Self::logo) or a [`code`](Self::code).
     pub fn new(name: impl Into<SharedString>) -> Self {
         Self {
             name: name.into(),
@@ -68,6 +70,7 @@ pub struct MatchSide {
 }
 
 impl MatchSide {
+    /// A side whose team is known, without a score yet.
     pub fn new(team: Team) -> Self {
         Self {
             team: Some(team),
@@ -80,7 +83,8 @@ impl MatchSide {
         Self::default()
     }
 
-    /// Goals or points. Leave it out for a match that hasn't been played.
+    /// Goals or points. Leave it out for a match that hasn't been played: the wheel only writes a
+    /// result if both sides have one.
     pub fn score(mut self, score: impl Into<f64>) -> Self {
         self.score = Some(score.into());
         self
@@ -100,14 +104,20 @@ impl MatchSide {
 /// Which side of a [`Match`] won.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Winner {
+    /// The first side given to [`Match::new`], the upper row of the bracket's card.
     Home,
+    /// The second side given to [`Match::new`], the lower row of the bracket's card.
     Away,
 }
 
 /// How far a [`Match`] is.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum MatchStatus {
+    /// Not over yet. The bracket's card has no "FT" and doesn't mark a winner, even if there is
+    /// one.
     Upcoming,
+    /// Over. The bracket's card says "FT", or the match's own [`badge`](Match::badge), also without
+    /// a winner.
     Finished,
 }
 
@@ -152,13 +162,15 @@ impl Match {
         self
     }
 
-    /// Without one, a match is finished once it has a winner.
+    /// Whether it is over. Without this, a match is finished once it has a
+    /// [`winner`](Self::winner).
     pub fn status(mut self, status: MatchStatus) -> Self {
         self.status = Some(status);
         self
     }
 
-    /// Marks this side, dims the other one, and takes it on in the wheel.
+    /// Marks this side and dims the other one in the bracket, and takes the team on to the next
+    /// ring of the wheel.
     pub fn winner(mut self, winner: Winner) -> Self {
         self.winner = Some(winner);
         self
@@ -196,6 +208,8 @@ pub struct Round {
 }
 
 impl Round {
+    /// `name` heads the round's column, and `matches` go from the top of the bracket down. Their
+    /// order decides which winners meet.
     pub fn new(name: impl Into<SharedString>, matches: impl IntoIterator<Item = Match>) -> Self {
         Self {
             name: name.into(),

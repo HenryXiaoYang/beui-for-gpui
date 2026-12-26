@@ -20,6 +20,8 @@ pub struct DonutChartCenter {
 }
 
 impl DonutChartCenter {
+    /// Shows the total with a caption, or the focused segment's value, name and share. Panics when
+    /// it is drawn outside a [`DonutChart`](super::DonutChart).
     #[expect(
         clippy::new_without_default,
         reason = "every component starts with `new`"
@@ -32,14 +34,15 @@ impl DonutChartCenter {
         }
     }
 
-    /// Shown under the total.
+    /// Caption under the total, in place of
+    /// [`DonutChartLabels::total`](super::DonutChartLabels::total).
     pub fn total_label(mut self, label: impl Into<SharedString>) -> Self {
         self.total_label = Some(label.into());
         self
     }
 
-    /// What it shows in place of the value and its caption, from the focused segment and the
-    /// total.
+    /// Draws this in place of the value and its caption. It gets the focused segment, or `None`,
+    /// and the total.
     pub fn content<E: IntoElement>(
         mut self,
         content: impl FnOnce(Option<&DonutPlacedSegment>, f64, &mut Window, &mut App) -> E + 'static,

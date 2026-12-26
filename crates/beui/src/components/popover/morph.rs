@@ -68,6 +68,8 @@ pub struct MorphPopover {
 }
 
 impl MorphPopover {
+    /// Opens below its [`trigger`](Self::trigger) by click, in line with its right edge. `id` is
+    /// unique among its siblings, and whether it is open is kept under it.
     pub fn new(id: impl Into<ElementId>) -> Self {
         Self {
             root: Root::new(id.into()),

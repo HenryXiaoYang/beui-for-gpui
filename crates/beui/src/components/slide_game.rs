@@ -69,6 +69,8 @@ pub struct SlideGame {
 }
 
 impl SlideGame {
+    /// `id` is unique among its siblings: the bet, the target and the last rounds are kept under
+    /// it. It starts with a bet of 1 and a target of 2.
     pub fn new(id: impl Into<ElementId>) -> Self {
         Self {
             id: id.into(),

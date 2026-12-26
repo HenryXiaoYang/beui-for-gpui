@@ -22,6 +22,8 @@ pub struct DonutChartLegend {
 }
 
 impl DonutChartLegend {
+    /// Rows with the name, share and value of each segment over a bar. Panics when it is drawn
+    /// outside a [`DonutChart`](super::DonutChart).
     #[expect(
         clippy::new_without_default,
         reason = "every component starts with `new`"

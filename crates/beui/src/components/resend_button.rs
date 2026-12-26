@@ -45,15 +45,20 @@ pub struct ResendButton {
 /// The words of a [`ResendButton`].
 #[derive(Clone, Debug, PartialEq)]
 pub struct ResendButtonLabels {
-    /// Also its name for assistive technology.
+    /// The text when it can be pressed, "Resend code" by default. Also its name for assistive
+    /// technology.
     pub resend: SharedString,
-    /// `{time}` stands for the time that is left.
+    /// The text during the cooldown, "Resend in {time}" by default. `{time}` is what is left, such
+    /// as 0:30.
     pub cooldown: SharedString,
+    /// The text while the code is sent, "Sending" by default.
     pub sending: SharedString,
+    /// The text for 1.2 seconds after the code was sent, "Code sent" by default. It is also
+    /// announced.
     pub sent: SharedString,
-    /// What assistive technology reads during the cooldown, with the same `{time}`.
+    /// What assistive technology reads during the cooldown, "Available in {time}" by default.
     pub wait: SharedString,
-    /// Announced when the cooldown ends.
+    /// Announced when the cooldown ends, "You can resend the code now" by default.
     pub available: SharedString,
 }
 
@@ -71,6 +76,8 @@ impl Default for ResendButtonLabels {
 }
 
 impl ResendButton {
+    /// `id` is unique among its siblings: the cooldown is kept under it. It starts in a cooldown of
+    /// 30 seconds.
     pub fn new(id: impl Into<ElementId>) -> Self {
         Self {
             id: id.into(),
@@ -116,6 +123,7 @@ impl ResendButton {
         self
     }
 
+    /// The button's texts in another language. English by default.
     pub fn labels(mut self, labels: ResendButtonLabels) -> Self {
         self.labels = labels;
         self
@@ -127,17 +135,19 @@ impl ResendButton {
         self
     }
 
+    /// Dims it and takes no presses and no focus from Tab. A cooldown runs on.
     pub fn disabled(mut self, disabled: bool) -> Self {
         self.disabled = disabled;
         self
     }
 
+    /// Uses this handle instead of one of its own, to focus the button from code.
     pub fn track_focus(mut self, focus: &FocusHandle) -> Self {
         self.focus = Some(focus.clone());
         self
     }
 
-    /// Lets code press the button.
+    /// Lets code press the button, with a handle that you keep. See [`ButtonHandle`].
     pub fn handle(mut self, handle: &ButtonHandle) -> Self {
         self.handle = Some(handle.clone());
         self

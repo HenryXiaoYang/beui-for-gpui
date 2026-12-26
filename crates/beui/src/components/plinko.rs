@@ -22,7 +22,9 @@ type OnToggle = Rc<dyn Fn(bool, &mut Window, &mut App)>;
 /// What a slot of a [`Plinko`] board says.
 #[derive(Clone, Debug, PartialEq)]
 pub enum PlinkoValue {
+    /// A number, shown as it is: 0.5 or 100.
     Number(f64),
+    /// Any other text, for which [`number`](Self::number) is `None`.
     Text(SharedString),
 }
 
@@ -72,13 +74,20 @@ impl From<SharedString> for PlinkoValue {
 /// The texts of a [`Plinko`] board, for translation. Names in braces are filled in.
 #[derive(Clone, Debug, PartialEq)]
 pub struct PlinkoLabels {
+    /// Name of the board for screen readers. "Plinko board" by default.
     pub board: SharedString,
+    /// On the button that drops a ball. "Drop ball" by default.
     pub drop: SharedString,
+    /// Tooltip and name of the button that turns the flashing of pegs on and off. "Peg flash" by
+    /// default.
     pub peg_flash: SharedString,
+    /// Tooltip and name of the button that turns the sound on and off. "Sound" by default.
     pub sound: SharedString,
-    /// Announced for each ball, with `{ball}`, `{slot}` and `{value}`.
+    /// Announced for each ball by screen readers. "Ball {ball} landed in slot {slot}: {value}" by
+    /// default.
     pub landed: SharedString,
-    /// Announced when [`Plinko::get_slot`] fails.
+    /// Announced by screen readers when [`Plinko::get_slot`] fails. "The ball couldn't drop. Try
+    /// again." by default.
     pub failed: SharedString,
 }
 
@@ -127,6 +136,8 @@ pub struct Plinko {
 }
 
 impl Plinko {
+    /// A board of 12 rows whose slots pay from 1 in the middle to 100 at the ends. `id` is unique
+    /// among its siblings, and the balls are kept under it.
     pub fn new(id: impl Into<ElementId>) -> Self {
         Self {
             id: id.into(),
@@ -161,7 +172,7 @@ impl Plinko {
 
     /// Decides the slot of each ball, counted from 0, once as it is dropped: a server's answer, or
     /// `Task::ready(Ok(3))`. The ball enters when the answer comes, and counts as in flight until
-    /// then. An error drops none.
+    /// then. A number too high stands for the last slot. An error drops none.
     pub fn get_slot(
         mut self,
         slot: impl Fn(&mut Window, &mut App) -> Task<gpui::Result<usize>> + 'static,

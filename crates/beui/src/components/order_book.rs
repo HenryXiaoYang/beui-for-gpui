@@ -19,6 +19,7 @@ use gpui::{Entity, Role};
 use model::Book;
 use std::rc::Rc;
 
+/// Which orders of a book are meant.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum BookSide {
     /// Orders to buy.
@@ -30,9 +31,9 @@ pub enum BookSide {
 /// Orders resting at one price. A pair of price and size converts into it.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct OrderBookLevel {
-    /// In the quote asset.
+    /// In the quote asset, such as dollars. A level whose price isn't above zero is left out.
     pub price: f64,
-    /// In the base asset.
+    /// In the base asset, which is what is traded. A level whose size isn't above zero is left out.
     pub size: f64,
 }
 
@@ -45,11 +46,14 @@ impl From<(f64, f64)> for OrderBookLevel {
 /// A level by its side and price, so that it stays the same one as the book changes.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct ActiveLevel {
+    /// Whether it is one of the bids or of the asks.
     pub side: BookSide,
+    /// The price of the level in the quote asset, exactly as in the book.
     pub price: f64,
 }
 
 impl ActiveLevel {
+    /// `price` has to be exactly that of a level in the book, or it stands for none.
     pub const fn new(side: BookSide, price: f64) -> Self {
         Self { side, price }
     }
@@ -58,25 +62,46 @@ impl ActiveLevel {
 /// The book's texts, for translation. Names in braces are filled in.
 #[derive(Clone, Debug, PartialEq)]
 pub struct OrderBookLabels {
-    /// Names the book unless it has an [`aria_label`](OrderBook::aria_label).
+    /// Names the book for screen readers unless it has an [`aria_label`](OrderBook::aria_label).
+    /// "Order book" by default.
     pub label: SharedString,
+    /// Heading of the prices, shown in capitals with the quote symbol after it. "Price" by default.
     pub price: SharedString,
+    /// Heading of the sizes, shown in capitals with the base symbol after it. "Size" by default.
     pub size: SharedString,
+    /// Heading of the sizes added up from the best price on, shown in capitals. "Total" by default.
     pub total: SharedString,
+    /// Heading of the added up sizes in the tables that only screen readers get. "Cumulative total"
+    /// by default.
     pub cumulative_total: SharedString,
+    /// Name of the asks for screen readers. "Asks · sell orders" by default.
     pub asks_table: SharedString,
+    /// Name of the bids for screen readers. "Bids · buy orders" by default.
     pub bids_table: SharedString,
+    /// Shown in place of the asks when there are none. "No asks" by default.
     pub no_asks: SharedString,
+    /// Shown in place of the bids when there are none. "No bids" by default.
     pub no_bids: SharedString,
+    /// What screen readers say before the price between the sides. "Reference price:" by default.
     pub reference_price: SharedString,
+    /// Shown in place of the spread while a side is empty. "Spread unavailable" by default.
     pub spread_unavailable: SharedString,
-    /// Shown when the best bid is above the best ask.
+    /// Shown in place of the spread when the best bid is above the best ask. "Crossed book" by
+    /// default.
     pub crossed_book: SharedString,
+    /// The distance between the best prices, as a price and as a share of the price halfway.
+    /// "Spread {spread} · {percent}%" by default.
     pub spread: SharedString,
+    /// Stands before the bids' share in an [`OrderBookBalance`]. "Bids" by default.
     pub bids: SharedString,
+    /// Stands before the asks' share in an [`OrderBookBalance`]. "Asks" by default.
     pub asks: SharedString,
+    /// Stands between the shares in an [`OrderBookBalance`]. "Visible depth" by default.
     pub visible_depth: SharedString,
+    /// The hint in an [`OrderBookDepthSummary`] while no level is inspected. "Hover a level to see
+    /// the cost of filling up to it" by default.
     pub depth_placeholder: SharedString,
+    /// Stands before the average price in an [`OrderBookDepthSummary`]. "Avg" by default.
     pub average: SharedString,
 }
 
@@ -243,7 +268,8 @@ impl OrderBook {
         self
     }
 
-    /// Makes every price a button, for example to fill in an order.
+    /// Called with a level and its side when its price is pressed, for example to fill in an order.
+    /// Prices are buttons only with this, and the keyboard reaches no level without it.
     pub fn on_level_select(
         mut self,
         handler: impl Fn(&DepthLevel, BookSide, &mut Window, &mut App) + 'static,
@@ -252,6 +278,7 @@ impl OrderBook {
         self
     }
 
+    /// Replaces the English texts, on screen and for screen readers.
     pub fn labels(mut self, labels: OrderBookLabels) -> Self {
         self.labels = labels;
         self

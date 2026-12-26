@@ -63,13 +63,15 @@ impl PollOption {
 /// The words of a [`PollVote`]. Names in braces are replaced.
 #[derive(Clone, Debug, PartialEq)]
 pub struct PollVoteLabels {
-    /// Names the poll for assistive technology.
+    /// Names the poll for assistive technology, unless [`PollVote::aria_label`] does. "Poll" by
+    /// default.
     pub poll: SharedString,
-    /// What assistive technology reads for an option once there is a vote.
+    /// What assistive technology reads for an option once there is a vote. "{label}, {percent}%" by
+    /// default.
     pub percent: SharedString,
-    /// Announced after a vote.
+    /// Announced by assistive technology after a vote. "You voted for {label}" by default.
     pub voted: SharedString,
-    /// The total under the options.
+    /// The total under the options, also for a single vote. "{count} votes" by default.
     pub votes: SharedString,
 }
 
@@ -85,6 +87,8 @@ impl Default for PollVoteLabels {
 }
 
 impl PollVote {
+    /// A poll without options that nobody has answered. `id` is unique among its siblings, and the
+    /// viewer's vote is kept under it.
     pub fn new(id: impl Into<ElementId>) -> Self {
         Self {
             id: id.into(),
@@ -99,11 +103,12 @@ impl PollVote {
         }
     }
 
-    /// One of the [`options`](Self::options).
+    /// Adds one option below those that are there.
     pub fn option(self, option: PollOption) -> Self {
         self.options([option])
     }
 
+    /// Adds options, shown from top to bottom. Their shares show once the viewer has voted.
     pub fn options(mut self, options: impl IntoIterator<Item = PollOption>) -> Self {
         self.options.extend(options);
         self

@@ -9,7 +9,10 @@ use crate::{format::to_fixed, prelude::*, shared::xy::fill, tooltip::Tooltip};
 /// A line of the tooltip.
 #[derive(Clone, Debug, PartialEq)]
 pub struct PriceTargetFanMetric {
+    /// What the value is, such as "Price", from the chart's
+    /// [`PriceTargetFanLabels`](super::PriceTargetFanLabels).
     pub label: SharedString,
+    /// The value as it is written, such as "$205.00", "34" or "+14.8%".
     pub value: SharedString,
 }
 
@@ -18,6 +21,7 @@ pub struct PriceTargetFanMetric {
 pub struct PriceTargetFanTooltipData {
     /// The day, or the target and when it is to be reached.
     pub title: SharedString,
+    /// The price, and for a target also how many analysts expect it.
     pub metrics: Vec<PriceTargetFanMetric>,
     /// How far a target is from the current price, and its color.
     pub accent: Option<(PriceTargetFanMetric, Hsla)>,
@@ -34,6 +38,8 @@ pub struct PriceTargetFanTooltip {
 }
 
 impl PriceTargetFanTooltip {
+    /// Shows the day or target that is pointed at. Panics when it is drawn outside a
+    /// [`PriceTargetFan`](super::PriceTargetFan).
     #[expect(
         clippy::new_without_default,
         reason = "every component starts with `new`"

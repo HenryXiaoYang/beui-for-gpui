@@ -6,6 +6,7 @@ use std::time::Duration;
 
 /// Which way a [`Marquee`]'s content moves.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[allow(missing_docs)]
 pub enum MarqueeDirection {
     #[default]
     Left,
@@ -51,6 +52,7 @@ pub struct Marquee {
 }
 
 impl Marquee {
+    /// An empty strip that moves to the left. `id` is unique among its siblings.
     pub fn new(id: impl Into<ElementId>) -> Self {
         Self {
             id: id.into(),
@@ -80,12 +82,14 @@ impl Marquee {
         self
     }
 
+    /// Which way the items move, [`MarqueeDirection::Left`] by default. `Up` and `Down` stack them,
+    /// and need a height to scroll in.
     pub fn direction(mut self, direction: MarqueeDirection) -> Self {
         self.direction = direction;
         self
     }
 
-    /// How long a full loop takes: 30 seconds by default.
+    /// How long a full loop takes: 30 seconds by default. It stands still with zero.
     pub fn duration(mut self, duration: Duration) -> Self {
         self.speed = duration.as_secs_f32();
         self

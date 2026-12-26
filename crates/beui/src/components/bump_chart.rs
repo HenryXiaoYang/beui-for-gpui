@@ -22,24 +22,52 @@ use std::rc::Rc;
 /// The chart's texts, for translation. Names in braces are filled in.
 #[derive(Clone, Debug, PartialEq)]
 pub struct BumpChartLabels {
-    /// Names the chart when it has no [`aria_label`](BumpChart::aria_label).
+    /// Names the chart when it has no [`aria_label`](BumpChart::aria_label). "Rankings over time"
+    /// by default.
     pub label: SharedString,
+    /// Shown in place of the plot while there are no periods or no ranks, "No rankings yet" by
+    /// default.
     pub empty: SharedString,
+    /// Name of the scrollable plot for screen readers, "{label} plot, scroll horizontally for more
+    /// periods" by default.
     pub plot: SharedString,
+    /// Read by screen readers after the chart's name, to explain how to read the lines. The default
+    /// says that the best rank is at the top and that the legend highlights and pins.
     pub description: SharedString,
+    /// Name of the table of ranks that only screen readers find, "{label}: exact ranks" by default.
     pub caption: SharedString,
+    /// Heading of the names in the screen readers' table, "Series" by default.
     pub series: SharedString,
+    /// Read in the screen readers' table for a period without a rank, "No data" by default.
     pub no_data: SharedString,
+    /// Name of a legend entry for screen readers, "Highlight {name}" by default. The change follows
+    /// it.
     pub highlight: SharedString,
+    /// Read after a legend entry's name when its first or last period has no rank, "Change
+    /// unavailable" by default.
     pub change_unavailable: SharedString,
+    /// Read after a legend entry's name when the first and last rank are the same, "Unchanged" by
+    /// default.
     pub unchanged: SharedString,
+    /// In a dot's tooltip when the period before has no rank or there is none, "No previous rank"
+    /// by default.
     pub no_previous: SharedString,
+    /// In a dot's tooltip when the rank is that of the period before, "No change" by default.
     pub no_change: SharedString,
+    /// A rise by one, in a dot's tooltip and for screen readers in the legend, "Up 1 place" by
+    /// default.
     pub up_one: SharedString,
+    /// A rise by more than one, in the same places, "Up {count} places" by default.
     pub up: SharedString,
+    /// A fall by one, in a dot's tooltip and for screen readers in the legend, "Down 1 place" by
+    /// default.
     pub down_one: SharedString,
+    /// A fall by more than one, in the same places, "Down {count} places" by default.
     pub down: SharedString,
+    /// Last line of a dot's tooltip, "Previously #{rank} in {period}" by default. Left out when the
+    /// period before has no rank.
     pub previously: SharedString,
+    /// Name of a dot for screen readers, "{name}, {period}: rank {rank}" by default.
     pub point: SharedString,
 }
 
@@ -145,6 +173,8 @@ impl BumpChart {
         self
     }
 
+    /// Replaces every text of the chart, for translation. For its name alone,
+    /// [`aria_label`](Self::aria_label) is enough and wins over the one in here.
     pub fn labels(mut self, labels: BumpChartLabels) -> Self {
         self.labels = labels;
         self

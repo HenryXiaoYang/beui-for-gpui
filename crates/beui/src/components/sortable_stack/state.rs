@@ -66,9 +66,13 @@ pub(super) struct Row {
 /// Where [`SortableItems::move_item`](super::SortableItems::move_item) takes an item.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SortableMove {
+    /// One place towards the start. The first item stays.
     Up,
+    /// One place towards the end. The last item stays.
     Down,
+    /// To the start of the list.
     First,
+    /// To the end of the list.
     Last,
 }
 

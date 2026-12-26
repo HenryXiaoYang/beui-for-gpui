@@ -89,6 +89,8 @@ pub struct ReturnsCalendarGrid {
 }
 
 impl ReturnsCalendarGrid {
+    /// Draws the cells without a tooltip. Panics when it is drawn outside a
+    /// [`ReturnsCalendar`](super::ReturnsCalendar).
     #[expect(
         clippy::new_without_default,
         reason = "every component starts with `new`"

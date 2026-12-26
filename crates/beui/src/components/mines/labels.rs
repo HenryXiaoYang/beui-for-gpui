@@ -7,7 +7,7 @@ macro_rules! labels {
         /// filled in.
         #[derive(Clone, Debug, PartialEq)]
         pub struct MinesLabels {
-            $(#[doc = concat!("\"", $text, "\"")] pub $name: SharedString,)*
+            $(#[doc = concat!("\"", $text, "\" by default.")] pub $name: SharedString,)*
         }
 
         impl Default for MinesLabels {

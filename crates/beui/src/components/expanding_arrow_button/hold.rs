@@ -83,19 +83,19 @@ impl HoldActionButton {
         self
     }
 
-    /// Sky blue by default.
+    /// The color that fills the button while it is held, sky blue by default.
     pub fn fill_color(mut self, color: impl Into<Hsla>) -> Self {
         self.fill_color = color.into();
         self
     }
 
-    /// Shown while it is held. "Keep holding" by default.
+    /// Text shown while the button is held, "Keep holding" by default.
     pub fn holding_label(mut self, label: impl Into<SharedString>) -> Self {
         self.holding_label = label.into();
         self
     }
 
-    /// Shown from completion until release. "Done" by default.
+    /// Text shown from completion until release, "Done" by default.
     pub fn complete_label(mut self, label: impl Into<SharedString>) -> Self {
         self.complete_label = label.into();
         self

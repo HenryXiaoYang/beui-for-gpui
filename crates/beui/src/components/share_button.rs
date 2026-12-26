@@ -81,11 +81,17 @@ impl ShareAction {
 /// The words of a [`ShareButton`]. The last four belong to its default actions.
 #[derive(Clone, Debug, PartialEq)]
 pub struct ShareButtonLabels {
+    /// Name of the button for screen readers while the fan is closed, "Share" by default.
     pub share: SharedString,
+    /// Name of the button for screen readers while the fan is open, "Close" by default.
     pub close: SharedString,
+    /// Beside the default action "copy", "Copy link" by default.
     pub copy: SharedString,
+    /// Beside the default action "copy" once it is done, "Copied" by default.
     pub copied: SharedString,
+    /// Beside the default action "email", "Email" by default.
     pub email: SharedString,
+    /// Beside the default action "message", "Message" by default.
     pub message: SharedString,
 }
 
@@ -114,6 +120,7 @@ struct Controls {
 }
 
 impl ShareButtonHandle {
+    /// Whether the fan is open. `false` while the button isn't there.
     pub fn is_open(&self) -> bool {
         self.controls().is_some_and(|it| it.open)
     }
@@ -129,7 +136,8 @@ impl ShareButtonHandle {
         }
     }
 
-    /// Chooses an action, as pressing it does.
+    /// Runs [`ShareButton::on_action`] with this id, as pressing the action does. It also does so
+    /// while the fan is closed, and for an id that no action has.
     pub fn choose(&self, action: impl Into<SharedString>, window: &mut Window, cx: &mut App) {
         if let Some(controls) = self.controls() {
             (controls.choose)(&action.into(), window, cx);
@@ -138,6 +146,8 @@ impl ShareButtonHandle {
 }
 
 impl ShareButton {
+    /// `id` is unique among its siblings. It has the actions "copy", "email" and "message", which
+    /// only show a check without an [`on_action`](Self::on_action).
     pub fn new(id: impl Into<ElementId>) -> Self {
         Self {
             id: id.into(),
@@ -150,12 +160,12 @@ impl ShareButton {
         }
     }
 
-    /// One of the [`actions`](Self::actions).
+    /// Adds one action. The first one takes the place of the default ones.
     pub fn action(self, action: ShareAction) -> Self {
         self.actions([action])
     }
 
-    /// Replaces the default actions, whose ids are "copy", "email" and "message".
+    /// Adds actions, in place of the default ones, whose ids are "copy", "email" and "message".
     pub fn actions(mut self, actions: impl IntoIterator<Item = ShareAction>) -> Self {
         self.actions.get_or_insert_default().extend(actions);
         self
@@ -174,6 +184,8 @@ impl ShareButton {
         self
     }
 
+    /// The button's texts and the names of the default actions in another language. English by
+    /// default.
     pub fn labels(mut self, labels: ShareButtonLabels) -> Self {
         self.labels = labels;
         self
@@ -185,7 +197,7 @@ impl ShareButton {
         self
     }
 
-    /// Lets code work the button.
+    /// Lets code open the fan and choose, with a handle that you keep.
     pub fn handle(mut self, handle: &ShareButtonHandle) -> Self {
         self.handle = Some(handle.clone());
         self

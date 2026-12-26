@@ -31,21 +31,41 @@ type Part = Box<dyn FnOnce(&ColorPickerContext) -> AnyElement>;
 /// stand for numbers.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ColorPickerLabels {
+    /// Name of the panel for screen readers, "Color picker" by default.
+    /// [`ColorPickerContent::aria_label`] wins over it.
     pub dialog: SharedString,
+    /// Name of the area's thumb for screen readers, "Saturation and brightness" by default.
+    /// [`ColorPickerArea::aria_label`] wins over it.
     pub area: SharedString,
-    /// Describes the area's thumb, which moves two ways.
+    /// Describes the area's thumb, which moves two ways. "2D slider" by default.
     pub area_role: SharedString,
+    /// What a screen reader reads as the area's value, "Saturation {saturation}%, brightness
+    /// {brightness}%" by default.
     pub area_value: SharedString,
+    /// Name of the hue slider and of the H field for screen readers, "Hue" by default.
     pub hue: SharedString,
+    /// What a screen reader reads as the hue slider's value, "{value} degrees" by default.
     pub hue_value: SharedString,
+    /// Name of the opacity slider for screen readers, "Opacity" by default.
     pub opacity: SharedString,
+    /// What a screen reader reads as the opacity slider's value, "{value}%" by default.
     pub opacity_value: SharedString,
+    /// Name of the hex field for screen readers, "Hex color" by default.
+    /// [`ColorPickerHexInput::aria_label`] wins over it.
     pub hex: SharedString,
+    /// Name of the S field for screen readers, "Saturation" by default. The S under the field
+    /// stays.
     pub saturation: SharedString,
+    /// Name of the L field for screen readers, "Lightness" by default. The L under the field stays.
     pub lightness: SharedString,
+    /// Name of the R field for screen readers, "Red" by default. The R under the field stays.
     pub red: SharedString,
+    /// Name of the G field for screen readers, "Green" by default. The G under the field stays.
     pub green: SharedString,
+    /// Name of the B field for screen readers, "Blue" by default. The B under the field stays.
     pub blue: SharedString,
+    /// Name of the A field for screen readers, "Opacity percent" by default. The A under the field
+    /// stays.
     pub opacity_percent: SharedString,
 }
 
@@ -116,10 +136,14 @@ impl ColorPickerContext {
         format_hex(self.rgba())
     }
 
+    /// The color as channels from 0 to 255, rounded to whole numbers. Its alpha is 1 if the
+    /// picker's colors are always opaque.
     pub fn rgba(&self) -> Rgba {
         hsva_to_rgba(self.0.hsva)
     }
 
+    /// The color as the picker keeps it. Unlike RGB it still knows the hue of a grey and the
+    /// saturation of black.
     pub fn hsva(&self) -> Hsva {
         self.0.hsva
     }
@@ -129,6 +153,8 @@ impl ColorPickerContext {
         self.0.alpha
     }
 
+    /// Whether the picker is disabled. Its own parts take no input then; one of yours has to check
+    /// this. [`set_color`](Self::set_color) doesn't.
     pub fn disabled(&self) -> bool {
         self.0.disabled
     }
@@ -249,6 +275,8 @@ pub struct ColorPicker {
 }
 
 impl ColorPicker {
+    /// An empty picker at `#3478f6`; add its parts with [`child`](Self::child). The color is kept
+    /// under `id`, so it must be unique among its siblings.
     pub fn new(id: impl Into<ElementId>) -> Self {
         Self {
             id: id.into(),
@@ -327,6 +355,8 @@ impl ColorPicker {
         self
     }
 
+    /// Dims the picker and stops its trigger and all its parts from being used. The color still
+    /// shows.
     pub fn disabled(mut self, disabled: bool) -> Self {
         self.disabled = disabled;
         self
@@ -344,7 +374,8 @@ impl ColorPicker {
         self
     }
 
-    /// The button that opens the panel, usually a [`ColorPickerTrigger`].
+    /// The button that opens the panel: a [`ColorPickerTrigger`], or something around one. No other
+    /// element can open the panel or place it.
     pub fn trigger<E: IntoElement>(
         mut self,
         trigger: impl FnOnce(&ColorPickerContext) -> E + 'static,

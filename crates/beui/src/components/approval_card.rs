@@ -17,9 +17,13 @@ pub enum ApprovalStatus {
     Pending,
     /// The answer is on its way. The form shows, but takes no input.
     Submitting,
+    /// Settled, with a green badge and a check mark.
     Approved,
+    /// Settled, with a red badge and a cross.
     Rejected,
+    /// Settled, with an amber badge and a check mark.
     ChangesRequested,
+    /// Settled, with a green badge that says "Response submitted" and a check mark.
     Answered,
 }
 
@@ -91,16 +95,19 @@ impl ApprovalQuestion {
         }
     }
 
+    /// Muted text between the title and the options.
     pub fn description(mut self, description: impl Into<SharedString>) -> Self {
         self.description = Some(description.into());
         self
     }
 
-    /// One of the [`options`](Self::options).
+    /// Adds one choice, as [`options`](Self::options) does for several.
     pub fn option(self, option: ApprovalOption) -> Self {
         self.options([option])
     }
 
+    /// Adds choices, of which one can be picked unless it takes [`multiple`](Self::multiple). A
+    /// question without any needs [`allow_custom`](Self::allow_custom), or it can't be answered.
     pub fn options(mut self, options: impl IntoIterator<Item = ApprovalOption>) -> Self {
         self.options.extend(options);
         self
@@ -118,7 +125,8 @@ impl ApprovalQuestion {
         self
     }
 
-    /// Adds a text field for an answer in the reader's own words.
+    /// Adds a text field for an answer in the reader's own words. Unless the question takes
+    /// [`multiple`](Self::multiple), typing takes back the pick, and picking empties the field.
     pub fn allow_custom(mut self, custom: bool) -> Self {
         self.custom = custom;
         self
@@ -166,23 +174,42 @@ pub type ApprovalAnswers = BTreeMap<SharedString, ApprovalAnswer>;
 /// The card's own texts, for translation.
 #[derive(Clone, Debug, PartialEq)]
 pub struct ApprovalCardLabels {
+    /// Heading of a card that has neither a title nor questions, "Approval required" by default.
     pub title: SharedString,
+    /// Text of the button that approves, "Approve" by default.
     pub approve: SharedString,
+    /// Text of the button that submits the last question, "Submit response" by default.
     pub submit: SharedString,
+    /// Text of the button from `on_request_changes`, "Request changes" by default.
     pub request_changes: SharedString,
+    /// Text of the button from `on_reject`, "Reject" by default.
     pub reject: SharedString,
+    /// Name and tooltip of the cross from `on_dismiss`, "Dismiss" by default.
     pub dismiss: SharedString,
+    /// Name and tooltip of the arrow back, "Previous question" by default.
     pub previous_question: SharedString,
+    /// Name and tooltip of the arrow forward, "Next question" by default.
     pub next_question: SharedString,
+    /// Shown in an empty text field, "Add another response…" by default. A question can have its
+    /// own.
     pub custom_placeholder: SharedString,
-    /// Said to assistive technology. `{current}` and `{total}` are filled in, as in `step_count`.
+    /// Read out for the row of dots, "Question {current} of {total}" by default.
     pub question_progress: SharedString,
+    /// Count at the top of a card with more than one question, "{current}/{total}" by default.
     pub step_count: SharedString,
+    /// Badge of a card without questions while it waits, "Input required" by default.
     pub input_required: SharedString,
+    /// Badge of a card without questions while the answer is on its way, "Submitting" by default.
     pub submitting: SharedString,
+    /// Badge of an approved card, and its text unless it has a `result`, "Approved" by default.
     pub approved: SharedString,
+    /// Badge of a rejected card, and its text unless it has a `result`, "Rejected" by default.
     pub rejected: SharedString,
+    /// Badge once changes are requested, and the text without a `result`, "Changes requested" by
+    /// default.
     pub changes_requested: SharedString,
+    /// Badge once questions are answered, and the text without a `result`, "Response submitted" by
+    /// default.
     pub answered: SharedString,
 }
 
@@ -282,6 +309,8 @@ pub struct ApprovalCard {
 }
 
 impl ApprovalCard {
+    /// Starts with the heading "Approval required" and a button to approve. `id` must be unique
+    /// among its siblings.
     pub fn new(id: impl Into<ElementId>) -> Self {
         Self {
             id: id.into(),
@@ -319,7 +348,7 @@ impl ApprovalCard {
         self
     }
 
-    /// One of the [`questions`](Self::questions).
+    /// Adds one question, as [`questions`](Self::questions) does for several.
     pub fn question(self, question: ApprovalQuestion) -> Self {
         self.questions([question])
     }
@@ -331,6 +360,8 @@ impl ApprovalCard {
         self
     }
 
+    /// Where the decision stands, [`ApprovalStatus::Pending`] by default. The buttons don't change
+    /// it: set it yourself after their handlers have run.
     pub fn status(mut self, status: ApprovalStatus) -> Self {
         self.status = status;
         self
@@ -387,6 +418,8 @@ impl ApprovalCard {
         self
     }
 
+    /// Called when Approve is pressed. The button shows without this too, but not in a card with
+    /// questions.
     pub fn on_approve(mut self, handler: impl Fn(&mut Window, &mut App) + 'static) -> Self {
         self.on_approve = Some(Rc::new(handler));
         self
@@ -428,7 +461,8 @@ impl ApprovalCard {
         self
     }
 
-    /// Set it before the labels of single buttons.
+    /// Replaces the card's own texts, which are in English. It also undoes an earlier
+    /// [`approve_label`](Self::approve_label) or [`submit_label`](Self::submit_label).
     pub fn labels(mut self, labels: ApprovalCardLabels) -> Self {
         self.labels = labels;
         self

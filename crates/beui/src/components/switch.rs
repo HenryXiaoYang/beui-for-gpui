@@ -43,6 +43,8 @@ pub struct Switch {
 }
 
 impl Switch {
+    /// A switch that is off and has no label. `id` is unique among its siblings, as its state is
+    /// kept under it.
     pub fn new(id: impl Into<ElementId>) -> Self {
         Self {
             id: id.into(),

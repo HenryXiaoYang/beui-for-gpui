@@ -34,9 +34,11 @@ pub struct BookmarkButton {
 /// The words of a [`BookmarkButton`].
 #[derive(Clone, Debug, PartialEq)]
 pub struct BookmarkButtonLabels {
+    /// Text of the button while it isn't saved, and its name without a `name`, "Save" by default.
     pub save: SharedString,
+    /// Text of the button once it is saved, "Saved" by default.
     pub saved: SharedString,
-    /// Names the button when it has a [`name`](BookmarkButton::name), which replaces `{name}`.
+    /// Names the button when it has a [`name`](BookmarkButton::name), "Save {name}" by default.
     pub save_name: SharedString,
 }
 
@@ -51,6 +53,7 @@ impl Default for BookmarkButtonLabels {
 }
 
 impl BookmarkButton {
+    /// Starts unsaved. `id` must be unique among its siblings.
     pub fn new(id: impl Into<ElementId>) -> Self {
         Self {
             pill: Pill::new(id),
@@ -84,7 +87,7 @@ impl BookmarkButton {
         self
     }
 
-    /// Leaves out Save and Saved.
+    /// Shows only the bookmark, without Save or Saved beside it.
     pub fn icon_only(mut self, icon_only: bool) -> Self {
         self.icon_only = icon_only;
         self

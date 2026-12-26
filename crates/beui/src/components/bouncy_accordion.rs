@@ -82,6 +82,8 @@ impl BouncyAccordionItem {
 }
 
 impl BouncyAccordion {
+    /// Starts without rows and with none open. Which row is open is kept under `id`, so it must be
+    /// unique among its siblings.
     pub fn new(id: impl Into<ElementId>) -> Self {
         Self {
             id: id.into(),
@@ -94,11 +96,13 @@ impl BouncyAccordion {
         }
     }
 
+    /// Adds one row at the bottom. For a whole list use [`items`](Self::items).
     pub fn item(mut self, item: BouncyAccordionItem) -> Self {
         self.items.push(item);
         self
     }
 
+    /// Adds rows at the bottom, after those that are already there.
     pub fn items(mut self, items: impl IntoIterator<Item = BouncyAccordionItem>) -> Self {
         self.items.extend(items);
         self

@@ -9,14 +9,18 @@ use std::collections::HashSet;
 pub struct VolumeProfileBin {
     /// Tells it apart from the others. Keep it when the volume changes, and the bar moves to it.
     pub id: SharedString,
+    /// Where the range starts. A bin that starts below the end of the one before is left out.
     pub price_low: f64,
-    /// Above `price_low`.
+    /// Where the range ends. It has to be above `price_low`, or the bin is left out.
     pub price_high: f64,
-    /// In a unit of your choice.
+    /// How much was traded in the range, in a unit of your choice. A bin with less than 0 is left
+    /// out.
     pub volume: f64,
 }
 
 impl VolumeProfileBin {
+    /// `id` is unique in the profile. `price_high` has to be above `price_low`, and `volume` can't
+    /// be negative.
     pub fn new(id: impl Into<SharedString>, price_low: f64, price_high: f64, volume: f64) -> Self {
         Self {
             id: id.into(),
@@ -39,6 +43,7 @@ impl VolumeProfileBin {
 /// A bin and what the profile makes of it.
 #[derive(Clone, Debug, PartialEq)]
 pub struct VolumeProfileRow {
+    /// The bin as it was given.
     pub bin: VolumeProfileBin,
     /// The middle of its prices.
     pub price: f64,
@@ -46,6 +51,7 @@ pub struct VolumeProfileRow {
     pub share: f64,
     /// Whether it has the most volume: the point of control.
     pub is_poc: bool,
+    /// Whether it is one of the ranges around the point of control that hold most of the volume.
     pub in_value_area: bool,
     /// Where it is from the top of the plot, how high, and where its middle is.
     pub(super) top: f32,

@@ -37,10 +37,15 @@ pub struct FollowButton {
 /// The words of a [`FollowButton`].
 #[derive(Clone, Debug, PartialEq)]
 pub struct FollowButtonLabels {
+    /// Shown while the viewer isn't following, "Follow" by default. Also the button's name without
+    /// a [`name`](FollowButton::name).
     pub follow: SharedString,
+    /// Shown while the viewer is following, "Following" by default.
     pub following: SharedString,
+    /// Shown in place of `following` while the pointer is on the button, "Unfollow" by default.
     pub unfollow: SharedString,
-    /// Names the button when it has a [`name`](FollowButton::name), which replaces `{name}`.
+    /// Names the button for screen readers when it has a [`name`](FollowButton::name), "Follow
+    /// {name}" by default.
     pub follow_name: SharedString,
 }
 
@@ -56,6 +61,7 @@ impl Default for FollowButtonLabels {
 }
 
 impl FollowButton {
+    /// `id` is unique among its siblings: whether the viewer is following is kept under it.
     pub fn new(id: impl Into<ElementId>) -> Self {
         Self {
             pill: Pill::new(id),
@@ -88,7 +94,7 @@ impl FollowButton {
         self
     }
 
-    /// Who is being followed, for assistive technology.
+    /// Who is being followed. Only screen readers hear it, in the name of the button.
     pub fn name(mut self, name: impl Into<SharedString>) -> Self {
         self.name = Some(name.into());
         self

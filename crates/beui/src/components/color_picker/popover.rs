@@ -52,6 +52,8 @@ pub struct ColorPickerTrigger {
 }
 
 impl ColorPickerTrigger {
+    /// `picker` is what the closure of [`ColorPicker::trigger`](super::ColorPicker::trigger) is
+    /// given. Pass the function itself there: `.trigger(ColorPickerTrigger::new)`.
     pub fn new(picker: &ColorPickerContext) -> Self {
         Self {
             context: picker.clone(),
@@ -273,6 +275,9 @@ pub struct ColorPickerContent {
 }
 
 impl ColorPickerContent {
+    /// `picker` is what the closure of [`ColorPicker::child`](super::ColorPicker::child) is given.
+    /// The panel is 288px wide and only shows while the picker has a [`ColorPickerTrigger`], which
+    /// it is placed by.
     pub fn new(picker: &ColorPickerContext) -> Self {
         Self {
             context: picker.clone(),
@@ -290,12 +295,15 @@ impl ColorPickerContent {
         self
     }
 
+    /// Names the panel for assistive technology,
+    /// [`ColorPickerLabels::dialog`](super::ColorPickerLabels::dialog) by default.
     pub fn aria_label(mut self, label: impl Into<SharedString>) -> Self {
         self.aria_label = Some(label.into());
         self
     }
 
-    /// The area, at the top.
+    /// Puts a [`ColorPickerArea`] at the top of the panel, which grows out of the trigger's chip.
+    /// Added as a child it fades in like the rest.
     pub fn area(mut self, mut area: ColorPickerArea) -> Self {
         area.morphs = true;
         self.area = Some(area);

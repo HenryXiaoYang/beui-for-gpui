@@ -36,6 +36,8 @@ enum Kind {
 }
 
 impl ResponseText {
+    /// Empty. Add parts in reading order with [`text`](Self::text), [`code`](Self::code) and
+    /// [`link`](Self::link).
     pub fn new() -> Self {
         Self::default()
     }

@@ -44,6 +44,7 @@ impl ArcPickerOption {
         }
     }
 
+    /// Fades it. The arc turns past it without picking it.
     pub fn disabled(mut self, disabled: bool) -> Self {
         self.disabled = disabled;
         self
@@ -53,9 +54,13 @@ impl ArcPickerOption {
 /// The side an [`ArcPicker`] bows toward. `Top` and `Bottom` scroll sideways.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum ArcPickerSide {
+    /// Choices go sideways, the middle one highest.
     Top,
+    /// Choices go sideways, the middle one lowest.
     Bottom,
+    /// Choices go downwards and end at the arc, the middle one furthest left.
     Left,
+    /// Choices go downwards and start at the arc, the middle one furthest right.
     #[default]
     Right,
 }
@@ -100,6 +105,7 @@ pub struct ArcPicker {
 }
 
 impl ArcPicker {
+    /// Says "No options" until it has some. `id` must be unique among its siblings.
     pub fn new(id: impl Into<ElementId>) -> Self {
         Self {
             id: id.into(),
@@ -119,11 +125,12 @@ impl ArcPicker {
         }
     }
 
-    /// One of the [`options`](Self::options).
+    /// Adds one choice, as [`options`](Self::options) does for several.
     pub fn option(self, option: ArcPickerOption) -> Self {
         self.options([option])
     }
 
+    /// Adds choices in their order along the arc. Their values must be unique.
     pub fn options(mut self, options: impl IntoIterator<Item = ArcPickerOption>) -> Self {
         self.options.extend(options);
         self
@@ -150,12 +157,14 @@ impl ArcPicker {
         self
     }
 
+    /// Which way the arc bows, and so whether it turns up and down or sideways.
+    /// [`ArcPickerSide::Right`] by default.
     pub fn side(mut self, side: ArcPickerSide) -> Self {
         self.side = side;
         self
     }
 
-    /// In pixels, 280 by default and at least 120. A larger one curves less.
+    /// The radius of the arc in pixels, 280 by default and at least 120. A larger one curves less.
     pub fn radius(mut self, radius: impl Into<Pixels>) -> Self {
         self.radius = f32::from(radius.into());
         self
@@ -174,6 +183,7 @@ impl ArcPicker {
         self
     }
 
+    /// Fades it, and ignores drags, scrolling, clicks and keys.
     pub fn disabled(mut self, disabled: bool) -> Self {
         self.disabled = disabled;
         self

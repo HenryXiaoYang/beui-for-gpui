@@ -39,8 +39,10 @@ pub struct NotificationBell {
 /// What a [`NotificationBell`] is called for assistive technology.
 #[derive(Clone, Debug)]
 pub struct NotificationBellLabels {
+    /// Name of the button for screen readers with nothing unread. "Notifications" by default.
     pub notifications: SharedString,
-    /// With unread ones. `{count}` is how many.
+    /// Name of the button for screen readers with something unread. `{count}` is how many.
+    /// "Notifications, {count} unread" by default.
     pub unread: SharedString,
 }
 
@@ -54,6 +56,8 @@ impl Default for NotificationBellLabels {
 }
 
 impl NotificationBell {
+    /// A 40px round button with nothing unread. `id` is unique among its siblings, and its own
+    /// count is kept under it.
     pub fn new(id: impl Into<ElementId>) -> Self {
         Self {
             id: id.into(),
@@ -108,11 +112,14 @@ impl NotificationBell {
         self
     }
 
+    /// Dims it and takes it out of the Tab order. It can't be pressed, but still rings when its
+    /// count goes up.
     pub fn disabled(mut self, disabled: bool) -> Self {
         self.disabled = disabled;
         self
     }
 
+    /// Uses this handle instead of one of its own, to focus the button from code.
     pub fn track_focus(mut self, focus: &FocusHandle) -> Self {
         self.focus = Some(focus.clone());
         self

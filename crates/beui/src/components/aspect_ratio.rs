@@ -28,6 +28,7 @@ pub struct AspectRatio {
 }
 
 impl AspectRatio {
+    /// Starts as an empty square as wide as its parent. `id` must be unique among its siblings.
     pub fn new(id: impl Into<ElementId>) -> Self {
         Self {
             id: id.into(),

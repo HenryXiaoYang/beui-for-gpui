@@ -14,8 +14,10 @@ use std::rc::Rc;
 /// How the selected tab is marked.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum TabsVariant {
+    /// A filled shape behind the tab, in a rounded bar.
     #[default]
     Pill,
+    /// A line below the tab, on a thin one along the whole row.
     Underline,
     /// Like a pill, in a tighter bar.
     Segment,
@@ -24,6 +26,7 @@ pub enum TabsVariant {
 /// Which tabs show their icon.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum TabsIcons {
+    /// Every tab shows its icon.
     #[default]
     Always,
     /// The icon springs open on the selected tab and folds away on the others.
@@ -33,7 +36,9 @@ pub enum TabsIcons {
 /// The words of [`Tabs`] that no one sees, for screen readers.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct TabsLabels {
+    /// Name of the arrow at the left of a row that is too wide, "Scroll tabs left" by default.
     pub scroll_left: SharedString,
+    /// Name of the arrow at the right of a row that is too wide, "Scroll tabs right" by default.
     pub scroll_right: SharedString,
 }
 
@@ -81,6 +86,7 @@ pub struct Tabs {
 }
 
 impl Tabs {
+    /// A row without tabs. `id` is unique among its siblings, as the selection is kept under it.
     pub fn new(id: impl Into<ElementId>) -> Self {
         Self {
             id: id.into(),
@@ -100,13 +106,14 @@ impl Tabs {
         }
     }
 
-    /// The selected tab, for keeping it yourself. Pair it with [`on_change`](Self::on_change).
+    /// The value of the selected tab, for keeping it yourself. Pair it with
+    /// [`on_change`](Self::on_change).
     pub fn value(mut self, value: impl Into<SharedString>) -> Self {
         self.value = Some(value.into());
         self
     }
 
-    /// The tab that is selected at first.
+    /// The value of the tab that is selected at first. Without it none is, and no panel shows.
     pub fn default_value(mut self, value: impl Into<SharedString>) -> Self {
         self.default_value = value.into();
         self
@@ -121,11 +128,13 @@ impl Tabs {
         self
     }
 
+    /// How the selected tab is marked, [`TabsVariant::Pill`] by default.
     pub fn variant(mut self, variant: TabsVariant) -> Self {
         self.variant = variant;
         self
     }
 
+    /// Which tabs show their [`icon`](Tab::icon), [`TabsIcons::Always`] by default.
     pub fn icons(mut self, icons: TabsIcons) -> Self {
         self.icons = icons;
         self
@@ -137,28 +146,31 @@ impl Tabs {
         self
     }
 
-    /// Names the row of tabs.
+    /// Names the row of tabs for assistive technology.
     pub fn aria_label(mut self, label: impl Into<SharedString>) -> Self {
         self.aria_label = Some(label.into());
         self
     }
 
+    /// Replaces the names of the scroll arrows, which only screen readers hear.
     pub fn labels(mut self, labels: TabsLabels) -> Self {
         self.labels = labels;
         self
     }
 
-    /// Thickness of the underline in pixels. 1 by default.
+    /// Thickness of the line in pixels, 1 by default. Only [`TabsVariant::Underline`] has one.
     pub fn indicator_height(mut self, height: impl Into<Pixels>) -> Self {
         self.indicator_height = f32::from(height.into());
         self
     }
 
+    /// Adds a tab to the right of the ones before it.
     pub fn tab(mut self, tab: Tab) -> Self {
         self.tabs.push(tab);
         self
     }
 
+    /// Adds tabs to the right of the ones before them.
     pub fn tabs(mut self, tabs: impl IntoIterator<Item = Tab>) -> Self {
         self.tabs.extend(tabs);
         self
@@ -206,6 +218,8 @@ pub struct Tab {
 }
 
 impl Tab {
+    /// `value` tells the tab from the others in [`Tabs::on_change`] and [`Tabs::content`], and is
+    /// unique in the row. `label` is its text.
     pub fn new(value: impl Into<SharedString>, label: impl Into<SharedString>) -> Self {
         Self {
             value: value.into(),
@@ -225,6 +239,8 @@ impl Tab {
         self
     }
 
+    /// Can't be picked, and the arrow keys skip it. It looks no different by itself, so style it
+    /// too.
     pub fn disabled(mut self, disabled: bool) -> Self {
         self.disabled = disabled;
         self

@@ -94,6 +94,8 @@ impl AnimatedQrCode {
         self
     }
 
+    /// How the code builds and comes apart, [`QrCodeVariant::Swarm`] by default. With reduced
+    /// motion it fades instead.
     pub fn variant(mut self, variant: QrCodeVariant) -> Self {
         self.variant = variant;
         self

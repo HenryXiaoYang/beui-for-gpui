@@ -8,14 +8,16 @@ use std::collections::{HashMap, HashSet, VecDeque};
 pub struct SankeyNode {
     /// What links refer to. Of nodes with the same id the first one shows.
     pub id: SharedString,
+    /// Its name beside the bar and in tooltips.
     pub label: SharedString,
-    /// The chart's colors in turn by default.
+    /// Color of its bar and its end of the flows. `None` takes one of the chart's colors in turn.
     pub color: Option<Hsla>,
-    /// Another line in the tooltip.
+    /// Another line in the tooltip, which screen readers say as well. None by default.
     pub description: Option<SharedString>,
 }
 
 impl SankeyNode {
+    /// `id` is what links refer to, and `label` is the name on the chart.
     pub fn new(id: impl Into<SharedString>, label: impl Into<SharedString>) -> Self {
         Self {
             id: id.into(),
@@ -25,11 +27,14 @@ impl SankeyNode {
         }
     }
 
+    /// Colors its bar and its end of the flows. By default it takes one of the chart's
+    /// [`colors`](super::SankeyChart::colors) in turn.
     pub fn color(mut self, color: impl Into<Hsla>) -> Self {
         self.color = Some(color.into());
         self
     }
 
+    /// Another line in the tooltip, which screen readers say as well.
     pub fn description(mut self, description: impl Into<SharedString>) -> Self {
         self.description = Some(description.into());
         self
@@ -39,8 +44,8 @@ impl SankeyNode {
 /// A flow between two nodes.
 #[derive(Clone, Debug, PartialEq)]
 pub struct SankeyLink {
-    /// `source:target` by default. Of links with the same id the first one shows, but those without
-    /// one add up.
+    /// Names the link to the chart, `source:target` for `None`. Of links with the same id the first
+    /// one shows, but those without one add up.
     pub id: Option<SharedString>,
     /// The id of the node it leaves.
     pub source: SharedString,
@@ -51,6 +56,8 @@ pub struct SankeyLink {
 }
 
 impl SankeyLink {
+    /// `source` and `target` are the ids of nodes, and `value` is how much flows. Links between the
+    /// same two nodes add up.
     pub fn new(
         source: impl Into<SharedString>,
         target: impl Into<SharedString>,
@@ -64,6 +71,8 @@ impl SankeyLink {
         }
     }
 
+    /// Names the link for [`SankeyChart::active`](super::SankeyChart::active), "source:target" by
+    /// default. Links with their own ids aren't added up.
     pub fn id(mut self, id: impl Into<SharedString>) -> Self {
         self.id = Some(id.into());
         self
@@ -73,13 +82,19 @@ impl SankeyLink {
 /// A node with its totals.
 #[derive(Clone, Debug, PartialEq)]
 pub struct SankeyPlacedNode {
+    /// The [`SankeyNode::id`].
     pub id: SharedString,
+    /// The [`SankeyNode::label`].
     pub label: SharedString,
+    /// Its own color, or the one it took from the chart's.
     pub color: Hsla,
+    /// The [`SankeyNode::description`], if it has one.
     pub description: Option<SharedString>,
     /// The larger one of what comes in and what goes out.
     pub value: f64,
+    /// The sum of the flows into it, 0 for a source.
     pub in_value: f64,
+    /// The sum of the flows out of it, 0 for an outcome.
     pub out_value: f64,
     /// Its column, 0 for the first.
     pub depth: usize,
@@ -88,7 +103,9 @@ pub struct SankeyPlacedNode {
 /// A flow with its share.
 #[derive(Clone, Debug, PartialEq)]
 pub struct SankeyPlacedLink {
+    /// The [`SankeyLink::id`], or "source:target" for a link without one.
     pub id: SharedString,
+    /// How much flows, added up for links between the same nodes.
     pub value: f64,
     /// How much of its source's value it is, from 0 to 1.
     pub share: f64,

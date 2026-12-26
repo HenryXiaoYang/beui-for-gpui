@@ -20,6 +20,8 @@ pub struct CompositionChartPlot {
 }
 
 impl CompositionChartPlot {
+    /// Needs no data of its own: it draws the [`CompositionChart`](super::CompositionChart) around
+    /// it, and panics when it is drawn outside of one.
     #[expect(
         clippy::new_without_default,
         reason = "every component starts with `new`"

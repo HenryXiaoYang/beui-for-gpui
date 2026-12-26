@@ -42,9 +42,9 @@ pub struct StarRating {
 /// What the parts of a [`StarRating`] are called for assistive technology.
 #[derive(Clone, Debug)]
 pub struct StarRatingLabels {
-    /// The row. [`StarRating::aria_label`] replaces it.
+    /// Name of the row, "Rating" by default. [`StarRating::aria_label`] replaces it.
     pub rating: SharedString,
-    /// A star. `{value}` is its number and `{max}` how many there are.
+    /// Name of a star, "{value} of {max} stars" by default.
     pub star: SharedString,
 }
 
@@ -58,6 +58,8 @@ impl Default for StarRatingLabels {
 }
 
 impl StarRating {
+    /// `id` is unique among its siblings: the rating is kept under it. It starts with five empty
+    /// stars.
     pub fn new(id: impl Into<ElementId>) -> Self {
         Self {
             id: id.into(),
@@ -87,7 +89,8 @@ impl StarRating {
         self
     }
 
-    /// Called with the new rating when a different star is picked.
+    /// Called with the new rating, from 1, when a different star is picked. The user can't go back
+    /// to none.
     pub fn on_change(mut self, handler: impl Fn(usize, &mut Window, &mut App) + 'static) -> Self {
         self.on_change = Some(Rc::new(handler));
         self
@@ -99,7 +102,7 @@ impl StarRating {
         self
     }
 
-    /// Shows the rating without taking input.
+    /// Shows the rating without taking input. Tab still reaches it.
     pub fn read_only(mut self, read_only: bool) -> Self {
         self.read_only = read_only;
         self

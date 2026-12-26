@@ -30,6 +30,7 @@ pub struct FeedbackData {
 
 /// The corner a [`FeedbackWidget`] sits in and grows from.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[allow(missing_docs)]
 pub enum FeedbackPosition {
     #[default]
     BottomRight,
@@ -39,16 +40,31 @@ pub enum FeedbackPosition {
 /// The texts of a [`FeedbackWidget`], in English by default.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct FeedbackLabels {
+    /// Heads the form and names the button, the panel and the field for screen readers. "Help us
+    /// improve" by default.
     pub title: SharedString,
+    /// Shown in the empty field, "Share an idea or report a bug" by default.
     pub placeholder: SharedString,
+    /// Name of the form's close button for screen readers, "Close" by default.
     pub close: SharedString,
+    /// Text of the button that closes the form without sending, "Cancel" by default.
     pub cancel: SharedString,
+    /// Text of the button that sends the message, "Submit" by default. It is disabled while the
+    /// field is blank.
     pub submit: SharedString,
+    /// Shown on the submit button until the task is done, "Sending" by default.
     pub sending: SharedString,
+    /// Heads the thanks, "Thanks!" by default. They close by themselves after 1.6 seconds.
     pub sent_title: SharedString,
+    /// Text under the heading of the thanks, "Your feedback helps us build something better." by
+    /// default.
     pub sent_description: SharedString,
+    /// Heads what shows when sending failed, "Something went wrong" by default.
     pub error_title: SharedString,
+    /// Text under the heading of the error, "We couldn't send your feedback. Please try again." by
+    /// default.
     pub error_description: SharedString,
+    /// Text of the button that sends the same message again after an error, "Try again" by default.
     pub retry: SharedString,
 }
 
@@ -99,6 +115,8 @@ pub struct FeedbackWidget {
 }
 
 impl FeedbackWidget {
+    /// `id` is unique among its siblings: the message and what the widget shows are kept under it.
+    /// It is placed absolutely, so its parent has to be `relative`.
     pub fn new(id: impl Into<ElementId>) -> Self {
         Self {
             id: id.into(),
@@ -112,8 +130,8 @@ impl FeedbackWidget {
         }
     }
 
-    /// Sends the feedback. The form waits for the task, and an error keeps the message for
-    /// another try.
+    /// Sends the feedback. The form waits for the task, and an error keeps the message for another
+    /// try. Without this the user is thanked, but nothing is sent.
     pub fn on_submit<E: Debug + 'static>(
         mut self,
         handler: impl Fn(FeedbackData, &mut Window, &mut App) -> Task<Result<(), E>> + 'static,
@@ -124,7 +142,7 @@ impl FeedbackWidget {
         self
     }
 
-    /// Bottom right by default.
+    /// The corner of the parent it sits in, bottom right by default.
     pub fn position(mut self, position: FeedbackPosition) -> Self {
         self.position = position;
         self
@@ -148,6 +166,8 @@ impl FeedbackWidget {
         self
     }
 
+    /// Replaces all texts. [`title`](Self::title) and [`placeholder`](Self::placeholder) win over
+    /// the ones in here.
     pub fn labels(mut self, labels: FeedbackLabels) -> Self {
         self.labels = labels;
         self

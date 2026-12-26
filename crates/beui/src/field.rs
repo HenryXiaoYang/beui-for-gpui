@@ -27,13 +27,16 @@ use unicode_segmentation::UnicodeSegmentation as _;
 ))]
 pub(crate) use watched::{OnText, Watched};
 
+/// What a [`Field`] tells those who subscribe to it: `cx.subscribe(&field, ..)`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum FieldEvent {
     /// The user changed the text.
     Change,
     /// Enter was pressed in a field of one line.
     Submit,
+    /// It took the focus.
     Focus,
+    /// It lost the focus.
     Blur,
 }
 
@@ -193,11 +196,14 @@ impl Field {
         }
     }
 
+    /// Shown in a muted color while the field is empty.
     pub fn placeholder(mut self, placeholder: impl Into<SharedString>) -> Self {
         self.placeholder = placeholder.into();
         self
     }
 
+    /// The text it starts with, with the caret at its end. [`max_length`](Self::max_length) and
+    /// [`accepts`](Self::accepts) don't apply to it.
     pub fn with_text(mut self, text: impl Into<String>) -> Self {
         self.text = text.into().replace("\r\n", "\n");
         self.anchor = self.text.len();
@@ -237,6 +243,7 @@ impl Field {
         self
     }
 
+    /// What is in the field now, also when it is [`masked`](Self::masked).
     pub fn text(&self) -> &str {
         &self.text
     }
@@ -254,6 +261,7 @@ impl Field {
         self.move_head(self.text.len(), false, cx);
     }
 
+    /// Changes the [`placeholder`](Self::placeholder) of a field that exists.
     pub fn set_placeholder(
         &mut self,
         placeholder: impl Into<SharedString>,
@@ -266,6 +274,7 @@ impl Field {
         }
     }
 
+    /// Shows bullets or the text itself, for a button that reveals a password.
     pub fn set_masked(&mut self, masked: bool, cx: &mut Context<Self>) {
         if self.masked != masked {
             self.masked = masked;
@@ -273,6 +282,8 @@ impl Field {
         }
     }
 
+    /// While it is disabled, nothing the user does changes the text. [`set_text`](Self::set_text)
+    /// still does.
     pub fn set_disabled(&mut self, disabled: bool, cx: &mut Context<Self>) {
         if self.disabled != disabled {
             self.disabled = disabled;
@@ -280,6 +291,7 @@ impl Field {
         }
     }
 
+    /// Whether the keys go to this field.
     pub fn is_focused(&self, window: &Window) -> bool {
         self.focus.is_focused(window)
     }
@@ -289,6 +301,7 @@ impl Field {
         self.anchor.min(self.head)..self.anchor.max(self.head)
     }
 
+    /// Selects the whole text, as Cmd+A does.
     pub fn select_all(&mut self, cx: &mut Context<Self>) {
         self.anchor = 0;
         self.move_head(self.text.len(), true, cx);
@@ -944,6 +957,8 @@ pub fn field(state: &Entity<Field>) -> FieldElement {
 
 type Aria = Box<dyn FnOnce(&mut gpui::accesskit::Node)>;
 
+/// A [`Field`] on the page, from [`field`]. It has no border or padding of its own: `Styled` gives
+/// it those.
 #[derive(IntoElement)]
 pub struct FieldElement {
     state: Entity<Field>,

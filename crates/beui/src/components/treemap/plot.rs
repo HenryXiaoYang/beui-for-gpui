@@ -30,6 +30,8 @@ pub struct TreemapPlot {
 }
 
 impl TreemapPlot {
+    /// Tiles with their name and value, as far as there is room. Drawing it panics outside a
+    /// [`Treemap`](super::Treemap).
     #[expect(
         clippy::new_without_default,
         reason = "every component starts with `new`"

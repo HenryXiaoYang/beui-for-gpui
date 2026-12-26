@@ -28,12 +28,12 @@ impl SortableListGroup {
         }
     }
 
-    /// One of the [`items`](Self::items).
+    /// Adds one row after the ones that are there. Keep the order of the list's items.
     pub fn item(self, item: SortableListItem) -> Self {
         self.items([item])
     }
 
-    /// The rows, in the order of the list's items.
+    /// Adds rows, in the order of the list's items.
     pub fn items(mut self, items: impl IntoIterator<Item = SortableListItem>) -> Self {
         self.items.extend(items);
         self
@@ -178,6 +178,8 @@ impl SortableListHandle {
         }
     }
 
+    /// Dims this handle, so that its row can't be moved by it. The other rows still can, and make
+    /// this one change places.
     pub fn disabled(mut self, disabled: bool) -> Self {
         self.disabled = disabled;
         self
@@ -314,6 +316,8 @@ impl SortableListUndo {
         }
     }
 
+    /// Dims the button and takes no presses. It does so by itself while there is no move to take
+    /// back.
     pub fn disabled(mut self, disabled: bool) -> Self {
         self.disabled = disabled;
         self

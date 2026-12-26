@@ -38,8 +38,12 @@ pub struct RefreshButton {
 /// The words of a [`RefreshButton`].
 #[derive(Clone, Debug, PartialEq)]
 pub struct RefreshButtonLabels {
+    /// The text before a press, "Refresh" by default. Also the button's name for assistive
+    /// technology.
     pub refresh: SharedString,
+    /// The text while the refresh runs, "Refreshing" by default.
     pub refreshing: SharedString,
+    /// The text for 1.6 seconds after a refresh that worked, "Updated" by default.
     pub updated: SharedString,
 }
 
@@ -54,6 +58,8 @@ impl Default for RefreshButtonLabels {
 }
 
 impl RefreshButton {
+    /// `id` is unique among its siblings. Without [`on_refresh`](Self::on_refresh) a press only
+    /// plays the animation.
     pub fn new(id: impl Into<ElementId>) -> Self {
         Self {
             pill: Pill::new(id),
@@ -75,7 +81,7 @@ impl RefreshButton {
         self
     }
 
-    /// Lets code press the button.
+    /// Lets code press the button, with a handle that you keep. See [`ButtonHandle`].
     pub fn handle(mut self, handle: &ButtonHandle) -> Self {
         self.handle = Some(handle.clone());
         self

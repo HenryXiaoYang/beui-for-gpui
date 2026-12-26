@@ -11,10 +11,15 @@ fn draw<E: IntoElement>(icon: impl Fn(&mut Window, &mut App) -> E + 'static) -> 
 /// Something an agent did, or is doing.
 #[derive(Clone)]
 pub enum AgentActivityItem {
+    /// A step of a plan, with a mark for how far it is.
     Step(AgentActivityStep),
+    /// Reasoning in words.
     Text(AgentActivityText),
+    /// A search, with the pages it found.
     Search(AgentActivitySearch),
+    /// A call of a tool, with how many lines it changed.
     Tool(AgentActivityTool),
+    /// A line of a trace: an icon, a label and a detail.
     Trace(AgentActivityTrace),
 }
 
@@ -43,11 +48,17 @@ impl AgentActivityItem {
 /// What an [`AgentActivity`](super::AgentActivity) is made of, which decides what its header says.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum AgentActivityKind {
+    /// Only steps. The header says "Thinking…", then how long that took.
     Step,
+    /// Only text. The header says "Thinking…", then how long that took.
     Text,
+    /// Only searches. The header says "Searching the web…", then "Searched the web".
     Search,
+    /// Only tool calls. The header says "Running tools…", then how many ran.
     Tool,
+    /// Only lines of a trace. The header says "Working through the run…", then counts them.
     Trace,
+    /// More than one kind. The header says "Working through it…", then how many items there were.
     #[default]
     Mixed,
 }
@@ -70,10 +81,14 @@ items!(
     Trace(AgentActivityTrace)
 );
 
+/// How far an [`AgentActivityStep`] is, which decides its mark.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum AgentStepStatus {
+    /// An empty circle and a faded label.
     Pending,
+    /// A dot that pulses.
     Active,
+    /// A check mark.
     #[default]
     Complete,
 }
@@ -98,6 +113,7 @@ impl AgentActivityStep {
         }
     }
 
+    /// How far the step is, [`AgentStepStatus::Complete`] by default.
     pub fn status(mut self, status: AgentStepStatus) -> Self {
         self.status = status;
         self
@@ -118,6 +134,8 @@ pub struct AgentActivityText {
 }
 
 impl AgentActivityText {
+    /// `content` is a string, or a [`ResponseText`] with links and code. `id` must be unique in the
+    /// activity.
     pub fn new(id: impl Into<SharedString>, content: impl Into<ResponseText>) -> Self {
         Self {
             id: id.into(),
@@ -136,6 +154,7 @@ pub struct AgentActivitySearch {
 }
 
 impl AgentActivitySearch {
+    /// `query` shows beside a magnifying glass. `id` must be unique in the activity.
     pub fn new(id: impl Into<SharedString>, query: impl Into<SharedString>) -> Self {
         Self {
             id: id.into(),
@@ -145,11 +164,12 @@ impl AgentActivitySearch {
         }
     }
 
-    /// One of the [`results`](Self::results).
+    /// Adds one page that it found, as [`results`](Self::results) does for several.
     pub fn result(self, result: AgentSearchResult) -> Self {
         self.results([result])
     }
 
+    /// Adds pages that it found, as rows under the query. Their ids must be unique in the search.
     pub fn results(mut self, results: impl IntoIterator<Item = AgentSearchResult>) -> Self {
         self.results.extend(results);
         self
@@ -184,6 +204,7 @@ impl AgentSearchResult {
         }
     }
 
+    /// Shown muted after the title, such as "docs.rs". It isn't taken from the [`url`](Self::url).
     pub fn domain(mut self, domain: impl Into<SharedString>) -> Self {
         self.domain = Some(domain.into());
         self
@@ -271,6 +292,7 @@ impl AgentActivityTrace {
         }
     }
 
+    /// Shown after the label in monospaced type, such as a path, and cut to the width that is left.
     pub fn detail(mut self, detail: impl Into<SharedString>) -> Self {
         self.detail = Some(detail.into());
         self

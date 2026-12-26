@@ -41,6 +41,8 @@ pub struct MultiSelect {
 }
 
 impl MultiSelect {
+    /// A closed list without options. `id` is unique among its siblings, and the selection, the
+    /// search text and whether the list is open are kept under it.
     pub fn new(id: impl Into<ElementId>) -> Self {
         let mut props = Props::new(id.into());
         props.multiple = true;

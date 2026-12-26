@@ -6,7 +6,7 @@ macro_rules! labels {
         /// filled in.
         #[derive(Clone, Debug, PartialEq)]
         pub struct SlideGameLabels {
-            $(#[doc = concat!("\"", $text, "\"")] pub $name: SharedString,)*
+            $(#[doc = concat!("\"", $text, "\" by default.")] pub $name: SharedString,)*
         }
 
         impl Default for SlideGameLabels {

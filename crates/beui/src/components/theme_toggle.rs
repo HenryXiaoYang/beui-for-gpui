@@ -29,6 +29,7 @@ pub enum ThemeVariant {
 
 /// Where a reveal starts. Blinds start everywhere.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[allow(missing_docs)]
 pub enum RevealStart {
     TopLeft,
     TopRight,
@@ -87,8 +88,9 @@ pub struct ThemeToggle {
 /// What a [`ThemeToggle`] is called for assistive technology.
 #[derive(Clone, Debug)]
 pub struct ThemeToggleLabels {
-    /// While it leads to the light theme.
+    /// Name of the button while the app is dark, "Switch to light mode" by default.
     pub to_light: SharedString,
+    /// Name of the button while the app is light, "Switch to dark mode" by default.
     pub to_dark: SharedString,
 }
 
@@ -102,6 +104,8 @@ impl Default for ThemeToggleLabels {
 }
 
 impl ThemeToggle {
+    /// A button as large as its icon, without padding or a background. `id` is unique among its
+    /// siblings.
     pub fn new(id: impl Into<ElementId>) -> Self {
         Self {
             id: id.into(),
@@ -114,25 +118,27 @@ impl ThemeToggle {
         }
     }
 
-    /// A rectangle by default.
+    /// The shape in which the new theme appears, [`ThemeVariant::Rectangle`] by default.
     pub fn variant(mut self, variant: ThemeVariant) -> Self {
         self.variant = variant;
         self
     }
 
-    /// From the bottom up by default.
+    /// Where the new theme appears first, [`RevealStart::BottomUp`] by default.
+    /// [`ThemeVariant::Blinds`] ignores it.
     pub fn start(mut self, start: RevealStart) -> Self {
         self.start = start;
         self
     }
 
-    /// In pixels, 24 by default.
+    /// Width and height of the sun and the moon, 24px by default.
     pub fn icon_size(mut self, pixels: impl Into<Pixels>) -> Self {
         self.icon_size = f32::from(pixels.into());
         self
     }
 
-    /// The themes to switch between, for an app that has its own.
+    /// The themes to switch between, beUI's own by default. The button goes by their `dark` field,
+    /// which has to be `true` for the second one only.
     pub fn themes(mut self, light: Theme, dark: Theme) -> Self {
         self.themes = (light, dark);
         self
@@ -258,7 +264,7 @@ pub fn theme_reveal(id: impl Into<ElementId>, window: &mut Window, cx: &mut App)
     ThemeReveal(window.use_keyed_state(id, cx, |_, _| State::default()))
 }
 
-/// See [`theme_reveal`].
+/// Changes the app's theme with a reveal over one window. Comes from [`theme_reveal`].
 #[derive(Clone)]
 pub struct ThemeReveal(Entity<State>);
 

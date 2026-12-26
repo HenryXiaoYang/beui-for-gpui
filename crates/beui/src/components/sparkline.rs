@@ -21,8 +21,10 @@ const PAD: f32 = 3.;
 /// The line height of the readout: Tailwind's `leading-tight`.
 const TIGHT: f32 = 1.25;
 
+/// Whether the space below a [`Sparkline`] is filled.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum SparklineVariant {
+    /// Only the line, nothing below it.
     #[default]
     Line,
     /// Fills down to the bottom edge, with a color that fades out.
@@ -32,13 +34,21 @@ pub enum SparklineVariant {
 /// The sparkline's texts, for translation. Names in braces are filled in.
 #[derive(Clone, Debug, PartialEq)]
 pub struct SparklineMessages {
+    /// Name of an [`interactive`](Sparkline::interactive) sparkline's control for screen readers,
+    /// "{label}: inspect samples" by default.
     pub inspect: SharedString,
-    /// Names a sample without a label.
+    /// Names a sample without a label, "Sample {index}" by default. The first one is 1.
     pub sample: SharedString,
+    /// Spoken for the inspected sample, "{name}: {value}" by default.
     pub sample_value: SharedString,
+    /// Spoken after the sparkline's label, "from {first} to {last}" by default.
     pub range: SharedString,
+    /// Spoken when the last sample is higher than the first, "up {percent}%" by default.
     pub up: SharedString,
+    /// Spoken when the last sample is lower than the first, "down {percent}%" by default.
     pub down: SharedString,
+    /// Texts that all charts share, of which this uses `no_data` in the readout and `missing` for
+    /// screen readers.
     pub chart: XYChartLabels,
 }
 
@@ -113,12 +123,15 @@ impl Sparkline {
         }
     }
 
-    /// Names the samples, such as with their dates, for the readout.
+    /// Names the samples in order, such as with their dates. They only show when it is
+    /// [`interactive`](Self::interactive).
     pub fn labels<L: Into<SharedString>>(mut self, labels: impl IntoIterator<Item = L>) -> Self {
         self.labels = labels.into_iter().map(Into::into).collect();
         self
     }
 
+    /// Whether to fill the space below the line. [`SparklineVariant::Line`] by default, which
+    /// doesn't.
     pub fn variant(mut self, variant: SparklineVariant) -> Self {
         self.variant = variant;
         self
@@ -130,13 +143,13 @@ impl Sparkline {
         self
     }
 
-    /// The color of the text around it by default.
+    /// Color of the line, its dot and what is below it. The color of the text around it by default.
     pub fn color(mut self, color: impl Into<Hsla>) -> Self {
         self.color = Some(color.into());
         self
     }
 
-    /// 32px by default.
+    /// How tall the line's box is, 32px by default.
     pub fn height(mut self, height: impl Into<Pixels>) -> Self {
         self.height = height.into().into();
         self
@@ -154,7 +167,8 @@ impl Sparkline {
         self
     }
 
-    /// Colors a fall green and a rise red, for what is better when it is low.
+    /// Colors a fall green and a rise red, for what is better when it is low. Does nothing without
+    /// [`show_delta`](Self::show_delta).
     pub fn invert_delta(mut self, invert_delta: bool) -> Self {
         self.invert_delta = invert_delta;
         self
@@ -175,6 +189,7 @@ impl Sparkline {
         self
     }
 
+    /// Its texts in another language, for the readout and screen readers. English by default.
     pub fn messages(mut self, messages: SparklineMessages) -> Self {
         self.messages = messages;
         self

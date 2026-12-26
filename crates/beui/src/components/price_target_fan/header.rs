@@ -18,6 +18,7 @@ pub struct PriceTargetFanHeader {
 }
 
 impl PriceTargetFanHeader {
+    /// Shows the price of the inspected target or of the mean one, until it gets children.
     #[expect(
         clippy::new_without_default,
         reason = "every component starts with `new`"

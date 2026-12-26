@@ -23,6 +23,7 @@ pub struct PriceTargetFanPlot {
 }
 
 impl PriceTargetFanPlot {
+    /// Holds a [`PriceTargetFanSvg`] and a [`PriceTargetFanTooltip`], until it gets children.
     #[expect(
         clippy::new_without_default,
         reason = "every component starts with `new`"
@@ -69,6 +70,8 @@ pub struct PriceTargetFanSvg {
 }
 
 impl PriceTargetFanSvg {
+    /// Draws the axes, the history, the targets, the last trade and the cursor, until it gets
+    /// children.
     #[expect(
         clippy::new_without_default,
         reason = "every component starts with `new`"
@@ -228,6 +231,7 @@ pub(super) fn upright(x: f32, dash: Option<f32>, color: Hsla, at: Placement, win
 pub struct PriceTargetFanAxes {}
 
 impl PriceTargetFanAxes {
+    /// Panics when it is drawn outside a [`PriceTargetFan`](super::PriceTargetFan).
     #[expect(
         clippy::new_without_default,
         reason = "every component starts with `new`"

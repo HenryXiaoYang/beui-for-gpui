@@ -21,6 +21,8 @@ const COLORS: [u32; 6] = [0x0285f7, 0x0d9488, 0xf59e0b, 0x16a34a, 0xf43f5e, 0xa3
 pub struct BumpChartSeries {
     /// Tells it apart from the others. Keep it when the ranks change, and the line moves to them.
     pub id: SharedString,
+    /// Shown at the end of the line, where more than 12 characters are cut to 11 and an ellipsis,
+    /// in the legend and in the tooltips.
     pub name: SharedString,
     /// One for each period, from 1 for the best. `None` leaves a gap in the line.
     pub ranks: Vec<Option<u32>>,
@@ -29,6 +31,9 @@ pub struct BumpChartSeries {
 }
 
 impl BumpChartSeries {
+    /// A line through `ranks`, one for each period of the chart in the same order, from 1 for the
+    /// best. `None` and 0 leave a gap, ranks past the last period are ignored, and of series with
+    /// the same `id` only the first shows.
     pub fn new<R: Into<Option<u32>>>(
         id: impl Into<SharedString>,
         name: impl Into<SharedString>,
@@ -42,6 +47,8 @@ impl BumpChartSeries {
         }
     }
 
+    /// Colors the line, its dots and its name. By default it is one of six colors, by the place of
+    /// the series in the chart.
     pub fn color(mut self, color: impl Into<Hsla>) -> Self {
         self.color = Some(color.into());
         self

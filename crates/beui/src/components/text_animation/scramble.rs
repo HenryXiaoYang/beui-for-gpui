@@ -25,6 +25,8 @@ pub struct TextScramble {
 }
 
 impl TextScramble {
+    /// The first `text` is there at once, and any other one after it comes out of the random
+    /// letters. `id` is unique among its siblings and has to stay the same for that.
     pub fn new(id: impl Into<ElementId>, text: impl Into<SharedString>) -> Self {
         Self {
             id: id.into(),
@@ -49,13 +51,13 @@ impl TextScramble {
         self
     }
 
-    /// CSS `letter-spacing` in em.
+    /// Space between letters in em, 0 by default: CSS `letter-spacing`.
     pub fn tracking(mut self, em: f32) -> Self {
         self.tracking = em;
         self
     }
 
-    /// Tailwind's `tabular-nums`.
+    /// Gives all digits the same width: Tailwind's `tabular-nums`.
     pub fn tabular(mut self) -> Self {
         self.tabular = true;
         self

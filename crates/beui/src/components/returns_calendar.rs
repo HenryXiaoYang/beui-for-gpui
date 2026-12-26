@@ -21,18 +21,21 @@ use std::rc::Rc;
 /// The chart's texts, for translation. Names in braces are filled in.
 #[derive(Clone, Debug, PartialEq)]
 pub struct ReturnsCalendarLabels {
-    /// Above the column of totals.
+    /// Above the column of totals, "Year" by default.
     pub year: SharedString,
-    /// The names of the months in tooltips.
+    /// The names of the months in tooltips and for screen readers, "Jan" to "Dec" by default.
     pub month_names: [SharedString; 12],
-    /// The names of the months above their columns.
+    /// The names of the months above their columns, "J" to "D" by default.
     pub month_initials: [SharedString; 12],
-    /// What a screen reader says of a month.
+    /// What a screen reader says of a month, "{month} {year} {value}%" by default.
     pub month_cell: SharedString,
-    /// What a screen reader says of a total.
+    /// What a screen reader says of a total, "{year} {value}% for the year" by default.
     pub year_cell: SharedString,
+    /// In the tooltip of a range of totals, "{count} years" by default.
     pub years: SharedString,
+    /// In the tooltip of a range of months, "{count} months" by default.
     pub months: SharedString,
+    /// In the tooltip of a single total, "for the year" by default.
     pub for_year: SharedString,
 }
 
@@ -103,13 +106,13 @@ impl ReturnsCalendar {
         }
     }
 
-    /// Makes the selection controlled. `None` is none.
+    /// The selected cell or range, for controlled use. `None` selects nothing.
     pub fn selection(mut self, selection: Option<ReturnsCalendarSelection>) -> Self {
         self.selection = Some(selection);
         self
     }
 
-    /// What is selected at first.
+    /// The cell or range that is selected at first. None by default.
     pub fn default_selection(mut self, selection: ReturnsCalendarSelection) -> Self {
         self.default_selection = Some(selection);
         self
@@ -124,6 +127,7 @@ impl ReturnsCalendar {
         self
     }
 
+    /// The chart's texts in another language. English by default.
     pub fn labels(mut self, labels: ReturnsCalendarLabels) -> Self {
         self.labels = labels;
         self

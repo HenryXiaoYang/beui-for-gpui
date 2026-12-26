@@ -5,29 +5,54 @@ use crate::prelude::*;
 /// `{minutes}`, `{toolCalls}` and `{messages}` stand for what they say.
 #[derive(Clone, Debug)]
 pub struct AgentActivityLabels {
+    /// Header while there are only steps or text, "Thinking…" by default.
     pub thinking: SharedString,
+    /// Header while there are only searches, "Searching the web…" by default.
     pub searching: SharedString,
+    /// Header while there are only tool calls, "Running tools…" by default.
     pub running_tools: SharedString,
+    /// Header while there is only a trace, "Working through the run…" by default.
     pub working_trace: SharedString,
+    /// Header while items are mixed or yet to come, "Working through it…" by default.
     pub working_mixed: SharedString,
+    /// Header after steps or text, "Thought for {duration}" by default.
     pub thought_for: SharedString,
+    /// How `{duration}` is written below a minute, "{seconds}s" by default.
     pub seconds: SharedString,
+    /// How `{duration}` is written for whole minutes, "{minutes}m" by default.
     pub minutes: SharedString,
+    /// How any other `{duration}` is written, "{minutes}m {seconds}s" by default.
     pub minutes_seconds: SharedString,
+    /// Header after searches, "Searched the web" by default.
     pub searched: SharedString,
+    /// Header after one tool call, "Ran {count} tool" by default.
     pub ran_tools_one: SharedString,
+    /// Header after any other number of tool calls, "Ran {count} tools" by default.
     pub ran_tools_other: SharedString,
+    /// Header after a trace, made of the next four texts, "{toolCalls}, {messages}" by default.
     pub trace_summary: SharedString,
+    /// `{toolCalls}` when there is one, "{count} tool call" by default.
     pub tool_calls_one: SharedString,
+    /// `{toolCalls}` for any other number, "{count} tool calls" by default.
     pub tool_calls_other: SharedString,
+    /// `{messages}` when there is one, "{count} message" by default.
     pub messages_one: SharedString,
+    /// `{messages}` for any other number, "{count} messages" by default.
     pub messages_other: SharedString,
+    /// Header after a mix of one item, "Completed {count} step" by default. A mix has at least two,
+    /// so it doesn't show.
     pub completed_steps_one: SharedString,
+    /// Header after a mix of items, "Completed {count} steps" by default.
     pub completed_steps_other: SharedString,
+    /// Row under the results of a search that has a `more_count`, "+{count} more" by default.
     pub more_results: SharedString,
+    /// Stands before the target of a tool call whose action is "read", "Read" by default.
     pub read: SharedString,
+    /// Stands before the target of a tool call whose action is "edit", "Edit" by default.
     pub edit: SharedString,
+    /// Stands before the target of a tool call whose action is "write", "Write" by default.
     pub write: SharedString,
+    /// Stands before the target of a tool call whose action is "run", "Run" by default.
     pub run: SharedString,
 }
 

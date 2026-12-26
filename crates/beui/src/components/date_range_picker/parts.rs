@@ -75,6 +75,9 @@ macro_rules! part {
         }
 
         impl $name {
+            /// `picker` is what the closure of
+            /// [`DateRangePicker::content`](super::DateRangePicker::content) is given, whose
+            /// selection and limits this part follows.
             pub fn new(picker: &DateRangePickerHandle) -> Self {
                 Self {
                     picker: picker.clone(),
@@ -112,6 +115,9 @@ pub struct DateRangePickerCalendar {
 }
 
 impl DateRangePickerCalendar {
+    /// `picker` is what the closure of
+    /// [`DateRangePicker::content`](super::DateRangePicker::content) is given. The surface is 320px
+    /// wide, or as wide as its parent if that is less.
     pub fn new(picker: &DateRangePickerHandle) -> Self {
         Self {
             picker: picker.clone(),
@@ -427,6 +433,9 @@ pub struct DateRangePickerClear {
 }
 
 impl DateRangePickerClear {
+    /// `picker` is what the closure of
+    /// [`DateRangePicker::content`](super::DateRangePicker::content) is given. The button is dimmed
+    /// while nothing is selected.
     pub fn new(picker: &DateRangePickerHandle) -> Self {
         Self {
             picker: picker.clone(),
@@ -482,6 +491,9 @@ pub struct DateRangePickerFooter {
 }
 
 impl DateRangePickerFooter {
+    /// `picker` is what the closure of
+    /// [`DateRangePicker::content`](super::DateRangePicker::content) is given. Children take the
+    /// place of everything it has by default.
     pub fn new(picker: &DateRangePickerHandle) -> Self {
         Self {
             picker: picker.clone(),

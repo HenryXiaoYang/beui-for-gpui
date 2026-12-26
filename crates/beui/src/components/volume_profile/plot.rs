@@ -27,6 +27,8 @@ pub struct VolumeProfilePlot {
 }
 
 impl VolumeProfilePlot {
+    /// Bars with prices on the left and volumes below. Drawing it panics outside a
+    /// [`VolumeProfile`](super::VolumeProfile).
     #[expect(
         clippy::new_without_default,
         reason = "every component starts with `new`"

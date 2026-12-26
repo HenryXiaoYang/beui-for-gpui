@@ -57,6 +57,8 @@ pub struct BeforeAfterSlider {
 }
 
 impl BeforeAfterSlider {
+    /// Starts with the divider in the middle and both layers empty. `id` must be unique among its
+    /// siblings.
     pub fn new(id: impl Into<ElementId>) -> Self {
         Self {
             id: id.into(),
@@ -125,16 +127,19 @@ impl BeforeAfterSlider {
         self
     }
 
+    /// Text in the top left corner, "Before" by default. It fades out as the divider comes near.
     pub fn before_label(mut self, label: impl Into<SharedString>) -> Self {
         self.before_label = label.into();
         self
     }
 
+    /// Text in the top right corner, "After" by default. It fades out as the divider comes near.
     pub fn after_label(mut self, label: impl Into<SharedString>) -> Self {
         self.after_label = label.into();
         self
     }
 
+    /// Names the divider for screen readers, "Before and after comparison" by default.
     pub fn aria_label(mut self, label: impl Into<SharedString>) -> Self {
         self.aria_label = label.into();
         self
@@ -146,6 +151,7 @@ impl BeforeAfterSlider {
         self
     }
 
+    /// Uses this handle instead of one of its own, to focus the divider from code.
     pub fn track_focus(mut self, focus: &FocusHandle) -> Self {
         self.focus = Some(focus.clone());
         self

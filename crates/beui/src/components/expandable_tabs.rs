@@ -34,6 +34,7 @@ pub struct ExpandableTabs {
 }
 
 impl ExpandableTabs {
+    /// `id` is unique among its siblings: which tab is open is kept under it.
     pub fn new(id: impl Into<ElementId>) -> Self {
         Self {
             id: id.into(),
@@ -46,30 +47,32 @@ impl ExpandableTabs {
         }
     }
 
+    /// Adds a tab to the right end.
     pub fn item(mut self, item: ExpandableTabsItem) -> Self {
         self.items.push(item);
         self
     }
 
+    /// Adds tabs to the right end, after those there are.
     pub fn items(mut self, items: impl IntoIterator<Item = ExpandableTabsItem>) -> Self {
         self.items.extend(items);
         self
     }
 
-    /// The open tab, or `None` for only the bar, for keeping it yourself. Pair it with
+    /// Makes it controlled: the id of the open tab, or `None` for only the bar. Change it in
     /// [`on_change`](Self::on_change).
     pub fn value(mut self, value: Option<impl Into<SharedString>>) -> Self {
         self.value = Some(value.map(Into::into));
         self
     }
 
-    /// The tab that is open at first.
+    /// The id of the tab that is open at first.
     pub fn default_value(mut self, value: impl Into<SharedString>) -> Self {
         self.default_value = Some(value.into());
         self
     }
 
-    /// Called with the tab that opens, or `None` when the panel closes.
+    /// Called with the id of the tab that opens, or `None` when the panel closes.
     pub fn on_change(
         mut self,
         handler: impl Fn(Option<&SharedString>, &mut Window, &mut App) + 'static,
@@ -78,7 +81,7 @@ impl ExpandableTabs {
         self
     }
 
-    /// Names the bar. "Navigation tabs" by default.
+    /// Names the bar for screen readers, "Navigation tabs" by default.
     pub fn aria_label(mut self, label: impl Into<SharedString>) -> Self {
         self.aria_label = label.into();
         self
@@ -100,6 +103,8 @@ pub struct ExpandableTabsItem {
 }
 
 impl ExpandableTabsItem {
+    /// `id` is unique in the bar, for `value` and `on_change`. `label` shows beside the icon while
+    /// the tab is open, and names the tab and its panel for screen readers.
     pub fn new(id: impl Into<SharedString>, label: impl Into<SharedString>) -> Self {
         Self {
             id: id.into(),

@@ -91,6 +91,8 @@ pub struct AnimatedSidebarMenuButton {
 item!(AnimatedSidebarMenuButton);
 
 impl AnimatedSidebarMenuButton {
+    /// `label` is its text, and still its name while the sidebar shows only icons. `id` must be
+    /// unique among its siblings.
     pub fn new(id: impl Into<ElementId>, label: impl Into<SharedString>) -> Self {
         Self {
             item: Item::new(id.into(), label.into()),
@@ -135,6 +137,7 @@ pub struct AnimatedSidebarMenuSubButton {
 item!(AnimatedSidebarMenuSubButton);
 
 impl AnimatedSidebarMenuSubButton {
+    /// `label` is its text and its name. `id` must be unique among its siblings.
     pub fn new(id: impl Into<ElementId>, label: impl Into<SharedString>) -> Self {
         Self {
             item: Item::new(id.into(), label.into()),

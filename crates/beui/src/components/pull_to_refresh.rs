@@ -51,6 +51,8 @@ pub struct PullToRefresh {
 }
 
 impl PullToRefresh {
+    /// `id` is unique among its siblings. It fills the width of its parent and needs a height of
+    /// its own, or there is nothing to scroll.
     pub fn new(id: impl Into<ElementId>) -> Self {
         Self {
             id: id.into(),
@@ -93,7 +95,8 @@ impl PullToRefresh {
         self
     }
 
-    /// Turns off pulling.
+    /// Turns off pulling. The content still scrolls, and [`refreshing`](Self::refreshing) still
+    /// shows.
     pub fn disabled(mut self, disabled: bool) -> Self {
         self.disabled = disabled;
         self
@@ -119,24 +122,25 @@ impl PullToRefresh {
         self
     }
 
-    /// Shown short of the threshold.
+    /// Shown while a pull is short of the threshold, "Pull to refresh" by default.
     pub fn pulling_label(mut self, label: impl Into<SharedString>) -> Self {
         self.pulling_label = label.into();
         self
     }
 
-    /// Shown beyond the threshold.
+    /// Shown while a pull is beyond the threshold, "Release to refresh" by default.
     pub fn release_label(mut self, label: impl Into<SharedString>) -> Self {
         self.release_label = label.into();
         self
     }
 
+    /// Shown under the indicator during a refresh, "Refreshing" by default.
     pub fn refreshing_label(mut self, label: impl Into<SharedString>) -> Self {
         self.refreshing_label = label.into();
         self
     }
 
-    /// Names the scrolling area for assistive technology.
+    /// Names the scrolling area for assistive technology, "Refreshable content" by default.
     pub fn aria_label(mut self, label: impl Into<SharedString>) -> Self {
         self.aria_label = label.into();
         self

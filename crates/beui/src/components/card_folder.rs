@@ -16,14 +16,23 @@ use std::{f32::consts::PI, rc::Rc};
 /// those of the card.
 #[derive(Clone, Debug, PartialEq)]
 pub struct CardFolderLabels {
-    /// Names the folder while the card is in it, and while it is out.
+    /// Name of the folder for screen readers while the card is in it, "Open {title}, card ending in
+    /// {last_four}, expires {expiry}" by default. [`CardFolder::aria_label`] wins over it.
     pub open: SharedString,
+    /// Name of the folder for screen readers while the card is out, "Close {title}, card ending in
+    /// {last_four}, expires {expiry}" by default.
     pub close: SharedString,
+    /// Name of the eye button for screen readers while the number is hidden, "Show card details" by
+    /// default.
     pub show_details: SharedString,
+    /// Name of the eye button for screen readers while the number shows, "Hide card details" by
+    /// default.
     pub hide_details: SharedString,
+    /// Heading of the expiry date on the pocket, "Expiry" by default. It is written in capitals.
     pub expiry: SharedString,
+    /// Heading of the security code on the pocket, "CVV" by default. It is written in capitals.
     pub cvv: SharedString,
-    /// Names the actions button.
+    /// Names the actions button. "Open actions for {title}" by default.
     pub actions: SharedString,
 }
 
@@ -197,6 +206,8 @@ impl CardFolder {
         self
     }
 
+    /// Dims it and stops the folder, the eye and the actions button from being pressed or reached
+    /// with Tab. Code can still open it with [`open`](Self::open).
     pub fn disabled(mut self, disabled: bool) -> Self {
         self.disabled = disabled;
         self

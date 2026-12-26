@@ -45,10 +45,14 @@ pub struct DownloadButton {
 /// The words of a [`DownloadButton`].
 #[derive(Clone, Debug, PartialEq)]
 pub struct DownloadButtonLabels {
+    /// Shown while it waits to be pressed, "Download" by default.
     pub download: SharedString,
+    /// Shown before the percentage while the download runs, "Downloading" by default.
     pub downloading: SharedString,
+    /// Read out by screen readers when the download is done, "Downloaded" by default. The button
+    /// shows only a check then.
     pub downloaded: SharedString,
-    /// Names the progress for assistive technology.
+    /// Names the progress for screen readers, "Download progress" by default.
     pub progress: SharedString,
 }
 
@@ -92,6 +96,7 @@ impl DownloadProgress {
 }
 
 impl DownloadButton {
+    /// `id` is unique among its siblings: the state of the download is kept under it.
     pub fn new(id: impl Into<ElementId>) -> Self {
         Self {
             pill: Pill::new(id),
@@ -115,7 +120,7 @@ impl DownloadButton {
         self
     }
 
-    /// Lets code press the button.
+    /// Lets code press the button. The handle does nothing while the button is disabled or busy.
     pub fn handle(mut self, handle: &ButtonHandle) -> Self {
         self.handle = Some(handle.clone());
         self

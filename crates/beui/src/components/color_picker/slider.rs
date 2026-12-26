@@ -24,6 +24,8 @@ macro_rules! slider {
         }
 
         impl $name {
+            /// `picker` is what the closure of [`ColorPicker::child`](super::ColorPicker::child) is
+            /// given. The slider is as wide as its parent and 14px high.
             pub fn new(picker: &ColorPickerContext) -> Self {
                 Self {
                     context: picker.clone(),

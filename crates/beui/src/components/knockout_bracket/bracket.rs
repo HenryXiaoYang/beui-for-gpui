@@ -28,24 +28,34 @@ const REFLOW_OPACITY: Transition = Transition::tween(0.28, Ease::OUT);
 /// The bracket's texts, for translation. The parts in braces are filled in.
 #[derive(Clone, Debug, PartialEq)]
 pub struct KnockoutBracketLabels {
+    /// Name of the bracket for screen readers, "Tournament bracket" by default.
     pub label: SharedString,
+    /// Tooltip and name of the button that pages back, "Previous round" by default.
     pub previous_round: SharedString,
+    /// Tooltip and name of the button that pages on, "Next round" by default.
     pub next_round: SharedString,
-    /// With `{rounds}`.
+    /// Read out by screen readers after paging, "Showing {rounds}" by default. `{rounds}` is a list
+    /// with an English "and".
     pub showing: SharedString,
+    /// Heading of the match for third place, "Third place play-off" by default.
     pub third_place: SharedString,
+    /// Shown in place of a team that isn't known yet, "TBD" by default.
     pub tbd: SharedString,
+    /// Badge of a finished match that has none of its own, "FT" by default.
     pub full_time: SharedString,
+    /// Badge of a finished match that went to penalties, "FT (P)" by default.
     pub full_time_penalties: SharedString,
-    /// With `{team}` and `{score}`.
+    /// How a screen reader reads out one side of a match, "{team} {score}" by default.
     pub side_score: SharedString,
-    /// With `{team}`, `{score}` and `{penalties}`.
+    /// How a screen reader reads out a side with penalties, "{team} {score} ({penalties} on
+    /// penalties)" by default.
     pub side_score_penalties: SharedString,
-    /// With `{round}`, `{home}` and `{away}`.
+    /// How a screen reader reads out a finished match, "{round}: {home}, {away}" by default.
     pub match_result: SharedString,
-    /// With `{round}`, `{home}` and `{away}`.
+    /// How a screen reader reads out a match that isn't over, "{round}: {home} versus {away}" by
+    /// default.
     pub match_versus: SharedString,
-    /// With `{team}`.
+    /// Ends what a screen reader reads out for a match with a winner, "{team} won" by default.
     pub winner: SharedString,
 }
 
@@ -140,6 +150,8 @@ pub struct KnockoutBracket {
 }
 
 impl KnockoutBracket {
+    /// `id` is unique among its siblings: the round it is paged to is kept under it. Draws nothing
+    /// without [`rounds`](Self::rounds).
     pub fn new(id: impl Into<ElementId>) -> Self {
         Self {
             id: id.into(),
@@ -152,7 +164,7 @@ impl KnockoutBracket {
         }
     }
 
-    /// One of the [`rounds`](Self::rounds).
+    /// Adds one round, after those there are. Start with the widest.
     pub fn round(self, round: Round) -> Self {
         self.rounds([round])
     }
@@ -177,12 +189,14 @@ impl KnockoutBracket {
         self
     }
 
-    /// The heading of the [`third_place`](Self::third_place) match.
+    /// The heading of the [`third_place`](Self::third_place) match, in place of the one in
+    /// [`labels`](Self::labels).
     pub fn third_place_label(mut self, label: impl Into<SharedString>) -> Self {
         self.third_place_label = Some(label.into());
         self
     }
 
+    /// Replaces the bracket's own texts, which are in English by default.
     pub fn labels(mut self, labels: KnockoutBracketLabels) -> Self {
         self.labels = labels;
         self

@@ -22,8 +22,14 @@ pub struct Candle {
     pub id: SharedString,
     /// Its name in the readout, such as "14:05".
     pub label: SharedString,
+    /// The first price of the period. A price that isn't finite, here or in the other three, leaves
+    /// a gap in place of the candle.
     pub open: f64,
+    /// The highest price of the period, where the thin line ends at the top. It isn't checked
+    /// against the other prices.
     pub high: f64,
+    /// The lowest price of the period, where the thin line ends at the bottom. It isn't checked
+    /// against the other prices.
     pub low: f64,
     /// The candle is green when this is no lower than `open`.
     pub close: f64,
@@ -49,6 +55,8 @@ impl Candle {
         }
     }
 
+    /// How much was traded in the period, 0 by default. The bar's height is relative to the highest
+    /// volume in the chart.
     pub fn volume(mut self, volume: f64) -> Self {
         self.volume = volume;
         self
@@ -58,15 +66,23 @@ impl Candle {
 /// The chart's texts, for translation. Names in braces are filled in.
 #[derive(Clone, Debug, PartialEq)]
 pub struct CandlestickChartLabels {
-    /// Names the chart unless it has an [`aria_label`](CandlestickChart::aria_label).
+    /// Names the chart unless it has an [`aria_label`](CandlestickChart::aria_label). "Candlestick
+    /// chart" by default.
     pub label: SharedString,
+    /// Read by screen readers before the candle's label in the readout, "Candle" by default.
     pub candle: SharedString,
+    /// Before the opening price in the readout, "O" by default.
     pub open: SharedString,
+    /// Before the highest price in the readout, "H" by default.
     pub high: SharedString,
+    /// Before the lowest price in the readout, "L" by default.
     pub low: SharedString,
+    /// Before the closing price in the readout, "C" by default.
     pub close: SharedString,
+    /// Before the volume in the readout, "Vol" by default.
     pub volume: SharedString,
-    /// What a screen reader says of a candle.
+    /// What a screen reader says of a candle. "{label}: open {open}, high {high}, low {low}, close
+    /// {close}" by default.
     pub value_text: SharedString,
 }
 
@@ -191,6 +207,8 @@ impl CandlestickChart {
         self
     }
 
+    /// Replaces every text of the chart, for translation. For its name alone,
+    /// [`aria_label`](Self::aria_label) is enough and wins over the one in here.
     pub fn labels(mut self, labels: CandlestickChartLabels) -> Self {
         self.labels = labels;
         self

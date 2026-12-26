@@ -5,7 +5,7 @@ macro_rules! labels {
         /// The texts of the Crash games, for translation. Names in braces are filled in.
         #[derive(Clone, Debug, PartialEq)]
         pub struct CrashLabels {
-            $(#[doc = concat!("\"", $text, "\"")] pub $name: SharedString,)*
+            $(#[doc = concat!("\"", $text, "\" by default.")] pub $name: SharedString,)*
         }
 
         impl Default for CrashLabels {

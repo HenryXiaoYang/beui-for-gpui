@@ -87,11 +87,13 @@ pub(super) struct Common {
 macro_rules! forward {
     ($name:ident) => {
         impl $name {
+            /// Adds an option after the ones that are there.
             pub fn item(mut self, item: SelectItem) -> Self {
                 self.common.items.push(item);
                 self
             }
 
+            /// Adds options after the ones that are there.
             pub fn items(mut self, items: impl IntoIterator<Item = SelectItem>) -> Self {
                 self.common.items.extend(items);
                 self

@@ -8,18 +8,26 @@ use gpui::{ClickEvent, CursorStyle, FocusHandle, Role};
 /// Visual style of an [`ActionSwapButton`].
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum ActionSwapButtonVariant {
+    /// Filled with the primary color.
     Primary,
+    /// A bordered card.
     #[default]
     Secondary,
+    /// A border around nothing, tinted while it is hovered.
     Outline,
+    /// Only its icon and label, in a muted color until it is hovered.
     Ghost,
 }
 
+/// Height, padding and text size of an [`ActionSwapButton`].
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum ActionSwapButtonSize {
+    /// 32px high.
     Sm,
+    /// 40px high.
     #[default]
     Md,
+    /// 48px high.
     Lg,
     /// A round button that shows only the icon.
     Icon,
@@ -91,6 +99,7 @@ pub struct ActionSwapButton {
 }
 
 impl ActionSwapButton {
+    /// `id` must be unique among its siblings. Nothing shows until it has an [`item`](Self::item).
     pub fn new(id: impl Into<ElementId>) -> Self {
         Self {
             id: id.into(),
@@ -110,11 +119,13 @@ impl ActionSwapButton {
         }
     }
 
+    /// Adds a state after those it has. A press goes from one to the next.
     pub fn item(mut self, item: ActionSwapItem) -> Self {
         self.items.push(item);
         self
     }
 
+    /// Adds states in the order in which presses go through them.
     pub fn items(mut self, items: impl IntoIterator<Item = ActionSwapItem>) -> Self {
         self.items.extend(items);
         self
@@ -134,26 +145,31 @@ impl ActionSwapButton {
         self
     }
 
+    /// Its colors and border, [`ActionSwapButtonVariant::Secondary`] by default.
     pub fn variant(mut self, variant: ActionSwapButtonVariant) -> Self {
         self.variant = variant;
         self
     }
 
+    /// Its height, [`ActionSwapButtonSize::Md`] by default.
     pub fn size(mut self, size: ActionSwapButtonSize) -> Self {
         self.size = size;
         self
     }
 
-    /// Blur by default.
+    /// How the old label and icon leave and the new ones arrive, [`SwapAnimation::Blur`] by
+    /// default.
     pub fn animation(mut self, animation: SwapAnimation) -> Self {
         self.animation = animation;
         self
     }
 
+    /// Rolls the old label and icon up and out while the new ones follow from below.
     pub fn roll(self) -> Self {
         self.animation(SwapAnimation::Roll)
     }
 
+    /// Rolls the label one letter at a time, and the icon as a whole.
     pub fn cascade(self) -> Self {
         self.animation(SwapAnimation::Cascade)
     }
@@ -171,11 +187,13 @@ impl ActionSwapButton {
         self
     }
 
+    /// Fades it, and takes no presses and no focus from Tab.
     pub fn disabled(mut self, disabled: bool) -> Self {
         self.disabled = disabled;
         self
     }
 
+    /// Uses this handle instead of one of its own, to focus the button from code.
     pub fn track_focus(mut self, focus: &FocusHandle) -> Self {
         self.focus = Some(focus.clone());
         self

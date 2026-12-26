@@ -176,7 +176,8 @@ macro_rules! options {
                 self
             }
 
-            /// An icon for a status, in place of the built-in one.
+            /// An icon for a status, in place of the built-in one and of a toast's own
+            /// [`Toast::icon`].
             pub fn icon(mut self, status: ToastStatus, icon: impl Into<ToastContent>) -> Self {
                 self.options.icons.push((status, icon.into()));
                 self
@@ -260,6 +261,7 @@ pub struct Toaster {
 }
 
 impl Toaster {
+    /// Shows nothing until a toast comes. `id` must be unique among its siblings.
     pub fn new(id: impl Into<ElementId>) -> Self {
         Self {
             id: id.into(),
@@ -355,6 +357,7 @@ pub struct AnimatedToastStack {
 }
 
 impl AnimatedToastStack {
+    /// Shows nothing until it has [`toasts`](Self::toasts). `id` must be unique among its siblings.
     pub fn new(id: impl Into<ElementId>) -> Self {
         Self {
             id: id.into(),
@@ -381,6 +384,7 @@ impl AnimatedToastStack {
         self
     }
 
+    /// Whether it stays in the layout or goes to an edge, [`ToastPlacement::Static`] by default.
     pub fn placement(mut self, placement: ToastPlacement) -> Self {
         self.placement = placement;
         self

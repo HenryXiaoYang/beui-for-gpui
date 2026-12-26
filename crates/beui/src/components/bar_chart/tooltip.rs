@@ -6,10 +6,14 @@ use crate::{overlay::Side, prelude::*, shared::xy::TooltipContent, tooltip::Tool
 /// The inspected category, as [`BarChartTooltip::content`] gets it.
 #[derive(Clone, Debug, PartialEq)]
 pub struct BarChartTooltipData {
+    /// The name of the category.
     pub category: SharedString,
+    /// Its place among the categories as they were given, from 0, however they are sorted. Repeated
+    /// names don't count.
     pub index: usize,
-    /// The visible series.
+    /// A row for each visible series, with its value in the category.
     pub rows: Vec<BarChartTooltipRow>,
+    /// The sum of the visible series, in which a missing value counts as 0.
     pub total: f64,
 }
 
@@ -25,6 +29,8 @@ pub struct BarChartTooltip {
 }
 
 impl BarChartTooltip {
+    /// Panics when it is drawn outside a [`BarChart`](super::BarChart). One with children only has
+    /// a tooltip if this is one.
     #[expect(
         clippy::new_without_default,
         reason = "every component starts with `new`"

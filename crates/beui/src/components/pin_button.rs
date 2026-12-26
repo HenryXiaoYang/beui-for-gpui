@@ -38,9 +38,13 @@ pub struct PinButton {
 /// The words of a [`PinButton`].
 #[derive(Clone, Debug, PartialEq)]
 pub struct PinButtonLabels {
+    /// Stands beside the pin while it is out, and names the button unless it has a
+    /// [`name`](PinButton::name). "Pin" by default.
     pub pin: SharedString,
+    /// Stands beside the pin while it is in. "Pinned" by default.
     pub pinned: SharedString,
-    /// Names the button when it has a [`name`](PinButton::name), which replaces `{name}`.
+    /// Names the button when it has a [`name`](PinButton::name), which replaces `{name}`. "Pin
+    /// {name}" by default.
     pub pin_name: SharedString,
 }
 
@@ -55,6 +59,8 @@ impl Default for PinButtonLabels {
 }
 
 impl PinButton {
+    /// An unpinned button with a word beside the pin. `id` is unique among its siblings, and its
+    /// own state is kept under it.
     pub fn new(id: impl Into<ElementId>) -> Self {
         Self {
             pill: Pill::new(id),

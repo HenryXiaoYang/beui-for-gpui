@@ -27,6 +27,8 @@ pub struct OrderBookSide {
 }
 
 impl OrderBookSide {
+    /// One of the two sides, which it reads from the [`OrderBook`](super::OrderBook) around it.
+    /// Panics without one.
     pub fn new(side: BookSide) -> Self {
         Self {
             side,

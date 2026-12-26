@@ -42,6 +42,8 @@ pub struct RadioGroup {
 }
 
 impl RadioGroup {
+    /// `id` is unique among its siblings: the picked value is kept under it. Nothing is picked at
+    /// first.
     pub fn new(id: impl Into<ElementId>) -> Self {
         Self {
             id: id.into(),
@@ -79,11 +81,13 @@ impl RadioGroup {
         self
     }
 
+    /// Adds an option after the ones that are there.
     pub fn item(mut self, item: RadioGroupItem) -> Self {
         self.items.push(item);
         self
     }
 
+    /// Adds options after the ones that are there.
     pub fn items(mut self, items: impl IntoIterator<Item = RadioGroupItem>) -> Self {
         self.items.extend(items);
         self

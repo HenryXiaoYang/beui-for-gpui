@@ -38,6 +38,8 @@ pub struct SankeyChartPlot {
 }
 
 impl SankeyChartPlot {
+    /// Writes values under the names. Panics when it is drawn outside a
+    /// [`SankeyChart`](super::SankeyChart).
     #[expect(
         clippy::new_without_default,
         reason = "every component starts with `new`"

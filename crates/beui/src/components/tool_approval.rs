@@ -22,11 +22,17 @@ pub enum ToolApprovalStatus {
     /// Waits for an answer. Only now the buttons show.
     #[default]
     Pending,
+    /// The answer is being passed on: a spinner and a blue badge.
     Approving,
+    /// Allowed, but not running yet: a check and a green badge.
     Approved,
+    /// Refused: a cross and a red badge.
     Denied,
+    /// The tool is at work: a spinner and a blue badge.
     Running,
+    /// The tool has finished: a check and a green badge.
     Complete,
+    /// The tool has failed: an alert mark and a red badge.
     Error,
 }
 
@@ -64,18 +70,30 @@ impl Status {
 /// The card's own texts, for translation.
 #[derive(Clone, Debug, PartialEq)]
 pub struct ToolApprovalLabels {
-    /// The heading, unless [`ToolApproval::title`] says otherwise.
+    /// The heading, unless [`ToolApproval::title`] says otherwise. "Allow this tool to run?" by
+    /// default.
     pub title: SharedString,
+    /// On the button that opens the parameters, "View details" by default.
     pub view_details: SharedString,
+    /// On the button for [`ToolApproval::on_approve`], "Allow once" by default.
     pub allow_once: SharedString,
+    /// On the button for [`ToolApproval::on_always_allow`], "Always allow" by default.
     pub always_allow: SharedString,
+    /// On the button for [`ToolApproval::on_deny`], "Deny" by default.
     pub deny: SharedString,
+    /// On the badge while the request waits, "Approval required" by default.
     pub pending: SharedString,
+    /// On the badge while the answer is passed on, "Approving" by default.
     pub approving: SharedString,
+    /// On the badge of an allowed request, "Approved" by default.
     pub approved: SharedString,
+    /// On the badge of a refused request, "Denied" by default.
     pub denied: SharedString,
+    /// On the badge while the tool runs, "Running" by default.
     pub running: SharedString,
+    /// On the badge of a finished tool, "Completed" by default.
     pub complete: SharedString,
+    /// On the badge of a failed tool, "Failed" by default.
     pub error: SharedString,
 }
 
@@ -151,6 +169,8 @@ pub struct ToolApprovalCode {
 }
 
 impl ToolApprovalCode {
+    /// Shows all of `code`, however long. Give a parameter only one of these, as they all have the
+    /// same id.
     pub fn new(code: impl Into<SharedString>) -> Self {
         Self {
             code: code.into(),
@@ -159,7 +179,7 @@ impl ToolApprovalCode {
         }
     }
 
-    /// [`CodeLanguage::Bash`] by default.
+    /// The language whose syntax to color, [`CodeLanguage::Bash`] by default.
     pub fn language(mut self, language: CodeLanguage) -> Self {
         self.language = language;
         self
@@ -257,12 +277,14 @@ impl ToolApproval {
         self
     }
 
+    /// Adds arguments to the details, below the ones before them.
     pub fn parameters(mut self, parameters: impl IntoIterator<Item = ToolParameter>) -> Self {
         self.parameters.extend(parameters);
         self
     }
 
-    /// Sets the icon, the badge and whether there are buttons.
+    /// How far the request has come, [`ToolApprovalStatus::Pending`] by default. It sets the icon
+    /// and the badge, and only a pending request has buttons.
     pub fn status(mut self, status: ToolApprovalStatus) -> Self {
         self.status = status;
         self
@@ -289,24 +311,25 @@ impl ToolApproval {
         self
     }
 
-    /// Called by "Allow once".
+    /// Called when "Allow once" is pressed. The button is there without it too, but does nothing.
     pub fn on_approve(mut self, handler: impl Fn(&mut Window, &mut App) + 'static) -> Self {
         self.on_approve = Some(Rc::new(handler));
         self
     }
 
-    /// Called by "Always allow", which only shows when this is set.
+    /// Called when "Always allow" is pressed. The button is only there when this is set.
     pub fn on_always_allow(mut self, handler: impl Fn(&mut Window, &mut App) + 'static) -> Self {
         self.on_always_allow = Some(Rc::new(handler));
         self
     }
 
-    /// Called by "Deny".
+    /// Called when "Deny" is pressed. The button is there without it too, but does nothing.
     pub fn on_deny(mut self, handler: impl Fn(&mut Window, &mut App) + 'static) -> Self {
         self.on_deny = Some(Rc::new(handler));
         self
     }
 
+    /// Replaces the card's own texts, which are English by default.
     pub fn labels(mut self, labels: ToolApprovalLabels) -> Self {
         self.labels = labels;
         self

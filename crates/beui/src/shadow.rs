@@ -8,15 +8,21 @@ use gpui::{
 /// One shadow of a CSS `box-shadow` list, in pixels.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Shadow {
+    /// How far it is moved to the right.
     pub x: f32,
+    /// How far it is moved down.
     pub y: f32,
     /// The CSS blur radius, which is twice the Gaussian's standard deviation.
     pub blur: f32,
+    /// How much larger than the box it is on every side.
     pub spread: f32,
+    /// Its color. One that is fully transparent isn't drawn at all.
     pub color: Hsla,
+    /// Whether it falls inside the box.
     pub inset: bool,
 }
 
+/// One entry of a `box-shadow` in the order CSS has them, for [`box_shadow`]. In pixels.
 pub fn shadow(x: f32, y: f32, blur: f32, spread: f32, color: impl Into<Hsla>) -> Shadow {
     Shadow {
         x,
@@ -34,6 +40,7 @@ pub fn ring(width: f32, color: impl Into<Hsla>) -> Shadow {
 }
 
 impl Shadow {
+    /// Has it fall inside the box, like CSS `inset`.
     pub fn inset(mut self) -> Self {
         self.inset = true;
         self
@@ -89,6 +96,7 @@ pub fn box_shadow(
     }
 }
 
+/// The shadows of a box, from [`box_shadow`].
 #[derive(IntoElement)]
 pub struct BoxShadows {
     radii: Corners<Pixels>,

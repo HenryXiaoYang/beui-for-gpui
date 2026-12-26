@@ -32,6 +32,7 @@ fn circle([x, y]: [f32; 2], r: f32) -> SvgPath {
 pub struct PriceTargetFanHistory {}
 
 impl PriceTargetFanHistory {
+    /// Panics when it is drawn outside a [`PriceTargetFan`](super::PriceTargetFan).
     #[expect(
         clippy::new_without_default,
         reason = "every component starts with `new`"
@@ -137,6 +138,7 @@ fn ring_around(geometry: &Geometry, at: Placement, window: &mut Window) {
 pub struct PriceTargetFanTargets {}
 
 impl PriceTargetFanTargets {
+    /// Panics when it is drawn outside a [`PriceTargetFan`](super::PriceTargetFan).
     #[expect(
         clippy::new_without_default,
         reason = "every component starts with `new`"
@@ -287,6 +289,7 @@ fn target(
 pub struct PriceTargetFanNow {}
 
 impl PriceTargetFanNow {
+    /// Panics when it is drawn outside a [`PriceTargetFan`](super::PriceTargetFan).
     #[expect(
         clippy::new_without_default,
         reason = "every component starts with `new`"
@@ -390,6 +393,7 @@ impl RenderOnce for PriceTargetFanNow {
 pub struct PriceTargetFanCursor {}
 
 impl PriceTargetFanCursor {
+    /// Panics when it is drawn outside a [`PriceTargetFan`](super::PriceTargetFan).
     #[expect(
         clippy::new_without_default,
         reason = "every component starts with `new`"

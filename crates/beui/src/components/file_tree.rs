@@ -124,6 +124,8 @@ impl FileTreeFolder {
         self
     }
 
+    /// Adds files or folders to this one. They have to be of one type, so mix files and folders
+    /// with [`child`](Self::child).
     pub fn children<N: Into<FileTreeNode>>(self, nodes: impl IntoIterator<Item = N>) -> Self {
         nodes.into_iter().fold(self, |this, node| this.child(node))
     }
@@ -146,6 +148,8 @@ impl FileTreeFolder {
 }
 
 impl FileTree {
+    /// `id` is unique among its siblings: the selection, the open folders and the scroll position
+    /// are kept under it.
     pub fn new(id: impl Into<ElementId>) -> Self {
         Self {
             id: id.into(),
@@ -168,6 +172,8 @@ impl FileTree {
         self
     }
 
+    /// Adds files or folders at the top level. They have to be of one type, so mix files and
+    /// folders with [`child`](Self::child).
     pub fn children<N: Into<FileTreeNode>>(mut self, nodes: impl IntoIterator<Item = N>) -> Self {
         self.nodes.extend(nodes.into_iter().map(Into::into));
         self

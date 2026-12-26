@@ -98,6 +98,7 @@ impl NumberFormat {
         self
     }
 
+    /// The number as text. `NaN` and infinity come out as `NaN` and `∞`.
     pub fn format(&self, value: f64) -> String {
         if value.is_nan() {
             return self.dress("", "NaN", "");

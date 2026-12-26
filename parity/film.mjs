@@ -6,7 +6,7 @@
 // two sides are apart, measured before anything is compressed. parity/film/sheets/<component>.png
 // shows eight moments of it at once.
 //
-// A recipe has the steps of a scenario (docs/PORTING.md) without "shot", and these:
+// A recipe has the steps of a scenario (docs/CONTRIBUTING.md) without "shot", and these:
 //   { "skip": 600 }    lets time pass without filming it
 //   { "slow": 4 }      plays what follows four times slower and says so, until { "slow": 1 }
 //   { "still": true }  takes the picture for the page here

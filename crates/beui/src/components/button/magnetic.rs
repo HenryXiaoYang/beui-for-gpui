@@ -88,7 +88,7 @@ pub struct MagneticButton {
 }
 
 impl MagneticButton {
-    /// See [`Button::new`].
+    /// A primary button without a label. `id` must be unique among its siblings.
     pub fn new(id: impl Into<ElementId>) -> Self {
         Self {
             button: Button::new(id),

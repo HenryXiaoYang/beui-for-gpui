@@ -16,10 +16,13 @@ use crate::{
 use gpui::{Role, accesskit::Live};
 use std::{collections::HashSet, rc::Rc};
 
+/// Whether the code is still being written. It changes the status in the header and whether the
+/// block scrolls along.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum CodeBlockStatus {
     /// Code is still arriving. The block follows it.
     Streaming,
+    /// All of the code is there. The block stays where the reader scrolled it.
     #[default]
     Complete,
 }
@@ -27,9 +30,13 @@ pub enum CodeBlockStatus {
 /// The words of a [`CodeBlock`].
 #[derive(Clone, Debug)]
 pub struct CodeBlockLabels {
+    /// The status beside the spinner while code is streaming, "Writing" by default.
     pub writing: SharedString,
+    /// The status beside the check once the code is complete, "Ready" by default.
     pub ready: SharedString,
+    /// Name and tooltip of the copy button, "Copy code" by default.
     pub copy: SharedString,
+    /// Name and tooltip of the copy button right after it was pressed, "Copied" by default.
     pub copied: SharedString,
 }
 
@@ -74,6 +81,8 @@ pub struct CodeBlock {
 }
 
 impl CodeBlock {
+    /// Shows `code` as finished TypeScript with line numbers and a copy button. Scrolling and
+    /// copying are kept under `id`, so it must be unique among its siblings.
     pub fn new(id: impl Into<ElementId>, code: impl Into<SharedString>) -> Self {
         Self {
             id: id.into(),
@@ -92,17 +101,21 @@ impl CodeBlock {
         }
     }
 
-    /// [`CodeLanguage::Typescript`] by default. The header names it.
+    /// What the code is colored as and called in the header, [`CodeLanguage::Typescript`] by
+    /// default.
     pub fn language(mut self, language: CodeLanguage) -> Self {
         self.language = language;
         self
     }
 
+    /// Shown at the start of the header, cut off with an ellipsis if it is too long. It doesn't
+    /// pick the language.
     pub fn filename(mut self, filename: impl Into<SharedString>) -> Self {
         self.filename = Some(filename.into());
         self
     }
 
+    /// Whether code is still arriving, [`CodeBlockStatus::Complete`] by default.
     pub fn status(mut self, status: CodeBlockStatus) -> Self {
         self.status = status;
         self
@@ -143,12 +156,14 @@ impl CodeBlock {
         self
     }
 
-    /// Runs instead when the copy button is pressed, and shows that button.
+    /// Runs instead of copying when the copy button is pressed. The button then shows even with
+    /// [`copyable(false)`](Self::copyable).
     pub fn on_copy(mut self, handler: impl Fn(&mut Window, &mut App) + 'static) -> Self {
         self.on_copy = Some(Rc::new(handler));
         self
     }
 
+    /// Replaces the status texts and the names of the copy button, for translation.
     pub fn labels(mut self, labels: CodeBlockLabels) -> Self {
         self.labels = labels;
         self

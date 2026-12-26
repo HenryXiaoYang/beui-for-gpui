@@ -81,6 +81,8 @@ impl Rules {
 }
 
 impl SignUpForm {
+    /// `id` is unique among its siblings: what is typed is kept under it. The fields are empty and
+    /// the terms not accepted.
     pub fn new(id: impl Into<ElementId>) -> Self {
         Self {
             id: id.into(),

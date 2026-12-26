@@ -19,13 +19,17 @@ use crate::{
 use gpui::{Role, accesskit::Live};
 use std::rc::Rc;
 
+/// How the run of a tool went, for [`ToolResult::status`].
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum ToolResultStatus {
     /// Output is still arriving. The panel follows it.
     #[default]
     Running,
+    /// It ended well: a green check.
     Success,
+    /// It failed: a red cross.
     Error,
+    /// It was stopped before its end: a muted "no entry" sign.
     Cancelled,
 }
 
@@ -34,8 +38,11 @@ use ToolResultStatus as Status;
 /// Picks the icon of a [`ToolResult`].
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum ToolResultKind {
+    /// A terminal window, for commands.
     Terminal,
+    /// Braces, for calls to an API.
     Request,
+    /// A wrench, for any other tool.
     #[default]
     Custom,
 }
@@ -43,12 +50,19 @@ pub enum ToolResultKind {
 /// The words of a [`ToolResult`].
 #[derive(Clone, Debug)]
 pub struct ToolResultLabels {
+    /// At the end of the row while the tool runs, "Running" by default.
     pub running: SharedString,
+    /// At the end of the row after a run that ended well, "Completed" by default.
     pub success: SharedString,
+    /// At the end of the row after a failed run, "Failed" by default.
     pub error: SharedString,
+    /// At the end of the row after a cancelled run, "Cancelled" by default.
     pub cancelled: SharedString,
+    /// Tooltip and name of the copy button, "Copy result" by default.
     pub copy: SharedString,
+    /// Tooltip and name of the copy button for a moment after it was used, "Copied" by default.
     pub copied: SharedString,
+    /// Tooltip and name of the button for [`ToolResult::on_retry`], "Run again" by default.
     pub retry: SharedString,
 }
 
@@ -127,11 +141,14 @@ impl ToolResult {
         }
     }
 
+    /// How the run went, [`ToolResultStatus::Running`] by default. The output unfolds as it changes
+    /// to running, and folds as it changes from that.
     pub fn status(mut self, status: ToolResultStatus) -> Self {
         self.status = status;
         self
     }
 
+    /// Which icon is before the title: a wrench by default, for [`ToolResultKind::Custom`].
     pub fn kind(mut self, kind: ToolResultKind) -> Self {
         self.kind = kind;
         self
@@ -188,18 +205,21 @@ impl ToolResult {
         self
     }
 
-    /// Runs instead when the copy button is pressed, and shows that button.
+    /// Called when the copy button is pressed, in place of copying the
+    /// [`copy_text`](Self::copy_text). It also shows that button when there is no such text.
     pub fn on_copy(mut self, handler: impl Fn(&mut Window, &mut App) + 'static) -> Self {
         self.on_copy = Some(Rc::new(handler));
         self
     }
 
-    /// Shows a button to run the tool again.
+    /// Called when the button to run the tool again is pressed, which is only there when this is
+    /// set.
     pub fn on_retry(mut self, handler: impl Fn(&mut Window, &mut App) + 'static) -> Self {
         self.on_retry = Some(Rc::new(handler));
         self
     }
 
+    /// Replaces the texts that this brings along, which are English by default.
     pub fn labels(mut self, labels: ToolResultLabels) -> Self {
         self.labels = labels;
         self
@@ -224,11 +244,13 @@ impl Styled for ToolResult {
 pub struct ToolResultOutput(AgentCode);
 
 impl ToolResultOutput {
+    /// `output` is all of the text so far, with lines that wrap. `id` is unique in the
+    /// [`ToolResult`].
     pub fn new(id: impl Into<ElementId>, output: impl Into<SharedString>) -> Self {
         Self(AgentCode::new(id, output).wrap())
     }
 
-    /// [`CodeLanguage::Bash`] by default.
+    /// The language whose syntax to color, [`CodeLanguage::Bash`] by default.
     pub fn language(self, language: CodeLanguage) -> Self {
         Self(self.0.language(language))
     }

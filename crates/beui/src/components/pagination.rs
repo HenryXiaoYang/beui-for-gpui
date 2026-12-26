@@ -50,12 +50,17 @@ fn items(page: usize, total: usize, siblings: usize, boundaries: usize) -> Vec<I
 /// What a [`Pagination`]'s controls are called for assistive technology.
 #[derive(Clone, Debug)]
 pub struct PaginationLabels {
+    /// Name of the arrow at the left. "Previous page" by default.
     pub previous: SharedString,
+    /// Name of the arrow at the right. "Next page" by default.
     pub next: SharedString,
-    /// `{count}` is how many pages it jumps.
+    /// Name of the ellipsis before the current page. `{count}` is how many pages it jumps. "Back
+    /// {count} pages" by default.
     pub back: SharedString,
+    /// Name of the ellipsis after the current page. `{count}` is how many pages it jumps. "Forward
+    /// {count} pages" by default.
     pub forward: SharedString,
-    /// `{page}` is the page's number.
+    /// Name of a page's button. `{page}` is the page's number. "Page {page}" by default.
     pub page: SharedString,
 }
 
@@ -98,7 +103,8 @@ pub struct Pagination {
 }
 
 impl Pagination {
-    /// Pages count from 1.
+    /// Pages count from 1, and there is at least one. `id` is unique among its siblings, and the
+    /// current page is kept under it.
     pub fn new(id: impl Into<ElementId>, total_pages: usize) -> Self {
         Self {
             id: id.into(),
@@ -146,12 +152,13 @@ impl Pagination {
         self
     }
 
-    /// "Pagination" by default.
+    /// Names the row of buttons for assistive technology. "Pagination" by default.
     pub fn aria_label(mut self, label: impl Into<SharedString>) -> Self {
         self.aria_label = label.into();
         self
     }
 
+    /// Replaces the names of the buttons, which only assistive technology reads.
     pub fn labels(mut self, labels: PaginationLabels) -> Self {
         self.labels = labels;
         self

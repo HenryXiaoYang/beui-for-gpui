@@ -14,13 +14,18 @@ use std::{collections::VecDeque, rc::Rc};
 /// What a piece of code is written in, for its colors.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum CodeLanguage {
+    /// Shell commands.
     #[default]
     Bash,
+    /// A patch, whose added and removed lines have their own colors.
     Diff,
+    /// JSON.
     Json,
     /// No colors.
     Text,
+    /// TypeScript with JSX, also for plain JavaScript.
     Tsx,
+    /// TypeScript.
     Typescript,
 }
 

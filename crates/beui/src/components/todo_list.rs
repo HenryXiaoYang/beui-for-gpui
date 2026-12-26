@@ -27,12 +27,17 @@ const CIRCLE: &str = "M21 12a9 9 0 1 1-18 0a9 9 0 1 1 18 0";
 /// Every row is as high.
 const ROW: f32 = 36.;
 
+/// How far a task of a [`TodoList`] is, which its mark shows.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum TodoItemStatus {
+    /// Not started: a dashed ring.
     #[default]
     Pending,
+    /// Under way: a ring that turns, or shows the [`progress`](TodoItem::progress).
     InProgress,
+    /// Done: a check, and a line through the title.
     Completed,
+    /// Given up: a cross. It doesn't count as completed, so a list with one never folds by itself.
     Cancelled,
 }
 
@@ -58,13 +63,14 @@ impl TodoItem {
         }
     }
 
-    /// Pending by default.
+    /// How far the task is, [`TodoItemStatus::Pending`] by default.
     pub fn status(mut self, status: TodoItemStatus) -> Self {
         self.status = status;
         self
     }
 
-    /// How far a task in progress has come, from 0 to 100. Without it part of a ring turns.
+    /// How far a task in progress has come, from 0 to 100. Without it part of a ring turns, and
+    /// with another status it doesn't show.
     pub fn progress(mut self, progress: f32) -> Self {
         self.progress = Some(progress);
         self
@@ -80,15 +86,21 @@ impl TodoItem {
 /// The list's own texts, for translation.
 #[derive(Clone, Debug, PartialEq)]
 pub struct TodoListLabels {
+    /// Heading of a list without a [`title`](TodoList::title), "To-dos" by default.
     pub title: SharedString,
-    /// Names the list for assistive technology.
+    /// Name of the list for screen readers, "Agent task list" by default.
     pub label: SharedString,
-    /// Says how much is done to assistive technology. `{completed}` and `{total}` are filled in.
+    /// Read out with the heading, "{completed} of {total} tasks completed" by default.
     pub progress: SharedString,
+    /// Shown while there are no tasks, "No tasks yet" by default.
     pub empty: SharedString,
+    /// Read out before the title of a pending task, "Pending" by default.
     pub pending: SharedString,
+    /// Read out before the title of a task under way, "In progress" by default.
     pub in_progress: SharedString,
+    /// Read out before the title of a completed task, "Completed" by default.
     pub completed: SharedString,
+    /// Read out before the title of a cancelled task, "Cancelled" by default.
     pub cancelled: SharedString,
 }
 
@@ -161,6 +173,8 @@ pub struct TodoList {
 }
 
 impl TodoList {
+    /// An unfolded list without tasks. `id` is unique among its siblings, as whether it is folded
+    /// is kept under it.
     pub fn new(id: impl Into<ElementId>) -> Self {
         Self {
             id: id.into(),
@@ -182,11 +196,13 @@ impl TodoList {
         self.items([item])
     }
 
+    /// Adds tasks below the ones before them.
     pub fn items(mut self, items: impl IntoIterator<Item = TodoItem>) -> Self {
         self.items.extend(items);
         self
     }
 
+    /// The heading beside the count. "To-dos" by default, from the [`labels`](Self::labels).
     pub fn title(mut self, title: impl Into<SharedString>) -> Self {
         self.title = Some(title.into());
         self
@@ -213,7 +229,8 @@ impl TodoList {
         self
     }
 
-    /// Whether it folds once every task is completed, which it does by default.
+    /// Whether it folds once every task is completed, which it does by default. A cancelled task
+    /// isn't completed.
     pub fn collapse_on_complete(mut self, collapse: bool) -> Self {
         self.collapse_on_complete = collapse;
         self
@@ -225,6 +242,7 @@ impl TodoList {
         self
     }
 
+    /// Replaces the list's own texts, which are English by default.
     pub fn labels(mut self, labels: TodoListLabels) -> Self {
         self.labels = labels;
         self

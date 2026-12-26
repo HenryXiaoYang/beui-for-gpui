@@ -55,7 +55,10 @@ impl ParticleIcon {
 /// What the dots form.
 #[derive(Clone, Debug, PartialEq)]
 pub enum ParticleShape {
+    /// A word, as large as fits, in the element's font. It is bold unless the element says
+    /// otherwise.
     Word(SharedString),
+    /// An icon in the middle, four fifths as large as the shorter side of the element.
     Icon(ParticleIcon),
 }
 
@@ -150,6 +153,8 @@ pub struct ParticleMorph {
 }
 
 impl ParticleMorph {
+    /// `shape` is a word or a [`ParticleIcon`]. `id` is unique among its siblings: another shape
+    /// under the same one makes the dots fly into it.
     pub fn new(id: impl Into<ElementId>, shape: impl Into<ParticleShape>) -> Self {
         Self {
             id: id.into(),

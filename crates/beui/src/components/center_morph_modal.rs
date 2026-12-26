@@ -17,9 +17,9 @@ pub use crate::modal::ModalHandle;
 /// What a [`CenterMorphModal`] says, for translation.
 #[derive(Clone, Debug, PartialEq)]
 pub struct CenterMorphModalLabels {
-    /// Names the close button, and shows in its tooltip.
+    /// Names the close button, and shows in its tooltip. "Close modal" by default.
     pub close: SharedString,
-    /// Names the area around the modal, which closes it.
+    /// Names the area around the modal, which closes it. "Dismiss modal" by default.
     pub dismiss: SharedString,
 }
 
@@ -79,6 +79,8 @@ pub struct CenterMorphModal {
 }
 
 impl CenterMorphModal {
+    /// Closed and empty at first; without a [`trigger`](Self::trigger) it takes no space in the
+    /// page. Whether it is open is kept under `id`, so it must be unique among its siblings.
     pub fn new(id: impl Into<ElementId>) -> Self {
         Self {
             id: id.into(),

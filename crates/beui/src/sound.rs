@@ -36,6 +36,7 @@ impl Default for SoundSettings {
 impl Global for SoundSettings {}
 
 impl SoundSettings {
+    /// Applies to every sound from now on. Without it sounds are on, at full volume.
     pub fn set(self, cx: &mut App) {
         cx.set_global(self);
     }
@@ -57,6 +58,8 @@ pub struct Sound {
 }
 
 impl Sound {
+    /// A sound of `duration` seconds that `build` puts together, with [`room`](Self::room) at 0.12
+    /// and no [`vary`](Self::vary).
     pub const fn new(name: &'static str, duration: f32, build: fn(&mut Voice)) -> Self {
         Self {
             name,
@@ -67,11 +70,13 @@ impl Sound {
         }
     }
 
+    /// Plays it a little higher or lower each time: 0.04 is up to 4% either way.
     pub const fn vary(mut self, spread: f32) -> Self {
         self.vary = spread;
         self
     }
 
+    /// How much of a small room is heard around it, from 0 to 1.
     pub const fn room(mut self, amount: f32) -> Self {
         self.room = amount;
         self
@@ -141,24 +146,35 @@ impl Sound {
 /// How a material rings: partials as (frequency ratio, level), and how fast high ones die.
 #[derive(Clone, Copy, Debug)]
 pub struct Material {
+    /// The tones it rings with, as (times the struck pitch, loudness).
     pub partials: &'static [(f32, f32)],
     /// Higher partials decay in `decay / ratio ^ damping`; wood is high, metal low.
     pub damping: f32,
 }
 
 impl Material {
+    /// Dull and short.
     pub const WOOD: Self = Self::new(&[(1., 1.), (2.76, 0.3), (5.4, 0.08)], 1.3);
+    /// Short, a little brighter than wood. What a [`Strike`] hits by default.
     pub const PLASTIC: Self = Self::new(&[(1., 1.), (2.43, 0.4), (4.86, 0.14)], 0.9);
+    /// Bright, and rings on.
     pub const GLASS: Self = Self::new(&[(1., 1.), (2.32, 0.42), (4.25, 0.2), (6.63, 0.08)], 0.55);
+    /// The brightest, which rings the longest.
     pub const METAL: Self = Self::new(&[(1., 1.), (2.76, 0.5), (5.4, 0.26), (8.93, 0.1)], 0.4);
+    /// A soft mallet on a bar, as of a marimba.
     pub const MALLET: Self = Self::new(&[(1., 1.), (3.99, 0.2), (9.14, 0.05)], 0.8);
+    /// A bell, with a clear octave above its pitch.
     pub const BELL: Self = Self::new(&[(1., 1.), (2., 0.34), (2.76, 0.2), (5.4, 0.07)], 0.5);
 
+    /// A material of your own. Pairs are (times the struck pitch, loudness); see
+    /// [`damping`](Self::damping).
     pub const fn new(partials: &'static [(f32, f32)], damping: f32) -> Self {
         Self { partials, damping }
     }
 }
 
+/// The shape of an oscillator's wave, from soft to harsh: sine, triangle, square, sawtooth.
+#[allow(missing_docs)]
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Wave {
     #[default]
@@ -171,7 +187,9 @@ pub enum Wave {
 /// A plain oscillator with an attack, a decay and an optional glide. Times are in seconds.
 #[derive(Clone, Copy, Debug)]
 pub struct Tone {
+    /// A sine by default.
     pub wave: Wave,
+    /// Its pitch in Hz. 440 by default.
     pub freq: f32,
     /// End frequency; glides from `freq` over `glide`.
     pub to: Option<f32>,
@@ -179,9 +197,13 @@ pub struct Tone {
     pub glide: Option<f32>,
     /// Starts this many times higher and settles in about 15 ms, like a struck object.
     pub bend: Option<f32>,
+    /// When it starts, in seconds from the start of the sound.
     pub at: f32,
+    /// How long it takes to get loud. 2 ms by default.
     pub attack: f32,
+    /// How long it takes to fade after that. 0.1 seconds by default.
     pub decay: f32,
+    /// How loud it gets. 1 by default.
     pub gain: f32,
 }
 
@@ -201,25 +223,36 @@ impl Default for Tone {
     }
 }
 
+/// What a filter lets through of a [`NoiseBurst`].
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum FilterKind {
+    /// What is around its frequency.
     #[default]
     Bandpass,
+    /// What is below it.
     Lowpass,
+    /// What is above it.
     Highpass,
 }
 
 /// A burst of filtered white noise.
 #[derive(Clone, Copy, Debug)]
 pub struct NoiseBurst {
+    /// A band pass by default.
     pub filter: FilterKind,
+    /// The filter's frequency in Hz. 1000 by default.
     pub freq: f32,
     /// End filter frequency; sweeps from `freq` over the decay.
     pub to: Option<f32>,
+    /// How narrow the filter is. 1 by default; higher sounds more like a tone.
     pub q: f32,
+    /// When it starts, in seconds from the start of the sound.
     pub at: f32,
+    /// How long it takes to get loud. 2 ms by default.
     pub attack: f32,
+    /// How long it takes to fade after that. 0.1 seconds by default.
     pub decay: f32,
+    /// How loud it gets. 1 by default.
     pub gain: f32,
 }
 
@@ -243,9 +276,13 @@ impl Default for NoiseBurst {
 pub struct Click {
     /// 1 to 2 kHz is a soft knock, 3 to 5 kHz a crisp click.
     pub freq: f32,
+    /// How narrow the band is. 2 by default.
     pub q: f32,
+    /// When it starts, in seconds from the start of the sound.
     pub at: f32,
+    /// How long it takes to fade. 5 ms by default.
     pub decay: f32,
+    /// How loud it is. 1 by default.
     pub gain: f32,
 }
 
@@ -264,11 +301,17 @@ impl Default for Click {
 /// A struck object: one partial per mode of its material, each with its own decay.
 #[derive(Clone, Copy, Debug)]
 pub struct Strike {
+    /// Its pitch in Hz. 440 by default.
     pub freq: f32,
+    /// What is struck. [`Material::PLASTIC`] by default.
     pub material: Material,
+    /// How many times higher it starts, before it settles in about 15 ms. 1.01 by default.
     pub bend: f32,
+    /// When it is struck, in seconds from the start of the sound.
     pub at: f32,
+    /// How long its lowest tone takes to fade. 0.1 seconds by default.
     pub decay: f32,
+    /// How loud it is. 1 by default.
     pub gain: f32,
 }
 
@@ -348,6 +391,7 @@ impl Voice {
         self.noise.next() * 0.5 + 0.5
     }
 
+    /// Adds an oscillator.
     pub fn tone(&mut self, tone: Tone) {
         let base = tone.freq * self.pitch;
         let bend = tone.bend.unwrap_or(1.);
@@ -370,6 +414,7 @@ impl Voice {
         });
     }
 
+    /// Adds a burst of noise.
     pub fn noise(&mut self, burst: NoiseBurst) {
         let freq = burst.freq * self.pitch;
         let to = burst.to.map(|to| to * self.pitch);
@@ -396,6 +441,7 @@ impl Voice {
         });
     }
 
+    /// Adds a contact, a little different each time.
     pub fn click(&mut self, click: Click) {
         // A little spread on the band, so no two contacts are identical.
         let spread = 1. + self.noise.next() * 0.06;
@@ -410,6 +456,7 @@ impl Voice {
         });
     }
 
+    /// Adds a struck object.
     pub fn strike(&mut self, strike: Strike) {
         for (ratio, level) in strike.material.partials {
             // Partials above this only add hiss on small speakers.

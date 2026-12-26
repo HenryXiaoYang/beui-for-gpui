@@ -26,8 +26,10 @@ type OnTerms = Rc<dyn Fn(&[SharedString], &mut Window, &mut App)>;
 /// The way the panel of a [`MorphingSearchChips`] grows.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum SearchSide {
+    /// Up from the bar, over what is above it.
     #[default]
     Top,
+    /// Down from the bar, over what is below it.
     Bottom,
     /// Up, unless there is no room there and more below.
     Auto,
@@ -87,23 +89,40 @@ pub struct MorphingSearchChips {
 /// The other texts of a [`MorphingSearchChips`], for translation.
 #[derive(Clone, Debug, PartialEq)]
 pub struct MorphingSearchChipsLabels {
+    /// The heading over the matches while something is typed, which also names their list.
+    /// "Suggestions" by default.
     pub suggestions: SharedString,
+    /// The heading over the recent searches while the field is empty. "Recent" by default.
     pub recent: SharedString,
-    /// Names the list of recent searches for assistive technology.
+    /// Names the list of recent searches for assistive technology. "Recent searches" by default.
     pub recent_searches: SharedString,
+    /// On the button that removes all recent searches. "Clear" by default.
     pub clear: SharedString,
+    /// Shown with a spinner while suggestions are [`loading`](MorphingSearchChips::loading).
+    /// "Searching…" by default.
     pub searching: SharedString,
-    /// Names the button of a chip for assistive technology. `{term}` stands for the chip.
+    /// Names the button of a chip for assistive technology. `{term}` stands for the chip. "Remove
+    /// filter {term}" by default.
     pub remove_filter: SharedString,
-    /// Tells assistive technology how the field works.
+    /// Tells assistive technology how the field works: which keys add a chip, remove one and remove
+    /// a recent search.
     pub hint: SharedString,
-    /// What assistive technology says when something happens. `{term}` stands for the chip or the
-    /// search, `{max}` for the most chips.
+    /// Announced by assistive technology when a chip would be one too many. `{max}` is how many
+    /// there can be. "Up to {max} filters" by default.
     pub filter_limit: SharedString,
+    /// Announced by assistive technology when a chip is added. "Added filter {term}" by default.
     pub filter_added: SharedString,
+    /// Announced by assistive technology when a chip is removed. "Removed filter {term}" by
+    /// default.
     pub filter_removed: SharedString,
+    /// Announced by assistive technology when Backspace has selected the last chip. "{term}
+    /// selected. Press Backspace again to remove it." by default.
     pub filter_marked: SharedString,
+    /// Announced by assistive technology when one recent search is removed. "Removed {term} from
+    /// recent searches" by default.
     pub recent_removed: SharedString,
+    /// Announced by assistive technology when all recent searches are removed. "Cleared recent
+    /// searches" by default.
     pub recents_cleared: SharedString,
 }
 
@@ -140,6 +159,8 @@ fn terms<T: Into<SharedString>>(terms: impl IntoIterator<Item = T>) -> Vec<Share
 }
 
 impl MorphingSearchChips {
+    /// An empty search bar without suggestions. `id` is unique among its siblings, and the chips,
+    /// the text and the recent searches are kept under it.
     pub fn new(id: impl Into<ElementId>) -> Self {
         Self {
             id: id.into(),
@@ -209,6 +230,8 @@ impl MorphingSearchChips {
         self
     }
 
+    /// Called with the new text when it is typed or cleared, which also happens when it becomes a
+    /// chip.
     pub fn on_query_change(
         mut self,
         handler: impl Fn(&str, &mut Window, &mut App) + 'static,
@@ -270,13 +293,14 @@ impl MorphingSearchChips {
         self
     }
 
-    /// Shows that suggestions are on their way.
+    /// Whether suggestions are on their way, which shows a spinner in the panel.
     pub fn loading(mut self, loading: bool) -> Self {
         self.loading = loading;
         self
     }
 
-    /// The most chips allowed at once.
+    /// The most chips allowed at once, without a limit by default. A term beyond it isn't added,
+    /// which only assistive technology is told.
     pub fn max_chips(mut self, max: usize) -> Self {
         self.max_chips = Some(max);
         self
@@ -307,11 +331,15 @@ impl MorphingSearchChips {
         self
     }
 
+    /// Whether the panel is open at first, unless [`open`](Self::open) controls it. It shows only
+    /// when there is something in it.
     pub fn default_open(mut self, open: bool) -> Self {
         self.default_open = open;
         self
     }
 
+    /// Called with the new state when the panel opens or closes, or asks to if [`open`](Self::open)
+    /// controls it. It opens as soon as the field gets the focus.
     pub fn on_open_change(
         mut self,
         handler: impl Fn(bool, &mut Window, &mut App) + 'static,
@@ -320,6 +348,7 @@ impl MorphingSearchChips {
         self
     }
 
+    /// Fades it, keeps the panel closed and takes no text, no focus and no presses on chips.
     pub fn disabled(mut self, disabled: bool) -> Self {
         self.disabled = disabled;
         self
@@ -343,6 +372,7 @@ impl MorphingSearchChips {
         self
     }
 
+    /// Replaces the English texts, on screen and for assistive technology.
     pub fn labels(mut self, labels: MorphingSearchChipsLabels) -> Self {
         self.labels = labels;
         self

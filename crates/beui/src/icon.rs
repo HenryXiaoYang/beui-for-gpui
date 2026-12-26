@@ -17,6 +17,8 @@ pub struct Icon {
 }
 
 impl Icon {
+    /// An icon of your own from SVG path data, one entry for each path, in a box of 24 by 24.
+    /// Malformed data panics when it is drawn.
     pub const fn new(paths: &'static [&'static str]) -> Self {
         Self { paths }
     }
@@ -26,6 +28,7 @@ impl Icon {
         self.paths
     }
 
+    /// The icon with no size, to set one with `Styled`. It takes no room until it has one.
     pub fn element(self) -> IconElement {
         IconElement {
             icon: self,
@@ -47,14 +50,17 @@ impl Icon {
         self.px(12.)
     }
 
+    /// Tailwind's `size-3.5`, 14 pixels.
     pub fn size_3p5(self) -> IconElement {
         self.px(14.)
     }
 
+    /// Tailwind's `size-4`, 16 pixels, which an icon also has if you give it no size.
     pub fn size_4(self) -> IconElement {
         self.px(16.)
     }
 
+    /// Tailwind's `size-5`, 20 pixels.
     pub fn size_5(self) -> IconElement {
         self.px(20.)
     }
@@ -68,6 +74,8 @@ impl IntoElement for Icon {
     }
 }
 
+/// An [`Icon`] with a size. `Styled` applies to it: `.text_color(..)` colors it, which otherwise is
+/// that of the text around it.
 #[derive(IntoElement)]
 pub struct IconElement {
     icon: Icon,

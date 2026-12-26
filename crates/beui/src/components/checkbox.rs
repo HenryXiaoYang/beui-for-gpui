@@ -44,6 +44,8 @@ pub struct Checkbox {
 }
 
 impl Checkbox {
+    /// An unchecked box without a label. Its state is kept under `id`, so it must be unique among
+    /// its siblings.
     pub fn new(id: impl Into<ElementId>) -> Self {
         Self {
             id: id.into(),

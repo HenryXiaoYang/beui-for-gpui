@@ -30,6 +30,8 @@ pub struct MuteToggle {
 }
 
 impl MuteToggle {
+    /// A 40px round button that isn't muted. `id` is unique among its siblings, and its own state
+    /// is kept under it.
     pub fn new(id: impl Into<ElementId>) -> Self {
         Self {
             pill: Pill::new(id),
@@ -73,11 +75,13 @@ impl MuteToggle {
         self
     }
 
+    /// Dims it and takes it out of the Tab order. It can't be pressed.
     pub fn disabled(mut self, disabled: bool) -> Self {
         self.pill.disabled = disabled;
         self
     }
 
+    /// Uses this handle instead of one of its own, to focus the button from code.
     pub fn track_focus(mut self, focus: &FocusHandle) -> Self {
         self.pill.focus = Some(focus.clone());
         self

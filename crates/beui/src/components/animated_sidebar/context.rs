@@ -15,8 +15,11 @@ use std::{
 /// The names that the parts of a sidebar have for assistive technology.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct AnimatedSidebarLabels {
+    /// Name of the sidebar for screen readers, "Sidebar" by default.
     pub label: SharedString,
+    /// Name of the trigger and the rail for screen readers, "Toggle sidebar" by default.
     pub toggle: SharedString,
+    /// Name of the close button and of the scrim behind the sheet, "Close sidebar" by default.
     pub close: SharedString,
 }
 

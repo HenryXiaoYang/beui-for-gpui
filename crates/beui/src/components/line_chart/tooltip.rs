@@ -25,14 +25,18 @@ pub enum LineChartTooltipSide {
     /// too narrow for either.
     #[default]
     Auto,
+    /// Always left of the point, even where it leaves the plot.
     Left,
+    /// Always right of the point, even where it leaves the plot.
     Right,
 }
 
 /// The inspected category, as [`LineChartTooltip::content`] gets it.
 #[derive(Clone, Debug, PartialEq)]
 pub struct LineChartTooltipData {
+    /// Name of the inspected category.
     pub category: SharedString,
+    /// Its place among the categories, from 0. One that repeats an earlier name isn't counted.
     pub index: usize,
     /// The visible lines.
     pub rows: Vec<LineChartTooltipRow>,
@@ -50,6 +54,8 @@ pub struct LineChartTooltip {
 }
 
 impl LineChartTooltip {
+    /// Shows the category and the value of each visible line. Panics when it is drawn outside a
+    /// [`LineChart`](super::LineChart).
     #[expect(
         clippy::new_without_default,
         reason = "every component starts with `new`"
@@ -62,6 +68,7 @@ impl LineChartTooltip {
         }
     }
 
+    /// Which side of the point it is on, [`LineChartTooltipSide::Auto`] by default.
     pub fn side(mut self, side: LineChartTooltipSide) -> Self {
         self.side = side;
         self

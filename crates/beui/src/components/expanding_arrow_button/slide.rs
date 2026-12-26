@@ -56,13 +56,14 @@ impl SlideActionButton {
         self.child(text(label).nowrap())
     }
 
-    /// Names the thumb. "Slide action" by default if there is no [`label`](Self::label).
+    /// Names the thumb for screen readers, "Slide action" by default if there is no
+    /// [`label`](Self::label).
     pub fn aria_label(mut self, label: impl Into<SharedString>) -> Self {
         self.aria_label = Some(label.into());
         self
     }
 
-    /// Shown once it has been slid. "Complete" by default.
+    /// Text shown once the thumb has been slid to the end, "Complete" by default.
     pub fn complete_label(mut self, label: impl Into<SharedString>) -> Self {
         self.complete_label = label.into();
         self
@@ -80,7 +81,7 @@ impl SlideActionButton {
         self
     }
 
-    /// The thumb's focus.
+    /// Uses this handle for the thumb instead of one of its own, to focus it from code.
     pub fn track_focus(mut self, focus: &FocusHandle) -> Self {
         self.focus = Some(focus.clone());
         self

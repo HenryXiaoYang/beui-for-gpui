@@ -17,6 +17,7 @@ use gpui::{AbsoluteLength, Length, Role, canvas};
 use state::State;
 use std::rc::Rc;
 
+/// Which end of a sorted column comes first.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SortDirection {
     /// Smallest first.
@@ -28,11 +29,15 @@ pub enum SortDirection {
 /// The column a table is sorted by.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct TableSort {
+    /// The key of the column, as given to [`TableColumn::new`]. With one the table doesn't have,
+    /// nothing is sorted.
     pub key: SharedString,
+    /// Whether the smallest or the largest comes first. Equal rows stay in the order of the data.
     pub direction: SortDirection,
 }
 
 impl TableSort {
+    /// Sorts by the column with this key, smallest first.
     pub fn ascending(key: impl Into<SharedString>) -> Self {
         Self {
             key: key.into(),
@@ -40,6 +45,7 @@ impl TableSort {
         }
     }
 
+    /// Sorts by the column with this key, largest first.
     pub fn descending(key: impl Into<SharedString>) -> Self {
         Self {
             key: key.into(),
@@ -51,7 +57,9 @@ impl TableSort {
 /// On which side of a row or column to insert another.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum InsertPosition {
+    /// Above the row, or to the left of the column.
     Before,
+    /// Below the row, or to the right of the column.
     After,
 }
 
@@ -143,6 +151,8 @@ pub struct Table<T: 'static> {
 }
 
 impl<T: 'static> Table<T> {
+    /// A table of `rows`, which shows nothing of them until it has columns. `id` is unique among
+    /// its siblings, as the sorting, the selection and the widths are kept under it.
     pub fn new(id: impl Into<ElementId>, rows: impl Into<Rc<[T]>>) -> Self {
         Self {
             id: id.into(),
@@ -191,6 +201,7 @@ impl<T: 'static> Table<T> {
         self
     }
 
+    /// Adds columns to the right of the ones before them.
     pub fn columns(mut self, columns: impl IntoIterator<Item = TableColumn<T>>) -> Self {
         self.columns.extend(columns);
         self
@@ -236,6 +247,8 @@ impl<T: 'static> Table<T> {
         self
     }
 
+    /// What the table is sorted by at first, instead of the order of the data. Ignored with
+    /// [`sort`](Self::sort).
     pub fn default_sort(mut self, sort: TableSort) -> Self {
         self.default_sort = Some(sort);
         self
@@ -388,8 +401,9 @@ impl<T: 'static> Table<T> {
         self
     }
 
-    /// The height of the part that scrolls, with the header, 440px by default. For a table that
-    /// fills its parent use `.height(relative(1.)).h_full()`.
+    /// The height of the part that scrolls, with the header, 440px by default. Use this and not
+    /// GPUI's `h`, which only sets the box around it, so that the rows run over its edge. For a table
+    /// that fills its parent use `.height(relative(1.)).h_full()`.
     pub fn height(mut self, height: impl Into<Length>) -> Self {
         self.height = height.into();
         self

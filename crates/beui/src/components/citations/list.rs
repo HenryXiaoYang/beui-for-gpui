@@ -16,6 +16,8 @@ pub struct CitationFavicon {
 }
 
 impl CitationFavicon {
+    /// The icon at `/favicon.ico` of the site `url` belongs to, 16px in a 20px slot. A globe for
+    /// `None`, an address that isn't on the web, or an app without an HTTP client.
     pub fn new(url: Option<SharedString>) -> Self {
         Self {
             url,
@@ -24,7 +26,7 @@ impl CitationFavicon {
         }
     }
 
-    /// Shows this instead.
+    /// Shows this icon instead of the site's or the globe.
     pub fn icon(mut self, icon: Icon) -> Self {
         self.icon = Some(icon);
         self
@@ -94,6 +96,8 @@ pub struct CitationStack {
 }
 
 impl CitationStack {
+    /// One icon for each source, in their order, up to [`limit`](Self::limit). They can't be
+    /// clicked and say nothing to screen readers.
     pub fn new(citations: impl IntoIterator<Item = CitationItem>) -> Self {
         Self {
             citations: citations.into_iter().collect(),
@@ -156,6 +160,8 @@ pub struct CitationList {
 }
 
 impl CitationList {
+    /// An empty list. Which source is lit is kept under `id`, so it must be unique among its
+    /// siblings. Markers use [`id_prefix`](Self::id_prefix) instead.
     pub fn new(id: impl Into<ElementId>) -> Self {
         Self {
             id: id.into(),
@@ -167,7 +173,7 @@ impl CitationList {
         }
     }
 
-    /// One of the [`citations`](Self::citations).
+    /// Adds one source, with the next number.
     pub fn citation(self, citation: CitationItem) -> Self {
         self.citations([citation])
     }

@@ -15,6 +15,7 @@ use std::{path::PathBuf, rc::Rc, time::Duration};
 /// What an attachment is, which decides how its row looks.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum AttachmentKind {
+    /// Shows an icon, the name and the size.
     #[default]
     File,
     /// Has a button that opens its [`href`](AttachmentUploadItem::href).
@@ -28,41 +29,52 @@ pub enum AttachmentKind {
 /// How far along an attachment is.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum AttachmentStatus {
+    /// At rest, with a remove button. The other statuses have none.
     #[default]
     Idle,
+    /// Fills the row with green and has no button at its end.
     Uploading,
+    /// Shows a green check in place of the remove button. Go back to [`Idle`](Self::Idle) for a row
+    /// that can be removed.
     Complete,
-    /// Shows [`AttachmentUploadItem::error`].
+    /// Shows [`AttachmentUploadItem::error`] and a retry button, or only a warning icon without
+    /// [`AttachmentUpload::on_retry`]. The row can't be removed meanwhile.
     Failed,
 }
 
 /// One row of an [`AttachmentUpload`].
 #[derive(Clone, Default)]
 pub struct AttachmentUploadItem {
-    /// Tells it from the others in the list.
+    /// Tells it from the others in the list, so it must be unique there.
     pub id: SharedString,
+    /// The file name or title to show. It also names the row's buttons for screen readers.
     pub name: SharedString,
+    /// What the row looks like, [`AttachmentKind::File`] by default.
     pub kind: AttachmentKind,
-    /// In bytes. Not shown for links.
+    /// File size in bytes. Not shown for links and recordings.
     pub size: Option<u64>,
     /// What a link opens, and the source of an image that has no `preview`. Links have their button
     /// only for `http`, `https` and `mailto`, so that an address from elsewhere can't start an app
     /// or open a file.
     pub href: Option<SharedString>,
-    /// The picture of an image.
+    /// The picture of an image, for its thumbnail and the preview. [`href`](Self::href) is used
+    /// without it.
     pub preview: Option<ImageSource>,
     /// The position in a recording.
     pub current_time: Duration,
     /// The length of a recording.
     pub duration: Duration,
+    /// How its upload is going, [`AttachmentStatus::Idle`] by default.
     pub status: AttachmentStatus,
-    /// What went wrong, shown while the status is [`AttachmentStatus::Failed`].
+    /// What went wrong, shown while the status is [`AttachmentStatus::Failed`]. Without it
+    /// [`AttachmentLabels::upload_failed`] shows.
     pub error: Option<SharedString>,
-    /// Where the file is, if the user chose it here.
+    /// Where the file is on this computer, set only for one that the user chose here.
     pub path: Option<PathBuf>,
 }
 
 impl AttachmentUploadItem {
+    /// `id` is unique in the list, `name` is shown, and `kind` decides what the row looks like.
     pub fn new(
         id: impl Into<SharedString>,
         name: impl Into<SharedString>,
@@ -76,7 +88,7 @@ impl AttachmentUploadItem {
         }
     }
 
-    /// In bytes. Not shown for links.
+    /// File size in bytes. Not shown for links and recordings.
     pub fn size(mut self, size: u64) -> Self {
         self.size = Some(size);
         self
@@ -106,6 +118,7 @@ impl AttachmentUploadItem {
         self
     }
 
+    /// How its upload is going, [`AttachmentStatus::Idle`] by default.
     pub fn status(mut self, status: AttachmentStatus) -> Self {
         self.status = status;
         self
@@ -138,33 +151,60 @@ impl AttachmentUploadItem {
 /// attachment.
 #[derive(Clone, Debug, PartialEq)]
 pub struct AttachmentLabels {
+    /// Heading of the dropzone, "Drag and drop or browse files" by default.
     pub title: SharedString,
-    /// With `{size}` for the largest file allowed.
+    /// Line under the heading of the dropzone, "Maximum {size} file size" by default. `{size}` is
+    /// the largest file allowed.
     pub description: SharedString,
+    /// Heading over the list and its name for screen readers, "Attachments" by default.
     pub attachments: SharedString,
-    /// Shown when the list is full.
+    /// Heading of the dropzone while the list is full, "Attachment limit reached" by default.
     pub limit_title: SharedString,
-    /// The same, with `{count}` and `{max}`.
+    /// Line under the heading while the list is full, "{count} of {max} attachments added" by
+    /// default.
     pub limit_description: SharedString,
+    /// Name of a row's progress for screen readers, "Uploading {name}" by default.
     pub uploading: SharedString,
+    /// Tooltip of the check at the end of a row, "Upload complete" by default.
     pub upload_complete: SharedString,
+    /// Read out by screen readers when an upload is complete, "Upload complete for {name}" by
+    /// default.
     pub upload_complete_for: SharedString,
+    /// Tooltip of the spinner while a row is on its way out, "Removing attachment" by default.
     pub removing_attachment: SharedString,
+    /// Read out by screen readers while a row is on its way out, "Removing {name}" by default.
     pub removing: SharedString,
+    /// Shown in the row of a failed attachment that has no error text, "Upload failed" by default.
+    /// Also the tooltip of its warning icon.
     pub upload_failed: SharedString,
+    /// Read out by screen readers when an upload failed and there is no retry button, "Upload
+    /// failed for {name}" by default.
     pub upload_failed_for: SharedString,
+    /// Tooltip of the retry button, "Retry upload" by default.
     pub retry_upload: SharedString,
+    /// Name of the retry button for screen readers, "Retry {name}" by default.
     pub retry: SharedString,
+    /// Tooltip of the remove button, "Remove attachment" by default.
     pub remove_attachment: SharedString,
+    /// Name of the remove button for screen readers, "Remove {name}" by default.
     pub remove: SharedString,
+    /// Text in the tooltip of an image's thumbnail, "Click to preview" by default.
     pub click_to_preview: SharedString,
+    /// Name of an image's thumbnail for screen readers, "Preview {name}" by default.
     pub preview: SharedString,
+    /// Name of the open preview for screen readers, "Preview of {name}" by default.
     pub preview_of: SharedString,
+    /// Name of what closes the preview, for screen readers: its button and the area around it.
+    /// "Close image preview" by default.
     pub close_preview: SharedString,
+    /// Name of a recording's button for screen readers while it doesn't play, "Play {name}" by
+    /// default.
     pub play: SharedString,
+    /// Name of a recording's button for screen readers while it plays, "Pause {name}" by default.
     pub pause: SharedString,
+    /// Name of the button that opens a link, for screen readers. "Open {name}" by default.
     pub open: SharedString,
-    /// Shown in place of a link's size.
+    /// Shown at the end of a link's row, where files have their size. "Web" by default.
     pub web: SharedString,
 }
 
@@ -254,6 +294,7 @@ struct Handlers {
 }
 
 impl AttachmentUpload {
+    /// `id` is unique among its siblings: the list and its uploads are kept under it.
     pub fn new(id: impl Into<ElementId>) -> Self {
         Self {
             id: id.into(),
@@ -281,13 +322,14 @@ impl AttachmentUpload {
         }
     }
 
-    /// The list, for an app that keeps it. The ids must differ.
+    /// Makes the list controlled: it shows these, whose ids must differ. Nothing is added or
+    /// removed unless you do it, such as in [`on_change`](Self::on_change).
     pub fn value(mut self, items: impl IntoIterator<Item = AttachmentUploadItem>) -> Self {
         self.value = Some(items.into_iter().collect());
         self
     }
 
-    /// The list at first, when it is kept here.
+    /// The attachments in the list at first, when no [`value`](Self::value) is given.
     pub fn default_value(mut self, items: impl IntoIterator<Item = AttachmentUploadItem>) -> Self {
         self.default_value = items.into_iter().collect();
         self
@@ -321,7 +363,8 @@ impl AttachmentUpload {
         self
     }
 
-    /// Called with an attachment once it has been removed, for cancelling its upload.
+    /// Called with an attachment about 0.4 seconds after its remove button was pressed, when it
+    /// leaves the list.
     pub fn on_remove(
         mut self,
         handler: impl Fn(&AttachmentUploadItem, &mut Window, &mut App) + 'static,
@@ -397,13 +440,14 @@ impl AttachmentUpload {
         self
     }
 
-    /// The heading over the list.
+    /// The heading over the list, in place of the one in [`labels`](Self::labels).
     pub fn attachments_label(mut self, label: impl Into<SharedString>) -> Self {
         self.attachments_label = Some(label.into());
         self
     }
 
-    /// Replaces all texts.
+    /// Replaces all texts. [`title`](Self::title), [`description`](Self::description) and
+    /// [`attachments_label`](Self::attachments_label) win over the ones in here.
     pub fn labels(mut self, labels: AttachmentLabels) -> Self {
         self.labels = labels;
         self

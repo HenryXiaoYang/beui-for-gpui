@@ -22,6 +22,7 @@ use crate::{
 use gpui::{Bounds, Role};
 use std::{cell::Cell, rc::Rc};
 
+/// How the bars of several series share a category.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum BarChartLayout {
     /// The bars of a category stand side by side.
@@ -31,6 +32,7 @@ pub enum BarChartLayout {
     Stacked,
 }
 
+/// Which way the bars grow.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum BarChartOrientation {
     /// Bars grow upwards.
@@ -43,19 +45,23 @@ pub enum BarChartOrientation {
 /// The order of the categories. Bars glide to their new place when it changes.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum BarChartSort {
+    /// As the categories were given.
     #[default]
     None,
     /// By the total of the visible series, the smallest first.
     Ascending,
+    /// By the total of the visible series, the largest first.
     Descending,
 }
 
 /// The chart's texts, for translation. Names in braces are filled in.
 #[derive(Clone, Debug, PartialEq)]
 pub struct BarChartLabels {
-    /// Names the chart when it has no [`aria_label`](BarChart::aria_label).
+    /// Names the chart when it has no [`aria_label`](BarChart::aria_label), "Bar chart" by default.
     pub label: SharedString,
+    /// Name of the plot for screen readers, "{label}: inspect categories" by default.
     pub inspect: SharedString,
+    /// Texts of the tooltip, the legend and the table for screen readers.
     pub chart: XYChartLabels,
 }
 
@@ -141,16 +147,20 @@ impl BarChart {
         }
     }
 
+    /// Whether series stand side by side or on top of each other, [`BarChartLayout::Grouped`] by
+    /// default.
     pub fn layout(mut self, layout: BarChartLayout) -> Self {
         self.layout = layout;
         self
     }
 
+    /// Whether bars grow upwards or to the right, [`BarChartOrientation::Vertical`] by default.
     pub fn orientation(mut self, orientation: BarChartOrientation) -> Self {
         self.orientation = orientation;
         self
     }
 
+    /// The order of the categories, [`BarChartSort::None`] by default: as they were given.
     pub fn sort(mut self, sort: BarChartSort) -> Self {
         self.sort = sort;
         self
@@ -162,13 +172,13 @@ impl BarChart {
         self
     }
 
-    /// Makes the inspected category controlled.
+    /// The name of the category that is inspected, or `None`, for controlled use.
     pub fn active(mut self, id: Option<impl Into<SharedString>>) -> Self {
         self.active = Some(id.map(Into::into));
         self
     }
 
-    /// The category that is inspected at first.
+    /// The name of the category that is inspected at first.
     pub fn default_active(mut self, id: impl Into<SharedString>) -> Self {
         self.default_active = Some(id.into());
         self
@@ -183,7 +193,7 @@ impl BarChart {
         self
     }
 
-    /// Makes the ids of the series that the legend hides controlled.
+    /// The ids of the series that are hidden, for controlled use.
     pub fn hidden_series<S: Into<SharedString>>(
         mut self,
         ids: impl IntoIterator<Item = S>,
@@ -234,6 +244,7 @@ impl BarChart {
         self
     }
 
+    /// Replaces the chart's own texts, which are in English.
     pub fn labels(mut self, labels: BarChartLabels) -> Self {
         self.labels = labels;
         self
@@ -411,6 +422,8 @@ pub struct BarChartLegend {
 }
 
 impl BarChartLegend {
+    /// Panics when it is drawn outside a [`BarChart`]. One with children only has a legend if this
+    /// is one.
     #[expect(
         clippy::new_without_default,
         reason = "every component starts with `new`"

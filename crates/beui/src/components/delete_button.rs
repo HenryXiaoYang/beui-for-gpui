@@ -44,10 +44,16 @@ pub struct DeleteButton {
 /// The words of a [`DeleteButton`]. All but `deleted` are only for assistive technology.
 #[derive(Clone, Debug, PartialEq)]
 pub struct DeleteButtonLabels {
+    /// Name of the bin for screen readers, "Delete" by default.
     pub delete: SharedString,
+    /// Name of the tick, which deletes, for screen readers, "Confirm delete" by default.
     pub confirm: SharedString,
+    /// Name of the cross, which goes back to the bin, for screen readers, "Cancel" by default.
     pub cancel: SharedString,
+    /// Read out by screen readers while the task of [`on_delete`](DeleteButton::on_delete) runs,
+    /// "Deleting" by default.
     pub deleting: SharedString,
+    /// Shown and read out for a moment once it is deleted, "Deleted" by default.
     pub deleted: SharedString,
 }
 
@@ -64,6 +70,8 @@ impl Default for DeleteButtonLabels {
 }
 
 impl DeleteButton {
+    /// Shows a bin that does nothing but play its steps until [`on_delete`](Self::on_delete) is
+    /// set. The step it is at is kept under `id`, so it must be unique among its siblings.
     pub fn new(id: impl Into<ElementId>) -> Self {
         Self {
             id: id.into(),
@@ -87,11 +95,15 @@ impl DeleteButton {
         self
     }
 
+    /// Dims it and stops the bin, the cross and the tick from being pressed, also by its
+    /// [`handle`](Self::handle). A delete that is already running goes on.
     pub fn disabled(mut self, disabled: bool) -> Self {
         self.disabled = disabled;
         self
     }
 
+    /// Replaces its texts, for translation. Only [`deleted`](DeleteButtonLabels::deleted) is ever
+    /// visible.
     pub fn labels(mut self, labels: DeleteButtonLabels) -> Self {
         self.labels = labels;
         self

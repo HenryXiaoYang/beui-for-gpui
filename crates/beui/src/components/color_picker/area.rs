@@ -24,6 +24,8 @@ pub struct ColorPickerArea {
 }
 
 impl ColorPickerArea {
+    /// `picker` is what the closure of [`ColorPicker::child`](super::ColorPicker::child) is given.
+    /// The area is as wide as its parent and 160px high.
     pub fn new(picker: &ColorPickerContext) -> Self {
         Self {
             context: picker.clone(),

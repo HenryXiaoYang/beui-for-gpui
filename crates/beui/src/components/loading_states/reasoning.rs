@@ -40,6 +40,8 @@ pub struct ReasoningText {
 }
 
 impl ReasoningText {
+    /// Takes turns with four phrases of its own, the first of which is "Thinking", until it gets
+    /// others. `id` is unique among its siblings, and which phrase is on is kept under it.
     pub fn new(id: impl Into<ElementId>) -> Self {
         Self {
             id: id.into(),
@@ -52,7 +54,7 @@ impl ReasoningText {
         }
     }
 
-    /// One of the [`phrases`](Self::phrases).
+    /// Adds one phrase after those that are there, as [`phrases`](Self::phrases) does.
     pub fn phrase(self, phrase: impl Into<SharedString>) -> Self {
         self.phrases([phrase])
     }
@@ -64,6 +66,7 @@ impl ReasoningText {
         self
     }
 
+    /// How one phrase turns into the next, [`ReasoningTextVariant::Cascade`] by default.
     pub fn variant(mut self, variant: ReasoningTextVariant) -> Self {
         self.variant = variant;
         self
@@ -81,7 +84,7 @@ impl ReasoningText {
         self
     }
 
-    /// Replaces the loader in front, which has 12px.
+    /// Replaces the loader in front of the phrase. It goes into a box of 12px.
     pub fn indicator(mut self, indicator: impl IntoElement) -> Self {
         self.indicator = Some(indicator.into_any_element());
         self

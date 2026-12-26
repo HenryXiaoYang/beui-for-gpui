@@ -49,13 +49,15 @@ pub struct ClapButton {
 /// The words of a [`ClapButton`].
 #[derive(Clone, Debug, PartialEq)]
 pub struct ClapButtonLabels {
-    /// Its name for assistive technology, where `{count}` stands for the total.
+    /// Its name for assistive technology, where `{count}` stands for the total. "Clap, {count}
+    /// claps" by default.
     pub label: SharedString,
-    /// The same once the viewer can't clap any more.
+    /// Its name for assistive technology once the viewer can't clap any more, where `{count}`
+    /// stands for the total. "Clap, {count} claps, limit reached" by default.
     pub label_max: SharedString,
-    /// The bubble during a streak of `{count}`.
+    /// The bubble during a streak of `{count}`. "+{count}" by default.
     pub streak: SharedString,
-    /// The bubble at the cap of `{max}`.
+    /// The bubble at the cap of `{max}`. "{max} max" by default.
     pub max: SharedString,
 }
 
@@ -71,6 +73,8 @@ impl Default for ClapButtonLabels {
 }
 
 impl ClapButton {
+    /// Starts at a count of 0. The claps and the streak are kept under `id`, so it must be unique
+    /// among its siblings.
     pub fn new(id: impl Into<ElementId>) -> Self {
         Self {
             id: id.into(),
@@ -138,6 +142,8 @@ impl ClapButton {
         self
     }
 
+    /// Replaces the texts of the bubble and the name for screen readers, for translation. The count
+    /// itself is always plain digits.
     pub fn labels(mut self, labels: ClapButtonLabels) -> Self {
         self.labels = labels;
         self
@@ -149,11 +155,14 @@ impl ClapButton {
         self
     }
 
+    /// Dims it and stops it from being clapped, by the pointer, by a key and by its
+    /// [`handle`](Self::handle). It is left out of the Tab order.
     pub fn disabled(mut self, disabled: bool) -> Self {
         self.disabled = disabled;
         self
     }
 
+    /// Uses your focus handle instead of one of its own, to focus the button from code.
     pub fn track_focus(mut self, focus: &FocusHandle) -> Self {
         self.focus = Some(focus.clone());
         self

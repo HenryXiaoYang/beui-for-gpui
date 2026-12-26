@@ -37,6 +37,8 @@ pub struct Combobox {
 }
 
 impl Combobox {
+    /// An empty list with nothing selected. The selection and the search are kept under `id`, so it
+    /// must be unique among its siblings.
     pub fn new(id: impl Into<ElementId>) -> Self {
         Self {
             props: Props::new(id.into()),

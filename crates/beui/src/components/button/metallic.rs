@@ -83,7 +83,7 @@ pub struct MetallicButton {
 }
 
 impl MetallicButton {
-    /// See [`Button::new`].
+    /// A button without a label. `id` must be unique among its siblings.
     pub fn new(id: impl Into<ElementId>) -> Self {
         Self {
             button: Button::new(id).variant(ButtonVariant::Ghost),

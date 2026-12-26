@@ -23,9 +23,10 @@ use std::rc::Rc;
 /// The chart's texts, for translation.
 #[derive(Clone, Debug, PartialEq)]
 pub struct DonutChartLabels {
-    /// Names the chart unless it has an [`aria_label`](DonutChart::aria_label).
+    /// Names the chart for screen readers unless it has an [`aria_label`](DonutChart::aria_label),
+    /// "Donut chart" by default.
     pub label: SharedString,
-    /// Shown under the total.
+    /// Caption under the total in the center while no segment is focused, "Total" by default.
     pub total: SharedString,
 }
 
@@ -110,19 +111,21 @@ impl DonutChart {
         self
     }
 
-    /// Makes the focused segment controlled. `None` is none.
+    /// Makes the focused segment controlled: the one with this id, or none for `None`. Change it in
+    /// [`on_active_change`](Self::on_active_change), or pointing does nothing.
     pub fn active(mut self, id: Option<impl Into<SharedString>>) -> Self {
         self.active = Some(id.map(Into::into));
         self
     }
 
-    /// The segment that is focused at first.
+    /// Id of the segment that is focused until the user points at another.
     pub fn default_active(mut self, id: impl Into<SharedString>) -> Self {
         self.default_active = Some(id.into());
         self
     }
 
-    /// Called with the id of the segment that is now focused.
+    /// Called with the id of the segment that the pointer or the keyboard focuses, and with `None`
+    /// when it leaves.
     pub fn on_active_change(
         mut self,
         handler: impl Fn(Option<&SharedString>, &mut Window, &mut App) + 'static,
@@ -131,7 +134,8 @@ impl DonutChart {
         self
     }
 
-    /// Called with the id of a segment whose row in the legend is clicked.
+    /// Called with the id of a segment when its row in the legend is pressed. Pressing the ring
+    /// does nothing. To mark the row, pass the id to [`selected`](Self::selected).
     pub fn on_select(
         mut self,
         handler: impl Fn(&SharedString, &mut Window, &mut App) + 'static,
@@ -140,13 +144,14 @@ impl DonutChart {
         self
     }
 
-    /// The segment whose row in the legend is marked.
+    /// Id of the segment whose row in the legend has a border, none by default. The chart doesn't
+    /// change it itself.
     pub fn selected(mut self, id: Option<impl Into<SharedString>>) -> Self {
         self.selected = id.map(Into::into);
         self
     }
 
-    /// Writes values in the center and the legend.
+    /// Writes values in the center and the legend. With commas and up to three decimals by default.
     pub fn format_value<S: Into<SharedString>>(
         mut self,
         format: impl Fn(f64) -> S + 'static,
@@ -155,12 +160,13 @@ impl DonutChart {
         self
     }
 
-    /// Names the chart for assistive technology.
+    /// Names the chart for screen readers, in place of the one in [`labels`](Self::labels).
     pub fn aria_label(mut self, label: impl Into<SharedString>) -> Self {
         self.label = Some(label.into());
         self
     }
 
+    /// Replaces the chart's own texts, which are in English by default.
     pub fn labels(mut self, labels: DonutChartLabels) -> Self {
         self.labels = labels;
         self

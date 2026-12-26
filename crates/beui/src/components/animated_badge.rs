@@ -6,19 +6,27 @@ use gpui::{AvailableSpace, Bounds};
 /// What a badge reports. Sets its colors and its icon.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum AnimatedBadgeStatus {
+    /// Gray, with a circle.
     #[default]
     Neutral,
+    /// In the primary color, with an info icon.
     Info,
+    /// Green, with a check mark.
     Success,
+    /// Amber, with a triangle.
     Warning,
+    /// In the destructive color, with a cross.
     Danger,
     /// Spins its icon and pulses.
     Loading,
 }
 
+/// Height, padding and text size of an [`AnimatedBadge`].
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum AnimatedBadgeSize {
+    /// 24px high.
     Sm,
+    /// 32px high.
     #[default]
     Md,
 }
@@ -45,6 +53,8 @@ pub struct AnimatedBadge {
 }
 
 impl AnimatedBadge {
+    /// Shows only a neutral icon until it has a [`label`](Self::label). `id` must be unique among
+    /// its siblings.
     pub fn new(id: impl Into<ElementId>) -> Self {
         Self {
             id: id.into(),
@@ -59,11 +69,14 @@ impl AnimatedBadge {
         }
     }
 
+    /// What it reports, [`AnimatedBadgeStatus::Neutral`] by default. A new one swaps the icon and
+    /// the colors.
     pub fn status(mut self, status: AnimatedBadgeStatus) -> Self {
         self.status = status;
         self
     }
 
+    /// Its height, [`AnimatedBadgeSize::Md`] by default.
     pub fn size(mut self, size: AnimatedBadgeSize) -> Self {
         self.size = size;
         self

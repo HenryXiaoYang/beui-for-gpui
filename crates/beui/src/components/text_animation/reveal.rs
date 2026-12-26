@@ -18,8 +18,10 @@ use unicode_segmentation::UnicodeSegmentation as _;
 /// What a [`TextReveal`] brings in at a time.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum TextRevealSplit {
+    /// Word by word.
     #[default]
     Word,
+    /// Letter by letter. Lines still only break between words.
     Char,
 }
 
@@ -53,6 +55,8 @@ pub struct TextReveal {
 }
 
 impl TextReveal {
+    /// `text` breaks into lines where it has to. `id` is unique among its siblings, and a new one
+    /// plays the text again.
     pub fn new(id: impl Into<ElementId>, text: impl Into<SharedString>) -> Self {
         Self::lines(id, [text])
     }
@@ -88,7 +92,7 @@ impl TextReveal {
         self
     }
 
-    /// By word unless set.
+    /// Whether words or letters come in one after the other, [`TextRevealSplit::Word`] by default.
     pub fn split(mut self, split: TextRevealSplit) -> Self {
         self.split = split;
         self
@@ -100,32 +104,33 @@ impl TextReveal {
         self
     }
 
-    /// Time before the first one.
+    /// Time before the first word or letter comes in. None by default.
     pub fn delay(mut self, delay: Duration) -> Self {
         self.delay = delay.as_secs_f32();
         self
     }
 
-    /// How blurred each starts, 12px by default.
+    /// How blurred each word or letter starts, 12px by default.
     pub fn blur(mut self, pixels: impl Into<Pixels>) -> Self {
         self.blur = f32::from(pixels.into());
         self
     }
 
-    /// How far below its place each starts, in pixels or as a fraction of the line's height. 40%
-    /// by default.
+    /// How far below its place each word or letter starts, in pixels or as a fraction of the line's
+    /// height. 40% by default.
     pub fn y_offset(mut self, offset: impl Into<DefiniteLength>) -> Self {
         self.y_offset = offset.into();
         self
     }
 
-    /// How they rise.
+    /// How words or letters rise to their place, a slow and heavy spring by default. Their fade and
+    /// blur keep their own time.
     pub fn spring(mut self, spring: Transition) -> Self {
         self.spring = spring;
         self
     }
 
-    /// Waits until the text is visible.
+    /// Waits until the text is visible, instead of playing as soon as it is drawn.
     pub fn while_in_view(mut self, while_in_view: bool) -> Self {
         self.while_in_view = while_in_view;
         self
@@ -138,7 +143,7 @@ impl TextReveal {
         self
     }
 
-    /// CSS `letter-spacing` in em.
+    /// Space between letters in em, 0 by default: CSS `letter-spacing`.
     pub fn tracking(mut self, em: f32) -> Self {
         self.tracking = em;
         self

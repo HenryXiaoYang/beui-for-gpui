@@ -59,16 +59,21 @@ impl LiquidAction {
 /// Which way the actions go from the trigger.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum LiquidSide {
+    /// The actions stand above the trigger.
     #[default]
     Top,
+    /// The actions stand below the trigger.
     Bottom,
 }
 
 /// How the pills line up with the trigger.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum LiquidAlign {
+    /// The left edges of the pills are in line with that of the trigger.
     Start,
+    /// The pills are centred on the trigger.
     Center,
+    /// The right edges of the pills are in line with that of the trigger.
     #[default]
     End,
 }
@@ -104,6 +109,8 @@ pub struct LiquidActionMenu {
 }
 
 impl LiquidActionMenu {
+    /// A round button with a plus and no actions yet. `id` is unique among its siblings, and
+    /// whether the menu is open is kept under it.
     pub fn new(id: impl Into<ElementId>) -> Self {
         Self {
             id: id.into(),
@@ -121,12 +128,12 @@ impl LiquidActionMenu {
         }
     }
 
-    /// One of the [`items`](Self::items).
+    /// Adds one action below those that are there.
     pub fn item(self, item: LiquidAction) -> Self {
         self.items([item])
     }
 
-    /// The actions, from top to bottom.
+    /// Adds actions, shown from top to bottom on either side of the trigger.
     pub fn items(mut self, items: impl IntoIterator<Item = LiquidAction>) -> Self {
         self.items.extend(items);
         self
@@ -153,13 +160,15 @@ impl LiquidActionMenu {
         self
     }
 
-    /// Up by default.
+    /// Whether the actions stand above or below the trigger. [`LiquidSide::Top`] by default. It
+    /// doesn't look for room.
     pub fn side(mut self, side: LiquidSide) -> Self {
         self.side = side;
         self
     }
 
-    /// At their right ends by default.
+    /// Which edges of the pills and the trigger are in line. [`LiquidAlign::End`] by default, the
+    /// right ones.
     pub fn align(mut self, align: LiquidAlign) -> Self {
         self.align = align;
         self
@@ -177,7 +186,7 @@ impl LiquidActionMenu {
         self
     }
 
-    /// What is in the trigger, which turns by 45 degrees while it is open. A plus by default.
+    /// What is in the trigger, which turns by 45 degrees while the menu is open. A plus by default.
     pub fn icon(mut self, icon: impl IntoElement) -> Self {
         self.icon = Some(icon.into_any_element());
         self

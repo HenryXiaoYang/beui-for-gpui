@@ -15,6 +15,8 @@ pub struct CandlestickChartLegend {
 }
 
 impl CandlestickChartLegend {
+    /// Needs no data of its own: it reads out the [`CandlestickChart`](super::CandlestickChart)
+    /// around it, and panics when it is drawn outside of one. Without candles it is empty.
     #[expect(
         clippy::new_without_default,
         reason = "every component starts with `new`"
@@ -26,7 +28,8 @@ impl CandlestickChartLegend {
         }
     }
 
-    /// Another readout for the candle and its change in percent.
+    /// Draws the readout yourself, from the candle and its change from open to close in percent.
+    /// The styles of the legend and its text for screen readers don't apply then.
     pub fn content<E: IntoElement>(
         mut self,
         content: impl FnOnce(&Candle, f64, &mut Window, &mut App) -> E + 'static,

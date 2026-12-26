@@ -47,6 +47,8 @@ pub struct BackToTop {
 }
 
 impl BackToTop {
+    /// `scroll` is the handle that the content has from `track_scroll`. `id` must be unique among
+    /// its siblings.
     pub fn new(id: impl Into<ElementId>, scroll: &ScrollHandle) -> Self {
         Self {
             id: id.into(),
@@ -80,11 +82,13 @@ impl BackToTop {
         self
     }
 
+    /// Fades it, and takes no presses and no focus. It still shows, and its ring still fills.
     pub fn disabled(mut self, disabled: bool) -> Self {
         self.disabled = disabled;
         self
     }
 
+    /// Uses this handle instead of one of its own, to focus the button from code while it shows.
     pub fn track_focus(mut self, focus: &FocusHandle) -> Self {
         self.focus = Some(focus.clone());
         self

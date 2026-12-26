@@ -34,7 +34,7 @@ This library is on the left, the original beUI in Chrome on the right.
 
 <img src="https://raw.githubusercontent.com/HenryXiaoYang/beui-for-gpui/media/motion/bookshelf.webp" width="640" alt="Bookshelf, this library on the left and beUI in Chrome on the right">
 
-All 161 components:
+All 161 components, [by what they are for](docs/components/README.md) or by page:
 
 | Page | Components |
 | --- | --- |
@@ -84,6 +84,7 @@ This is a whole app, a button that shows a toast:
 use beui::{
     animated_toast_stack::{Toast, Toaster},
     button::Button,
+    interaction::browser_focus,
     prelude::*,
 };
 use gpui::{Bounds, Context, Render, WindowBounds, WindowOptions};
@@ -91,9 +92,9 @@ use gpui::{Bounds, Context, Render, WindowBounds, WindowOptions};
 struct Hello;
 
 impl Render for Hello {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = *cx.theme();
-        div()
+        let root = div()
             .size_full()
             .flex()
             .items_center()
@@ -104,7 +105,8 @@ impl Render for Hello {
             .child(Button::new("save").label("Save").on_click(|_, _, cx| {
                 Toast::success("Saved").show(cx);
             }))
-            .child(Toaster::new("toasts"))
+            .child(Toaster::new("toasts"));
+        browser_focus(root, window, cx)
     }
 }
 
@@ -124,11 +126,13 @@ fn main() {
 
 It is also in `crates/beui/examples/hello.rs`: `cargo run -p beui --example hello`.
 
-An app needs three things:
+An app needs four things:
 
 - Start with `beui::application()`. It is GPUI's own application plus a renderer for effects.
 - Call `beui::init(cx)` once, before opening a window. It loads the fonts and picks the light or dark
   theme.
+- Give the root view beUI's font and the theme's colors, and wrap it in `browser_focus`. GPUI doesn't move
+  the focus with Tab by itself.
 - Put a `Toaster` in the root view if you show toasts, and a `confetti_layer()` if you throw confetti.
 
 ### Components keep their own state, or you do
@@ -165,8 +169,11 @@ impl Render for Settings {
 }
 ```
 
-The names are the same everywhere: `value`, `default_value` and `on_change`, or `open`, `default_open`
-and `on_open_change`. `label` is text that is shown, `aria_label` a name for screen readers.
+The names follow one pattern: `value`, `default_value` and `on_change`. Boxes and switches have `checked`
+and `default_checked` instead of the first two, and what opens has `open`, `default_open` and
+`on_open_change`. Some handlers get a value instead of a reference, and then it is `cx.processor` instead of
+`cx.listener`: [the guide](docs/GUIDE.md#values-and-handlers) shows each kind. `label` is text that is shown,
+`aria_label` a name for screen readers.
 
 ### Things that open
 
@@ -219,13 +226,16 @@ beui = { git = "https://github.com/HenryXiaoYang/beui-for-gpui", default-feature
 
 ### Find a component
 
-The [component pages](docs/components/motion.md) show each one with its code. `cargo doc -p beui --open`
-has every option. The gallery shows them running:
+[This list](docs/components/README.md) has them by what they are for. It leads to a page with a picture, an
+example and all options of each. The gallery shows them running:
 
 ```sh
 cargo run -p beui-gallery                  # all of them
 cargo run -p beui-gallery motion/tabs      # one of them
 ```
+
+[The guide](docs/GUIDE.md) goes on from here: forms, layout, theme, a chat that streams, keyboard, tests, your
+own components, and what common errors mean.
 
 Some components deal with money or games of chance. They only show what the app tells them. Check
 amounts and results on your server, and read the documentation of `swap`, `prediction_market`,
@@ -268,15 +278,14 @@ effect(div().size_8().bg(rgb(0x4f46e5)))
 
 macOS is where the library is developed and tested, and the only system with the effects renderer. On
 Windows and Linux the markers stay invisible: components work without blur, masks and transforms, and
-parts that are drawn by shaders, such as the sliders, don't show. Nobody has tested those systems yet.
+parts that are drawn by shaders, such as sliders, shadows and focus rings, don't show. Nobody has tested
+those systems yet.
 
 ## Work on it
 
-- `docs/PORTING.md` explains how components are built.
-- `docs/REVIEWING.md` explains how they are checked, and how to compare one with Chrome.
-- `cargo test --workspace` runs the tests, which also compile the examples on this page.
-  `parity/audit.sh all` finds elements that would confuse a screen reader.
-- `node parity/film.mjs` films the clips and `node parity/pages.mjs` writes the pages with them.
+[AGENTS.md](AGENTS.md) has the layout of the repository, the commands and what is generated, for people and
+for coding agents. [docs/CONTRIBUTING.md](docs/CONTRIBUTING.md) explains how a component is built and compared
+with Chrome.
 
 ## License
 

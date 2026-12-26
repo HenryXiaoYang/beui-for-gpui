@@ -33,6 +33,8 @@ pub struct ChromaticTextReveal {
 }
 
 impl ChromaticTextReveal {
+    /// `prefix` is the part that stays, and the `words` take turns behind it. Without words only
+    /// the prefix shows. `id` is unique among its siblings.
     pub fn new<W: Into<SharedString>>(
         id: impl Into<ElementId>,
         prefix: impl Into<SharedString>,
@@ -56,7 +58,8 @@ impl ChromaticTextReveal {
         }
     }
 
-    /// The colors of the band, from left to right.
+    /// The colors of the band that paints a word in, from left to right. Blue, cyan, pink, rose and
+    /// amber by default, and when there are none.
     pub fn colors<C: Into<Hsla>>(mut self, colors: impl IntoIterator<Item = C>) -> Self {
         self.colors = colors.into_iter().map(Into::into).collect();
         self
@@ -68,13 +71,13 @@ impl ChromaticTextReveal {
         self
     }
 
-    /// How long the band takes: 1.2 seconds by default.
+    /// How long the band takes to pass over a word: 1.2 seconds by default.
     pub fn duration(mut self, duration: Duration) -> Self {
         self.duration = duration.as_secs_f32();
         self
     }
 
-    /// How long a word waits for its band.
+    /// How long a word waits for its band. Not at all by default.
     pub fn delay(mut self, delay: Duration) -> Self {
         self.delay = delay.as_secs_f32();
         self
@@ -110,7 +113,7 @@ impl ChromaticTextReveal {
         self
     }
 
-    /// CSS `letter-spacing` in em.
+    /// Space between letters in em, 0 by default: CSS `letter-spacing`.
     pub fn tracking(mut self, em: f32) -> Self {
         self.tracking = em;
         self

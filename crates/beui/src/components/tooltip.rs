@@ -56,6 +56,8 @@ pub struct Tooltip {
 }
 
 impl Tooltip {
+    /// A tooltip that shows nothing until it has a [`label`](Self::label) or
+    /// [`content`](Self::content). `id` is unique among its siblings.
     pub fn new(id: impl Into<ElementId>) -> Self {
         Self {
             id: id.into(),
@@ -152,7 +154,8 @@ impl Tooltip {
         self
     }
 
-    /// How long it stays after the pointer has left.
+    /// How long it stays after the pointer has left: not at all, or as the [`TooltipProvider`]
+    /// says.
     pub fn close_delay(mut self, delay: Duration) -> Self {
         self.close_delay = Some(delay);
         self
@@ -170,7 +173,7 @@ impl Tooltip {
         self
     }
 
-    /// Whether it starts open.
+    /// Whether it starts open when it isn't controlled.
     pub fn default_open(mut self, open: bool) -> Self {
         self.default_open = open;
         self
@@ -306,9 +309,12 @@ pub struct TooltipSurface {
 }
 
 impl TooltipSurface {
+    /// How a [`Tooltip`] appears, over 180ms, to give to [`presence`].
     pub const ENTER: Transition = Transition::tween(0.18, Ease::OUT);
+    /// How a [`Tooltip`] leaves, over 120ms, to give to [`presence`].
     pub const EXIT: Transition = Transition::tween(0.12, Ease::OUT);
 
+    /// An empty surface that has fully appeared. It stays where you put it.
     #[expect(
         clippy::new_without_default,
         reason = "every component starts with `new`"
@@ -431,6 +437,8 @@ pub struct TooltipProvider {
 }
 
 impl TooltipProvider {
+    /// Wraps one element with all the tooltips in it. What isn't set here comes from a provider
+    /// further out, or is the default.
     pub fn new(child: impl IntoElement) -> Self {
         Self {
             delay: None,

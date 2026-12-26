@@ -19,17 +19,21 @@ use std::{collections::HashSet, rc::Rc};
 /// One period of the history.
 #[derive(Clone, Debug, PartialEq)]
 pub struct StatusBarDatum {
-    /// Keep it when a period's status changes. Of periods with the same id the first one shows.
+    /// Tells the period apart. Keep it when the status changes. Of periods with the same id the
+    /// first one shows.
     pub id: SharedString,
     /// The period, date or event, as it should read.
     pub label: SharedString,
-    /// The id of a [`StatusBarStatus`].
+    /// The id of its [`StatusBarStatus`], such as "operational". An unknown one shows in gray under
+    /// its id.
     pub status: SharedString,
     /// Shown under the status in the tooltip, such as an incident note.
     pub description: Option<SharedString>,
 }
 
 impl StatusBarDatum {
+    /// `id` tells the period apart, `label` is its name as it should read, and `status` is the id
+    /// of a [`StatusBarStatus`], such as "outage".
     pub fn new(
         id: impl Into<SharedString>,
         label: impl Into<SharedString>,
@@ -43,6 +47,7 @@ impl StatusBarDatum {
         }
     }
 
+    /// Shown under the status in the tooltip, such as an incident note. Screen readers say it too.
     pub fn description(mut self, description: impl Into<SharedString>) -> Self {
         self.description = Some(description.into());
         self
@@ -52,13 +57,17 @@ impl StatusBarDatum {
 /// A state that a period can be in.
 #[derive(Clone, Debug, PartialEq)]
 pub struct StatusBarStatus {
+    /// What [`StatusBarDatum::status`] refers to.
     pub id: SharedString,
     /// Its name in the legend and the tooltip.
     pub label: SharedString,
+    /// The color of its bars, and of its marks in the legend and the tooltip.
     pub color: Hsla,
 }
 
 impl StatusBarStatus {
+    /// `id` is what periods refer to, `label` is its name in the legend and the tooltip, and
+    /// `color` is that of its bars.
     pub fn new(
         id: impl Into<SharedString>,
         label: impl Into<SharedString>,
@@ -81,19 +90,33 @@ impl StatusBarStatus {
 /// The chart's texts, for translation. Names in braces are filled in.
 #[derive(Clone, Debug, PartialEq)]
 pub struct StatusBarLabels {
-    /// Names the chart unless it has an [`aria_label`](StatusBar::aria_label).
+    /// Names the chart unless it has an [`aria_label`](StatusBar::aria_label). "Status history" by
+    /// default.
     pub label: SharedString,
+    /// Name of the table that screen readers get beside the bars, "{label} data" by default.
     pub table_caption: SharedString,
+    /// Heads the first column of the table for screen readers, "Period" by default.
     pub period: SharedString,
+    /// Heads the second column of the table for screen readers, "Status" by default.
     pub status: SharedString,
+    /// Heads the third column of the table for screen readers, the descriptions. "Details" by
+    /// default.
     pub details: SharedString,
+    /// Name of the legend for screen readers, "Status legend" by default.
     pub legend: SharedString,
+    /// Name of the bars for screen readers, "{label}: inspect period" by default.
     pub inspect: SharedString,
+    /// Shown in place of the bars when there is no data, "No status data" by default.
     pub empty: SharedString,
+    /// Name of the default green state, "Operational" by default.
     pub operational: SharedString,
+    /// Name of the default amber state, "Degraded" by default.
     pub degraded: SharedString,
+    /// Name of the default red state, "Outage" by default.
     pub outage: SharedString,
+    /// Name of the default blue state, "Maintenance" by default.
     pub maintenance: SharedString,
+    /// Name of the default gray state, "No data" by default.
     pub unknown: SharedString,
 }
 
@@ -164,7 +187,8 @@ pub struct StatusBar {
 }
 
 impl StatusBar {
-    /// `data` in the order to show it.
+    /// `id` is unique among its siblings. `data` is in the order to show it, usually the oldest
+    /// first.
     pub fn new(id: impl Into<ElementId>, data: impl IntoIterator<Item = StatusBarDatum>) -> Self {
         Self {
             id: id.into(),
@@ -180,7 +204,7 @@ impl StatusBar {
         }
     }
 
-    /// One of the [`statuses`](Self::statuses).
+    /// Adds one state. The first one takes the place of the default ones.
     pub fn status(self, status: StatusBarStatus) -> Self {
         self.statuses([status])
     }
@@ -198,13 +222,13 @@ impl StatusBar {
         self
     }
 
-    /// Makes the inspected period controlled. `None` is none.
+    /// The id of the inspected period, for controlled use. `None` inspects nothing.
     pub fn active(mut self, id: Option<impl Into<SharedString>>) -> Self {
         self.active = Some(id.map(Into::into));
         self
     }
 
-    /// The period that is inspected at first.
+    /// The id of the period that is inspected at first. None by default.
     pub fn default_active(mut self, id: impl Into<SharedString>) -> Self {
         self.default_active = Some(id.into());
         self
@@ -219,6 +243,8 @@ impl StatusBar {
         self
     }
 
+    /// The chart's texts and the names of the default states in another language. English by
+    /// default.
     pub fn labels(mut self, labels: StatusBarLabels) -> Self {
         self.labels = labels;
         self
@@ -365,6 +391,8 @@ pub struct StatusBarLegend {
 }
 
 impl StatusBarLegend {
+    /// Lists all states, also those that no period has, until it gets children. Panics when it is
+    /// drawn outside a [`StatusBar`].
     #[expect(
         clippy::new_without_default,
         reason = "every component starts with `new`"
@@ -448,8 +476,12 @@ impl RenderOnce for StatusBarLegend {
 /// The inspected period, as [`StatusBarTooltip::content`] gets it.
 #[derive(Clone, Copy, Debug)]
 pub struct StatusBarTooltipData<'a> {
+    /// The period, with its label and description.
     pub datum: &'a StatusBarDatum,
+    /// The period's state, with its name and color. For an unknown id it is gray and named by that
+    /// id.
     pub status: &'a StatusBarStatus,
+    /// Its place among the periods, 0 for the first.
     pub index: usize,
 }
 
@@ -464,6 +496,7 @@ pub struct StatusBarTooltip {
 }
 
 impl StatusBarTooltip {
+    /// Shows the inspected period above its bar. Panics when it is drawn outside a [`StatusBar`].
     #[expect(
         clippy::new_without_default,
         reason = "every component starts with `new`"

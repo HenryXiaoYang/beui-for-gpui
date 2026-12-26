@@ -42,6 +42,8 @@ pub struct BarChartPlot {
 }
 
 impl BarChartPlot {
+    /// Panics when it is drawn outside a [`BarChart`](super::BarChart). One with children only has
+    /// bars if this is one.
     #[expect(
         clippy::new_without_default,
         reason = "every component starts with `new`"

@@ -23,24 +23,33 @@ use crate::{
 use gpui::{Bounds, Role};
 use std::{cell::Cell, rc::Rc};
 
+/// Whether a line chart fills the space below its lines.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum LineChartVariant {
+    /// Only the lines. The value axis needn't include zero.
     #[default]
     Line,
-    /// Fills from each line down to zero, with a color that fades out.
+    /// Fills from each line down to zero, with a color that fades out. The value axis includes
+    /// zero.
     Area,
 }
 
 /// The chart's texts, for translation. Names in braces are filled in.
 #[derive(Clone, Debug, PartialEq)]
 pub struct LineChartLabels {
-    /// Names the chart when it has no [`aria_label`](LineChart::aria_label).
+    /// Names the chart for screen readers when it has no [`aria_label`](LineChart::aria_label),
+    /// "Line chart" by default.
     pub label: SharedString,
-    /// Shown over the placeholder. Nothing shows when it is empty.
+    /// Shown over the placeholder while the chart loads, "Loading data" by default. Nothing shows
+    /// when it is empty.
     pub loading: SharedString,
-    /// Spoken then.
+    /// Read out by screen readers while the chart loads if `loading` is empty, "Loading" by
+    /// default.
     pub loading_status: SharedString,
+    /// Name of the plot for screen readers, where the arrow keys move from category to category.
+    /// "{label}: inspect values" by default.
     pub inspect: SharedString,
+    /// Texts that other charts with axes have too, such as the one for no data.
     pub chart: XYChartLabels,
 }
 
@@ -130,6 +139,7 @@ impl LineChart {
         }
     }
 
+    /// Whether the space below the lines is filled, [`LineChartVariant::Line`] by default.
     pub fn variant(mut self, variant: LineChartVariant) -> Self {
         self.variant = variant;
         self
@@ -148,19 +158,22 @@ impl LineChart {
         self
     }
 
-    /// Makes the inspected category controlled.
+    /// Makes the inspected category controlled, by its name. The crosshair and the tooltip still
+    /// only show while the plot is pointed at or has focus.
     pub fn active(mut self, id: Option<impl Into<SharedString>>) -> Self {
         self.active = Some(id.map(Into::into));
         self
     }
 
-    /// The category that is inspected at first.
+    /// Name of the category that the arrow keys start from, the last one by default. The tooltip
+    /// doesn't show until the plot is pointed at or gets focus.
     pub fn default_active(mut self, id: impl Into<SharedString>) -> Self {
         self.default_active = Some(id.into());
         self
     }
 
-    /// Called with the category that is now inspected.
+    /// Called with the name of the category that is now inspected. It stays when the pointer
+    /// leaves, and `None` never comes.
     pub fn on_active_change(
         mut self,
         handler: impl Fn(Option<&SharedString>, &mut Window, &mut App) + 'static,
@@ -178,7 +191,7 @@ impl LineChart {
         self
     }
 
-    /// The lines that are hidden at first.
+    /// The ids of the lines that are hidden at first.
     pub fn default_hidden_series<S: Into<SharedString>>(
         mut self,
         ids: impl IntoIterator<Item = S>,
@@ -214,7 +227,7 @@ impl LineChart {
         self
     }
 
-    /// Names the chart for assistive technology.
+    /// Names the chart for screen readers, in place of the one in [`labels`](Self::labels).
     pub fn aria_label(mut self, label: impl Into<SharedString>) -> Self {
         self.label = Some(label.into());
         self
@@ -227,6 +240,7 @@ impl LineChart {
         self
     }
 
+    /// Replaces the chart's own texts, which are in English by default.
     pub fn labels(mut self, labels: LineChartLabels) -> Self {
         self.labels = labels;
         self
@@ -387,6 +401,8 @@ pub struct LineChartLegend {
 }
 
 impl LineChartLegend {
+    /// Needed only for a chart with children of its own. Without them it has a legend for two lines
+    /// or more. Panics when it is drawn outside a [`LineChart`].
     #[expect(
         clippy::new_without_default,
         reason = "every component starts with `new`"

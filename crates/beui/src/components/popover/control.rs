@@ -30,6 +30,8 @@ type Content = Box<dyn FnOnce(&PopoverHandle, &mut Window, &mut App) -> AnyEleme
 pub struct PopoverHandle {
     /// Whether the popover is open, to style the trigger by.
     pub open: bool,
+    /// The trigger's focus, for it to track. Without that the trigger can't be reached by keyboard,
+    /// and doesn't get the focus back on closing.
     pub focus_handle: FocusHandle,
     state: Entity<State>,
     controlled: bool,
@@ -63,6 +65,8 @@ impl PopoverHandle {
             .aria(|node| node.set_has_popup(HasPopup::Dialog))
     }
 
+    /// Closes it, or asks its owner to if it is controlled. Calls `on_open_change` with `false`
+    /// either way, also when it is closed already.
     pub fn close(&self, window: &mut Window, cx: &mut App) {
         self.set_open(false, window, cx);
     }

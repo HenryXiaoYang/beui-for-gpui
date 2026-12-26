@@ -53,6 +53,7 @@ pub struct Span {
     underline: Option<Option<Hsla>>,
 }
 
+/// A part of a [`rich_text`], in the style of the text around it until you change it.
 pub fn span(text: impl Into<SharedString>) -> Span {
     Span {
         text: text.into(),
@@ -64,16 +65,19 @@ pub fn span(text: impl Into<SharedString>) -> Span {
 }
 
 impl Span {
+    /// Colors this part. That of the element around it by default.
     pub fn color(mut self, color: impl Into<Hsla>) -> Self {
         self.color = Some(color.into());
         self
     }
 
+    /// Sets this part in another weight.
     pub fn weight(mut self, weight: FontWeight) -> Self {
         self.weight = Some(weight);
         self
     }
 
+    /// Sets this part in another font, such as [`font::MONO`](crate::font::MONO).
     pub fn family(mut self, family: impl Into<SharedString>) -> Self {
         self.family = Some(family.into());
         self
@@ -92,6 +96,7 @@ enum Tracking {
     Em(f32),
 }
 
+/// Text on the page, from [`text`] or [`rich_text`].
 pub struct Text {
     spans: Vec<Span>,
     tracking: Tracking,
@@ -107,10 +112,15 @@ pub struct Text {
 
 /// Tailwind's `tracking-*` classes, in em.
 pub mod tracking {
+    /// `tracking-tighter`.
     pub const TIGHTER: f32 = -0.05;
+    /// `tracking-tight`.
     pub const TIGHT: f32 = -0.025;
+    /// `tracking-wide`.
     pub const WIDE: f32 = 0.025;
+    /// `tracking-wider`.
     pub const WIDER: f32 = 0.05;
+    /// `tracking-widest`.
     pub const WIDEST: f32 = 0.1;
 }
 
@@ -155,6 +165,7 @@ impl Text {
         self
     }
 
+    /// Keeps it on one line, however long that gets.
     pub fn nowrap(mut self) -> Self {
         self.nowrap = true;
         self

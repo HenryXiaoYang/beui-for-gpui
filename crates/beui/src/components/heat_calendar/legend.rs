@@ -12,6 +12,8 @@ pub struct HeatCalendarLegend {
 }
 
 impl HeatCalendarLegend {
+    /// The first and last date at the left and the five colors at the right. Panics when it is
+    /// drawn outside a [`HeatCalendar`](super::HeatCalendar).
     #[expect(
         clippy::new_without_default,
         reason = "every component starts with `new`"

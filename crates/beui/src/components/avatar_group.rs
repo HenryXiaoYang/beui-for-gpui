@@ -29,7 +29,7 @@ impl AvatarGroupMember {
         }
     }
 
-    /// Their picture.
+    /// Their picture. Initials show without one, or if it can't be loaded.
     pub fn src(mut self, src: impl Into<ImageSource>) -> Self {
         self.src = Some(src.into());
         self
@@ -104,11 +104,13 @@ impl Avatar {
         }
     }
 
+    /// The picture, cut to a circle. Initials show without one, or if it can't be loaded.
     pub fn src(mut self, src: impl Into<ImageSource>) -> Self {
         self.src = Some(src.into());
         self
     }
 
+    /// Its diameter, [`AvatarSize::Md`] by default.
     pub fn size(mut self, size: AvatarSize) -> Self {
         self.size = size;
         self
@@ -172,10 +174,12 @@ fn rimmed(child: impl IntoElement, color: Hsla) -> gpui::Div {
 /// What an [`AvatarGroup`] says, for translation.
 #[derive(Clone, Debug, PartialEq)]
 pub struct AvatarGroupLabels {
-    /// Names the group.
+    /// Name of the group for screen readers when it has no `aria_label`, "Members" by default.
     pub label: SharedString,
+    /// Name of the count for screen readers while all show, "Show fewer members" by default.
     pub show_fewer: SharedString,
-    /// With `{count}`.
+    /// Name of the count for screen readers while some are hidden, "Show {count} more members" by
+    /// default.
     pub show_more: SharedString,
 }
 
@@ -239,6 +243,7 @@ impl AvatarGroup {
         self
     }
 
+    /// The diameter of the avatars and the count, [`AvatarSize::Md`] by default.
     pub fn size(mut self, size: AvatarSize) -> Self {
         self.size = size;
         self

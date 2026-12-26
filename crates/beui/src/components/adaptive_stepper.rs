@@ -24,9 +24,12 @@ const TEXT: f32 = 18.;
 /// Every string of an [`AdaptiveStepper`] that only assistive technology reads.
 #[derive(Clone, Debug, PartialEq)]
 pub struct AdaptiveStepperLabels {
-    /// Describes the whole control. `{label}` and `{value}` are filled in.
+    /// Describes the whole control, "{label}. Current value: {value}" by default. `{label}` is its
+    /// `aria_label`.
     pub summary: SharedString,
+    /// Name of the minus button for screen readers, "Decrease value" by default.
     pub decrease: SharedString,
+    /// Name of the plus button for screen readers, "Increase value" by default.
     pub increase: SharedString,
 }
 
@@ -75,6 +78,7 @@ pub struct AdaptiveStepper {
 }
 
 impl AdaptiveStepper {
+    /// Goes from 0 to 10 in steps of 1, starting at 0. `id` must be unique among its siblings.
     pub fn new(id: impl Into<ElementId>) -> Self {
         Self {
             id: id.into(),

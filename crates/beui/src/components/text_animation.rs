@@ -29,6 +29,8 @@ pub struct TextShimmer {
 }
 
 impl TextShimmer {
+    /// `text` is what shows and what a screen reader reads. `id` is unique among its siblings, and
+    /// the sweep starts over when it changes.
     pub fn new(id: impl Into<ElementId>, text: impl Into<SharedString>) -> Self {
         Self {
             id: id.into(),
@@ -45,7 +47,7 @@ impl TextShimmer {
         self
     }
 
-    /// CSS `letter-spacing` in em.
+    /// Space between letters in em, 0 by default: CSS `letter-spacing`.
     pub fn tracking(mut self, em: f32) -> Self {
         self.tracking = em;
         self
@@ -81,12 +83,14 @@ impl RenderOnce for TextShimmer {
 pub struct TextCascade(ActionSwapText);
 
 impl TextCascade {
+    /// The first `text` is there at once, and any other one after it cascades in. `id` is unique
+    /// among its siblings and has to stay the same for that.
     pub fn new(id: impl Into<ElementId>, text: impl Into<SharedString>) -> Self {
         let text = text.into();
         Self(ActionSwapText::new(id, text.clone(), text).cascade())
     }
 
-    /// CSS `letter-spacing` in em.
+    /// Space between letters in em, 0 by default: CSS `letter-spacing`.
     pub fn tracking(self, em: f32) -> Self {
         Self(self.0.tracking(em))
     }

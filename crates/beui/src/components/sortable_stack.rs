@@ -18,16 +18,18 @@ pub use state::SortableMove;
 /// the name of an item, its new place and how many there are.
 #[derive(Clone, Debug, PartialEq)]
 pub struct SortableListLabels {
-    /// Names the list, unless it has a label of its own.
+    /// Names the list for screen readers, "Sortable items" by default, unless it has an
+    /// [`aria_label`](SortableList::aria_label).
     pub label: SharedString,
-    /// Describes the handles.
+    /// What screen readers say after the name of a handle: how to move its row.
     pub instructions: SharedString,
-    /// Announced after a move.
+    /// Announced after a move, "{item} moved to position {position} of {total}." by default.
     pub moved: SharedString,
-    /// Announced after an undo.
+    /// Announced after an undo, "Previous order restored." by default.
     pub restored: SharedString,
-    /// Names a handle.
+    /// Names a handle, "Reorder {item}" by default.
     pub reorder: SharedString,
+    /// The text and the name of the undo button, "Undo reorder" by default.
     pub undo: SharedString,
 }
 
@@ -180,6 +182,7 @@ impl<T: Clone + 'static> SortableList<T> {
         self
     }
 
+    /// The list's texts in another language. English by default.
     pub fn labels(mut self, labels: SortableListLabels) -> Self {
         self.labels = labels;
         self
@@ -232,11 +235,12 @@ impl<T> Clone for SortableItems<T> {
 }
 
 impl<T> SortableItems<T> {
-    /// In their current order.
+    /// The items in their current order, also in the middle of a drag.
     pub fn items(&self) -> &[T] {
         &self.items
     }
 
+    /// Whether the list is [`disabled`](SortableList::disabled), for controls of your own.
     pub fn is_disabled(&self) -> bool {
         self.list.disabled
     }
@@ -277,6 +281,7 @@ impl<T> SortableItems<T> {
         SortableListHandle::new(self.list.clone(), id.into())
     }
 
+    /// A button that takes the last move back, dimmed while there is none.
     pub fn undo_button(&self) -> SortableListUndo {
         SortableListUndo::new(self.list.clone())
     }

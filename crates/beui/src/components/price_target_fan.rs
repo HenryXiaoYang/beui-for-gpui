@@ -29,17 +29,29 @@ use std::rc::Rc;
 /// The chart's texts, for translation. Names in braces are filled in.
 #[derive(Clone, Debug, PartialEq)]
 pub struct PriceTargetFanLabels {
-    /// Names the chart unless it has an [`aria_label`](PriceTargetFan::aria_label).
+    /// Names the chart unless it has an [`aria_label`](PriceTargetFan::aria_label). "Price target ·
+    /// 12 months" by default.
     pub label: SharedString,
+    /// Name of the drawing for screen readers, "{label}: mean {mean}, now {current}" by default.
+    /// `{label}` is the name of the whole chart.
     pub chart: SharedString,
+    /// A target's name in the header and in its tooltip, "{key} target" by default. `{key}` is
+    /// [`PriceTarget::key`].
     pub target: SharedString,
+    /// Name of a target for screen readers, "{key} target {price}, {analysts} analysts" by default.
     pub target_button: SharedString,
+    /// Name of the price line for screen readers, "Price history" by default.
     pub history: SharedString,
+    /// Beside the price in the tooltip of a day or a target, "Price" by default.
     pub price: SharedString,
+    /// Beside the number of analysts in the tooltip of a target, "Analysts" by default.
     pub analysts: SharedString,
+    /// Beside the percentage in the tooltip of a target, "vs now" by default.
     pub vs_now: SharedString,
+    /// Below the chart where the history ends and the targets fan out, "Now" by default.
     pub now: SharedString,
-    /// Below the targets, unless there is a [`horizon`](PriceTargetFan::horizon).
+    /// Below the targets, unless there is a [`horizon`](PriceTargetFan::horizon). "Target" by
+    /// default.
     pub horizon: SharedString,
 }
 
@@ -155,13 +167,14 @@ impl PriceTargetFan {
         self
     }
 
-    /// When the targets are to be reached, such as "Sep 2027".
+    /// When the targets are to be reached, such as "Sep 2027": below them and in their tooltips.
+    /// Without it, "Target" is below them.
     pub fn horizon(mut self, name: impl Into<SharedString>) -> Self {
         self.horizon = Some(name.into());
         self
     }
 
-    /// Makes the inspected day or target controlled. `None` is none.
+    /// The inspected day or target, for controlled use. `None` inspects nothing.
     pub fn active(mut self, active: Option<PriceTargetFanActive>) -> Self {
         self.active = Some(active);
         self
@@ -173,7 +186,8 @@ impl PriceTargetFan {
         self
     }
 
-    /// Called with the day or target that is now inspected.
+    /// Called with the day or target that is now inspected, or `None` when the pointer or the focus
+    /// leaves.
     pub fn on_active_change(
         mut self,
         handler: impl Fn(Option<&PriceTargetFanActive>, &mut Window, &mut App) + 'static,
@@ -182,6 +196,7 @@ impl PriceTargetFan {
         self
     }
 
+    /// The chart's texts in another language. English by default.
     pub fn labels(mut self, labels: PriceTargetFanLabels) -> Self {
         self.labels = labels;
         self

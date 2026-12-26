@@ -32,6 +32,7 @@ pub struct DotHistogramPoint {
 }
 
 impl DotHistogramPoint {
+    /// `value` places the dot in a column, and the timeline goes by the year of `date`.
     pub fn new(value: f64, date: impl Into<DateTime>) -> Self {
         Self {
             value,
@@ -66,36 +67,74 @@ pub enum DotHistogramBrush {
 /// The chart's texts, for translation. Names in braces are filled in.
 #[derive(Clone, Debug, PartialEq)]
 pub struct DotHistogramLabels {
+    /// Shown in place of the chart when it has no points, "No data" by default.
     pub empty: SharedString,
-    /// Shown while nothing is selected, for [`DotHistogramBrush::Below`].
+    /// Hint for [`DotHistogramBrush::Below`] under the title while nothing is selected, "Drag
+    /// across the pile to take everything this low or lower" by default.
     pub hint: SharedString,
-    /// Shown while nothing is selected, for [`DotHistogramBrush::Range`].
+    /// Hint for [`DotHistogramBrush::Range`] under the title while nothing is selected, "Drag
+    /// across the dots to pick a range" by default.
     pub hint_range: SharedString,
+    /// Shown under the title while a selection is on the pile, "Drag an edge or the whole box to
+    /// change it" by default.
     pub hint_adjust: SharedString,
+    /// Tooltip and name of the button that clears the selection, "Clear selection" by default.
     pub clear: SharedString,
+    /// Shown under the title while the timeline is open, "About {perYear} a year, {count} {unit} in
+    /// all" by default.
     pub answer: SharedString,
+    /// Shown under the title for less than one dot a year, "About once every {years} years, {count}
+    /// {unit} in all" by default.
     pub answer_rare: SharedString,
+    /// Text of the button that sends the selected dots to the timeline, "Show by year" by default.
     pub show_timeline: SharedString,
+    /// Text of the button that closes the timeline, "Put back" by default.
     pub put_back: SharedString,
+    /// Value of the figure "How often" while nothing is selected, "All" by default.
     pub all: SharedString,
+    /// Writes a range that starts at the lowest column, "Below {value}" by default.
     pub below: SharedString,
+    /// Writes a range that ends at the highest column, "Above {value}" by default.
     pub above: SharedString,
+    /// Writes a range that touches neither end of the axis, "{low} to {high}" by default.
     pub between: SharedString,
+    /// Writes a range over the whole axis, "Every value" by default.
     pub everything: SharedString,
+    /// Text on the selection's own label, "{range} · {count} {unit}" by default.
     pub range_chip: SharedString,
+    /// Second line of the card at the column under the pointer, "{count} {unit} · {share}" by
+    /// default.
     pub count_share: SharedString,
+    /// Name of the first figure below the plot, how many dots are selected or there are. "Count" by
+    /// default.
     pub count: SharedString,
+    /// Name of the second figure below the plot, the selected part of all dots. "How often" by
+    /// default.
     pub often: SharedString,
+    /// Value of the figure "How often" for less than half of the dots, "1 in {n}" by default. From
+    /// half on it is a percentage.
     pub often_value: SharedString,
+    /// Name of the third figure below the plot, "Average" by default.
     pub average: SharedString,
+    /// Name of the fourth figure while there is a selection, "Busiest year" by default.
     pub peak: SharedString,
+    /// Value of the figure for the busiest year, "{year} · {count}" by default.
     pub peak_value: SharedString,
+    /// Name of the fourth figure while nothing is selected, "Years" by default.
     pub span: SharedString,
+    /// First and last year of the data, as the value of `span`. "{from} to {to}" by default.
     pub span_value: SharedString,
+    /// Name of the lower edge of the selection for screen readers, "{label}: range start" by
+    /// default. `{label}` is the chart's [`aria_label`](DotHistogram::aria_label).
     pub range_start: SharedString,
+    /// Name of the upper edge of the selection for screen readers, "{label}: range end" by default.
     pub range_end: SharedString,
+    /// Name of the table of all columns that only screen readers get, "{label} data" by default.
     pub caption: SharedString,
+    /// Header over the ranges in the table for screen readers, "Range" by default. It isn't read
+    /// out at present, as each row starts with its range.
     pub range_header: SharedString,
+    /// Read out before the count in each row of the table for screen readers, "Count" by default.
     pub count_header: SharedString,
 }
 
@@ -195,19 +234,20 @@ impl DotHistogram {
         }
     }
 
-    /// Shown above the plot.
+    /// Heading above the plot, none by default. It doesn't name the chart for screen readers: see
+    /// [`aria_label`](Self::aria_label).
     pub fn title(mut self, title: impl Into<SharedString>) -> Self {
         self.title = Some(title.into());
         self
     }
 
-    /// Names the chart for assistive technology.
+    /// Names the chart for screen readers, "Dot histogram" by default.
     pub fn aria_label(mut self, label: impl Into<SharedString>) -> Self {
         self.label = label.into();
         self
     }
 
-    /// The plural noun for a point, shown after counts.
+    /// The plural noun for a point, shown after counts. "points" by default.
     pub fn unit(mut self, unit: impl Into<SharedString>) -> Self {
         self.unit = unit.into();
         self
@@ -226,6 +266,8 @@ impl DotHistogram {
         self
     }
 
+    /// What dragging across the dots selects, from where the drag starts to where it ends by
+    /// default.
     pub fn brush(mut self, brush: DotHistogramBrush) -> Self {
         self.brush = brush;
         self
@@ -268,6 +310,7 @@ impl DotHistogram {
         self
     }
 
+    /// Replaces the chart's own texts, which are in English by default.
     pub fn labels(mut self, labels: DotHistogramLabels) -> Self {
         self.labels = labels;
         self

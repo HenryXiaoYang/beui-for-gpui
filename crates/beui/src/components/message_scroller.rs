@@ -79,6 +79,8 @@ pub struct MessageScroller {
 }
 
 impl MessageScroller {
+    /// A conversation without messages that follows its end. `id` is unique among its siblings, and
+    /// the scroll position and what the messages remember are kept under it.
     pub fn new(id: impl Into<ElementId>) -> Self {
         Self {
             id: id.into(),
@@ -115,7 +117,7 @@ impl MessageScroller {
         self
     }
 
-    /// The space between messages.
+    /// The space between messages, none by default.
     pub fn gap(mut self, gap: impl Into<Pixels>) -> Self {
         self.gap = gap.into();
         self
@@ -145,7 +147,8 @@ impl MessageScroller {
         self
     }
 
-    /// Called when the reader leaves the live edge or comes back to it.
+    /// Called with whether it follows new messages, when the reader leaves the end or comes back to
+    /// it.
     pub fn on_follow_change(
         mut self,
         handler: impl Fn(bool, &mut Window, &mut App) + 'static,

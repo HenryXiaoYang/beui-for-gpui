@@ -7,8 +7,10 @@ use crate::{
 /// The edge a [`ScrollProgress`] bar sits on.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum ScrollProgressEdge {
+    /// The top edge of the positioned parent.
     #[default]
     Top,
+    /// The bottom edge of the positioned parent.
     Bottom,
 }
 
@@ -57,13 +59,14 @@ impl ScrollProgress {
         }
     }
 
-    /// A thin bar along the top.
+    /// A bar 2px high along the top of its positioned parent. `id` is unique among its siblings.
     pub fn bar(id: impl Into<ElementId>) -> Self {
         let edge = ScrollProgressEdge::default();
         Self::new(id, Shape::Bar { edge, height: 2. })
     }
 
-    /// A ring 40px across, in the text color.
+    /// A ring 40px across, in its own text color or the theme's foreground. `id` is unique among
+    /// its siblings.
     pub fn circle(id: impl Into<ElementId>) -> Self {
         Self::new(
             id,
@@ -74,7 +77,8 @@ impl ScrollProgress {
         )
     }
 
-    /// What it follows. By default the [`SmoothScroll`](super::SmoothScroll) around it.
+    /// What it follows. By default the [`SmoothScroll`](super::SmoothScroll) around it. Without
+    /// either it stays empty.
     pub fn container(mut self, source: impl Into<ScrollSource>) -> Self {
         self.source = Some(source.into());
         self
@@ -93,7 +97,7 @@ impl ScrollProgress {
         self
     }
 
-    /// The bar's edge.
+    /// The edge the bar sits on, [`ScrollProgressEdge::Top`] by default. Does nothing for a ring.
     pub fn position(mut self, position: ScrollProgressEdge) -> Self {
         if let Shape::Bar { edge, .. } = &mut self.shape {
             *edge = position;
@@ -101,7 +105,7 @@ impl ScrollProgress {
         self
     }
 
-    /// The bar's thickness, 2px by default.
+    /// The bar's thickness, 2px by default. Does nothing for a ring.
     pub fn height(mut self, pixels: impl Into<Pixels>) -> Self {
         if let Shape::Bar { height, .. } = &mut self.shape {
             *height = f32::from(pixels.into());
@@ -109,7 +113,7 @@ impl ScrollProgress {
         self
     }
 
-    /// The ring's diameter.
+    /// The ring's diameter, 40px by default. Does nothing for a bar.
     pub fn size(mut self, pixels: impl Into<Pixels>) -> Self {
         if let Shape::Circle { size, .. } = &mut self.shape {
             *size = f32::from(pixels.into());
@@ -117,7 +121,7 @@ impl ScrollProgress {
         self
     }
 
-    /// How wide the ring's line is.
+    /// How wide the ring's line is, 3px by default. Does nothing for a bar.
     pub fn thickness(mut self, pixels: impl Into<Pixels>) -> Self {
         if let Shape::Circle { thickness, .. } = &mut self.shape {
             *thickness = f32::from(pixels.into());

@@ -30,6 +30,7 @@ pub struct SharedLayoutBg {
 }
 
 impl SharedLayoutBg {
+    /// `id` is unique among its siblings. It stacks its children and fills the width of its parent.
     pub fn new(id: impl Into<ElementId>) -> Self {
         Self {
             id: id.into(),
@@ -68,6 +69,7 @@ impl SharedLayoutBg {
         self
     }
 
+    /// Names the list for assistive technology. Does nothing without a [`role`](Self::role).
     pub fn aria_label(mut self, label: impl Into<SharedString>) -> Self {
         self.aria_label = Some(label.into());
         self

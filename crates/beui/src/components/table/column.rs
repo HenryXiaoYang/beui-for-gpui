@@ -71,7 +71,8 @@ impl<T: 'static> TableColumn<T> {
         self
     }
 
-    /// Draws the header, instead of the title.
+    /// Draws the header, instead of the title. Ignored where
+    /// [`Table::on_column_rename`](super::Table::on_column_rename) turns the title into a field.
     pub fn header<E: IntoElement>(
         mut self,
         header: impl Fn(&mut Window, &mut App) -> E + 'static,
@@ -82,7 +83,8 @@ impl<T: 'static> TableColumn<T> {
         self
     }
 
-    /// Lets a click on the header sort by this column.
+    /// Lets a click on the header sort by this column, from what [`sort_by`](Self::sort_by) or else
+    /// [`text`](Self::text) returns. Without either the rows stay where they are.
     pub fn sortable(mut self, sortable: bool) -> Self {
         self.sortable = sortable;
         self
@@ -102,12 +104,15 @@ impl<T: 'static> TableColumn<T> {
         self
     }
 
+    /// Where the title and the cells are, left by default. An [`editable`](Self::editable) cell
+    /// can't go right, and a title that can be renamed stays left.
     pub fn align(mut self, align: TextAlign) -> Self {
         self.align = align;
         self
     }
 
-    /// Shows the text in a field. Ignored when the column has a [`cell`](Self::cell).
+    /// Shows the text in a field for [`Table::on_cell_edit`](super::Table::on_cell_edit). Ignored
+    /// when the column has a [`cell`](Self::cell).
     pub fn editable(mut self, editable: bool) -> Self {
         self.editable = editable;
         self
@@ -129,7 +134,10 @@ impl<T: 'static> TableColumn<T> {
 /// What a column sorts by.
 #[derive(Clone, Debug, PartialEq)]
 pub enum SortValue {
+    /// Sorts by size, and before any text. Rust's number types turn into it with `into()`.
     Number(f64),
+    /// Sorts as a reader expects, whatever the case and accents. Strings turn into it with
+    /// `into()`.
     Text(SharedString),
 }
 

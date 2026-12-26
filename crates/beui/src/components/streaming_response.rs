@@ -21,11 +21,13 @@ use crate::{
 use gpui::{Role, accesskit::Live};
 use std::rc::Rc;
 
+/// How far a [`StreamingResponse`] has come, which decides which buttons it shows.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum StreamingResponseStatus {
     /// More is coming. The actions wait for the end.
     #[default]
     Streaming,
+    /// All of it is there. It can be copied, tried again and rated.
     Complete,
     /// It stopped early. It can be copied and tried again, but not rated.
     Error,
@@ -34,19 +36,28 @@ pub enum StreamingResponseStatus {
 /// What a reader thinks of an answer.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ResponseFeedback {
+    /// A thumb up: it helped.
     Up,
+    /// A thumb down: it didn't help.
     Down,
 }
 
 /// The words of a [`StreamingResponse`]. `{count}` stands for the number of sources.
 #[derive(Clone, Debug)]
 pub struct StreamingResponseLabels {
+    /// Name of the copy button for screen readers, "Copy response" by default.
     pub copy: SharedString,
+    /// Name of the copy button for screen readers just after a press, "Copied" by default.
     pub copied: SharedString,
+    /// Name of the retry button for screen readers, "Retry response" by default.
     pub retry: SharedString,
+    /// Name of the thumb up for screen readers, "Helpful" by default.
     pub helpful: SharedString,
+    /// Name of the thumb down for screen readers, "Not helpful" by default.
     pub not_helpful: SharedString,
+    /// On the button that unfolds a single source, "{count} source" by default.
     pub source: SharedString,
+    /// On the button that unfolds more than one source, "{count} sources" by default.
     pub sources: SharedString,
 }
 
@@ -79,6 +90,10 @@ type OnFeedbackChange = Rc<dyn Fn(Option<ResponseFeedback>, &mut Window, &mut Ap
 ///
 /// Give it the whole answer so far on every render. Only the lines that changed are laid out, and
 /// only those in view are drawn, so long answers stay cheap.
+///
+/// Set [`status`](Self::status) to `Streaming` while text comes in and to `Complete` after it. The
+/// [guide](https://github.com/HenryXiaoYang/beui-for-gpui/blob/HEAD/docs/GUIDE.md#a-chat-that-streams)
+/// has a whole chat with a task that writes the answer and a button that stops it.
 ///
 /// ```
 /// # use beui::streaming_response::{ResponseText, StreamingResponse, StreamingResponseStatus};
@@ -115,6 +130,8 @@ pub struct StreamingResponse {
 }
 
 impl StreamingResponse {
+    /// `id` is unique among its siblings: the rating is kept under it. It is empty and streaming,
+    /// without buttons.
     pub fn new(id: impl Into<ElementId>) -> Self {
         Self {
             id: id.into(),
@@ -167,6 +184,8 @@ impl StreamingResponse {
         self
     }
 
+    /// How far the answer has come. [`StreamingResponseStatus::Streaming`] by default, which hides
+    /// the buttons and sources, so set it for an old answer too.
     pub fn status(mut self, status: StreamingResponseStatus) -> Self {
         self.status = status;
         self
@@ -178,19 +197,20 @@ impl StreamingResponse {
         self
     }
 
-    /// Runs instead when the copy button is pressed, and shows that button.
+    /// Called when the copy button is pressed, in place of copying the
+    /// [`copy_text`](Self::copy_text). Shows that button too.
     pub fn on_copy(mut self, handler: impl Fn(&mut Window, &mut App) + 'static) -> Self {
         self.on_copy = Some(Rc::new(handler));
         self
     }
 
-    /// Shows a button to try again.
+    /// Called when the retry button is pressed, which only shows with this.
     pub fn on_retry(mut self, handler: impl Fn(&mut Window, &mut App) + 'static) -> Self {
         self.on_retry = Some(Rc::new(handler));
         self
     }
 
-    /// One of the [`sources`](Self::sources).
+    /// Adds one source, which a button counts and unfolds.
     pub fn source(self, source: CitationItem) -> Self {
         self.sources([source])
     }
@@ -222,8 +242,8 @@ impl StreamingResponse {
         self
     }
 
-    /// What [`Citation`](crate::citations::Citation)s call the sources by. Must be unique in the
-    /// app.
+    /// What [`Citation`](crate::citations::Citation)s in the text call the sources by. Must be
+    /// unique in the app.
     pub fn source_id_prefix(mut self, prefix: impl Into<SharedString>) -> Self {
         self.source_id_prefix = Some(prefix.into());
         self
@@ -264,6 +284,7 @@ impl StreamingResponse {
         self
     }
 
+    /// The names of the buttons in another language. English by default.
     pub fn labels(mut self, labels: StreamingResponseLabels) -> Self {
         self.labels = labels;
         self

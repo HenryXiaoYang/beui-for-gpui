@@ -28,6 +28,12 @@ type OnOpen = Box<dyn Fn(bool, &mut Window, &mut App)>;
 /// In a window narrower than 768px the sidebar is a sheet over the page instead, which has its own
 /// open state and starts closed.
 ///
+/// For a whole app, give it `size_full()` and put the page into [`AnimatedSidebarInset`], with the
+/// padding on that. The inset grows with a long page; with `.h_full().min_h_0()` a part of the page can
+/// scroll in it instead. The
+/// [guide](https://github.com/HenryXiaoYang/beui-for-gpui/blob/HEAD/docs/GUIDE.md#layout-and-sizes) has
+/// an example.
+///
 /// It keeps both states itself. Pass [`open`](Self::open) or [`open_mobile`](Self::open_mobile) to
 /// keep them yourself.
 ///
@@ -70,6 +76,7 @@ pub struct AnimatedSidebarProvider {
 }
 
 impl AnimatedSidebarProvider {
+    /// Starts expanded. `id` must be unique among its siblings, as the open state is kept under it.
     pub fn new(id: impl Into<ElementId>) -> Self {
         Self {
             id: id.into(),

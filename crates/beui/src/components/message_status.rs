@@ -11,10 +11,14 @@ use gpui::Role;
 /// How far a message has come.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum MessageStatusValue {
+    /// A ring that fills slowly and never quite closes.
     #[default]
     Sending,
+    /// One badge with a check.
     Sent,
+    /// Two badges with checks, one half behind the other.
     Delivered,
+    /// Two badges in the primary color.
     Read,
 }
 
@@ -38,9 +42,17 @@ pub struct MessageStatus {
 /// The words of a [`MessageStatus`].
 #[derive(Clone, Debug, PartialEq)]
 pub struct MessageStatusLabels {
+    /// The word for a message that is being sent, which screen readers read also while it is
+    /// hidden. "Sending" by default.
     pub sending: SharedString,
+    /// The word for a message that was sent, which screen readers read also while it is hidden.
+    /// "Sent" by default.
     pub sent: SharedString,
+    /// The word for a message that was delivered, which screen readers read also while it is
+    /// hidden. "Delivered" by default.
     pub delivered: SharedString,
+    /// The word for a message that was read, which screen readers read also while it is hidden.
+    /// "Read" by default.
     pub read: SharedString,
 }
 
@@ -56,6 +68,8 @@ impl Default for MessageStatusLabels {
 }
 
 impl MessageStatus {
+    /// `status` shows as badges without a word. `id` is unique among its siblings: a new status
+    /// under the same one is animated.
     pub fn new(id: impl Into<ElementId>, status: MessageStatusValue) -> Self {
         Self {
             id: id.into(),

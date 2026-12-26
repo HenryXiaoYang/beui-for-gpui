@@ -19,9 +19,9 @@ type Separator = Rc<dyn Fn() -> AnyElement>;
 /// What a [`Breadcrumb`] says for assistive technology.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct BreadcrumbLabels {
-    /// Names the whole path.
+    /// Names the whole path. "Breadcrumb" by default.
     pub label: SharedString,
-    /// Names the button that shows the steps left out.
+    /// Names the button that shows the steps left out. "Show hidden paths" by default.
     pub show_hidden: SharedString,
 }
 
@@ -109,6 +109,8 @@ pub struct Breadcrumb {
 }
 
 impl Breadcrumb {
+    /// Starts without steps. Keep the same `id` from page to page, or the steps jump instead of
+    /// moving. It must be unique among its siblings.
     pub fn new(id: impl Into<ElementId>) -> Self {
         Self {
             id: id.into(),
@@ -120,11 +122,15 @@ impl Breadcrumb {
         }
     }
 
+    /// Adds one step at the end of the path. The first one added is the outermost and is never left
+    /// out.
     pub fn item(mut self, item: BreadcrumbItem) -> Self {
         self.items.push(item);
         self
     }
 
+    /// Adds steps at the end of the path, after those that are already there, from the outermost to
+    /// the page itself.
     pub fn items(mut self, items: impl IntoIterator<Item = BreadcrumbItem>) -> Self {
         self.items.extend(items);
         self
@@ -143,6 +149,8 @@ impl Breadcrumb {
         self
     }
 
+    /// Replaces what screen readers hear for the path and for the button that shows hidden steps.
+    /// Nothing visible changes.
     pub fn labels(mut self, labels: BreadcrumbLabels) -> Self {
         self.labels = labels;
         self

@@ -57,6 +57,8 @@ pub struct CylinderCarousel {
 }
 
 impl CylinderCarousel {
+    /// A carousel without items; each child becomes one. The place it has rolled to is kept under
+    /// `id`, so it must be unique among its siblings.
     pub fn new(id: impl Into<ElementId>) -> Self {
         Self {
             id: id.into(),
@@ -93,6 +95,8 @@ impl CylinderCarousel {
         self
     }
 
+    /// Which side of the cylinder the items are on, [`CylinderCarouselVariant::Concave`] by
+    /// default.
     pub fn variant(mut self, variant: CylinderCarouselVariant) -> Self {
         self.variant = variant;
         self
@@ -166,6 +170,7 @@ impl CylinderCarousel {
         self
     }
 
+    /// Uses your focus handle instead of one of its own, to focus the carousel from code.
     pub fn track_focus(mut self, focus: &FocusHandle) -> Self {
         self.focus = Some(focus.clone());
         self

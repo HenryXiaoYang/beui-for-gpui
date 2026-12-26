@@ -3,6 +3,7 @@
 use beui::{
     animated_toast_stack::{Toast, Toaster},
     button::Button,
+    interaction::browser_focus,
     prelude::*,
 };
 use gpui::{Bounds, Context, Render, WindowBounds, WindowOptions};
@@ -10,9 +11,9 @@ use gpui::{Bounds, Context, Render, WindowBounds, WindowOptions};
 struct Hello;
 
 impl Render for Hello {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = *cx.theme();
-        div()
+        let root = div()
             .size_full()
             .flex()
             .items_center()
@@ -23,7 +24,8 @@ impl Render for Hello {
             .child(Button::new("save").label("Save").on_click(|_, _, cx| {
                 Toast::success("Saved").show(cx);
             }))
-            .child(Toaster::new("toasts"))
+            .child(Toaster::new("toasts"));
+        browser_focus(root, window, cx)
     }
 }
 

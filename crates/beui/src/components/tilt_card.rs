@@ -34,6 +34,8 @@ pub struct TiltCard {
 }
 
 impl TiltCard {
+    /// A card that is flat until the pointer is over it, with corners of 16px and no background.
+    /// `id` is unique among its siblings.
     pub fn new(id: impl Into<ElementId>) -> Self {
         Self {
             id: id.into(),

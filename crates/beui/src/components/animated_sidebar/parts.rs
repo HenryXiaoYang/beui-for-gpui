@@ -20,6 +20,7 @@ macro_rules! area {
         }
 
         impl $name {
+            /// Starts empty. Add what goes in it with `child` or `children`.
             pub fn new() -> Self {
                 Self::default()
             }
@@ -162,6 +163,7 @@ pub struct AnimatedSidebarGroupLabel {
 }
 
 impl AnimatedSidebarGroupLabel {
+    /// `label` is drawn in capitals, and screen readers get it as it is written.
     pub fn new(label: impl Into<SharedString>) -> Self {
         Self {
             label: label.into(),
@@ -220,6 +222,8 @@ macro_rules! control {
         }
 
         impl $name {
+            /// An empty round button of 40px, which needs an icon as its child. `id` must be unique
+            /// among its siblings.
             pub fn new(id: impl Into<ElementId>) -> Self {
                 Self {
                     id: id.into(),
@@ -352,6 +356,8 @@ control!(
 pub struct AnimatedSidebarRail;
 
 impl AnimatedSidebarRail {
+    /// A strip of 8px at the edge next to the page, which shows nothing. It isn't there in a narrow
+    /// window.
     pub fn new() -> Self {
         Self
     }

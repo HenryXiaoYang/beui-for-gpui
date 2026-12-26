@@ -198,6 +198,8 @@ pub struct Citations {
 }
 
 impl Citations {
+    /// An empty list, folded under its button. Whether it is open is kept under `id`, so it must be
+    /// unique among its siblings. Markers use [`id_prefix`](Self::id_prefix) instead.
     pub fn new(id: impl Into<ElementId>) -> Self {
         Self {
             id: id.into(),
@@ -216,6 +218,7 @@ impl Citations {
         self
     }
 
+    /// Adds sources, numbered on from those that are already there.
     pub fn citations(mut self, citations: impl IntoIterator<Item = CitationItem>) -> Self {
         self.citations.extend(citations);
         self

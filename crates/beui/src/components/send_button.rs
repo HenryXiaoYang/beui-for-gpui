@@ -35,8 +35,11 @@ pub struct SendButton {
 /// The words of a [`SendButton`].
 #[derive(Clone, Debug, PartialEq)]
 pub struct SendButtonLabels {
+    /// The text before a press, "Send" by default. Also the button's name for assistive technology.
     pub send: SharedString,
+    /// The text while the task runs, "Sending" by default.
     pub sending: SharedString,
+    /// The text for 1.8 seconds after the task worked, "Sent" by default.
     pub sent: SharedString,
 }
 
@@ -51,6 +54,8 @@ impl Default for SendButtonLabels {
 }
 
 impl SendButton {
+    /// `id` is unique among its siblings. Without [`on_send`](Self::on_send) a press only plays the
+    /// animation.
     pub fn new(id: impl Into<ElementId>) -> Self {
         Self {
             pill: Pill::new(id),
@@ -72,7 +77,7 @@ impl SendButton {
         self
     }
 
-    /// Lets code press the button.
+    /// Lets code press the button, with a handle that you keep. See [`ButtonHandle`].
     pub fn handle(mut self, handle: &ButtonHandle) -> Self {
         self.handle = Some(handle.clone());
         self

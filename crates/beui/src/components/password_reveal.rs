@@ -49,9 +49,13 @@ pub struct PasswordReveal {
 /// The words of a [`PasswordReveal`].
 #[derive(Clone, Debug, PartialEq)]
 pub struct PasswordRevealLabels {
-    /// Names the field for assistive technology. [`PasswordReveal::aria_label`] replaces it.
+    /// Names the field for assistive technology, unless [`PasswordReveal::aria_label`] does.
+    /// "Password" by default.
     pub password: SharedString,
+    /// Tooltip of the eye while the text is hidden, and its name for assistive technology in either
+    /// state. "Show password" by default.
     pub show: SharedString,
+    /// Tooltip of the eye while the text shows. "Hide password" by default.
     pub hide: SharedString,
 }
 
@@ -66,6 +70,8 @@ impl Default for PasswordRevealLabels {
 }
 
 impl PasswordReveal {
+    /// An empty field with its text hidden. `id` is unique among its siblings, and the text and
+    /// whether it shows are kept under it.
     pub fn new(id: impl Into<ElementId>) -> Self {
         Self {
             id: id.into(),
@@ -140,6 +146,7 @@ impl PasswordReveal {
         self
     }
 
+    /// Fades it, and takes no text, no focus and no press on the eye.
     pub fn disabled(mut self, disabled: bool) -> Self {
         self.disabled = disabled;
         self

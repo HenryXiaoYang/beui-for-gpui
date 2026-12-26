@@ -56,6 +56,8 @@ const FADE: f32 = 0.6;
 const ACCENTS: [u32; 5] = [0xf97316, 0xfacc15, 0x22c55e, 0x38bdf8, 0xf43f5e];
 
 impl Confetti {
+    /// 80 pieces thrown upwards from the centre of the window. Nothing happens until
+    /// [`throw`](Self::throw).
     pub fn new() -> Self {
         Self {
             origin: None,
@@ -330,7 +332,7 @@ pub fn confetti_layer() -> ConfettiLayer {
     ConfettiLayer(())
 }
 
-/// See [`confetti_layer`].
+/// The element that [`confetti_layer`] returns.
 #[derive(IntoElement)]
 pub struct ConfettiLayer(());
 

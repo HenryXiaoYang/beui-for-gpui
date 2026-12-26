@@ -114,37 +114,69 @@ impl Token {
 /// The card's texts, for translation. The parts in braces are filled in.
 #[derive(Clone, Debug, PartialEq)]
 pub struct SwapLabels {
+    /// Heading at the top of the card, "Swap" by default.
     pub title: SharedString,
+    /// Name of the gear button for screen readers, "Settings" by default.
     pub settings: SharedString,
+    /// Tooltip and name of the button between the fields, "Reverse direction" by default.
     pub reverse: SharedString,
+    /// On the large button while the amount is empty or zero, "Enter an amount" by default.
     pub enter_amount: SharedString,
-    /// With `{symbol}`.
+    /// On the large button while the amount is more than the balance, "Insufficient {symbol}" by
+    /// default. `{symbol}` is the token to sell.
     pub insufficient: SharedString,
-    /// With `{address}`.
+    /// On the large button when the tokens go to another address, "Swap + Send to {address}" by
+    /// default.
     pub swap_and_send: SharedString,
-    /// With `{from}` and `{to}`.
+    /// On the large button when the swap can go ahead, "Swap {from} → {to}" by default. Both are
+    /// symbols.
     pub swap_tokens: SharedString,
+    /// On the row that opens the address field, "Send to different address" by default.
     pub send_to_other: SharedString,
-    /// With `{address}`.
+    /// Takes the place of [`send_to_other`](Self::send_to_other) once a valid address is typed,
+    /// "To: {address}" by default.
     pub send_to: SharedString,
+    /// Shown in the empty address field and its name for screen readers, "0x... or name.eth" by
+    /// default.
     pub address_placeholder: SharedString,
+    /// Name of the button that empties an address field with a wrong address, "Clear address" by
+    /// default.
     pub clear_address: SharedString,
+    /// Name of what closes the token picker, for screen readers, "Close" by default.
     pub close: SharedString,
+    /// Name of the picker for the token to sell, for screen readers, "Select from token" by
+    /// default.
     pub select_from_token: SharedString,
+    /// Name of the picker for the token to buy, for screen readers, "Select to token" by default.
     pub select_to_token: SharedString,
+    /// Shown in the picker's empty search field and its name for screen readers, "Search name or
+    /// paste address" by default.
     pub search_placeholder: SharedString,
+    /// On the picker's button that shows the tokens of every network, "All" by default.
     pub all_chains: SharedString,
+    /// Above the picker's popular tokens, in capitals, "Most popular" by default.
     pub popular: SharedString,
+    /// Above the picker's list while something is typed, in capitals, "Results" by default.
     pub results: SharedString,
+    /// Above the picker's list while nothing is filtered, in capitals, "Trending" by default.
     pub trending: SharedString,
+    /// Above the picker's list while a network is chosen, in capitals, "Tokens" by default.
     pub tokens: SharedString,
+    /// Shown and read out when the picker finds nothing, "No tokens found" by default.
     pub empty: SharedString,
+    /// Above the amount to sell, in capitals, and the name of its field, "You pay" by default.
     pub you_pay: SharedString,
+    /// Above the amount to buy, in capitals, "You get" by default.
     pub you_get: SharedString,
+    /// Before the rate below the fields, "Rate" by default.
     pub rate: SharedString,
+    /// Before the [`network_fee`](MultiChainSwap::network_fee), "Network fee" by default.
     pub network_fee: SharedString,
+    /// Before the [`slippage`](MultiChainSwap::slippage), "Slippage" by default.
     pub slippage: SharedString,
+    /// Before the [`eta`](MultiChainSwap::eta), "ETA" by default.
     pub eta: SharedString,
+    /// On the button that sells the whole balance, in capitals, "Max" by default.
     pub max: SharedString,
 }
 
@@ -212,6 +244,7 @@ impl SwapOrder {
         }
     }
 
+    /// Sets where the bought tokens go, if somewhere else. The address isn't checked here.
     pub fn address(mut self, address: impl Into<SharedString>) -> Self {
         self.address = Some(address.into());
         self
@@ -266,6 +299,8 @@ pub struct MultiChainSwap {
 }
 
 impl MultiChainSwap {
+    /// A card with made-up tokens on well-known networks until it is given others. `id` is unique
+    /// among its siblings, as the pair and the amount are kept under it.
     pub fn new(id: impl Into<ElementId>) -> Self {
         Self {
             id: id.into(),
@@ -322,19 +357,20 @@ impl MultiChainSwap {
         self
     }
 
-    /// Already formatted. "$0.42" by default.
+    /// The fee as shown below the fields, already formatted. "$0.42" by default, which is made up.
     pub fn network_fee(mut self, fee: impl Into<SharedString>) -> Self {
         self.terms.network_fee = fee.into();
         self
     }
 
-    /// Already formatted. "0.50%" by default.
+    /// The slippage as shown below the fields, already formatted. "0.50%" by default, which is made
+    /// up.
     pub fn slippage(mut self, slippage: impl Into<SharedString>) -> Self {
         self.terms.slippage = slippage.into();
         self
     }
 
-    /// How long it takes, already formatted. "≈ 24s" by default.
+    /// How long the swap takes, already formatted. "≈ 24s" by default, which is made up.
     pub fn eta(mut self, eta: impl Into<SharedString>) -> Self {
         self.terms.eta = eta.into();
         self
@@ -349,7 +385,8 @@ impl MultiChainSwap {
         self
     }
 
-    /// Called when the large button is pressed, which takes an amount that the balance covers.
+    /// Called when the large button is pressed, for an amount above zero that a known balance
+    /// covers. Without a handler the press does nothing.
     pub fn on_swap(
         mut self,
         handler: impl Fn(&SwapOrder, &mut Window, &mut App) + 'static,
@@ -358,12 +395,14 @@ impl MultiChainSwap {
         self
     }
 
-    /// Called when the button with the gear is pressed.
+    /// Called when the button with the gear is pressed. The button is always there, and does
+    /// nothing without this.
     pub fn on_settings(mut self, handler: impl Fn(&mut Window, &mut App) + 'static) -> Self {
         self.on_settings = Some(Rc::new(handler));
         self
     }
 
+    /// Replaces the texts of the card and its picker, which are English by default.
     pub fn labels(mut self, labels: SwapLabels) -> Self {
         self.labels = labels;
         self

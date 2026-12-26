@@ -78,12 +78,15 @@ pub struct VoiceNote {
 /// The names of the buttons of a [`VoiceNote`], which their tooltips show too.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct VoiceNoteLabels {
+    /// Tooltip and name of the mic, "Record voice note" by default.
     pub record: SharedString,
+    /// Tooltip and name of the button that sends the recording, "Send voice note" by default.
     pub send: SharedString,
+    /// Tooltip and name of the button that throws it away, "Discard recording" by default.
     pub discard: SharedString,
-    /// Read out as recording starts.
+    /// Read out as recording starts, "Recording" by default.
     pub recording: SharedString,
-    /// Read out once the note is sent.
+    /// Read out once the note is sent, "Voice note sent" by default.
     pub sent: SharedString,
 }
 
@@ -100,6 +103,8 @@ impl Default for VoiceNoteLabels {
 }
 
 impl VoiceNote {
+    /// A mic that isn't recording. `id` is unique among its siblings, as the recording is kept
+    /// under it.
     pub fn new(id: impl Into<ElementId>) -> Self {
         Self {
             id: id.into(),
@@ -150,6 +155,7 @@ impl VoiceNote {
         self
     }
 
+    /// Replaces the names of the buttons and what is read out, which are English by default.
     pub fn labels(mut self, labels: VoiceNoteLabels) -> Self {
         self.labels = labels;
         self

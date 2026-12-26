@@ -10,6 +10,7 @@ use std::rc::Rc;
 
 /// The edge of the window a drawer slides in from.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[allow(missing_docs)]
 pub enum DrawerSide {
     Left,
     #[default]
@@ -61,6 +62,7 @@ pub struct Drawer {
 }
 
 impl Drawer {
+    /// `id` is unique among its siblings: whether the drawer is open is kept under it.
     pub fn new(id: impl Into<ElementId>) -> Self {
         Self {
             id: id.into(),
@@ -108,7 +110,8 @@ impl Drawer {
         self
     }
 
-    /// Something in it that can close it, after the children. Only built while it shows.
+    /// Adds something below the children that can close the drawer through its handle. Only built
+    /// while the drawer shows.
     pub fn content<E: IntoElement>(
         mut self,
         content: impl FnOnce(&ModalHandle, &mut Window, &mut App) -> E + 'static,
@@ -117,7 +120,7 @@ impl Drawer {
         self
     }
 
-    /// The right one by default.
+    /// The edge of the window it slides in from, the right one by default.
     pub fn side(mut self, side: DrawerSide) -> Self {
         self.side = side;
         self

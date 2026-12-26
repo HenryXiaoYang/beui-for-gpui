@@ -20,6 +20,7 @@ macro_rules! choices {
     ($($(#[$doc:meta])* $name:ident { $($value:ident = $number:literal),* $(,)? })*) => {$(
         $(#[$doc])*
         #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+        #[allow(missing_docs)]
         pub enum $name { $($value = $number),* }
 
         impl Choice for $name {
@@ -63,12 +64,16 @@ macro_rules! variants {
         }
 
         impl $name {
+            /// A finished look, with the default of every setting. Give it to
+            /// [`ShaderBackground::new`](super::ShaderBackground::new).
             pub fn new() -> Self {
                 Self::default()
             }
 
             $(
                 $(#[$palette_doc])*
+                ///
+                #[doc = concat!("Default, as RGBA:", $(" ", stringify!($entry),)* ".")]
                 pub fn colors(
                     mut self,
                     colors: impl IntoIterator<Item = impl Into<Rgba>>,
@@ -84,6 +89,8 @@ macro_rules! variants {
 
             $(
                 $(#[$color_doc])*
+                ///
+                #[doc = concat!("Default, as RGBA: ", stringify!($color_default), ".")]
                 pub fn $color(mut self, color: impl Into<Rgba>) -> Self {
                     self.$color = color.into();
                     self
@@ -92,6 +99,8 @@ macro_rules! variants {
 
             $(
                 $(#[$number_doc])*
+                ///
+                #[doc = concat!("Default: `", stringify!($number_default), "`.")]
                 pub fn $number(mut self, $number: f32) -> Self {
                     self.$number = $number;
                     self
@@ -100,6 +109,8 @@ macro_rules! variants {
 
             $(
                 $(#[$choice_doc])*
+                ///
+                #[doc = concat!("Default: `", stringify!($choice_default), "`.")]
                 pub fn $choice(mut self, $choice: $choice_type) -> Self {
                     self.$choice = $choice;
                     self
@@ -141,15 +152,18 @@ macro_rules! variants {
 }
 
 choices! {
-    /// What a [`GrainGradient`] colors.
+    /// What a [`GrainGradient`] colors. `Wave`, `Dots` and `Truchet`, which is made of curved
+    /// tiles, go on without an end. The others are one shape in the middle.
     GrainShape { Wave = 1, Dots = 2, Truchet = 3, Corners = 4, Ripple = 5, Blob = 6, Sphere = 7 }
-    /// The dots of a [`DotGrid`].
+    /// The shape of the dots of a [`DotGrid`].
     DotShape { Circle = 0, Diamond = 1, Square = 2, Triangle = 3 }
-    /// What a [`Warp`] bends.
+    /// What a [`Warp`] bends: a checkerboard, stripes, or one edge between the colors.
     WarpShape { Checks = 0, Stripes = 1, Edge = 2 }
-    /// What [`Dithering`] draws.
+    /// What [`Dithering`] draws. `Simplex`, which is noise, `Warp` and `Dots` go on without an end.
+    /// The others are one shape in the middle.
     DitheringShape { Simplex = 1, Warp = 2, Dots = 3, Wave = 4, Ripple = 5, Swirl = 6, Sphere = 7 }
-    /// How [`Dithering`] turns shades into pixels: at random, or by a Bayer matrix of this size.
+    /// How [`Dithering`] turns shades into pixels: at random, or by a Bayer matrix of 2, 4 or 8
+    /// pixels each way.
     DitheringPattern { Random = 1, Two = 2, Four = 3, Eight = 4 }
 }
 
@@ -189,6 +203,7 @@ variants! {
             noise = 0.25,
         }
         choices: {
+            /// What the gradient fills.
             shape: GrainShape = GrainShape::Corners,
         }
     }
@@ -198,17 +213,19 @@ variants! {
         colors: {
             /// The background.
             color_back = 0x000000ff,
+            /// The shapes.
             color_fill = 0xffffffff,
+            /// The outline of the shapes, which only shows when `stroke_width` is above 0.
             color_stroke = 0xffaa00ff,
         }
         numbers: {
-            /// The size of each shape in pixels.
+            /// How far a shape reaches from its middle, in pixels.
             size = 2.,
             /// Pixels from one column to the next.
             gap_x = 32.,
             /// Pixels from one row to the next.
             gap_y = 32.,
-            /// The outline in pixels.
+            /// The width of the outline in pixels, around the shape's size.
             stroke_width = 0.,
             /// How much the sizes vary, from 0 to 1.
             size_range = 0.,
@@ -216,6 +233,7 @@ variants! {
             opacity_range = 0.,
         }
         choices: {
+            /// The shape of every dot.
             shape: DotShape = DotShape::Circle,
         }
     }
@@ -261,6 +279,7 @@ variants! {
             shape_scale = 0.1,
         }
         choices: {
+            /// The picture that is bent.
             shape: WarpShape = WarpShape::Checks,
         }
     }
@@ -276,13 +295,13 @@ variants! {
         numbers: {
             /// 0 for zigzags, 1 for waves, 2 and 3 for irregular ones, and anything between.
             shape = 0.,
-            /// From 0 to 2.
+            /// How close together the waves of a line are, from 0 to 2.
             frequency = 0.5,
-            /// From 0 to 1.
+            /// How high the waves of a line are, from 0 for straight lines to 1.
             amplitude = 0.5,
             /// The space between two lines, from 0 to 2.
             spacing = 1.2,
-            /// How much of it is line, from 0 to 1.
+            /// How much of the picture is line, from 0 to 1.
             proportion = 0.1,
             /// 0 for sharp lines, 1 for blurred ones.
             softness = 0.,
@@ -297,6 +316,7 @@ variants! {
         colors: {
             /// The background.
             color_back = 0x909090ff,
+            /// The light.
             color_highlight = 0xffffffff,
         }
         numbers: {
@@ -329,7 +349,7 @@ variants! {
             distortion = 0.4,
             /// The width of the borders, from 0 to 0.1.
             gap = 0.04,
-            /// From 0 to 1.
+            /// How strongly the cells shine from their edges, from 0 to 1.
             glow = 0.,
         }
         choices: {}
@@ -346,7 +366,7 @@ variants! {
         numbers: {
             /// How many bands there are, up to 15. 0 makes rings.
             band_count = 4.,
-            /// From 0, for straight bands, to 1.
+            /// How much the bands twist, from 0 for straight ones to 1.
             twist = 0.1,
             /// How far from the middle the bands begin, from 0 to 1.
             center = 0.2,
@@ -377,7 +397,7 @@ variants! {
             noise_iterations = 8.,
             /// The size of the ring, from 0 to 1.
             radius = 0.25,
-            /// From 0.01 to 1.
+            /// How far the smoke reaches out from the ring, from 0.01 to 1.
             thickness = 0.65,
             /// How much of the inside is filled, from 0 to 4.
             inner_shape = 0.7,
@@ -394,7 +414,7 @@ variants! {
             color_back = 0x000000ff,
         }
         numbers: {
-            /// From 0 to 3.
+            /// The size of the gradient, from 0 to 3.
             radius = 0.8,
             /// How far the focus is from the middle, from 0 to 3.
             focal_distance = 0.99,
@@ -431,7 +451,7 @@ variants! {
         numbers: {
             /// How bright the crossings are, from 0 to 1.
             brightness = 0.05,
-            /// From 0 to 1.
+            /// How dark it is between the lines, from 0 to 1.
             contrast = 0.3,
         }
         choices: {}
@@ -448,7 +468,7 @@ variants! {
         numbers: {
             /// How many balls there are, from 1 to 20.
             count = 10.,
-            /// From 0 to 1.
+            /// How large the balls are, from 0 to 1.
             size = 0.83,
         }
         choices: {}
@@ -492,9 +512,9 @@ variants! {
         numbers: {
             /// How the turns get closer further out, from 0 to 1, where they don't.
             density = 1.,
-            /// From 0 to 1.
+            /// How much the turns are pushed out of shape, from 0 to 1.
             distortion = 0.,
-            /// From 0 to 1.
+            /// How much of the picture is line, from 0 to 1.
             stroke_width = 0.5,
             /// How much thinner the line gets further out, from 0 to 1.
             stroke_taper = 0.,
@@ -523,7 +543,9 @@ variants! {
             size = 2.,
         }
         choices: {
+            /// What moves in the front color.
             shape: DitheringShape = DitheringShape::Sphere,
+            /// How the pixels of the two colors mix.
             pattern: DitheringPattern = DitheringPattern::Four,
         }
     }
@@ -539,7 +561,7 @@ variants! {
         numbers: {
             /// How round the corners are, from 0 to 1.
             roundness = 0.25,
-            /// From 0 to 1.
+            /// How thick the border is, from 0 to 1.
             thickness = 0.1,
             /// The space left of the border, from 0 to 1.
             margin_left = 0.,
@@ -585,7 +607,7 @@ variants! {
             angle1 = 0.,
             /// Slants the other side of the panels, from -1 to 1.
             angle2 = 0.,
-            /// From 0 to 3.
+            /// How long the panels are, from 0 to 3.
             length = 1.1,
             /// Blurs the sides of the panels, from 0 to 0.5.
             blur = 0.,
@@ -632,7 +654,7 @@ variants! {
 
     /// Smooth curves of flat color.
     SimplexNoise("simplex_noise", Sizing { scale: 0.6, ..PATTERN }, speed 0.5) {
-        /// Up to 10 colors.
+        /// The colors in the order the curves take them, up to 10.
         palette: 10 [0x4449cfff, 0xffd1e0ff, 0xf94446ff, 0xffd36bff, 0xffffffff];
         colors: {}
         numbers: {

@@ -65,6 +65,8 @@ pub struct WaveReveal {
 }
 
 impl WaveReveal {
+    /// Shows its child until [`revealed`](Self::revealed) is set, and plays no wave as it appears.
+    /// `id` is unique among its siblings, as the screen that shows is kept under it.
     pub fn new(id: impl Into<ElementId>) -> Self {
         Self {
             id: id.into(),
@@ -93,13 +95,14 @@ impl WaveReveal {
         self
     }
 
+    /// The shape of the wave's front, [`WaveRevealType::Vertical`] by default.
     pub fn kind(mut self, kind: WaveRevealType) -> Self {
         self.kind = kind;
         self
     }
 
     /// The element the wave leaves from, such as a confirm button. Without it the wave leaves from
-    /// the last press inside.
+    /// a press inside just before. [`WaveRevealType::Center`] ignores both.
     pub fn source(mut self, source: &BoundsTracker) -> Self {
         self.source = Some(source.clone());
         self

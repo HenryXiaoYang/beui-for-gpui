@@ -11,19 +11,24 @@ pub(super) const RIGHT: f32 = 108.;
 pub(super) const TOP: f32 = 16.;
 pub(super) const BOTTOM: f32 = 28.;
 
-/// What analysts expect.
+/// A price that analysts expect, one of the three of a [`PriceTargetFan`](super::PriceTargetFan).
 #[derive(Clone, Debug, PartialEq)]
 pub struct PriceTarget {
     /// Its name, such as "High", shown as "High target".
     pub key: SharedString,
+    /// The price in dollars, written beside the target as it is, so round it first. One that isn't
+    /// positive is drawn at the current price.
     pub price: f64,
     /// How many analysts expect it.
     pub analysts: usize,
-    /// Green, the accent and yellow by default, from high to low.
+    /// Color of the target, its curve and its percentage. `None` is the theme's success, accent or
+    /// warning color, from high to low.
     pub color: Option<Hsla>,
 }
 
 impl PriceTarget {
+    /// `key` is a name such as "High", which has to differ from the other two. `price` is in
+    /// dollars, and `analysts` is how many expect it, shown in the tooltip.
     pub fn new(key: impl Into<SharedString>, price: f64, analysts: usize) -> Self {
         Self {
             key: key.into(),
@@ -33,6 +38,8 @@ impl PriceTarget {
         }
     }
 
+    /// Colors the target, its curve and its percentage. By default the high one is the theme's
+    /// success color, the mean one its accent and the low one its warning color.
     pub fn color(mut self, color: impl Into<Hsla>) -> Self {
         self.color = Some(color.into());
         self

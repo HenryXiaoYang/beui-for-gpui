@@ -55,6 +55,8 @@ pub struct Popover {
 }
 
 impl Popover {
+    /// Opens below the middle of its [`trigger`](Self::trigger) by click. `id` is unique among its
+    /// siblings, and whether it is open is kept under it.
     pub fn new(id: impl Into<ElementId>) -> Self {
         Self {
             root: Root::new(id.into()),

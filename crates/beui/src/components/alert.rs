@@ -13,11 +13,16 @@ use surface::surface;
 /// The tone of an alert's color and icon.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum AlertVariant {
+    /// The colors of the page, with an info icon.
     #[default]
     Default,
+    /// Tinted in the primary color, with an info icon.
     Info,
+    /// Green, with a check mark.
     Success,
+    /// Amber, with a triangle. It interrupts screen readers.
     Warning,
+    /// Tinted in the destructive color, with an exclamation mark. It interrupts screen readers.
     Destructive,
 }
 
@@ -96,6 +101,8 @@ pub struct Alert {
 }
 
 impl Alert {
+    /// Shows an empty box until it has a [`title`](Self::title) or other content. `id` must be
+    /// unique among its siblings.
     pub fn new(id: impl Into<ElementId>) -> Self {
         Self {
             id: id.into(),
@@ -116,6 +123,7 @@ impl Alert {
         }
     }
 
+    /// Its colors, its icon and how urgent it is, [`AlertVariant::Default`] by default.
     pub fn variant(mut self, variant: AlertVariant) -> Self {
         self.variant = variant;
         self
@@ -167,11 +175,13 @@ impl Alert {
         self
     }
 
+    /// Heading at the top, in the color of the variant.
     pub fn title(mut self, title: impl Into<SharedString>) -> Self {
         self.title = Some(title.into());
         self
     }
 
+    /// Muted text under the title.
     pub fn description(mut self, description: impl Into<SharedString>) -> Self {
         self.description = Some(description.into());
         self
@@ -182,6 +192,7 @@ impl Alert {
         self.action_with(|_, _, _| action)
     }
 
+    /// Adds buttons or links to the row at the bottom.
     pub fn actions(self, actions: impl IntoIterator<Item = impl IntoElement + 'static>) -> Self {
         actions.into_iter().fold(self, Self::action)
     }
@@ -226,13 +237,17 @@ impl Styled for Alert {
 /// What a custom part of an [`Alert`] needs to know and do.
 #[derive(Clone)]
 pub struct AlertState {
+    /// Whether the alert is open. `false` while it fades out.
     pub open: bool,
+    /// The variant of the alert, for a part that goes with its color.
     pub variant: AlertVariant,
     own: Option<Entity<bool>>,
     on_open_change: Option<OnOpenChange>,
 }
 
 impl AlertState {
+    /// Opens or closes the alert, and calls `on_open_change` if that is a change. A controlled
+    /// alert waits for the app to pass another [`open`](Alert::open).
     pub fn set_open(&self, open: bool, window: &mut Window, cx: &mut App) {
         // Two clicks can arrive before the next frame.
         let now = self.own.as_ref().map_or(self.open, |own| *own.read(cx));
@@ -250,6 +265,7 @@ impl AlertState {
         }
     }
 
+    /// Closes the alert, as its close button does.
     pub fn dismiss(&self, window: &mut Window, cx: &mut App) {
         self.set_open(false, window, cx);
     }

@@ -33,6 +33,8 @@ enum Trigger {
 }
 
 impl Collapsible {
+    /// Closed, without a trigger or content. Whether it is open is kept under `id`, so it must be
+    /// unique among its siblings.
     pub fn new(id: impl Into<ElementId>) -> Self {
         Self {
             id: id.into(),
@@ -73,6 +75,8 @@ impl Collapsible {
         self
     }
 
+    /// The row that is always visible and toggles the content. It takes the place of a
+    /// [`custom_trigger`](Self::custom_trigger), and the other way round.
     pub fn trigger(mut self, trigger: CollapsibleTrigger) -> Self {
         self.trigger = Some(Trigger::Default(Box::new(trigger)));
         self
@@ -107,7 +111,10 @@ impl Styled for Collapsible {
 /// What a custom trigger needs to know and do.
 #[derive(Clone)]
 pub struct CollapsibleState {
+    /// Whether the content shows, as of this frame.
     pub open: bool,
+    /// Whether the whole [`Collapsible`] is disabled. [`toggle`](Self::toggle) does nothing then,
+    /// but dimming a custom trigger is up to you.
     pub disabled: bool,
     /// Track it on the trigger, which takes the focus over from content that closes.
     pub focus: FocusHandle,
@@ -116,6 +123,8 @@ pub struct CollapsibleState {
 }
 
 impl CollapsibleState {
+    /// Opens or closes the content and calls [`Collapsible::on_open_change`]. Does nothing while
+    /// disabled or if it already is like that. A controlled one only reports.
     pub fn set_open(&self, open: bool, window: &mut Window, cx: &mut App) {
         // Two clicks can arrive before the next frame.
         let now = self.own.as_ref().map_or(self.open, |own| *own.read(cx));
@@ -133,6 +142,8 @@ impl CollapsibleState {
         }
     }
 
+    /// Opens the content if it is closed and closes it if it is open, as
+    /// [`set_open`](Self::set_open) does. Call it from the trigger's click.
     pub fn toggle(&self, window: &mut Window, cx: &mut App) {
         let now = self.own.as_ref().map_or(self.open, |own| *own.read(cx));
         self.set_open(!now, window, cx);
@@ -150,6 +161,8 @@ pub struct CollapsibleTrigger {
 }
 
 impl CollapsibleTrigger {
+    /// An empty row, at least 40px high. Without a [`label`](Self::label) or an
+    /// [`aria_label`](Self::aria_label) it has no name for screen readers.
     pub fn new() -> Self {
         Self::default()
     }
@@ -267,6 +280,7 @@ pub struct CollapsibleContent {
 }
 
 impl CollapsibleContent {
+    /// Starts empty and without padding; add children and styles.
     pub fn new() -> Self {
         Self::default()
     }

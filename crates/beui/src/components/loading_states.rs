@@ -27,6 +27,7 @@ pub struct ThinkingShimmer {
 }
 
 impl ThinkingShimmer {
+    /// Says "Thinking…" with a sweep every 1.8 seconds. `id` is unique among its siblings.
     pub fn new(id: impl Into<ElementId>) -> Self {
         Self {
             id: id.into(),
@@ -36,7 +37,7 @@ impl ThinkingShimmer {
         }
     }
 
-    /// Says something else.
+    /// The text the highlight sweeps over. "Thinking…" by default.
     pub fn text(mut self, text: impl Into<SharedString>) -> Self {
         self.text = text.into();
         self

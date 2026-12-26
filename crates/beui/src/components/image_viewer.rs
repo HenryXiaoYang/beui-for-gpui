@@ -52,10 +52,12 @@ impl LightboxImage {
         self
     }
 
+    /// The id it was made with, as [`ImageViewer::value`] and [`ImageViewer::on_change`] use it.
     pub fn id(&self) -> &SharedString {
         &self.id
     }
 
+    /// What the image shows, in words, as given to [`new`](Self::new).
     pub fn alt(&self) -> &SharedString {
         &self.alt
     }
@@ -64,18 +66,28 @@ impl LightboxImage {
 /// What an [`ImageViewer`] says, for translation.
 #[derive(Clone, Debug, PartialEq)]
 pub struct ImageViewerLabels {
-    /// Names a thumbnail. `{alt}` stands for what the image shows.
+    /// Name of a thumbnail for screen readers, "Open {alt}" by default. `{alt}` is what the image
+    /// shows.
     pub open: SharedString,
-    /// The text of the counter, with `{current}` and `{total}`.
+    /// Shown above the open image, "{current} / {total}" by default.
     pub counter: SharedString,
+    /// Name of the button that closes the viewer, for screen readers. "Close viewer" by default.
     pub close: SharedString,
+    /// Name of the button to the image before, for screen readers. "Previous image" by default.
     pub previous: SharedString,
+    /// Name of the button to the next image, for screen readers. "Next image" by default.
     pub next: SharedString,
-    /// Shown in place of an image that can't be loaded.
+    /// Shown in place of an open image that can't be loaded, "Unable to load this image." by
+    /// default.
     pub load_error: SharedString,
+    /// Name of the zoom button for screen readers while the image has its normal size, "Zoom in" by
+    /// default.
     pub zoom_in: SharedString,
+    /// Name of the zoom button for screen readers while the image is enlarged, "Zoom out" by
+    /// default.
     pub zoom_out: SharedString,
-    /// Describes the zoom button.
+    /// Describes the zoom button to screen readers. By default it says to drag the image or use the
+    /// arrow keys.
     pub pan_help: SharedString,
 }
 
@@ -134,7 +146,8 @@ pub struct ImageViewer {
 }
 
 impl ImageViewer {
-    /// The ids of `images` must differ.
+    /// `id` is unique among its siblings: which image is open is kept under it. The ids of `images`
+    /// must differ.
     pub fn new(id: impl Into<ElementId>, images: impl IntoIterator<Item = LightboxImage>) -> Self {
         Self {
             id: id.into(),
@@ -154,19 +167,21 @@ impl ImageViewer {
         }
     }
 
-    /// Opens the image with this id, or none, instead of keeping track of it here.
+    /// Makes it controlled: the id of the open image, or `None` for a closed viewer. Change it in
+    /// [`on_change`](Self::on_change).
     pub fn value(mut self, id: Option<impl Into<SharedString>>) -> Self {
         self.value = Some(id.map(Into::into));
         self
     }
 
-    /// The image that is open at first.
+    /// The id of the image that is open at first.
     pub fn default_value(mut self, id: impl Into<SharedString>) -> Self {
         self.default_value = Some(id.into());
         self
     }
 
-    /// Called with the image that the user opens or pages to, and `None` when they close it.
+    /// Called with the id of the image that the user opens or pages to, and `None` when they close
+    /// it.
     pub fn on_change(
         mut self,
         handler: impl Fn(Option<&SharedString>, &mut Window, &mut App) + 'static,
@@ -181,7 +196,7 @@ impl ImageViewer {
         self
     }
 
-    /// Replaces the texts for the controls.
+    /// Replaces the texts of the controls, which are in English by default.
     pub fn labels(mut self, labels: ImageViewerLabels) -> Self {
         self.labels = labels;
         self
@@ -196,7 +211,8 @@ impl ImageViewer {
         self
     }
 
-    /// Restyles the thumbnails.
+    /// Restyles the thumbnails of the default grid. Does nothing with a [`gallery`](Self::gallery)
+    /// of your own.
     pub fn thumbnail_style(
         mut self,
         style: impl FnOnce(StyleRefinement) -> StyleRefinement,
@@ -212,6 +228,7 @@ impl ImageViewer {
     }
 
     /// Builds the page's side in place of the grid, with thumbnails from [`Viewer::thumbnail`].
+    /// Styles set on the viewer no longer apply, as they are the grid's.
     pub fn gallery(
         mut self,
         build: impl Fn(&Viewer, &mut Window, &mut App) -> AnyElement + 'static,
@@ -260,11 +277,12 @@ pub struct Viewer {
 }
 
 impl Viewer {
+    /// All images, in the order they were given.
     pub fn images(&self) -> &[LightboxImage] {
         &self.images
     }
 
-    /// The id of the open image.
+    /// The id of the open image, `None` as soon as the viewer closes.
     pub fn value(&self) -> Option<&SharedString> {
         self.value.as_ref()
     }
@@ -274,20 +292,25 @@ impl Viewer {
         self.shown.as_ref().map(|(_, image)| image)
     }
 
+    /// The open image's place among all, from 0. It stays while the viewer closes, and is `None`
+    /// after that.
     pub fn index(&self) -> Option<usize> {
         self.shown.as_ref().map(|(index, _)| *index)
     }
 
+    /// Whether an image comes before the open one. `false` while none is open.
     pub fn has_previous(&self) -> bool {
         self.index().is_some_and(|index| index > 0)
     }
 
+    /// Whether an image comes after the open one. `false` while none is open.
     pub fn has_next(&self) -> bool {
         self.index()
             .is_some_and(|index| index + 1 < self.images.len())
     }
 
-    /// Opens an image, or closes the viewer.
+    /// Opens the image with this id, or closes the viewer for `None`. A controlled viewer only
+    /// calls [`ImageViewer::on_change`].
     pub fn select(&self, id: Option<&SharedString>, window: &mut Window, cx: &mut App) {
         if !self.controlled {
             self.state.update(cx, |state, cx| {
@@ -300,14 +323,17 @@ impl Viewer {
         }
     }
 
+    /// Closes the viewer. A controlled one only calls [`ImageViewer::on_change`] with `None`.
     pub fn close(&self, window: &mut Window, cx: &mut App) {
         self.select(None, window, cx);
     }
 
+    /// Pages to the image before the open one. Does nothing at the first one or while none is open.
     pub fn previous(&self, window: &mut Window, cx: &mut App) {
         self.page(-1, window, cx);
     }
 
+    /// Pages to the image after the open one. Does nothing at the last one or while none is open.
     pub fn next(&self, window: &mut Window, cx: &mut App) {
         self.page(1, window, cx);
     }

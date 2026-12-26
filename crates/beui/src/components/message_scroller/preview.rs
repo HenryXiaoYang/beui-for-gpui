@@ -7,7 +7,9 @@ const DESCRIPTION_LENGTH: usize = 88;
 /// Who sent a message.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum MessageFrom {
+    /// The person who uses the app. Their messages stand at the end of the line.
     User,
+    /// The model or anyone else who answers. Their messages stand at the start of the line.
     Assistant,
 }
 
@@ -19,6 +21,8 @@ pub struct TranscriptEntry {
 }
 
 impl TranscriptEntry {
+    /// `text` is the whole message as plain text. The preview takes about 56 characters of it as a
+    /// title, with the answer or what follows under it.
     pub fn new(from: MessageFrom, text: impl Into<SharedString>) -> Self {
         Self {
             from: Some(from),

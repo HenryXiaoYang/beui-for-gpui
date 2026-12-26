@@ -25,6 +25,8 @@ pub struct DonutChartPlot {
 }
 
 impl DonutChartPlot {
+    /// Only the ring: add a [`DonutChartCenter`](super::DonutChartCenter) as a child for the
+    /// readout. Panics when it is drawn outside a [`DonutChart`](super::DonutChart).
     #[expect(
         clippy::new_without_default,
         reason = "every component starts with `new`"

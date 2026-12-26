@@ -23,18 +23,26 @@ use std::{
     rc::Rc,
 };
 
+/// Whether a [`FileDiff`] still gets lines.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum FileDiffStatus {
-    /// Lines are still arriving. The diff follows them.
+    /// Lines are still arriving. The diff scrolls along with them, and a spinner turns in its
+    /// header.
     #[default]
     Streaming,
+    /// All lines are there. A check replaces the spinner, and a diff that was streaming folds by
+    /// default.
     Complete,
 }
 
+/// What a change did to a line, which decides its sign and its tint.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum FileDiffLineKind {
+    /// Has a + and a green tint, and counts as an addition in the header.
     Added,
+    /// Has a − and a red tint, and counts as a deletion in the header.
     Removed,
+    /// An unchanged line around the changes, without a sign or a tint.
     #[default]
     Context,
 }
@@ -52,8 +60,8 @@ pub struct FileDiffLine {
 }
 
 impl FileDiffLine {
-    /// `id` must be unique in the diff and stay the same while lines are added. `content` is the
-    /// code without a + or − in front.
+    /// An unchanged line. `id` must be unique in the diff and stay the same while lines are added.
+    /// `content` is the code without a + or − in front.
     pub fn new(id: impl Into<SharedString>, content: impl Into<SharedString>) -> Self {
         Self {
             id: id.into(),
@@ -64,26 +72,29 @@ impl FileDiffLine {
         }
     }
 
+    /// An added line, with a + and a green tint. Arguments as in [`new`](Self::new).
     pub fn added(id: impl Into<SharedString>, content: impl Into<SharedString>) -> Self {
         Self::new(id, content).kind(Kind::Added)
     }
 
+    /// A removed line, with a − and a red tint. Arguments as in [`new`](Self::new).
     pub fn removed(id: impl Into<SharedString>, content: impl Into<SharedString>) -> Self {
         Self::new(id, content).kind(Kind::Removed)
     }
 
+    /// Whether the line was added, removed or left alone, [`FileDiffLineKind::Context`] by default.
     pub fn kind(mut self, kind: FileDiffLineKind) -> Self {
         self.kind = kind;
         self
     }
 
-    /// Its number in the old file, for the first column.
+    /// Its number in the old file, for the first column, which is empty without it.
     pub fn old_line(mut self, number: usize) -> Self {
         self.old_line = Some(number);
         self
     }
 
-    /// Its number in the new file, for the second column.
+    /// Its number in the new file, for the second column, which is empty without it.
     pub fn new_line(mut self, number: usize) -> Self {
         self.new_line = Some(number);
         self
@@ -93,13 +104,17 @@ impl FileDiffLine {
 /// The diff's own texts, for translation.
 #[derive(Clone, Debug, PartialEq)]
 pub struct FileDiffLabels {
-    /// Said by assistive technology while lines arrive.
+    /// Read out after the file's name by screen readers while lines arrive, "Applying changes" by
+    /// default.
     pub applying: SharedString,
-    /// And once they all have.
+    /// Read out after the file's name by screen readers once all lines are there, "Changes applied"
+    /// by default.
     pub applied: SharedString,
-    /// Names the lines.
+    /// Name of the lines for screen readers, "File changes" by default.
     pub changes: SharedString,
+    /// Tooltip and name of the copy button, "Copy diff" by default.
     pub copy: SharedString,
+    /// Tooltip and name of the copy button for a moment after it was pressed, "Copied" by default.
     pub copied: SharedString,
 }
 
@@ -146,7 +161,8 @@ pub struct FileDiff {
 }
 
 impl FileDiff {
-    /// `file` is its name or path.
+    /// `id` is unique among its siblings: whether the diff is open and its scroll position are kept
+    /// under it. `file` is the name or path to show.
     pub fn new(id: impl Into<ElementId>, file: impl Into<SharedString>) -> Self {
         Self {
             id: id.into(),
@@ -167,22 +183,26 @@ impl FileDiff {
         }
     }
 
-    /// One of the [`lines`](Self::lines).
+    /// Adds a line at the bottom.
     pub fn line(self, line: FileDiffLine) -> Self {
         self.lines([line])
     }
 
+    /// Adds lines at the bottom, after those there are.
     pub fn lines(mut self, lines: impl IntoIterator<Item = FileDiffLine>) -> Self {
         self.lines.extend(lines);
         self
     }
 
+    /// [`FileDiffStatus::Streaming`] by default: a finished diff keeps its spinner until this is
+    /// [`FileDiffStatus::Complete`].
     pub fn status(mut self, status: FileDiffStatus) -> Self {
         self.status = status;
         self
     }
 
-    /// Whether the lines show, for controlled use.
+    /// Makes it controlled: the lines show exactly while this is `true`. Streaming and completing
+    /// then only ask through [`on_open_change`](Self::on_open_change).
     pub fn open(mut self, open: bool) -> Self {
         self.openness.open = Some(open);
         self
@@ -215,24 +235,26 @@ impl FileDiff {
         self
     }
 
-    /// [`CodeLanguage::Typescript`] by default.
+    /// The language that the lines are colored as, [`CodeLanguage::Typescript`] by default.
     pub fn language(mut self, language: CodeLanguage) -> Self {
         self.language = language;
         self
     }
 
-    /// Shows a button, while the pointer is over the lines, that copies this.
+    /// Shows a copy button, while the pointer is over the lines, that puts this on the clipboard.
     pub fn copy_text(mut self, text: impl Into<SharedString>) -> Self {
         self.copy_text = Some(text.into());
         self
     }
 
-    /// Runs instead when the copy button is pressed.
+    /// Runs when the copy button is pressed, and nothing is copied then. It shows the button also
+    /// without a [`copy_text`](Self::copy_text).
     pub fn on_copy(mut self, handler: impl Fn(&mut Window, &mut App) + 'static) -> Self {
         self.on_copy = Some(Rc::new(handler));
         self
     }
 
+    /// Replaces the diff's own texts, which are in English by default.
     pub fn labels(mut self, labels: FileDiffLabels) -> Self {
         self.labels = labels;
         self

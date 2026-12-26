@@ -14,29 +14,41 @@ use std::{
 /// Which animation a [`Loader`] shows.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum LoaderVariant {
+    /// A quarter of a ring that goes round on a faint one.
     #[default]
     Spinner,
+    /// Three dots in a row that hop one after the other.
     Dots,
+    /// Four upright bars that grow and shrink one after the other.
     Bars,
+    /// Three by three dots that light up from one corner to the opposite one.
     DotMatrix,
     /// Squares that light in the order of a dithering pattern.
     Dither,
     /// A shape that turns into another: circle, square, triangle, hexagon, diamond.
     Morph,
+    /// A dot that goes round with a tail of smaller, fainter ones.
     Comet,
     /// Random letters that settle into [`Loader::word`].
     Scramble,
     /// Two drops that merge and part.
     Metaballs,
+    /// Newton's cradle: five balls in a row, of which the outer ones swing in turn. It stands still
+    /// with reduced motion.
     Newton,
+    /// Two strands of dots that wind around each other.
     Helix,
     /// A number and bar that count to 100 over and over.
     Percent,
     /// The braille spinner of command line tools.
     Ascii,
+    /// A line that turns, made of the characters `|`, `/`, `-` and `\`.
     AsciiLine,
+    /// A full braille character with a gap that goes round.
     AsciiBraille,
+    /// A block character that fills from the bottom and empties again.
     AsciiBlocks,
+    /// A single braille dot that goes round.
     AsciiBounce,
 }
 
@@ -76,6 +88,7 @@ pub struct Loader {
 }
 
 impl Loader {
+    /// A 32px spinner that takes a second for each turn. `id` is unique among its siblings.
     pub fn new(id: impl Into<ElementId>) -> Self {
         Self {
             id: id.into(),
@@ -88,6 +101,8 @@ impl Loader {
         }
     }
 
+    /// The animation to show, [`LoaderVariant::Spinner`] by default. Another one starts from its
+    /// beginning.
     pub fn variant(mut self, variant: LoaderVariant) -> Self {
         self.variant = variant;
         self

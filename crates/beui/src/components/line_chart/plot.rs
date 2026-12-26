@@ -69,6 +69,8 @@ pub struct LineChartPlot {
 }
 
 impl LineChartPlot {
+    /// 288px high with 2px lines, a grid and faded ends. Panics when it is drawn outside a
+    /// [`LineChart`](super::LineChart).
     #[expect(
         clippy::new_without_default,
         reason = "every component starts with `new`"

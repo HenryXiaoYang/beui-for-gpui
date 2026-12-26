@@ -28,22 +28,40 @@ type RenderMenu =
 /// What an [`AiSidebar`] says. `{item}` and `{target}` are the names of resources.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct AiSidebarLabels {
-    /// Names the tree.
+    /// Name of the tree for screen readers when it has no `aria_label`, "Resources" by default.
     pub label: SharedString,
+    /// Entry in the menu of a row that starts renaming it, "Rename" by default.
     pub rename: SharedString,
+    /// Name of the field for a new name, for screen readers, "Rename {item}" by default.
     pub rename_item: SharedString,
+    /// Name and tooltip of the button with the dots in a row, "Actions for {item}" by default.
     pub actions: SharedString,
+    /// Entry in the menu of a row that moves it above the one before it, "Move up" by default.
     pub move_up: SharedString,
+    /// Entry in the menu of a row that moves it below the one after it, "Move down" by default.
     pub move_down: SharedString,
+    /// Entry in the menu of a row just below a folder or project, "Move into {target}" by default.
     pub move_into: SharedString,
+    /// Entry in the menu of a row inside a folder or project, "Move out" by default.
     pub move_out: SharedString,
+    /// Text of the place to drop at below the rows, "Move to top level" by default. It shows during
+    /// a drag.
     pub move_to_top: SharedString,
+    /// Read out when a move is tried during the last one, "Wait for the current move to finish." by
+    /// default.
     pub move_pending: SharedString,
+    /// Read out after a move to above `{target}`, "Moved {item} before {target}." by default.
     pub moved_before: SharedString,
+    /// Read out after a move into `{target}`, "Moved {item} inside {target}." by default.
     pub moved_inside: SharedString,
+    /// Read out after a move to below `{target}`, "Moved {item} after {target}." by default.
     pub moved_after: SharedString,
+    /// Read out after a drop below all rows, "Moved {item} to the top level." by default.
     pub moved_to_top: SharedString,
+    /// Read out when `on_move` ends in an error, "Move failed. {item} was restored." by default.
     pub move_failed: SharedString,
+    /// Read out when `on_rename` ends in an error, "Rename failed. {item} was restored." by
+    /// default.
     pub rename_failed: SharedString,
 }
 
@@ -139,6 +157,7 @@ pub struct AiSidebar {
 }
 
 impl AiSidebar {
+    /// Starts with no resources. `id` must be unique among its siblings.
     pub fn new(id: impl Into<ElementId>) -> Self {
         Self {
             id: id.into(),
@@ -281,6 +300,7 @@ impl AiSidebar {
         self
     }
 
+    /// Replaces the texts of the menus and what screen readers hear, which are in English.
     pub fn labels(mut self, labels: AiSidebarLabels) -> Self {
         self.labels = labels;
         self

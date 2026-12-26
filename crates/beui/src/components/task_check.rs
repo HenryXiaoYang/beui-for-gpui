@@ -51,6 +51,8 @@ pub struct TaskCheck {
 }
 
 impl TaskCheck {
+    /// A task that isn't done, with only its round box. `id` is unique among its siblings, as its
+    /// state is kept under it.
     pub fn new(id: impl Into<ElementId>) -> Self {
         Self {
             id: id.into(),
@@ -98,6 +100,7 @@ impl TaskCheck {
         self
     }
 
+    /// Fades the row, and takes no presses and no focus from Tab.
     pub fn disabled(mut self, disabled: bool) -> Self {
         self.disabled = disabled;
         self

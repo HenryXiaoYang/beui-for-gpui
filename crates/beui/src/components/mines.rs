@@ -66,6 +66,8 @@ struct Handlers {
 }
 
 impl Mines {
+    /// A board of 5 by 5 tiles with 3 mines, on which the player starts a round. `id` is unique
+    /// among its siblings, and the round is kept under it.
     pub fn new(id: impl Into<ElementId>) -> Self {
         Self {
             id: id.into(),

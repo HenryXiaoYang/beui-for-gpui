@@ -15,12 +15,17 @@ type OnRetry = Rc<dyn Fn(&mut Window, &mut App)>;
 /// How far a picture has come.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum ImageGenerationStatus {
+    /// Waits for its turn. Looks like [`Generating`](Self::Generating) but for the text.
     Queued,
+    /// Drifting dots hide the picture.
     #[default]
     Generating,
-    /// The picture shows through, still blurred.
+    /// The picture shows through the dots, still blurred.
     Refining,
+    /// The picture alone, sharp and at full strength, with a check at the status.
     Complete,
+    /// The picture faded and without dots, a red status, and a retry button if there is an
+    /// [`on_retry`](ImageGeneration::on_retry).
     Error,
 }
 
@@ -53,15 +58,23 @@ impl ImageGenerationStatus {
 /// The component's own texts, for translation.
 #[derive(Clone, Debug, PartialEq)]
 pub struct ImageGenerationLabels {
+    /// Shown under the picture while it is queued, "Waiting to generate" by default.
     pub queued: SharedString,
+    /// Shown under the picture while it is generated, "Generating image" by default.
     pub generating: SharedString,
+    /// Shown under the picture while it is refined, "Refining details" by default.
     pub refining: SharedString,
+    /// Shown under the picture once it is complete, "Image ready" by default.
     pub complete: SharedString,
+    /// Shown in red under the picture when it failed, "Generation failed" by default.
     pub error: SharedString,
-    /// Names the picture for assistive technology. `{status}` and `{prompt}` are filled in.
+    /// Names the picture for screen readers if it has a prompt and no
+    /// [`aria_label`](ImageGeneration::aria_label), "{status}: {prompt}" by default.
     pub label_with_prompt: SharedString,
-    /// `{prompt}` is filled in.
+    /// Writes the prompt under the status, "“{prompt}”" by default.
     pub quoted_prompt: SharedString,
+    /// Text of the button that [`on_retry`](ImageGeneration::on_retry) adds, "Try again" by
+    /// default.
     pub retry: SharedString,
 }
 
@@ -132,6 +145,8 @@ pub struct ImageGeneration {
 }
 
 impl ImageGeneration {
+    /// `id` is unique among its siblings: the state of its animations is kept under it. Add the
+    /// picture as a child.
     pub fn new(id: impl Into<ElementId>) -> Self {
         Self {
             id: id.into(),
@@ -151,6 +166,7 @@ impl ImageGeneration {
         }
     }
 
+    /// How far the picture is, [`ImageGenerationStatus::Generating`] by default.
     pub fn status(mut self, status: ImageGenerationStatus) -> Self {
         self.status = status;
         self
@@ -210,6 +226,8 @@ impl ImageGeneration {
         self
     }
 
+    /// Replaces the texts for each status, which are in English by default.
+    /// [`status_text`](Self::status_text) wins over them.
     pub fn labels(mut self, labels: ImageGenerationLabels) -> Self {
         self.labels = labels;
         self

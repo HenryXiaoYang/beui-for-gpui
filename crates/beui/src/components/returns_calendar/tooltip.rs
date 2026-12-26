@@ -31,6 +31,8 @@ pub struct ReturnsCalendarTooltip {
 }
 
 impl ReturnsCalendarTooltip {
+    /// Shows the cell that is pointed at, or the selected range. Panics when it is drawn outside a
+    /// [`ReturnsCalendar`](super::ReturnsCalendar).
     #[expect(
         clippy::new_without_default,
         reason = "every component starts with `new`"

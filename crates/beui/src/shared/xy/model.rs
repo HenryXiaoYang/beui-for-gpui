@@ -12,12 +12,15 @@ pub struct XYSeries {
     pub id: SharedString,
     /// What the legend, the tooltip and assistive technology call it.
     pub name: SharedString,
+    /// The color of its marks, its legend entry and its dot in the tooltip.
     pub color: Hsla,
     /// One for each category. `None` and what isn't a finite number leave a gap.
     pub values: Vec<Option<f64>>,
 }
 
 impl XYSeries {
+    /// `values` are `f64` or `Option<f64>`, one for each category in order. Other numbers don't
+    /// convert: write `f64::from(value)`.
     pub fn new<V: Into<Option<f64>>>(
         id: impl Into<SharedString>,
         name: impl Into<SharedString>,

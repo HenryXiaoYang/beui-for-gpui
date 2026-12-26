@@ -184,6 +184,8 @@ impl DateRangePicker {
         self
     }
 
+    /// Adds a button below the dates for each label and range, as [`preset`](Self::preset) does.
+    /// The labels must differ.
     pub fn presets(
         self,
         presets: impl IntoIterator<Item = (impl Into<SharedString>, DateRange)>,
@@ -198,6 +200,8 @@ impl DateRangePicker {
         self
     }
 
+    /// Replaces every text that isn't a date, for translation. For the dates themselves use
+    /// [`format`](Self::format).
     pub fn labels(mut self, labels: DateRangePickerLabels) -> Self {
         self.labels = labels;
         self

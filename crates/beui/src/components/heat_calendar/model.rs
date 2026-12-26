@@ -13,6 +13,7 @@ pub struct HeatCalendarCell {
 }
 
 impl HeatCalendarCell {
+    /// `week` is the column, 0 for the oldest one, and `day` the row, 0 for Monday.
     pub const fn new(week: usize, day: usize) -> Self {
         Self { week, day }
     }
@@ -43,10 +44,13 @@ pub struct HeatCalendarSelection {
 }
 
 impl HeatCalendarSelection {
+    /// A range that starts at `start` and is still open: it follows the pointer until a click ends
+    /// it.
     pub const fn new(start: HeatCalendarCell) -> Self {
         Self { start, end: None }
     }
 
+    /// Ends the range at this day, which may be before its start.
     pub const fn end(mut self, end: HeatCalendarCell) -> Self {
         self.end = Some(end);
         self

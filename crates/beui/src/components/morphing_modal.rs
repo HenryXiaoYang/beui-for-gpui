@@ -19,6 +19,7 @@ pub enum ModalPlacement {
     /// Near the bottom edge, as on a phone.
     #[default]
     Bottom,
+    /// In the middle of the window.
     Center,
 }
 
@@ -63,6 +64,8 @@ pub struct MorphingModal {
 }
 
 impl MorphingModal {
+    /// Closed until it gets a [`view`](Self::view). `content` builds the view whose id it is given,
+    /// also one that is fading out. `id` is unique among its siblings.
     pub fn new(
         id: impl Into<ElementId>,
         content: impl Fn(&SharedString, &mut Window, &mut App) -> AnyElement + 'static,
@@ -85,13 +88,14 @@ impl MorphingModal {
         self
     }
 
-    /// Called when Escape or a click outside the panel asks the modal to close.
+    /// Called when Escape or a click outside the panel asks the modal to close. It closes only once
+    /// [`view`](Self::view) is `None`, so without this neither does anything.
     pub fn on_close(mut self, handler: impl Fn(&mut Window, &mut App) + 'static) -> Self {
         self.on_close = Some(Rc::new(handler));
         self
     }
 
-    /// The bottom by default.
+    /// Where the panel rests in the window, [`ModalPlacement::Bottom`] by default.
     pub fn placement(mut self, placement: ModalPlacement) -> Self {
         self.placement = placement;
         self

@@ -11,6 +11,7 @@ use std::rc::Rc;
 /// What asked an overlay to close.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Dismiss {
+    /// The Escape key, while this overlay was the topmost one.
     Escape,
     /// A press outside its panel.
     Outside,
@@ -36,6 +37,7 @@ pub fn overlay(id: impl Into<ElementId>, child: impl IntoElement) -> Overlay {
     }
 }
 
+/// A layer over the window, from [`overlay`]. It is open as long as you render it.
 #[derive(IntoElement)]
 pub struct Overlay {
     id: ElementId,
@@ -80,6 +82,8 @@ impl Overlay {
         self
     }
 
+    /// Called when the user asks to close it. Nothing closes by itself: stop rendering the overlay
+    /// here. Outside presses are only noticed with a [`panel`](Self::panel).
     pub fn on_dismiss(
         mut self,
         handler: impl Fn(Dismiss, &mut Window, &mut App) + 'static,
@@ -336,6 +340,7 @@ impl Element for AtWindowOrigin {
 }
 
 /// The side of an anchor a panel goes on.
+#[allow(missing_docs)]
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Side {
     Top,
@@ -345,7 +350,9 @@ pub enum Side {
     Left,
 }
 
-/// How a panel lines up with its anchor along that side.
+/// How a panel lines up with its anchor along that side: at its left or top end, in the middle, or at
+/// its right or bottom end.
+#[allow(missing_docs)]
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Align {
     #[default]

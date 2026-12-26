@@ -56,14 +56,18 @@ impl PreviewRailItem {
         self
     }
 
+    /// The id given to [`new`](Self::new), which [`PreviewRail::on_active_change`] reports.
     pub fn id(&self) -> &SharedString {
         &self.id
     }
 
+    /// The title of the preview card, for use in [`PreviewRail::render_preview`].
     pub fn label(&self) -> &SharedString {
         &self.label
     }
 
+    /// The text set with [`description`](Self::description), for use in
+    /// [`PreviewRail::render_preview`].
     pub fn description_text(&self) -> Option<&SharedString> {
         self.description.as_ref()
     }
@@ -72,7 +76,9 @@ impl PreviewRailItem {
 /// Which side of a vertical rail its preview card is on.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum PreviewSide {
+    /// Left of the ticks.
     Before,
+    /// Right of the ticks.
     #[default]
     After,
 }
@@ -112,6 +118,8 @@ pub struct PreviewRail {
 }
 
 impl PreviewRail {
+    /// `id` is unique among its siblings: the rail keeps its selection under it. It is a column of
+    /// ticks, one per [`item`](Self::item), and draws none without items.
     pub fn new(id: impl Into<ElementId>) -> Self {
         Self {
             id: id.into(),
@@ -135,11 +143,13 @@ impl PreviewRail {
         }
     }
 
+    /// Adds a tick after the ones that are there.
     pub fn item(mut self, item: PreviewRailItem) -> Self {
         self.items.push(item);
         self
     }
 
+    /// Adds ticks after the ones that are there.
     pub fn items(mut self, items: impl IntoIterator<Item = PreviewRailItem>) -> Self {
         self.items.extend(items);
         self

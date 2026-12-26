@@ -40,11 +40,15 @@ pub struct AddToCart {
 /// The words of an [`AddToCart`]. All but `add` are only for assistive technology.
 #[derive(Clone, Debug, PartialEq)]
 pub struct AddToCartLabels {
+    /// Text of the button while the cart is empty, "Add to cart" by default.
     pub add: SharedString,
+    /// Name of the plus button for screen readers, "Add one" by default.
     pub increase: SharedString,
+    /// Name of the minus button for screen readers, "Remove one" by default.
     pub decrease: SharedString,
+    /// Name of the bin that replaces the minus at the last item, "Remove from cart" by default.
     pub remove: SharedString,
-    /// `{count}` stands for how many are in the cart.
+    /// Read out when the quantity changes, "{count} in cart" by default.
     pub quantity: SharedString,
 }
 
@@ -61,6 +65,7 @@ impl Default for AddToCartLabels {
 }
 
 impl AddToCart {
+    /// Starts with nothing in the cart. `id` must be unique among its siblings.
     pub fn new(id: impl Into<ElementId>) -> Self {
         Self {
             id: id.into(),
@@ -109,6 +114,7 @@ impl AddToCart {
         self
     }
 
+    /// Replaces the text of the button and what screen readers hear, which are in English.
     pub fn labels(mut self, labels: AddToCartLabels) -> Self {
         self.labels = labels;
         self

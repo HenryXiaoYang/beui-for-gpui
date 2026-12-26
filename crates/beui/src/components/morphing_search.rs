@@ -129,11 +129,12 @@ pub struct MorphingSearch {
 /// What a [`MorphingSearch`] tells assistive technology, for translation.
 #[derive(Clone, Debug, PartialEq)]
 pub struct MorphingSearchLabels {
-    /// Names what closes the search when pressed: everything beside the panel.
+    /// Names what closes the search when pressed: everything beside the panel. "Close search" by
+    /// default.
     pub close: SharedString,
-    /// Names the panel.
+    /// Names the panel for screen readers. "Search" by default.
     pub dialog: SharedString,
-    /// Names the list of results.
+    /// Names the list of results for screen readers. "Search results" by default.
     pub results: SharedString,
 }
 
@@ -148,6 +149,8 @@ impl Default for MorphingSearchLabels {
 }
 
 impl MorphingSearch {
+    /// A closed field without items, which opens on a click or the F key. `id` is unique among its
+    /// siblings, and whether it is open is kept under it.
     pub fn new(id: impl Into<ElementId>) -> Self {
         Self {
             id: id.into(),
@@ -166,12 +169,13 @@ impl MorphingSearch {
         }
     }
 
-    /// One of the [`items`](Self::items).
+    /// Adds one item after those that are there, as [`items`](Self::items) does.
     pub fn item(self, item: MorphingSearchItem) -> Self {
         self.items([item])
     }
 
-    /// What is searched, by title, description and keywords.
+    /// Adds what can be found, by title, description and keywords. All of it shows before anything
+    /// is typed.
     pub fn items(mut self, items: impl IntoIterator<Item = MorphingSearchItem>) -> Self {
         self.items.extend(items);
         self
@@ -215,6 +219,8 @@ impl MorphingSearch {
         self
     }
 
+    /// Called with the new state when the panel opens or closes, or asks to if [`open`](Self::open)
+    /// controls it.
     pub fn on_open_change(
         mut self,
         handler: impl Fn(bool, &mut Window, &mut App) + 'static,
@@ -241,6 +247,7 @@ impl MorphingSearch {
         self
     }
 
+    /// Replaces the names that only assistive technology reads.
     pub fn labels(mut self, labels: MorphingSearchLabels) -> Self {
         self.labels = labels;
         self

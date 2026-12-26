@@ -11,9 +11,12 @@ use gpui::{
 };
 use std::{panic::Location, rc::Rc};
 
+/// How large the buttons of [`OverflowActions`] are.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum OverflowActionsSize {
+    /// Buttons of 32px with 12px text, in a rail 42px high.
     Sm,
+    /// Buttons of 36px with 14px text, in a rail 50px high.
     #[default]
     Md,
 }
@@ -33,6 +36,8 @@ pub struct OverflowActionItem {
 }
 
 impl OverflowActionItem {
+    /// `id` is what [`OverflowActions::on_action`] is given, and must be unique among all actions
+    /// of the rail. `label` stands on the button.
     pub fn new(id: impl Into<SharedString>, label: impl Into<SharedString>) -> Self {
         Self {
             id: id.into(),
@@ -44,11 +49,13 @@ impl OverflowActionItem {
         }
     }
 
+    /// Goes before the label, in a box of 14px or 16px that depends on the rail's size.
     pub fn icon(mut self, icon: impl IntoElement) -> Self {
         self.icon = Some(icon.into_any_element());
         self
     }
 
+    /// Fades the button, and takes no presses and no focus.
     pub fn disabled(mut self, disabled: bool) -> Self {
         self.disabled = disabled;
         self
@@ -95,6 +102,8 @@ pub struct OverflowActions {
 }
 
 impl OverflowActions {
+    /// A collapsed rail with only its toggle, which is there even without extra actions. `id` is
+    /// unique among its siblings, and whether the rail is expanded is kept under it.
     pub fn new(id: impl Into<ElementId>) -> Self {
         Self {
             id: id.into(),
@@ -118,18 +127,21 @@ impl OverflowActions {
         self
     }
 
+    /// Adds many actions that always show, each as [`primary_action`](Self::primary_action) does.
     pub fn primary_actions(mut self, items: impl IntoIterator<Item = OverflowActionItem>) -> Self {
         self.primary.extend(items);
         self
     }
 
-    /// Adds an action that shows while the rail is expanded. All of them are given in every frame,
-    /// so that they can leave.
+    /// Adds an action that shows only while the rail is expanded. Add it while collapsed too, so
+    /// that it can move in and out.
     pub fn overflow_action(mut self, item: OverflowActionItem) -> Self {
         self.overflow.push(item);
         self
     }
 
+    /// Adds many actions that show while the rail is expanded, each as
+    /// [`overflow_action`](Self::overflow_action) does.
     pub fn overflow_actions(mut self, items: impl IntoIterator<Item = OverflowActionItem>) -> Self {
         self.overflow.extend(items);
         self
@@ -171,6 +183,7 @@ impl OverflowActions {
         self
     }
 
+    /// The size of all buttons, [`OverflowActionsSize::Md`] by default.
     pub fn size(mut self, size: OverflowActionsSize) -> Self {
         self.size = size;
         self

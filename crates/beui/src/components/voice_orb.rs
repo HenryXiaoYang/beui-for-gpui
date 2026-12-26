@@ -62,6 +62,8 @@ pub struct VoiceOrb {
 }
 
 impl VoiceOrb {
+    /// An orb at rest, 256px wide. `id` is unique among its siblings, as its movement is kept under
+    /// it.
     pub fn new(id: impl Into<ElementId>) -> Self {
         Self {
             id: id.into(),
@@ -82,7 +84,8 @@ impl VoiceOrb {
         self
     }
 
-    /// Base pigment, highlight and shadow.
+    /// The three colors of the material: base pigment, highlight and shadow. Orange, cream and dark
+    /// green by default. Their alpha is ignored.
     pub fn colors(mut self, colors: [impl Into<Rgba>; 3]) -> Self {
         self.colors = colors.map(Into::into);
         self
@@ -94,7 +97,7 @@ impl VoiceOrb {
         self
     }
 
-    /// How fast the material flows. 0 holds it still.
+    /// How fast the material flows, 1 by default. 0 holds it still.
     pub fn speed(mut self, speed: f32) -> Self {
         self.speed = speed;
         self
@@ -106,7 +109,8 @@ impl VoiceOrb {
         self
     }
 
-    /// What it says where shaders can't be drawn.
+    /// Shown on a plain circle where shaders can't be drawn, "Orb rendering unavailable" by
+    /// default.
     pub fn unavailable_label(mut self, label: impl Into<SharedString>) -> Self {
         self.unavailable = label.into();
         self

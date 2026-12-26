@@ -28,6 +28,9 @@ pub struct CandlestickChartPlot {
 }
 
 impl CandlestickChartPlot {
+    /// Needs no data of its own: it draws the candles of the
+    /// [`CandlestickChart`](super::CandlestickChart) around it, and panics when it is drawn outside
+    /// of one.
     #[expect(
         clippy::new_without_default,
         reason = "every component starts with `new`"
@@ -39,7 +42,7 @@ impl CandlestickChartPlot {
         }
     }
 
-    /// 320px by default.
+    /// Height of the candles and their volume together, 320px by default.
     pub fn height(mut self, height: impl Into<Pixels>) -> Self {
         self.height = height.into();
         self

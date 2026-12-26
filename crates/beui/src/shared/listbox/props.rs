@@ -122,6 +122,7 @@ macro_rules! listbox_methods {
                 self.entries([entry])
             }
 
+            /// Adds many entries after those that are there, such as `values.map(ListItem::new)`.
             pub fn entries(
                 mut self,
                 entries: impl IntoIterator<Item = impl Into<$crate::shared::listbox::ListEntry>>,

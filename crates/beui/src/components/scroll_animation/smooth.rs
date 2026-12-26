@@ -19,7 +19,10 @@ const LINE: f32 = 100. / 3.;
 /// Where to scroll to: an offset in pixels, or the name of a [`scroll_target`].
 #[derive(Clone, Debug, PartialEq)]
 pub enum ScrollTarget {
+    /// Pixels from the start of the content, kept within how far it can scroll.
     Offset(Pixels),
+    /// The name of a [`scroll_target`]. A `#` before it is ignored, and an unknown name scrolls
+    /// nowhere.
     Named(SharedString),
 }
 
@@ -41,11 +44,13 @@ impl From<SharedString> for ScrollTarget {
     }
 }
 
+/// How [`SmoothScrollHandle::scroll_to`] gets to its target. The default glides right there, in the
+/// box's own duration.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct ScrollToOptions {
     /// Added to the target, for example to clear something that covers the top.
     pub offset: Pixels,
-    /// Jumps there.
+    /// Jumps there instead of gliding.
     pub immediate: bool,
     /// How long it takes, in place of the [`SmoothScroll`]'s own duration.
     pub duration: Option<Duration>,
@@ -128,6 +133,8 @@ impl Default for SmoothScrollHandle {
 }
 
 impl SmoothScrollHandle {
+    /// Moves nothing until it is given to a box with [`SmoothScroll::track_scroll`]. Keep it with
+    /// your state, one for each box.
     pub fn new() -> Self {
         Self(Rc::new(Shared {
             scroll: ScrollHandle::new(),
@@ -351,7 +358,8 @@ impl SmoothScrollHandle {
     }
 }
 
-/// Names `child` as a place to scroll to in the [`SmoothScroll`] around it.
+/// Names `child` as a place to scroll to in the [`SmoothScroll`] around it. A `name` that starts
+/// with `#` is never found.
 ///
 /// ```
 /// # use beui::{prelude::*, scroll_animation::{ScrollTo, SmoothScroll, scroll_target}};
@@ -405,6 +413,8 @@ pub struct SmoothScroll {
 }
 
 impl SmoothScroll {
+    /// `id` is unique among its siblings: how far it has scrolled is kept under it. It scrolls up
+    /// and down.
     pub fn new(id: impl Into<ElementId>) -> Self {
         Self {
             id: id.into(),
@@ -420,13 +430,14 @@ impl SmoothScroll {
         }
     }
 
+    /// Uses this handle instead of one of its own, to read and drive the scrolling from elsewhere.
     pub fn track_scroll(mut self, handle: &SmoothScrollHandle) -> Self {
         self.handle = Some(handle.clone());
         self
     }
 
-    /// Its own handle isn't a tab stop. Where nothing inside takes focus, give it one that is, so
-    /// that the keys can be reached without a pointer.
+    /// Uses this handle instead of one of its own, which isn't a tab stop. Where nothing inside
+    /// takes focus, give it one that is, so that the keys can be reached without a pointer.
     pub fn track_focus(mut self, focus: &FocusHandle) -> Self {
         self.focus = Some(focus.clone());
         self
@@ -445,11 +456,15 @@ impl SmoothScroll {
         self
     }
 
+    /// Scrolls sideways instead of up and down, also with a vertical wheel. Children still stack,
+    /// so give it a single one that is a row.
     pub fn horizontal(mut self, horizontal: bool) -> Self {
         self.horizontal = horizontal;
         self
     }
 
+    /// How many times as far a mouse wheel or trackpad scrolls, 1 by default. A finger on a
+    /// touchscreen always moves the content along with it.
     pub fn wheel_multiplier(mut self, multiplier: f32) -> Self {
         self.wheel_multiplier = multiplier;
         self

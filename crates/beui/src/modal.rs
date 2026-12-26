@@ -51,6 +51,7 @@ impl ModalHandle {
         self.state.is_some() || self.on_open_change.is_some()
     }
 
+    /// Whether it is open in this frame.
     pub fn is_open(&self) -> bool {
         self.open
     }
@@ -68,10 +69,12 @@ impl ModalHandle {
         }
     }
 
+    /// Closes it if it is open, and opens it otherwise.
     pub fn toggle(&self, window: &mut Window, cx: &mut App) {
         self.set_open(!self.open, window, cx);
     }
 
+    /// Closes it, as [`set_open`](Self::set_open) with `false`.
     pub fn close(&self, window: &mut Window, cx: &mut App) {
         self.set_open(false, window, cx);
     }

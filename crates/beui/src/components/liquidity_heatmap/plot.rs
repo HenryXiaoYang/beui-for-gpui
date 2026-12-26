@@ -29,6 +29,8 @@ pub struct LiquidityHeatmapPlot {
 }
 
 impl LiquidityHeatmapPlot {
+    /// Reads the snapshots from the [`LiquidityHeatmap`](super::LiquidityHeatmap) around it, and
+    /// panics without one.
     #[expect(
         clippy::new_without_default,
         reason = "every component starts with `new`"

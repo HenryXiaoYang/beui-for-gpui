@@ -117,6 +117,7 @@ impl PromptAction {
         self
     }
 
+    /// Shown before the label in the add menu. None by default.
     pub fn icon(mut self, icon: impl Into<PromptIcon>) -> Self {
         self.icon = Some(icon.into());
         self
@@ -156,6 +157,7 @@ impl PromptCommand {
         self
     }
 
+    /// Shown before the label in the list of commands. None by default.
     pub fn icon(mut self, icon: impl Into<PromptIcon>) -> Self {
         self.icon = Some(icon.into());
         self
@@ -165,6 +167,7 @@ impl PromptCommand {
 /// Something that was dropped on the prompt input or pasted into it.
 #[derive(Clone, Debug, PartialEq)]
 pub enum PromptAttachment {
+    /// The path of a file or a folder, which isn't read.
     File(PathBuf),
     /// A picture without a file, such as a screenshot.
     Image(gpui::Image),
@@ -173,15 +176,20 @@ pub enum PromptAttachment {
 /// The prompt input's own texts, for translation.
 #[derive(Clone, Debug, PartialEq)]
 pub struct PromptInputLabels {
+    /// Shown while the prompt is empty, "Ask the agent to do something…" by default.
     pub placeholder: SharedString,
-    /// Names the text field for assistive technology.
+    /// Names the text field for assistive technology, "Prompt" by default.
     pub label: SharedString,
+    /// Tooltip and name of the plus that opens the add menu, "Add to prompt" by default.
     pub add_to_prompt: SharedString,
-    /// Stands for the model while none is selected.
+    /// On the button of the model menu while no model is selected, "Choose model" by default.
     pub choose_model: SharedString,
+    /// Tooltip and name of the send button, "Send prompt" by default.
     pub send: SharedString,
+    /// Tooltip and name of the button that replaces send while [`loading`](PromptInput::loading),
+    /// "Stop generating" by default.
     pub stop: SharedString,
-    /// Names the list of slash commands for assistive technology.
+    /// Names the list of slash commands for assistive technology, "Commands" by default.
     pub commands: SharedString,
 }
 
@@ -311,7 +319,8 @@ impl PromptInput {
         self
     }
 
-    /// The choices of the model menu, which only shows when there are any.
+    /// The choices of the model menu, which only shows when there are any. Replaces the ones from
+    /// before.
     pub fn models(mut self, models: impl IntoIterator<Item = PromptModel>) -> Self {
         self.models = models.into_iter().collect();
         self
@@ -338,12 +347,12 @@ impl PromptInput {
         self
     }
 
-    /// One of the [`actions`](Self::actions).
+    /// Adds one row to the add menu, which only shows when there are any.
     pub fn action(self, action: PromptAction) -> Self {
         self.actions([action])
     }
 
-    /// The rows of the add menu, which only shows when there are any.
+    /// Adds rows to the add menu, which only shows when there are any.
     pub fn actions(mut self, actions: impl IntoIterator<Item = PromptAction>) -> Self {
         self.actions.extend(actions);
         self
@@ -358,12 +367,13 @@ impl PromptInput {
         self
     }
 
-    /// One of the [`commands`](Self::commands).
+    /// Adds one command to those that are listed while a word that starts with a slash is typed.
     pub fn command(self, command: PromptCommand) -> Self {
         self.commands([command])
     }
 
-    /// Commands that are listed above the input while a word that starts with a slash is typed.
+    /// Adds commands, which are listed above the input while a word that starts with a slash is
+    /// typed.
     pub fn commands(mut self, commands: impl IntoIterator<Item = PromptCommand>) -> Self {
         self.commands.extend(commands);
         self
@@ -389,13 +399,14 @@ impl PromptInput {
         self
     }
 
-    /// Shows a stop button in place of send, and sends nothing meanwhile.
+    /// Shows a stop button in place of send, and sends nothing meanwhile. The button is off without
+    /// an [`on_stop`](Self::on_stop), and so are the menus.
     pub fn loading(mut self, loading: bool) -> Self {
         self.loading = loading;
         self
     }
 
-    /// Called when the stop button is pressed.
+    /// Called when the stop button is pressed, which only shows while [`loading`](Self::loading).
     pub fn on_stop(mut self, handler: impl Fn(&mut Window, &mut App) + 'static) -> Self {
         self.on_stop = Some(Rc::new(handler));
         self
@@ -430,16 +441,20 @@ impl PromptInput {
         self
     }
 
+    /// Shown while the prompt is empty, "Ask the agent to do something…" by default. Set it after
+    /// [`labels`](Self::labels), which replaces it.
     pub fn placeholder(mut self, placeholder: impl Into<SharedString>) -> Self {
         self.labels.placeholder = placeholder.into();
         self
     }
 
+    /// The input's texts in another language, with the placeholder. English by default.
     pub fn labels(mut self, labels: PromptInputLabels) -> Self {
         self.labels = labels;
         self
     }
 
+    /// Fades the input, and takes no text and no dropped files. Its own menus and buttons are off.
     pub fn disabled(mut self, disabled: bool) -> Self {
         self.disabled = disabled;
         self

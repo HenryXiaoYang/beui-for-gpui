@@ -21,6 +21,7 @@ use std::{rc::Rc, time::Duration};
 /// What the caller found out about the code.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum OtpStatus {
+    /// Nothing yet, as while the user types. Shows the hint.
     #[default]
     Idle,
     /// Turns the slots red, and shakes them as it sets in.
@@ -32,22 +33,25 @@ pub enum OtpStatus {
 /// What an [`OtpInput`] says to assistive technology. Words in braces are filled in.
 #[derive(Clone, Debug, PartialEq)]
 pub struct OtpInputLabels {
-    /// Names the input.
+    /// Names the input unless it has a [`label`](OtpInput::label). "One-time passcode" by default.
     pub label: SharedString,
-    /// `{entered}` and `{total}`.
+    /// How far the code is, for `{progress}` in other texts and after pasting. "{entered} of
+    /// {total} digits entered." by default.
     pub progress: SharedString,
-    /// After typing: `{digit}` and `{progress}`.
+    /// Said after a digit is typed. "{digit}. {progress}" by default.
     pub entered: SharedString,
-    /// Said for `{digit}` when the digits are masked.
+    /// Said for `{digit}` when the digits are masked. "Digit" by default.
     pub masked_digit: SharedString,
-    /// After deleting: `{progress}`.
+    /// Said after a digit is deleted. "Deleted. {progress}" by default.
     pub deleted: SharedString,
-    /// After moving: `{slot}`, `{position}` and `{total}`.
+    /// Said after the arrow keys move to another slot. "{slot}, digit {position} of {total}." by
+    /// default.
     pub position: SharedString,
-    /// Said for `{slot}` when it is filled and the digits are masked.
+    /// Said for `{slot}` when it is filled and the digits are masked. "Filled" by default.
     pub filled: SharedString,
+    /// Said for `{slot}` when it has no digit. "Empty" by default.
     pub empty: SharedString,
-    /// Names the check.
+    /// Names the check that shows on success. "Verified" by default.
     pub verified: SharedString,
 }
 
@@ -101,6 +105,7 @@ pub struct OtpInput {
 }
 
 impl OtpInput {
+    /// Six empty slots. `id` is unique among its siblings, and the digits are kept under it.
     pub fn new(id: impl Into<ElementId>) -> Self {
         Self {
             id: id.into(),
@@ -140,19 +145,22 @@ impl OtpInput {
         self
     }
 
-    /// Called with the digits whenever a slot changes.
+    /// Called with the digits after every edit, also one that leaves them the same. Empty slots
+    /// between digits are left out.
     pub fn on_change(mut self, handler: impl Fn(&str, &mut Window, &mut App) + 'static) -> Self {
         self.on_change = Some(Rc::new(handler));
         self
     }
 
-    /// Called with the code when the last empty slot is filled.
+    /// Called with the code when the user fills the last empty slot, after
+    /// [`on_change`](Self::on_change). A [`value`](Self::value) from the app doesn't call it.
     pub fn on_complete(mut self, handler: impl Fn(&str, &mut Window, &mut App) + 'static) -> Self {
         self.on_complete = Some(Rc::new(handler));
         self
     }
 
-    /// Text above the slots.
+    /// Text above the slots, which also names the input for assistive technology. A press on it
+    /// focuses the input.
     pub fn label(mut self, label: impl Into<SharedString>) -> Self {
         self.label = Some(label.into());
         self
@@ -176,6 +184,8 @@ impl OtpInput {
         self
     }
 
+    /// What the app found out about the code: it colors the slots and picks the text below them.
+    /// [`OtpStatus::Idle`] by default.
     pub fn status(mut self, status: OtpStatus) -> Self {
         self.status = status;
         self
@@ -187,6 +197,7 @@ impl OtpInput {
         self
     }
 
+    /// Fades the slots, and takes no digits and no focus.
     pub fn disabled(mut self, disabled: bool) -> Self {
         self.disabled = disabled;
         self

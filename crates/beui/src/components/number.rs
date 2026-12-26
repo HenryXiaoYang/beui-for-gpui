@@ -45,6 +45,8 @@ pub struct NumberTicker {
 }
 
 impl NumberTicker {
+    /// `value` is rounded to a whole number unless there are [`decimals`](Self::decimals). `id` is
+    /// unique among its siblings: a new value under the same one rolls on from the last.
     pub fn new(id: impl Into<ElementId>, value: f64) -> Self {
         Self {
             id: id.into(),
@@ -292,6 +294,8 @@ pub struct AnimatedNumber {
 }
 
 impl AnimatedNumber {
+    /// Counts to `value` once most of it is in view. `id` is unique among its siblings: a new value
+    /// under the same one counts on from the last.
     pub fn new(id: impl Into<ElementId>, value: f64) -> Self {
         Self {
             id: id.into(),
@@ -387,8 +391,10 @@ impl RenderOnce for AnimatedNumber {
 /// Where the next character of a [`DigitSwap`] comes from: from below, or from above.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum DigitSwapDirection {
+    /// It rises from below, and the old one leaves upwards.
     #[default]
     Up,
+    /// It drops from above, and the old one leaves downwards.
     Down,
 }
 
@@ -416,6 +422,8 @@ pub struct DigitSwap {
 }
 
 impl DigitSwap {
+    /// `value` is there at once. `id` is unique among its siblings: a new value under the same one
+    /// swaps the characters that differ, slot by slot from the left.
     pub fn new(id: impl Into<ElementId>, value: impl Into<SharedString>) -> Self {
         Self {
             id: id.into(),
@@ -437,6 +445,8 @@ impl DigitSwap {
         self
     }
 
+    /// Where new characters come from, [`DigitSwapDirection::Up`] by default. With reduced motion
+    /// they fade in place.
     pub fn direction(mut self, direction: DigitSwapDirection) -> Self {
         self.direction = direction;
         self

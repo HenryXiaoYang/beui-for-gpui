@@ -26,6 +26,8 @@ pub struct ScrollReveal {
 }
 
 impl ScrollReveal {
+    /// `id` is unique among its siblings. Its children are hidden, but take their room, until 30%
+    /// of it is in view.
     pub fn new(id: impl Into<ElementId>) -> Self {
         Self {
             id: id.into(),
@@ -53,13 +55,13 @@ impl ScrollReveal {
         self
     }
 
-    /// 600ms by default.
+    /// How long the children take to come in, 600ms by default.
     pub fn duration(mut self, duration: Duration) -> Self {
         self.duration = duration;
         self
     }
 
-    /// How long it waits once it is in view.
+    /// How long it waits once it is in view, not at all by default.
     pub fn delay(mut self, delay: Duration) -> Self {
         self.delay = delay;
         self

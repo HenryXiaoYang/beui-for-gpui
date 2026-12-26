@@ -60,6 +60,8 @@ pub struct ContextMenu {
 }
 
 impl ContextMenu {
+    /// A closed menu without rows; only its [`trigger`](Self::trigger) shows in the page. Whether
+    /// and where it is open is kept under `id`, so it must be unique among its siblings.
     pub fn new(id: impl Into<ElementId>) -> Self {
         Self {
             id: id.into(),
@@ -97,6 +99,8 @@ impl ContextMenu {
         self.entries([entry])
     }
 
+    /// Adds rows at the bottom of the menu, after those that are already there. For a mix of kinds,
+    /// turn each into a [`MenuEntry`] first.
     pub fn entries(mut self, entries: impl IntoIterator<Item = impl Into<MenuEntry>>) -> Self {
         let entries = entries.into_iter().flat_map(|entry| entry.into().0);
         self.entries.extend(entries);

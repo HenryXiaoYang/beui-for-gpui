@@ -38,6 +38,8 @@ pub struct RulerSlider {
 }
 
 impl RulerSlider {
+    /// `id` is unique among its siblings: the value is kept under it. It goes from 0 to 100 in
+    /// steps of 1, 14px apart.
     pub fn new(id: impl Into<ElementId>) -> Self {
         Self {
             id: id.into(),
@@ -55,7 +57,7 @@ impl RulerSlider {
         self
     }
 
-    /// Makes every nth tick tall and gives it a label. 5 by default.
+    /// Makes every nth tick tall and gives it a label. 5 by default, and 0 for none.
     pub fn major_every(mut self, steps: usize) -> Self {
         self.major_every = steps;
         self

@@ -5,18 +5,26 @@ use gpui::{Hsla, SharedString};
 /// A color as the picker keeps it. Hue is 0 to 360, saturation and value 0 to 100, alpha 0 to 1.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Hsva {
+    /// Hue in degrees, from 0 to 360: 0 is red, 120 green and 240 blue.
     pub h: f64,
+    /// Saturation in percent, from 0 for grey to 100.
     pub s: f64,
+    /// Value, also called brightness, in percent, from 0 for black to 100.
     pub v: f64,
+    /// Alpha, from 0 for clear to 1 for opaque. Not a percentage, unlike `s` and `v`.
     pub a: f64,
 }
 
 /// Channels from 0 to 255, alpha from 0 to 1.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Rgba {
+    /// Red, from 0 to 255.
     pub r: f64,
+    /// Green, from 0 to 255.
     pub g: f64,
+    /// Blue, from 0 to 255.
     pub b: f64,
+    /// Alpha, from 0 for clear to 1 for opaque.
     pub a: f64,
 }
 
@@ -41,7 +49,7 @@ impl Rgba {
     }
 }
 
-/// Rounds the channels to whole numbers.
+/// Converts a color to RGB, with the channels rounded to whole numbers.
 pub fn hsva_to_rgba(Hsva { h, s, v, a }: Hsva) -> Rgba {
     let (s, v) = (s / 100., v / 100.);
     let channel = |n: f64| {
@@ -57,7 +65,8 @@ pub fn hsva_to_rgba(Hsva { h, s, v, a }: Hsva) -> Rgba {
     }
 }
 
-/// `previous` keeps the hue of greys and the saturation of black, which RGB can't carry.
+/// Converts a color to HSV. `previous` keeps the hue of greys and the saturation of black, which
+/// RGB can't carry; without it they are 0.
 pub fn rgba_to_hsva(Rgba { r, g, b, a }: Rgba, previous: Option<Hsva>) -> Hsva {
     let (r, g, b) = (r / 255., g / 255., b / 255.);
     let max = r.max(g).max(b);
@@ -87,7 +96,8 @@ pub fn rgba_to_hsva(Rgba { r, g, b, a }: Rgba, previous: Option<Hsva>) -> Hsva {
     }
 }
 
-/// Reads `#rgb`, `#rgba`, `#rrggbb` and `#rrggbbaa`, with or without the `#`.
+/// Reads `#rgb`, `#rgba`, `#rrggbb` and `#rrggbbaa`, with or without the `#`. `None` for anything
+/// else.
 pub fn parse_hex(input: &str) -> Option<Rgba> {
     let hex = input.trim();
     let hex = hex.strip_prefix('#').unwrap_or(hex);

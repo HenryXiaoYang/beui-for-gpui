@@ -71,6 +71,7 @@ pub struct BottomSheet {
 }
 
 impl BottomSheet {
+    /// Starts closed and without a title. `id` must be unique among its siblings.
     pub fn new(id: impl Into<ElementId>) -> Self {
         Self {
             id: id.into(),

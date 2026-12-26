@@ -19,7 +19,10 @@ pub struct HeatCalendarTooltipData {
     pub count: f64,
     /// The count of the whole range, 0 without one.
     pub total: f64,
+    /// First day of the range, the same as `date` without one.
     pub start_date: Date,
+    /// Last day of the range, the same as `date` without one. An open range reaches to the day
+    /// under the pointer.
     pub end_date: Date,
     /// How many days the range has, 1 without one.
     pub days: usize,
@@ -36,6 +39,8 @@ pub struct HeatCalendarTooltip {
 }
 
 impl HeatCalendarTooltip {
+    /// Shows the count and the date. Goes inside a [`HeatCalendarGrid`](super::HeatCalendarGrid),
+    /// and panics when it is drawn outside a [`HeatCalendar`](super::HeatCalendar).
     #[expect(
         clippy::new_without_default,
         reason = "every component starts with `new`"

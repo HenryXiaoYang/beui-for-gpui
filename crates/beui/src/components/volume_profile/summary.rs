@@ -15,6 +15,8 @@ pub struct VolumeProfileSummary {
 }
 
 impl VolumeProfileSummary {
+    /// Shows nothing while there is no data. Drawing it panics outside a
+    /// [`VolumeProfile`](super::VolumeProfile).
     #[expect(
         clippy::new_without_default,
         reason = "every component starts with `new`"

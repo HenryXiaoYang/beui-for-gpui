@@ -8,6 +8,8 @@
 //! On the stock platform, and on systems without an effects renderer yet, the markers draw as
 //! fully transparent sprites: the app works and only the effects are missing.
 
+#![warn(missing_docs)]
+
 mod effect;
 mod marker;
 #[cfg(target_os = "macos")]

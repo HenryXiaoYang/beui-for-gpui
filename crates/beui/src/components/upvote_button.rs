@@ -85,6 +85,7 @@ impl UpvoteButton {
         self
     }
 
+    /// How the arrow and the count are placed, [`UpvoteButtonOrientation::Vertical`] by default.
     pub fn orientation(mut self, orientation: UpvoteButtonOrientation) -> Self {
         self.orientation = orientation;
         self
@@ -96,6 +97,7 @@ impl UpvoteButton {
         self
     }
 
+    /// Fades the button, and takes no votes and no focus from Tab.
     pub fn disabled(mut self, disabled: bool) -> Self {
         self.disabled = disabled;
         self
@@ -107,6 +109,7 @@ impl UpvoteButton {
         self
     }
 
+    /// Uses your focus handle, to focus the button from code.
     pub fn track_focus(mut self, focus: &FocusHandle) -> Self {
         self.focus = Some(focus.clone());
         self

@@ -46,6 +46,8 @@ pub struct MessageBubbleCollapsible {
 }
 
 impl MessageBubbleCollapsible {
+    /// Shows four lines and a button for the rest, which is there also when the text fits. `id` is
+    /// unique among its siblings, and whether it is open is kept under it.
     pub fn new(id: impl Into<ElementId>) -> Self {
         Self {
             id: id.into(),
@@ -89,13 +91,14 @@ impl MessageBubbleCollapsible {
         self
     }
 
-    /// Adds a paragraph.
+    /// Adds a paragraph of text. All paragraphs share the lines that show while collapsed.
     pub fn paragraph(mut self, paragraph: Text) -> Self {
         let id = ("paragraph", self.paragraphs.len());
         self.paragraphs.push(paragraph.id(id));
         self
     }
 
+    /// Adds many paragraphs, each as [`paragraph`](Self::paragraph) does.
     pub fn paragraphs(self, paragraphs: impl IntoIterator<Item = Text>) -> Self {
         paragraphs.into_iter().fold(self, Self::paragraph)
     }

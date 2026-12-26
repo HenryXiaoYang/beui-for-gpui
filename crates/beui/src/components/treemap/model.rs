@@ -6,14 +6,19 @@ use std::collections::HashSet;
 /// A part of the whole: one tile, or a group of them.
 #[derive(Clone, Debug, PartialEq)]
 pub struct TreemapNode {
-    /// Keep it when the value changes. Of nodes with the same id the first one shows.
+    /// Tells the node from all others in the chart, also those in other groups. Keep it when the
+    /// value changes. Of nodes with the same id the first one shows.
     pub id: SharedString,
+    /// The name on the tile, or of a group in the tooltip and, if it is an outermost one, the
+    /// legend.
     pub label: SharedString,
-    /// Inherited by a group's children, and from the chart's colors by default.
+    /// The color of the tile, or of a group's tiles that have none. By default that of the group
+    /// around it, or one of the chart's.
     pub color: Option<Hsla>,
-    /// Inherited by a group's children, and from the chart by default.
+    /// The color of the text on the tile, or on a group's tiles that have none. By default that of
+    /// the group around it, or the chart's.
     pub text_color: Option<Hsla>,
-    /// Another line in the tooltip.
+    /// Another line in the tooltip, which is also read out with the tile. A group's shows nowhere.
     pub description: Option<SharedString>,
     kind: Kind,
 }
@@ -51,16 +56,19 @@ impl TreemapNode {
         Self::of(id.into(), label.into(), Kind::Group(children))
     }
 
+    /// Sets the color of the tile, or of a group's tiles that have none.
     pub fn color(mut self, color: impl Into<Hsla>) -> Self {
         self.color = Some(color.into());
         self
     }
 
+    /// Sets the color of the text on the tile, or on a group's tiles that have none.
     pub fn text_color(mut self, color: impl Into<Hsla>) -> Self {
         self.text_color = Some(color.into());
         self
     }
 
+    /// Adds a line to the tile's tooltip, which is also read out. On a group it does nothing.
     pub fn description(mut self, description: impl Into<SharedString>) -> Self {
         self.description = Some(description.into());
         self
@@ -70,13 +78,19 @@ impl TreemapNode {
 /// A leaf of a treemap with all that it inherits.
 #[derive(Clone, Debug, PartialEq)]
 pub struct TreemapItem {
+    /// The id of the [`TreemapNode`].
     pub id: SharedString,
+    /// The name of the [`TreemapNode`], without its groups.
     pub label: SharedString,
+    /// The value the tile stands for, always above zero in a tile or a tooltip.
     pub value: f64,
     /// How much of the whole it is, from 0 to 1.
     pub share: f64,
+    /// The color of the tile, its own or an inherited one.
     pub color: Hsla,
+    /// The color of the text on the tile, its own or an inherited one.
     pub text_color: Hsla,
+    /// The node's own line for the tooltip.
     pub description: Option<SharedString>,
     /// The names of its groups, outermost first, and its own.
     pub path: Vec<SharedString>,

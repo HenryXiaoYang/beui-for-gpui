@@ -32,7 +32,11 @@ pub struct CopyButton {
 /// The words of a [`CopyButton`].
 #[derive(Clone, Debug, PartialEq)]
 pub struct CopyButtonLabels {
+    /// What it says before a press, "Copy" by default. Without
+    /// [`show_label`](CopyButton::show_label) only screen readers hear it.
     pub copy: SharedString,
+    /// What it says once the text is copied, "Copied" by default. Screen readers hear it in any
+    /// case, and [`show_label`](CopyButton::show_label) shows it.
     pub copied: SharedString,
 }
 

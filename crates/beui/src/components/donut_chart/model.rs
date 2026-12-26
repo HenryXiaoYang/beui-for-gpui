@@ -13,11 +13,16 @@ pub struct DonutSegment {
     pub id: SharedString,
     /// Its name in the legend, and in the center while it is focused.
     pub name: SharedString,
+    /// Color of its arc, and of its dot and bar in the legend.
     pub color: Hsla,
+    /// Its size, in any unit: the ring shows its part of the total. One that isn't positive and
+    /// finite is left out.
     pub value: f64,
 }
 
 impl DonutSegment {
+    /// `id` is unique in the chart and stays the same when the value changes. `name` is shown, and
+    /// `value` is in any unit.
     pub fn new(
         id: impl Into<SharedString>,
         name: impl Into<SharedString>,

@@ -13,9 +13,12 @@ use gpui::{
 use state::{Expansion, Settings};
 use std::{rc::Rc, time::Duration};
 
+/// How large the buttons, icons and labels of an [`ExpandableActionBar`] are.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum ExpandableActionBarSize {
+    /// 28px buttons with 14px icons and 12px text.
     Sm,
+    /// 32px buttons with 16px icons and 14px text.
     #[default]
     Md,
 }
@@ -39,7 +42,8 @@ pub struct ExpandableActionBarItem {
 }
 
 impl ExpandableActionBarItem {
-    /// `label` shows beside the icon while the bar is expanded, and always names the button.
+    /// `id` is unique in the bar and is what the bar's handlers get. `label` shows beside the icon
+    /// while the bar is expanded, and always names the button.
     pub fn new(id: impl Into<SharedString>, label: impl Into<SharedString>) -> Self {
         Self {
             id: id.into(),
@@ -53,11 +57,12 @@ impl ExpandableActionBarItem {
         }
     }
 
+    /// The icon, in a box of 14px or 16px by the bar's size. Without one the box stays empty.
     pub fn icon(self, icon: impl IntoElement + 'static) -> Self {
         self.animated_icon(|_, _, _| icon)
     }
 
-    /// An icon that is told whether the pointer is on its button.
+    /// An icon that is told whether the pointer is on its button, in place of [`icon`](Self::icon).
     pub fn animated_icon<E: IntoElement>(
         mut self,
         draw: impl FnOnce(bool, &mut Window, &mut App) -> E + 'static,
@@ -68,7 +73,8 @@ impl ExpandableActionBarItem {
         self
     }
 
-    /// A small count, in the button's corner while the bar is collapsed.
+    /// A small count, in the button's corner while the bar is collapsed and after the label while
+    /// it is expanded.
     pub fn badge(mut self, badge: impl Into<SharedString>) -> Self {
         self.badge = Some(badge.into());
         self
@@ -81,6 +87,7 @@ impl ExpandableActionBarItem {
         self
     }
 
+    /// Fades it, and takes no presses and no focus from Tab.
     pub fn disabled(mut self, disabled: bool) -> Self {
         self.disabled = disabled;
         self
@@ -103,7 +110,10 @@ impl ExpandableActionBarItem {
 /// What [`ExpandableActionBar::render_item`] is told about an item.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ExpandableActionBarItemState {
+    /// Whether the bar is expanded or on its way there.
     pub expanded: bool,
+    /// Whether the item is marked as active, by itself or by the bar. The pointer has no part in
+    /// it.
     pub active: bool,
 }
 
@@ -137,6 +147,7 @@ pub struct ExpandableActionBar {
 }
 
 impl ExpandableActionBar {
+    /// `id` is unique among its siblings: whether the bar is expanded is kept under it.
     pub fn new(id: impl Into<ElementId>) -> Self {
         Self {
             id: id.into(),
@@ -155,17 +166,19 @@ impl ExpandableActionBar {
         }
     }
 
+    /// Adds a button to the right end.
     pub fn item(mut self, item: ExpandableActionBarItem) -> Self {
         self.items.push(item);
         self
     }
 
+    /// Adds buttons to the right end, after those there are.
     pub fn items(mut self, items: impl IntoIterator<Item = ExpandableActionBarItem>) -> Self {
         self.items.extend(items);
         self
     }
 
-    /// Controls whether the labels show. Without it the bar keeps track itself.
+    /// Makes it controlled: the labels show exactly while this is `true`.
     pub fn expanded(mut self, expanded: bool) -> Self {
         self.expanded = Some(expanded);
         self
@@ -202,6 +215,7 @@ impl ExpandableActionBar {
         self
     }
 
+    /// [`ExpandableActionBarSize::Md`] by default, with 32px buttons.
     pub fn size(mut self, size: ExpandableActionBarSize) -> Self {
         self.size = size;
         self
@@ -213,7 +227,8 @@ impl ExpandableActionBar {
         self
     }
 
-    /// Whether focus expands the bar. On by default.
+    /// Whether focus expands the bar, as it does by default. If not, running an action doesn't
+    /// collapse it either.
     pub fn expand_on_focus(mut self, expand: bool) -> Self {
         self.expand_on_focus = expand;
         self

@@ -33,13 +33,24 @@ pub enum CompositionChartView {
 /// The chart's texts, for translation. Names in braces are filled in.
 #[derive(Clone, Debug, PartialEq)]
 pub struct CompositionChartLabels {
-    /// Names the chart unless it has an [`aria_label`](CompositionChart::aria_label).
+    /// Names the chart unless it has an [`aria_label`](CompositionChart::aria_label). "Composition
+    /// over time" by default.
     pub label: SharedString,
+    /// Shown in place of the plot while there are no periods or no series, "No composition data" by
+    /// default.
     pub empty: SharedString,
+    /// Shown above the plot after the name of a period that is a gap, "No data" by default.
     pub no_data: SharedString,
+    /// Name of the plot for screen readers, which use it like a slider, "Inspect period" by
+    /// default.
     pub inspect: SharedString,
+    /// Name of a legend entry for screen readers, "Highlight {name}" by default.
     pub highlight: SharedString,
+    /// Read by screen readers after a legend entry's name while the inspected period is a gap,
+    /// "Missing value" by default.
     pub missing_value: SharedString,
+    /// The tooltip of a period that is a gap, "No complete data for this period." by default.
+    /// Screen readers read it as the plot's value.
     pub incomplete: SharedString,
 }
 
@@ -118,6 +129,7 @@ impl CompositionChart {
         }
     }
 
+    /// Whether the shares are stacked bars or bands, [`CompositionChartView::Bar`] by default.
     pub fn view(mut self, view: CompositionChartView) -> Self {
         self.view = view;
         self
@@ -159,6 +171,8 @@ impl CompositionChart {
         self
     }
 
+    /// Replaces every text of the chart, for translation. For its name alone,
+    /// [`aria_label`](Self::aria_label) is enough and wins over the one in here.
     pub fn labels(mut self, labels: CompositionChartLabels) -> Self {
         self.labels = labels;
         self

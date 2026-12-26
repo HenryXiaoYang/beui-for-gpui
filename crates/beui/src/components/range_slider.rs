@@ -49,6 +49,8 @@ pub struct RangeSlider {
 }
 
 impl RangeSlider {
+    /// `id` is unique among its siblings: the value is kept under it. It goes from 0 to 100 in
+    /// steps of 1.
     pub fn new(id: impl Into<ElementId>) -> Self {
         Self {
             id: id.into(),

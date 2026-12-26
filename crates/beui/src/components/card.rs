@@ -7,6 +7,7 @@ use gpui::{
 };
 use std::{cell::RefCell, panic::Location, rc::Rc};
 
+/// What sets a card apart from the page: a border or a tint.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum CardVariant {
     /// A thin border on the page's background.
@@ -19,8 +20,10 @@ pub enum CardVariant {
 /// Spacing of a card and all its parts.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum CardSize {
+    /// 24px of padding, and 24px between the parts.
     #[default]
     Default,
+    /// 16px of padding, and 16px between the parts.
     Compact,
 }
 
@@ -97,6 +100,8 @@ pub struct Card {
 }
 
 impl Card {
+    /// An empty, outlined card. Hover, press and focus are kept under `id`, so it must be unique
+    /// among its siblings.
     pub fn new(id: impl Into<ElementId>) -> Self {
         Self {
             id: id.into(),
@@ -109,11 +114,14 @@ impl Card {
         }
     }
 
+    /// Whether it has a border or a tint, [`CardVariant::Outlined`] by default.
     pub fn variant(mut self, variant: CardVariant) -> Self {
         self.variant = variant;
         self
     }
 
+    /// How much space there is in the card and between its parts, [`CardSize::Default`] by default.
+    /// The parts inside follow it by themselves.
     pub fn size(mut self, size: CardSize) -> Self {
         self.size = size;
         self
@@ -547,6 +555,8 @@ pub struct CardHeader {
 }
 
 impl CardHeader {
+    /// Starts empty; add a title, a description and an action. Its side padding is that of the
+    /// [`Card`] around it, 24px outside of one.
     #[expect(
         clippy::new_without_default,
         reason = "every component starts with `new`"
@@ -627,6 +637,8 @@ pub struct CardTitle {
 }
 
 impl CardTitle {
+    /// 16px text in medium weight that wraps. A screen reader reads it as plain text unless
+    /// [`heading`](Self::heading) is set.
     pub fn new(title: impl Into<SharedString>) -> Self {
         Self {
             title: title.into(),
@@ -708,6 +720,7 @@ pub struct CardDescription {
 }
 
 impl CardDescription {
+    /// 14px muted text that wraps. For parts in bold or in another color use [`rich`](Self::rich).
     pub fn new(description: impl Into<SharedString>) -> Self {
         let words = description.into();
         Self {
@@ -758,6 +771,8 @@ macro_rules! part {
         }
 
         impl $name {
+            /// Starts empty; add children. Its side padding is that of the [`Card`] around it, 24px
+            /// outside of one.
             #[expect(
                 clippy::new_without_default,
                 reason = "every component starts with `new`"

@@ -19,7 +19,7 @@ page! {
 }
 
 impl NotFoundTerminal {
-    /// What the terminal answers.
+    /// What the terminal answers. "cd: no such file or directory: /page" by default.
     pub fn error(mut self, error: impl Into<SharedString>) -> Self {
         self.error = error.into();
         self

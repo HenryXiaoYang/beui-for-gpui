@@ -1,4 +1,12 @@
 //! beUI's animated components for GPUI.
+//!
+//! Start an app with [`application`], call [`init`], and import the [`prelude`]. The
+//! [guide](https://github.com/HenryXiaoYang/beui-for-gpui/blob/HEAD/docs/GUIDE.md) says how the components
+//! are used in an app, and the
+//! [index](https://github.com/HenryXiaoYang/beui-for-gpui/blob/HEAD/docs/components/README.md) what each
+//! of them is for.
+
+#![warn(missing_docs)]
 
 mod aria;
 pub mod color;
@@ -45,8 +53,11 @@ use std::borrow::Cow;
 
 /// The font families beUI draws with.
 pub mod font {
+    /// Inter. Set it on your root view: components take the font around them.
     pub const SANS: &str = "beUI Sans";
+    /// JetBrains Mono, for code and numbers.
     pub const MONO: &str = "beUI Mono";
+    /// Plus Jakarta Sans, for headings.
     pub const DISPLAY: &str = "beUI Display";
 }
 
@@ -90,7 +101,8 @@ pub mod prelude {
     };
 }
 
-/// Compiles the examples in the README.
+/// Compiles the examples in the README and the guides.
 #[cfg(all(doctest, feature = "all"))]
 #[doc = include_str!("../../../README.md")]
+#[doc = include_str!("../../../docs/GUIDE.md")]
 struct Readme;

@@ -41,14 +41,20 @@ impl ProjectFolderPreview {
 /// What a [`ProjectFolder`] says, for translation.
 #[derive(Clone, Debug, PartialEq)]
 pub struct ProjectFolderLabels {
-    /// The text beside the count, unless the folder has a description of its own.
+    /// The text beside the count, "Updated recently" by default, unless the folder has a
+    /// description of its own.
     pub description: SharedString,
-    /// `{count}` stands for the number of files.
+    /// How many files there are when that is one, "{count} file" by default. `{count}` is the
+    /// number.
     pub count_one: SharedString,
+    /// "{count} files" by default, for none or more than one. An
+    /// [`item_label`](ProjectFolder::item_label) takes the place of both.
     pub count_other: SharedString,
-    /// Names the area around the overlay.
+    /// Name of the area around the overlay, which closes it, for screen readers. "Close file
+    /// overlay" by default.
     pub close_overlay: SharedString,
-    /// Names the overlay's close button. `{title}` stands for the folder's name.
+    /// Name of the overlay's close button for screen readers, "Close {title}" by default. `{title}`
+    /// is the folder's name.
     pub close: SharedString,
 }
 
@@ -136,12 +142,13 @@ impl ProjectFolder {
         self
     }
 
-    /// One of the [`previews`](Self::previews).
+    /// Adds one card after the ones that are there. Only the first five show.
     pub fn preview(self, preview: ProjectFolderPreview) -> Self {
         self.previews([preview])
     }
 
-    /// The cards. Only the first five show.
+    /// Adds cards after the ones that are there. Only the first five show, and without any a click
+    /// lays nothing out.
     pub fn previews(mut self, previews: impl IntoIterator<Item = ProjectFolderPreview>) -> Self {
         self.previews.extend(previews);
         self
@@ -220,6 +227,7 @@ impl ProjectFolder {
         self
     }
 
+    /// The folder's texts in another language. English by default.
     pub fn labels(mut self, labels: ProjectFolderLabels) -> Self {
         self.labels = labels;
         self

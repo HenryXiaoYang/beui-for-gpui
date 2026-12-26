@@ -4,37 +4,66 @@ use gpui::{App, Global, Hsla, WindowAppearance, rgb};
 /// beUI's color tokens. Named as in its CSS.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Theme {
+    /// Whether this is a dark theme. Components that draw differently in the dark go by it, so set
+    /// it together with the colors.
     pub dark: bool,
+    /// The page. Give it to your root view: components don't paint it.
     pub background: Hsla,
+    /// Text on [`background`](Self::background).
     pub foreground: Hsla,
+    /// Surfaces on the page, such as cards.
     pub card: Hsla,
+    /// Text on [`card`](Self::card).
     pub card_foreground: Hsla,
+    /// Panels above the page.
     pub popover: Hsla,
+    /// Text on [`popover`](Self::popover).
     pub popover_foreground: Hsla,
     /// Near-black emphasis; white in dark mode.
     pub primary: Hsla,
+    /// Text on [`primary`](Self::primary). Change the two together.
     pub primary_foreground: Hsla,
+    /// A quieter fill than `primary`.
     pub secondary: Hsla,
+    /// Text on [`secondary`](Self::secondary).
     pub secondary_foreground: Hsla,
+    /// Quiet fills: tracks, hovered rows, placeholders.
     pub muted: Hsla,
+    /// Text that matters less, on any of the surfaces.
     pub muted_foreground: Hsla,
+    /// A color that stands out, such as that of selected text.
     pub accent: Hsla,
+    /// Text on [`accent`](Self::accent).
     pub accent_foreground: Hsla,
+    /// Errors and dangerous actions.
     pub destructive: Hsla,
+    /// What went well.
     pub success: Hsla,
+    /// What needs attention.
     pub warning: Hsla,
+    /// One of beUI's tokens. No component of this library draws with it.
     pub neon: Hsla,
+    /// Lines around and between things.
     pub border: Hsla,
+    /// Lines that have to be seen, such as those of a checkbox.
     pub border_strong: Hsla,
+    /// One of beUI's tokens. No component of this library draws with it: fields use `border`.
     pub input: Hsla,
+    /// The ring around what has the focus.
     pub ring: Hsla,
+    /// Translucent surfaces. As with the other `glass_*` tokens, no component of this library draws
+    /// with it.
     pub glass_bg: Hsla,
+    /// Lines around translucent surfaces.
     pub glass_border: Hsla,
+    /// Translucent surfaces that cover more.
     pub glass_strong_bg: Hsla,
+    /// Translucent surfaces that cover less.
     pub glass_thin_bg: Hsla,
 }
 
 impl Theme {
+    /// beUI's light theme.
     pub fn light() -> Self {
         let foreground: Hsla = oklch(0.15, 0., 0.).into();
         let card: Hsla = oklch(0.97, 0., 0.).into();
@@ -72,6 +101,7 @@ impl Theme {
         }
     }
 
+    /// beUI's dark theme.
     pub fn dark() -> Self {
         let foreground: Hsla = oklch(0.96, 0., 0.).into();
         let card: Hsla = rgb(0x1c1c1c).into();
@@ -105,6 +135,8 @@ impl Theme {
         }
     }
 
+    /// [`dark`](Self::dark) or [`light`](Self::light), as the system or a window has it:
+    /// `Theme::for_appearance(cx.window_appearance())`.
     pub fn for_appearance(appearance: WindowAppearance) -> Self {
         match appearance {
             WindowAppearance::Dark | WindowAppearance::VibrantDark => Self::dark(),
@@ -121,7 +153,10 @@ impl Theme {
 
 impl Global for Theme {}
 
+/// Brings `cx.theme()`.
 pub trait ActiveTheme {
+    /// The theme that was set last. Panics before [`init`](crate::init). Read it on every render
+    /// rather than keeping it.
     fn theme(&self) -> &Theme;
 }
 

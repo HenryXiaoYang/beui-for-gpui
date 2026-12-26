@@ -10,16 +10,21 @@ pub enum ToastStatus {
     /// No icon.
     #[default]
     Neutral,
+    /// An i in the primary color.
     Info,
     /// Spins, and never times out.
     Loading,
+    /// A check mark in the success color.
     Success,
+    /// A triangle in the warning color.
     Warning,
+    /// An exclamation mark in the destructive color.
     Error,
 }
 
 /// The edge or corner of the window a stack of toasts is anchored to.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+#[allow(missing_docs)]
 pub enum ToastPosition {
     TopLeft,
     TopCenter,
@@ -80,11 +85,15 @@ pub(super) type Render = Rc<dyn Fn(&mut Window, &mut App) -> AnyElement>;
 /// each time the toast is drawn.
 #[derive(Clone)]
 pub enum ToastContent {
+    /// A string. In a title it is cut to one line, and in a description to two.
     Text(SharedString),
+    /// Drawn by this function each time. Make one with [`ToastContent::element`].
     Element(Render),
 }
 
 impl ToastContent {
+    /// An element of your own, made again each time the toast is drawn. Screen readers don't
+    /// announce what is in it.
     pub fn element<E: IntoElement>(render: impl Fn(&mut Window, &mut App) -> E + 'static) -> Self {
         Self::Element(Rc::new(move |window, cx| {
             render(window, cx).into_any_element()
@@ -196,18 +205,23 @@ impl Toast {
         Self::with_status(ToastStatus::Neutral, title)
     }
 
+    /// A toast with a check mark in the success color.
     pub fn success(title: impl Into<ToastContent>) -> Self {
         Self::with_status(ToastStatus::Success, title)
     }
 
+    /// A toast with an i in the primary color.
     pub fn info(title: impl Into<ToastContent>) -> Self {
         Self::with_status(ToastStatus::Info, title)
     }
 
+    /// A toast with a triangle in the warning color.
     pub fn warning(title: impl Into<ToastContent>) -> Self {
         Self::with_status(ToastStatus::Warning, title)
     }
 
+    /// A toast with an exclamation mark in the destructive color. It closes in time like any other:
+    /// set a [`duration`](Self::duration) for one that stays.
     pub fn error(title: impl Into<ToastContent>) -> Self {
         Self::with_status(ToastStatus::Error, title)
     }
@@ -254,11 +268,14 @@ impl Toast {
         self
     }
 
+    /// Its icon and color, [`ToastStatus::Neutral`] by default. One that is loading never times
+    /// out.
     pub fn status(mut self, status: ToastStatus) -> Self {
         self.status = Some(status);
         self
     }
 
+    /// The first line, cut to the width there is. A string is also what screen readers announce.
     pub fn title(mut self, title: impl Into<ToastContent>) -> Self {
         self.title = Some(title.into());
         self
@@ -276,7 +293,8 @@ impl Toast {
         self
     }
 
-    /// Goes before the title, in place of the status icon.
+    /// Goes before the title, in place of the status icon. It is ignored if the stack or
+    /// [`Toaster`](super::Toaster) has an `icon` of its own for the status.
     pub fn icon(mut self, icon: impl Into<ToastContent>) -> Self {
         self.icon = Some(icon.into());
         self
@@ -426,6 +444,8 @@ impl Toast {
         });
     }
 
+    /// Closes every toast from [`show`](Self::show), in all windows, without calling their
+    /// `on_dismiss`.
     pub fn dismiss_all(cx: &mut App) {
         store(cx).update(cx, |list, cx| {
             cx.notify();
@@ -443,6 +463,7 @@ impl Toast {
         self.id.as_ref()
     }
 
+    /// Its status, [`ToastStatus::Neutral`] if none was set.
     pub fn get_status(&self) -> ToastStatus {
         self.status.unwrap_or_default()
     }
@@ -522,6 +543,7 @@ pub struct ToastList {
 }
 
 impl ToastList {
+    /// An empty list without a limit.
     pub fn new() -> Self {
         Self::default()
     }
@@ -538,7 +560,7 @@ impl ToastList {
         self
     }
 
-    /// Oldest first.
+    /// The toasts there are now, oldest first.
     pub fn toasts(&self) -> &[Toast] {
         &self.toasts
     }
@@ -564,10 +586,12 @@ impl ToastList {
         id
     }
 
+    /// Removes the toast with this id, if it is there. The toast's own `on_dismiss` isn't called.
     pub fn dismiss(&mut self, id: &ToastId) {
         self.toasts.retain(|toast| toast.id.as_ref() != Some(id));
     }
 
+    /// Removes all toasts. Their own `on_dismiss` isn't called.
     pub fn clear(&mut self) {
         self.toasts.clear();
     }

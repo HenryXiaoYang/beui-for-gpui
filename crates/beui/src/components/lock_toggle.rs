@@ -32,9 +32,11 @@ pub struct LockToggle {
 /// The words of a [`LockToggle`].
 #[derive(Clone, Debug, PartialEq)]
 pub struct LockToggleLabels {
-    /// Names the button for assistive technology, in either state.
+    /// Names the button for assistive technology, locked or not. "Lock" by default.
     pub lock: SharedString,
+    /// Stands beside the padlock while it is locked. "Locked" by default.
     pub locked: SharedString,
+    /// Stands beside the padlock while it is open. "Unlocked" by default.
     pub unlocked: SharedString,
 }
 
@@ -49,6 +51,8 @@ impl Default for LockToggleLabels {
 }
 
 impl LockToggle {
+    /// A locked padlock with a word beside it. `id` is unique among its siblings, and its own state
+    /// is kept under it.
     pub fn new(id: impl Into<ElementId>) -> Self {
         Self {
             pill: Pill::new(id),
@@ -81,7 +85,7 @@ impl LockToggle {
         self
     }
 
-    /// Leaves out Locked and Unlocked.
+    /// Leaves out the word beside the padlock, "Locked" or "Unlocked".
     pub fn icon_only(mut self, icon_only: bool) -> Self {
         self.icon_only = icon_only;
         self

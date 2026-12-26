@@ -26,11 +26,13 @@ use gpui::{Role, accesskit::Live};
 use std::{cell::Cell, rc::Rc, time::Duration};
 use stream::Stream;
 
+/// Whether the agent is still working.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum AgentActivityStatus {
     /// The activity is always open, and follows its newest rows.
     #[default]
     Working,
+    /// The activity folds into a row that sums it up, and a press on that opens it again.
     Complete,
 }
 
@@ -72,6 +74,8 @@ pub struct AgentActivity {
 }
 
 impl AgentActivity {
+    /// Starts empty and [`Working`](AgentActivityStatus::Working). `id` must be unique among its
+    /// siblings.
     pub fn new(id: impl Into<ElementId>) -> Self {
         Self {
             id: id.into(),
@@ -91,11 +95,13 @@ impl AgentActivity {
         }
     }
 
+    /// Adds a row at the end: a step, text, a search, a tool call or a line of a trace.
     pub fn item(mut self, item: impl Into<AgentActivityItem>) -> Self {
         self.items.push(item.into());
         self
     }
 
+    /// Adds rows at the end. To mix kinds, turn each into an [`AgentActivityItem`] first.
     pub fn items<T: Into<AgentActivityItem>>(mut self, items: impl IntoIterator<Item = T>) -> Self {
         self.items.extend(items.into_iter().map(Into::into));
         self
@@ -107,6 +113,7 @@ impl AgentActivity {
         self
     }
 
+    /// Whether the work goes on, [`AgentActivityStatus::Working`] by default.
     pub fn status(mut self, status: AgentActivityStatus) -> Self {
         self.status = status;
         self
@@ -186,6 +193,7 @@ impl AgentActivity {
         self
     }
 
+    /// Replaces the words of the headers and rows, which are in English.
     pub fn labels(mut self, labels: AgentActivityLabels) -> Self {
         self.labels = labels;
         self

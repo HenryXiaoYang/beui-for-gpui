@@ -4,7 +4,9 @@ use crate::prelude::*;
 /// The direction a [`Parallax`] drifts in while the page scrolls up or down.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum ParallaxAxis {
+    /// Sideways: while the page scrolls down, to the left with a positive speed.
     X,
+    /// Up and down, along with the scroll or against it.
     #[default]
     Y,
 }
@@ -32,6 +34,7 @@ pub struct Parallax {
 }
 
 impl Parallax {
+    /// `id` is unique among its siblings. It drifts up and down by 30px each way.
     pub fn new(id: impl Into<ElementId>) -> Self {
         Self {
             id: id.into(),
@@ -51,6 +54,8 @@ impl Parallax {
         self
     }
 
+    /// The direction it drifts in, [`ParallaxAxis::Y`] by default. Either way it follows vertical
+    /// scrolling.
     pub fn axis(mut self, axis: ParallaxAxis) -> Self {
         self.axis = axis;
         self

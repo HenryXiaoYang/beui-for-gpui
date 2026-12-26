@@ -19,6 +19,23 @@ use std::rc::Rc;
 ///     .on_change(|email, _, _| println!("{email}"));
 /// ```
 ///
+/// With [`error`](Self::error) it shakes and says what is wrong, and with
+/// [`success`](Self::success) it draws a check. Give both what you know on every render, and reserve the
+/// line for the message, or the form below moves when there is one:
+///
+/// ```
+/// # use beui::{input::Input, prelude::*};
+/// fn email(text: SharedString, checked: bool) -> Input {
+///     let valid = text.contains('@');
+///     Input::new("email")
+///         .label("Email")
+///         .value(text)
+///         .reserve_error_line(true)
+///         .error((checked && !valid).then_some("Enter an email address"))
+///         .success(checked && valid)
+/// }
+/// ```
+///
 /// It keeps its text itself. To read or change that at any time, to focus the input from code, or
 /// to limit what it takes, keep a [`Field`] and hand it over with [`field`](Self::field):
 ///

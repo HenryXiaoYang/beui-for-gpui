@@ -5,10 +5,13 @@ use gpui::SharedString;
 /// What is in the fields of a [`SignUpForm`](super::SignUpForm).
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct SignUpValues {
+    /// The person's name. By default it must not be blank.
     pub name: SharedString,
+    /// The email address. By default it needs the shape `a@b.c`.
     pub email: SharedString,
+    /// The password as it was typed. By default it needs 8 characters.
     pub password: SharedString,
-    /// Has to be the same as `password`.
+    /// The password typed a second time. By default it has to be the same as `password`.
     pub confirm_password: SharedString,
     /// Whether the terms are accepted.
     pub terms: bool,
@@ -17,39 +20,55 @@ pub struct SignUpValues {
 /// What is wrong with each field of a [`SignUpForm`](super::SignUpForm), if anything.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct SignUpErrors {
+    /// Shown under the name once the user has left that field or tried to submit. `None` if it is
+    /// right.
     pub name: Option<SharedString>,
+    /// Shown under the email address once the user has left that field or tried to submit. `None`
+    /// if it is right.
     pub email: Option<SharedString>,
+    /// Shown under the password once the user has left that field or tried to submit. `None` if it
+    /// is right.
     pub password: Option<SharedString>,
+    /// Shown under the second password once the user has left that field or tried to submit. `None`
+    /// if it is right.
     pub confirm_password: Option<SharedString>,
+    /// Shown under the checkbox once the user has pressed it or tried to submit. `None` if it is
+    /// right.
     pub terms: Option<SharedString>,
 }
 
 impl SignUpErrors {
+    /// Says what is wrong with the name, which stops the form from being submitted.
     pub fn name(mut self, name: impl Into<SharedString>) -> Self {
         self.name = Some(name.into());
         self
     }
 
+    /// Says what is wrong with the email address, which stops the form from being submitted.
     pub fn email(mut self, email: impl Into<SharedString>) -> Self {
         self.email = Some(email.into());
         self
     }
 
+    /// Says what is wrong with the password, which stops the form from being submitted.
     pub fn password(mut self, password: impl Into<SharedString>) -> Self {
         self.password = Some(password.into());
         self
     }
 
+    /// Says what is wrong with the second password, which stops the form from being submitted.
     pub fn confirm_password(mut self, confirm_password: impl Into<SharedString>) -> Self {
         self.confirm_password = Some(confirm_password.into());
         self
     }
 
+    /// Says what is wrong with the terms, which stops the form from being submitted.
     pub fn terms(mut self, terms: impl Into<SharedString>) -> Self {
         self.terms = Some(terms.into());
         self
     }
 
+    /// Whether no field is wrong, so that the form can be submitted.
     pub fn is_empty(&self) -> bool {
         *self == Self::default()
     }

@@ -7,11 +7,15 @@ use std::ops::{Index, IndexMut};
 /// stands for midnight.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct TimeRange {
+    /// When it begins.
     pub start: Time,
+    /// When it ends, on the same day.
     pub end: Time,
 }
 
 impl TimeRange {
+    /// Doesn't check the times. [`DayAvailability::hours`] skips a range that doesn't end after it
+    /// starts.
     pub const fn new(start: Time, end: Time) -> Self {
         Self { start, end }
     }
@@ -25,7 +29,9 @@ impl TimeRange {
 /// [`hours`](Self::hours) to find out when someone is available.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct DayAvailability {
+    /// Whether the day is switched on. While it is off, its ranges are kept but don't count.
     pub enabled: bool,
+    /// The times as they were entered, in any order, also while the day is off.
     pub ranges: Vec<TimeRange>,
 }
 

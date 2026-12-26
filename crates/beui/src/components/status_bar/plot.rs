@@ -28,6 +28,8 @@ pub struct StatusBarPlot {
 }
 
 impl StatusBarPlot {
+    /// Draws bars 32px high, with the first and the last period named below. Panics when it is
+    /// drawn outside a [`StatusBar`](super::StatusBar).
     #[expect(
         clippy::new_without_default,
         reason = "every component starts with `new`"

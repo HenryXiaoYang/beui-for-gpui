@@ -24,21 +24,33 @@ type OnChange = Rc<dyn Fn(&WeekAvailability, &mut Window, &mut App)>;
 /// What an [`AvailabilityScheduler`] says. `{day}` is the name of a weekday.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct AvailabilitySchedulerLabels {
-    /// From Monday on.
+    /// Names of the days from Monday on, in the rows and wherever `{day}` stands.
     pub weekdays: [SharedString; 7],
+    /// Name of the switch of a day for screen readers, "Toggle {day} availability" by default.
     pub toggle_day: SharedString,
+    /// Shown in place of the times of a day that is off, "Unavailable" by default.
     pub unavailable: SharedString,
+    /// Tooltip of the plus button of a day, "Add time" by default.
     pub add_time: SharedString,
+    /// Name of the plus button for screen readers, "Add time range to {day}" by default.
     pub add_range: SharedString,
+    /// Tooltip of the cross beside a range, "Remove" by default.
     pub remove: SharedString,
+    /// Name of the cross beside a range for screen readers, "Remove time range" by default.
     pub remove_range: SharedString,
+    /// Tooltip of the copy button of a day, "Copy times" by default.
     pub copy_times: SharedString,
+    /// Name of the copy button for screen readers, "Copy {day} hours to other days" by default.
     pub copy_day: SharedString,
+    /// Heading of the list of days to copy to, "Copy times to" by default.
     pub copy_to: SharedString,
+    /// Text of the button that copies to all other days at once, "Every day" by default.
     pub every_day: SharedString,
+    /// Text of the button that copies to the days that are ticked, "Apply" by default.
     pub apply: SharedString,
-    /// These name the two times of a range for assistive technology.
+    /// Name of the first time of a range for screen readers, "Start" by default.
     pub start: SharedString,
+    /// Name of the second time of a range for screen readers, "End" by default.
     pub end: SharedString,
 }
 
@@ -108,6 +120,7 @@ pub struct AvailabilityScheduler {
 }
 
 impl AvailabilityScheduler {
+    /// Starts with Monday to Friday from 9 to 5. `id` must be unique among its siblings.
     pub fn new(id: impl Into<ElementId>) -> Self {
         Self {
             id: id.into(),
@@ -155,6 +168,7 @@ impl AvailabilityScheduler {
         self
     }
 
+    /// Replaces the names of the days and the other texts, which are in English.
     pub fn labels(mut self, labels: AvailabilitySchedulerLabels) -> Self {
         self.labels = labels;
         self

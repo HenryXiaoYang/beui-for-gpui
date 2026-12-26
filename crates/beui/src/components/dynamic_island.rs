@@ -31,6 +31,8 @@ pub struct DynamicIsland {
 }
 
 impl DynamicIsland {
+    /// `id` is unique among its siblings: its size and the view that leaves are kept under it. Give
+    /// it a [`compact`](Self::compact) part, or it shrinks to nothing while no view is open.
     pub fn new(id: impl Into<ElementId>) -> Self {
         Self {
             id: id.into(),
@@ -41,7 +43,8 @@ impl DynamicIsland {
         }
     }
 
-    /// The id of the view to show, or `None` for the compact pill.
+    /// The id of the view to show, or `None` for the compact pill. With an id that no view has, the
+    /// island shrinks to nothing.
     pub fn view(mut self, view: Option<impl Into<SharedString>>) -> Self {
         self.view = view.map(Into::into);
         self
@@ -69,6 +72,7 @@ impl DynamicIsland {
         self
     }
 
+    /// Adds views. All of them are given in every frame, so that one can still leave.
     pub fn children(mut self, views: impl IntoIterator<Item = DynamicIslandView>) -> Self {
         self.views.extend(views);
         self

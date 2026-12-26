@@ -43,6 +43,8 @@ pub enum BurstOrigin {
 }
 
 impl ClickBurst {
+    /// Draws nothing by itself; add the button or anything else that is clicked as a child. Its
+    /// bursts are kept under `id`, so it must be unique among its siblings.
     pub fn new(id: impl Into<ElementId>) -> Self {
         Self {
             id: id.into(),
@@ -63,6 +65,7 @@ impl ClickBurst {
         self
     }
 
+    /// Where bursts start, [`BurstOrigin::Pointer`] by default.
     pub fn origin(mut self, origin: BurstOrigin) -> Self {
         self.origin = origin;
         self

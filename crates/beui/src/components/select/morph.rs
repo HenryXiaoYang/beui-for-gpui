@@ -48,6 +48,8 @@ pub struct MorphSelect {
 }
 
 impl MorphSelect {
+    /// `id` is unique among its siblings: the chosen value is kept under it. Nothing is chosen at
+    /// first.
     pub fn new(id: impl Into<ElementId>) -> Self {
         Self {
             common: Common::new(id.into()),

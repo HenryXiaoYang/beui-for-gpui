@@ -10,9 +10,12 @@ pub const SPLIT_FLAP_CHARACTERS: &str = " ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789:.
 /// Where the text of a [`SplitFlap`] sits when it is shorter than the board.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum SplitFlapAlign {
+    /// The empty tiles are on the right.
     #[default]
     Left,
+    /// Empty tiles are on both sides. If their number is odd, the right has one more.
     Center,
+    /// The empty tiles are on the left.
     Right,
 }
 
@@ -74,6 +77,7 @@ impl SplitFlap {
         self
     }
 
+    /// Where a text that is shorter than the [`length`](Self::length) sits, on the left by default.
     pub fn align(mut self, align: SplitFlapAlign) -> Self {
         self.align = align;
         self

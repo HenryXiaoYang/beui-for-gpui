@@ -111,14 +111,17 @@ impl Styled for ListItem {
 pub struct ListGroup(Vec<Part>);
 
 impl ListGroup {
+    /// An empty group.
     pub fn new() -> Self {
         Self::default()
     }
 
+    /// Adds an option, a label or a separator.
     pub fn entry(self, entry: impl Into<ListEntry>) -> Self {
         self.entries([entry])
     }
 
+    /// Adds many entries after those that are there.
     pub fn entries(mut self, entries: impl IntoIterator<Item = impl Into<ListEntry>>) -> Self {
         self.0
             .extend(entries.into_iter().map(|entry| entry.into().0));
@@ -133,6 +136,7 @@ pub struct ListLabel {
 }
 
 impl ListLabel {
+    /// The words of the heading.
     pub fn new(text: impl Into<SharedString>) -> Self {
         Self {
             text: text.into(),
@@ -152,6 +156,7 @@ impl Styled for ListLabel {
 pub struct ListSeparator(pub(crate) Box<StyleRefinement>);
 
 impl ListSeparator {
+    /// A line in the color of borders.
     pub fn new() -> Self {
         Self::default()
     }

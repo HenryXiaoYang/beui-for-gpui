@@ -37,6 +37,7 @@ impl BounceSidebarItem {
         self
     }
 
+    /// Fades it, and takes no presses and no focus from Tab.
     pub fn disabled(mut self, disabled: bool) -> Self {
         self.disabled = disabled;
         self
@@ -68,6 +69,7 @@ pub struct BounceSidebar {
 }
 
 impl BounceSidebar {
+    /// Starts empty, and then with the first item active. `id` must be unique among its siblings.
     pub fn new(id: impl Into<ElementId>) -> Self {
         Self {
             id: id.into(),
@@ -80,11 +82,13 @@ impl BounceSidebar {
         }
     }
 
+    /// Adds a destination below the others. Its id must be unique in the sidebar.
     pub fn item(mut self, item: BounceSidebarItem) -> Self {
         self.items.push(item);
         self
     }
 
+    /// Adds destinations below the others, from top to bottom.
     pub fn items(mut self, items: impl IntoIterator<Item = BounceSidebarItem>) -> Self {
         self.items.extend(items);
         self
@@ -103,7 +107,7 @@ impl BounceSidebar {
         self
     }
 
-    /// "Sidebar navigation" by default.
+    /// Names the list for screen readers, "Sidebar navigation" by default.
     pub fn aria_label(mut self, label: impl Into<SharedString>) -> Self {
         self.aria_label = label.into();
         self

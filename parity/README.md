@@ -14,7 +14,8 @@ on a clock that moves in steps of 16 ms, and are photographed at the same moment
 | `parity/audit.sh <component,..>` or `all` | Plays stories with a screen reader connected |
 | `node parity/sounds.mjs` | Compares every sound sample by sample |
 | `node parity/film.mjs [component]..` | Films the clips for the documentation |
-| `node parity/pages.mjs` | Writes the clips and examples into `README.md` and `docs/components` |
+| `node parity/pages.mjs` | Writes `docs/components` and the clips in `README.md` |
+| `node parity/check-docs.mjs` | Finds broken links, and public methods that are on no page |
 | `parity/publish.sh` | Puts the clips on the branch `media` |
 
 | Folder | What is in it |

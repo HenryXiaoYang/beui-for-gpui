@@ -8,6 +8,7 @@ use crate::{
 };
 use gpui::Role;
 
+/// The state of some work, for a [`StatusIcon`].
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Status {
     /// A faint ring.
@@ -15,8 +16,11 @@ pub enum Status {
     Idle,
     /// A turning arc.
     Syncing,
+    /// A check on green.
     Success,
+    /// An exclamation mark on amber.
     Warning,
+    /// A cross on red.
     Error,
 }
 
@@ -72,6 +76,8 @@ pub struct StatusIcon {
 }
 
 impl StatusIcon {
+    /// `id` is unique among its siblings, and stays the same when the status changes: that is what
+    /// the icon morphs by. It shows at once in its first status.
     pub fn new(id: impl Into<ElementId>, status: Status) -> Self {
         Self {
             id: id.into(),

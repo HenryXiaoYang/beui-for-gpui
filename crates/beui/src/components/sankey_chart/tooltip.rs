@@ -7,10 +7,15 @@ use std::time::Duration;
 /// What of a sankey chart is lit up.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum SankeyActive<'a> {
+    /// A node, and with it all flows that enter or leave it.
     Node(&'a SankeyPlacedNode),
+    /// A flow, with the nodes at its ends.
     Link {
+        /// The flow, with its value and share.
         link: &'a SankeyPlacedLink,
+        /// The node it leaves.
         source: &'a SankeyPlacedNode,
+        /// The node it enters.
         target: &'a SankeyPlacedNode,
     },
 }
@@ -30,6 +35,8 @@ pub struct SankeyChartTooltip {
 }
 
 impl SankeyChartTooltip {
+    /// Shows the node or flow that is lit up. Panics when it is drawn outside a
+    /// [`SankeyChart`](super::SankeyChart).
     #[expect(
         clippy::new_without_default,
         reason = "every component starts with `new`"

@@ -34,6 +34,9 @@ enum Part {
 }
 
 impl CitedText {
+    /// An empty paragraph; add its parts in reading order. `id` lets a screen reader read the text,
+    /// and must be unique among its siblings. It doesn't cover the markers, whose own ids must
+    /// differ from those in the paragraphs beside it.
     pub fn new(id: impl Into<ElementId>) -> Self {
         Self {
             id: id.into(),
@@ -48,6 +51,7 @@ impl CitedText {
         self
     }
 
+    /// Adds a marker after the parts so far. A full stop right after it stays on the marker's line.
     pub fn citation(mut self, citation: Citation) -> Self {
         self.parts.push(Part::Marker(Box::new(citation)));
         self

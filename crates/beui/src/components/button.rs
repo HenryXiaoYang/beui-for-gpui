@@ -136,13 +136,13 @@ impl Button {
         self
     }
 
-    /// [`ButtonVariant::Primary`] by default.
+    /// How much it stands out, [`ButtonVariant::Primary`] by default.
     pub fn variant(mut self, variant: ButtonVariant) -> Self {
         self.variant = variant;
         self
     }
 
-    /// [`ButtonSize::Md`] by default.
+    /// Height, padding and text size, [`ButtonSize::Md`] by default.
     pub fn size(mut self, size: ButtonSize) -> Self {
         self.size = size;
         self

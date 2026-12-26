@@ -103,6 +103,7 @@ pub struct Bookshelf {
 }
 
 impl Bookshelf {
+    /// Starts empty. `id` must be unique among its siblings.
     pub fn new(id: impl Into<ElementId>) -> Self {
         Self {
             id: id.into(),
@@ -125,11 +126,13 @@ impl Bookshelf {
         }
     }
 
+    /// Adds a book at the right end of the shelf.
     pub fn book(mut self, book: BookshelfBook) -> Self {
         self.books.push(book);
         self
     }
 
+    /// Adds books at the right end of the shelf, from left to right.
     pub fn books(mut self, books: impl IntoIterator<Item = BookshelfBook>) -> Self {
         self.books.extend(books);
         self

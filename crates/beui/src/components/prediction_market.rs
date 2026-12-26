@@ -35,8 +35,10 @@ const PLACING: Duration = Duration::from_millis(650);
 /// Whether an order buys or sells shares.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum PredictionMarketMode {
+    /// Buys shares for a number of dollars, up to the balance.
     #[default]
     Buy,
+    /// Sells a number of shares, up to those that are held.
     Sell,
 }
 
@@ -71,6 +73,7 @@ impl PredictionMarketOutcome {
 /// What is filled in on the ticket.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct PredictionMarketOrder {
+    /// Whether to buy or to sell, which decides what `amount` counts.
     pub mode: PredictionMarketMode,
     /// The id of an outcome. One that doesn't exist, such as the empty one, stands for the first.
     pub outcome: SharedString,
@@ -88,6 +91,7 @@ impl PredictionMarketOrder {
         }
     }
 
+    /// Whether to buy, as it does by default, or to sell, when the amount counts shares.
     pub fn mode(mut self, mode: PredictionMarketMode) -> Self {
         self.mode = mode;
         self
@@ -97,24 +101,46 @@ impl PredictionMarketOrder {
 /// The ticket's texts, for translation. The parts in braces are filled in.
 #[derive(Clone, Debug, PartialEq)]
 pub struct PredictionMarketLabels {
+    /// On the tab for buying. "Buy" by default.
     pub buy: SharedString,
+    /// On the tab for selling. "Sell" by default.
     pub sell: SharedString,
+    /// Stands beside the tabs unless there is an
+    /// [`order_type_label`](PredictionMarket::order_type_label). "Market" by default.
     pub order_type: SharedString,
+    /// Stands over the field when buying, and names it for assistive technology. "Amount" by
+    /// default.
     pub amount: SharedString,
+    /// Stands over the field when selling, and names it for assistive technology. "Shares" by
+    /// default.
     pub shares: SharedString,
+    /// On the button that fills in the whole balance or all shares held. "Max" by default.
     pub max: SharedString,
+    /// Beside the payout when buying. "To win" by default.
     pub to_win: SharedString,
+    /// Beside the payout when selling. "To receive" by default.
     pub to_receive: SharedString,
-    /// With `{price}`.
+    /// The price of a share, under the title of the payout. "Avg. Price {price}" by default.
     pub avg_price: SharedString,
+    /// On the main button when the order can be placed. "Trade" by default.
     pub trade: SharedString,
+    /// On the main button while the order is being placed. "Trading" by default.
     pub trading: SharedString,
+    /// On the main button once the order is placed, until it is changed. "Trade filled" by default.
     pub trade_filled: SharedString,
+    /// On the button for users who aren't [`authenticated`](PredictionMarket::authenticated).
+    /// "Connect" by default.
     pub connect: SharedString,
+    /// On the main button while there is no amount. "Enter an amount" by default.
     pub enter_amount: SharedString,
-    /// With `{amount}`.
+    /// On the main button when buying for less than [`min_trade`](PredictionMarket::min_trade),
+    /// which is `{amount}`. "Minimum {amount}" by default.
     pub minimum: SharedString,
+    /// On the main button when the amount is more than the balance. "Insufficient balance" by
+    /// default.
     pub insufficient_balance: SharedString,
+    /// On the main button when more shares would be sold than are held. "Not enough shares" by
+    /// default.
     pub not_enough_shares: SharedString,
 }
 
@@ -185,6 +211,8 @@ pub struct PredictionMarket {
 }
 
 impl PredictionMarket {
+    /// Starts with demo data: Up and Down, 500 dollars, and 24 and 16 shares. Set outcomes, balance
+    /// and positions for a real market. `id` is unique among its siblings.
     pub fn new(id: impl Into<ElementId>) -> Self {
         Self {
             id: id.into(),
@@ -206,12 +234,13 @@ impl PredictionMarket {
         }
     }
 
-    /// One of the [`outcomes`](Self::outcomes).
+    /// Adds one outcome after those that are there, as [`outcomes`](Self::outcomes) does.
     pub fn outcome(self, outcome: PredictionMarketOutcome) -> Self {
         self.outcomes([outcome])
     }
 
-    /// Up and Down by default. Without any the ticket is empty.
+    /// Adds what can happen, a button each. Up and Down with demo prices by default. With an empty
+    /// list the ticket is empty.
     pub fn outcomes(mut self, outcomes: impl IntoIterator<Item = PredictionMarketOutcome>) -> Self {
         self.outcomes.get_or_insert_default().extend(outcomes);
         self
@@ -274,13 +303,14 @@ impl PredictionMarket {
         self
     }
 
-    /// Dollars to buy with. 500 by default.
+    /// Dollars to buy with, which are the most an order may cost. 500 by default.
     pub fn balance(mut self, balance: f64) -> Self {
         self.balance = balance;
         self
     }
 
-    /// The shares held in each outcome, by its id, which are the most that can be sold.
+    /// The shares held in each outcome, by its id, which are the most that can be sold. An outcome
+    /// that isn't in it has none. By default 24 of `up` and 16 of `down`.
     pub fn positions<S: Into<SharedString>>(
         mut self,
         positions: impl IntoIterator<Item = (S, f64)>,
@@ -302,6 +332,7 @@ impl PredictionMarket {
         self
     }
 
+    /// Replaces the English texts, on screen and for assistive technology.
     pub fn labels(mut self, labels: PredictionMarketLabels) -> Self {
         self.labels = labels;
         self

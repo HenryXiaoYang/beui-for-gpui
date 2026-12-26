@@ -79,6 +79,7 @@ impl MenuEntry {
 /// The color of a row.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum MenuTone {
+    /// The menu's own text color.
     #[default]
     Default,
     /// Red, for dangerous actions.
@@ -156,6 +157,8 @@ row!(MenuItem);
 choice!(MenuItem);
 
 impl MenuItem {
+    /// `id` has to be unique in its menu. The row is empty until it has a [`label`](Self::label) or
+    /// children.
     pub fn new(id: impl Into<ElementId>) -> Self {
         Self(Row::new(id, RowKind::Item))
     }
@@ -166,6 +169,7 @@ impl MenuItem {
         self
     }
 
+    /// Red for what can't be undone: [`MenuTone::Destructive`].
     pub fn tone(mut self, tone: MenuTone) -> Self {
         self.0.tone = tone;
         self
@@ -184,6 +188,8 @@ row!(MenuCheckboxItem);
 choice!(MenuCheckboxItem);
 
 impl MenuCheckboxItem {
+    /// `id` has to be unique in its menu. The app keeps `checked` and changes it in
+    /// [`on_change`](Self::on_change).
     pub fn new(id: impl Into<ElementId>, checked: bool) -> Self {
         Self(Row::new(id, RowKind::Checkbox(checked)))
     }
@@ -228,11 +234,13 @@ impl MenuRadioGroup {
         }
     }
 
+    /// Adds a choice.
     pub fn item(mut self, item: MenuRadioItem) -> Self {
         self.items.push(item.0);
         self
     }
 
+    /// Adds many choices after those that are there.
     pub fn items(mut self, items: impl IntoIterator<Item = MenuRadioItem>) -> Self {
         self.items.extend(items.into_iter().map(|item| item.0));
         self
@@ -254,6 +262,8 @@ pub struct MenuSub(Row);
 row!(MenuSub);
 
 impl MenuSub {
+    /// `id` has to be unique in its menu. The row is empty until it has a [`label`](Self::label) or
+    /// children.
     pub fn new(id: impl Into<ElementId>) -> Self {
         Self(Row::new(
             id,
@@ -271,10 +281,12 @@ impl MenuSub {
         self
     }
 
+    /// Adds a row, a label, a separator or another submenu.
     pub fn entry(self, entry: impl Into<MenuEntry>) -> Self {
         self.entries([entry])
     }
 
+    /// Adds many entries after those that are there.
     pub fn entries(mut self, more: impl IntoIterator<Item = impl Into<MenuEntry>>) -> Self {
         if let RowKind::Sub { entries, .. } = &mut self.0.kind {
             entries.extend(more.into_iter().flat_map(|entry| entry.into().0));
@@ -307,6 +319,7 @@ pub struct MenuLabel {
 }
 
 impl MenuLabel {
+    /// The words of the heading.
     pub fn new(text: impl Into<SharedString>) -> Self {
         Self {
             text: text.into(),
@@ -333,6 +346,7 @@ impl Styled for MenuLabel {
 pub struct MenuSeparator(StyleRefinement);
 
 impl MenuSeparator {
+    /// A line in the color of borders.
     pub fn new() -> Self {
         Self::default()
     }

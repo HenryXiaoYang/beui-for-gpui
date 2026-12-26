@@ -53,6 +53,8 @@ pub struct ChatApp {
 }
 
 impl ChatApp {
+    /// An empty box with a border, whose children are the parts of an [`AnimatedSidebarProvider`].
+    /// Whether the sidebar is open is kept under `id`, so it must be unique among its siblings.
     pub fn new(id: impl Into<ElementId>) -> Self {
         Self {
             provider: AnimatedSidebarProvider::new(id)

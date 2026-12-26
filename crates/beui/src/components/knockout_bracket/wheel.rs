@@ -40,17 +40,24 @@ fn pixel(p: vec2<f32>, size: vec2<f32>) -> vec4<f32> {
 /// The wheel's texts, for translation. The parts in braces are filled in.
 #[derive(Clone, Debug, PartialEq)]
 pub struct KnockoutWheelLabels {
+    /// Name of the wheel for screen readers while there is no champion, "Tournament wheel" by
+    /// default.
     pub label: SharedString,
-    /// With `{team}`.
+    /// Name of the wheel for screen readers once the final has a winner, "Tournament wheel, won by
+    /// {team}" by default.
     pub label_with_champion: SharedString,
+    /// Shown in place of a team that isn't known, and as the tooltip of a match without a winner.
+    /// "TBD" by default.
     pub tbd: SharedString,
-    /// With `{home}` and `{away}`.
+    /// Writes the teams of a match, "{home} v {away}" by default.
     pub versus: SharedString,
-    /// With `{teams}`, `{home}` and `{away}`.
+    /// Writes a match with its score, "{teams} · {home}–{away}" by default. `{teams}` is what
+    /// `versus` makes.
     pub result: SharedString,
-    /// With `{teams}`, `{home}`, `{away}`, `{homePenalties}` and `{awayPenalties}`.
+    /// Writes a match with penalties, "{teams} · {home}–{away} ({homePenalties}–{awayPenalties}
+    /// pens)" by default.
     pub result_penalties: SharedString,
-    /// With `{round}` and `{match}`.
+    /// Tooltip of a match that has a winner, "{round} · {match}" by default.
     pub caption: SharedString,
 }
 
@@ -123,6 +130,8 @@ pub struct KnockoutWheel {
 }
 
 impl KnockoutWheel {
+    /// `id` is unique among its siblings: which mark has focus is kept under it. The wheel is empty
+    /// without [`rounds`](Self::rounds).
     pub fn new(id: impl Into<ElementId>) -> Self {
         Self {
             id: id.into(),
@@ -133,7 +142,7 @@ impl KnockoutWheel {
         }
     }
 
-    /// One of the [`rounds`](Self::rounds).
+    /// Adds one round, after those there are. Start with the widest.
     pub fn round(self, round: Round) -> Self {
         self.rounds([round])
     }
@@ -152,6 +161,7 @@ impl KnockoutWheel {
         self
     }
 
+    /// Replaces the wheel's own texts, which are in English by default.
     pub fn labels(mut self, labels: KnockoutWheelLabels) -> Self {
         self.labels = labels;
         self

@@ -67,6 +67,8 @@ pub struct ColorPickerPresets {
 }
 
 impl ColorPickerPresets {
+    /// An empty row; add a [`ColorPickerPreset`] for each color. `picker` is what the closure of
+    /// [`ColorPicker::child`](super::ColorPicker::child) is given.
     pub fn new(picker: &ColorPickerContext) -> Self {
         Self {
             context: picker.clone(),
@@ -76,6 +78,7 @@ impl ColorPickerPresets {
         }
     }
 
+    /// Names the group of presets for assistive technology. It has no name by default.
     pub fn aria_label(mut self, label: impl Into<SharedString>) -> Self {
         self.aria_label = Some(label.into());
         self

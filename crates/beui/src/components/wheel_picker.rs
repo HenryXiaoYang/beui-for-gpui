@@ -20,7 +20,10 @@ type OnChange = Rc<dyn Fn(&SharedString, &mut Window, &mut App)>;
 /// A row of a [`WheelPicker`]. A string becomes one with itself as both value and label.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct WheelPickerOption {
+    /// The text on the row.
     pub label: SharedString,
+    /// What [`WheelPicker::value`] and [`WheelPicker::on_change`] call it. It has to be unique in
+    /// the wheel.
     pub value: SharedString,
 }
 
@@ -46,6 +49,7 @@ impl From<String> for WheelPickerOption {
 }
 
 impl WheelPickerOption {
+    /// `value` is what the app gets, and `label` is what the row says.
     pub fn new(value: impl Into<SharedString>, label: impl Into<SharedString>) -> Self {
         Self {
             label: label.into(),
@@ -86,7 +90,8 @@ pub struct WheelPicker {
 }
 
 impl WheelPicker {
-    /// Option values must be unique.
+    /// `options` go from top to bottom, and their values must be unique. `id` is unique among its
+    /// siblings, as the selection is kept under it.
     pub fn new(
         id: impl Into<ElementId>,
         options: impl IntoIterator<Item = impl Into<WheelPickerOption>>,
@@ -129,7 +134,8 @@ impl WheelPicker {
         self
     }
 
-    /// Rows to show, odd. More make a flatter curve. 5 by default.
+    /// How many rows show, 5 by default. An even number shows one more, and 3 is the least. More
+    /// rows make a flatter curve.
     pub fn visible_count(mut self, rows: usize) -> Self {
         self.visible_count = rows;
         self
@@ -153,7 +159,7 @@ impl WheelPicker {
         self
     }
 
-    /// Names the wheel for assistive technology.
+    /// Names the wheel for assistive technology. It has no name by default.
     pub fn aria_label(mut self, label: impl Into<SharedString>) -> Self {
         self.aria_label = Some(label.into());
         self

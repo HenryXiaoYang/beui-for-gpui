@@ -3,7 +3,9 @@
 /// What was under a tile.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum MinesTile {
+    /// Nothing dangerous. It raises the multiplier.
     Gem,
+    /// A mine, which ends the round.
     Mine,
 }
 

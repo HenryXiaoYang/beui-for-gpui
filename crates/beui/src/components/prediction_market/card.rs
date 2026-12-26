@@ -15,19 +15,25 @@ use std::rc::Rc;
 /// The card's texts, for translation. The parts in braces are filled in.
 #[derive(Clone, Debug, PartialEq)]
 pub struct PredictionMarketCardLabels {
-    /// Explains the multiple beside an outcome.
+    /// The tooltip that explains the multiple beside an outcome.
     pub payout_hint: SharedString,
-    /// With `{outcome}`.
+    /// Names the multiple beside an outcome for assistive technology. "Potential payout for
+    /// {outcome}" by default.
     pub payout_for: SharedString,
-    /// With `{volume}`.
+    /// The line under the outcomes with what has been traded. "{volume} vol." by default.
     pub volume: SharedString,
-    /// With `{title}`.
+    /// Names the bookmark button for assistive technology. "Bookmark {title}" by default.
     pub bookmark: SharedString,
-    /// With `{outcome}` and `{percent}`.
+    /// Names the button of an outcome for assistive technology. "Trade {outcome} at {percent}%" by
+    /// default.
     pub trade: SharedString,
-    /// With `{percent}`.
+    /// On the button of an outcome at rest. "{percent}%" by default.
     pub percent: SharedString,
+    /// On a [`MarketSide::Yes`] button in place of the percentage, under the pointer or with
+    /// keyboard focus. "Yes" by default.
     pub yes: SharedString,
+    /// On a [`MarketSide::No`] button in place of the percentage, under the pointer or with
+    /// keyboard focus. "No" by default.
     pub no: SharedString,
 }
 
@@ -91,17 +97,21 @@ impl MarketOutcome {
     }
 }
 
-/// What the button of an outcome says: yes for the first, the third and so on.
+/// What the button of an outcome says, which only depends on its place in the card.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum MarketSide {
+    /// The first outcome, the third and so on, with a green button.
     Yes,
+    /// The second outcome, the fourth and so on, with a red button.
     No,
 }
 
 /// The outcome that was picked on a [`PredictionMarketCard`].
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PredictionMarketSelection {
+    /// The id of the [`MarketOutcome`] whose button was pressed.
     pub outcome: SharedString,
+    /// What that button says. It follows from the outcome's place in the card, not from its label.
     pub side: MarketSide,
 }
 
@@ -200,11 +210,13 @@ impl PredictionMarketCard {
         self
     }
 
+    /// Adds an outcome below the others. Its button says yes or no in turn: see [`MarketSide`].
     pub fn outcome(mut self, outcome: MarketOutcome) -> Self {
         self.outcomes.push(outcome);
         self
     }
 
+    /// Adds many outcomes, each as [`outcome`](Self::outcome) does.
     pub fn outcomes(mut self, outcomes: impl IntoIterator<Item = MarketOutcome>) -> Self {
         self.outcomes.extend(outcomes);
         self
@@ -241,6 +253,7 @@ impl PredictionMarketCard {
         self
     }
 
+    /// Replaces the English texts, on screen and for assistive technology.
     pub fn labels(mut self, labels: PredictionMarketCardLabels) -> Self {
         self.labels = labels;
         self

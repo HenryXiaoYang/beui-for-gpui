@@ -53,6 +53,8 @@ pub struct DropdownMenu {
 }
 
 impl DropdownMenu {
+    /// `id` is unique among its siblings: whether the menu is open is kept under it. The menu opens
+    /// at its [`trigger`](Self::trigger).
     pub fn new(id: impl Into<ElementId>) -> Self {
         Self {
             id: id.into(),
@@ -94,6 +96,8 @@ impl DropdownMenu {
         self.entries([entry])
     }
 
+    /// Adds rows below those there are. They have to be of one type, so mix kinds with
+    /// [`entry`](Self::entry).
     pub fn entries(mut self, entries: impl IntoIterator<Item = impl Into<MenuEntry>>) -> Self {
         let entries = entries.into_iter().flat_map(|entry| entry.into().0);
         self.entries.extend(entries);
@@ -140,6 +144,8 @@ impl DropdownMenu {
         self
     }
 
+    /// Which edges of menu and trigger line up, the left ones by default. The menu shifts where it
+    /// wouldn't fit the window.
     pub fn align(mut self, align: Align) -> Self {
         self.align = align;
         self

@@ -23,21 +23,39 @@ use std::rc::Rc;
 /// The chart's texts, for translation. Names in braces are filled in.
 #[derive(Clone, Debug, PartialEq)]
 pub struct SankeyChartLabels {
-    /// Names the chart unless it has an [`aria_label`](SankeyChart::aria_label).
+    /// Names the chart unless it has an [`aria_label`](SankeyChart::aria_label). "Sankey chart" by
+    /// default.
     pub label: SharedString,
+    /// Name of the table that screen readers get beside the drawing, "{label} data" by default.
     pub table_caption: SharedString,
+    /// Heads the first column of the table for screen readers, which names each flow. "Flow" by
+    /// default.
     pub flow: SharedString,
+    /// Heads the second column of the table for screen readers, how much flows. "Value" by default.
     pub value: SharedString,
+    /// Heads the third column of the table for screen readers, each flow's part of its source.
+    /// "Share of source" by default.
     pub share_of_source: SharedString,
+    /// Names a flow in the table for screen readers, "{source} to {target}" by default.
     pub flow_row: SharedString,
+    /// Name of the drawing for screen readers, "{label} nodes" by default.
     pub nodes: SharedString,
+    /// Spoken for a node that flows both enter and leave, "in {in}, out {out}" by default.
     pub node_flows: SharedString,
+    /// In the tooltip of a node that flows both enter and leave, "In {in} · Out {out}" by default.
     pub tooltip_flows: SharedString,
+    /// Heads the flows into a node in its tooltip, "From" by default.
     pub from: SharedString,
+    /// Heads the flows out of a node in its tooltip, "To" by default.
     pub to: SharedString,
+    /// Stands for the flows after the four largest in a node's tooltip, "{count} more" by default.
     pub more: SharedString,
+    /// A flow's part of its source in its tooltip, "{share} of {source}" by default.
     pub link_share: SharedString,
+    /// Shown in place of the drawing when there are nodes but no links between them, "No flows to
+    /// show" by default.
     pub no_flows: SharedString,
+    /// Shown in place of the drawing when there are no nodes, "No sankey data" by default.
     pub empty: SharedString,
 }
 
@@ -111,6 +129,8 @@ pub struct SankeyChart {
 }
 
 impl SankeyChart {
+    /// `id` is unique among its siblings. Links to an unknown node or without a positive value are
+    /// left out, and so are nodes without a link.
     pub fn new(
         id: impl Into<ElementId>,
         nodes: impl IntoIterator<Item = SankeyNode>,
@@ -170,20 +190,21 @@ impl SankeyChart {
         self
     }
 
-    /// Makes the node or link that is lit up controlled. `None` is none. A link's id is
+    /// The id of the node or link that is lit up, for controlled use, or `None`. A link's id is
     /// `source:target` unless it has its own.
     pub fn active(mut self, id: Option<impl Into<SharedString>>) -> Self {
         self.active = Some(id.map(Into::into));
         self
     }
 
-    /// The node or link that is lit up at first.
+    /// The id of the node or link that is lit up at first. None by default.
     pub fn default_active(mut self, id: impl Into<SharedString>) -> Self {
         self.default_active = Some(id.into());
         self
     }
 
-    /// Called with the id of the node or link that is now lit up.
+    /// Called with the id of the node or link that is now lit up, or `None` when the pointer or the
+    /// focus leaves.
     pub fn on_active_change(
         mut self,
         handler: impl Fn(Option<&SharedString>, &mut Window, &mut App) + 'static,
@@ -192,6 +213,7 @@ impl SankeyChart {
         self
     }
 
+    /// The chart's texts in another language. English by default.
     pub fn labels(mut self, labels: SankeyChartLabels) -> Self {
         self.labels = labels;
         self

@@ -23,6 +23,8 @@ pub struct AgentProgress {
 }
 
 impl AgentProgress {
+    /// Says "Churning" and counts from 0 seconds. `id` is unique among its siblings, and the count
+    /// is kept under it.
     pub fn new(id: impl Into<ElementId>) -> Self {
         Self {
             id: id.into(),
@@ -35,7 +37,7 @@ impl AgentProgress {
         }
     }
 
-    /// What the agent is doing.
+    /// What the agent is doing, shown between the grid and the time. "Churning" by default.
     pub fn label(mut self, label: impl Into<SharedString>) -> Self {
         self.label = label.into();
         self
@@ -47,7 +49,7 @@ impl AgentProgress {
         self
     }
 
-    /// The time to show, for controlled use. Otherwise it counts by itself.
+    /// The time to show, for controlled use: it doesn't count then. Otherwise it counts by itself.
     pub fn elapsed(mut self, elapsed: Duration) -> Self {
         self.elapsed = Some(elapsed.as_secs_f64());
         self
@@ -59,7 +61,8 @@ impl AgentProgress {
         self
     }
 
-    /// Whether it counts. It does by default, and starts over when this is turned on again.
+    /// Whether it counts, which it does by default. Turned on again it starts over. The grid pulses
+    /// either way, and [`elapsed`](Self::elapsed) makes this do nothing.
     pub fn running(mut self, running: bool) -> Self {
         self.running = running;
         self

@@ -5,8 +5,10 @@ use std::cell::RefCell;
 /// Which side of a conversation a message is on.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum MessageSide {
+    /// On the left: the other side, such as the assistant.
     #[default]
     Start,
+    /// On the right: the user of the app.
     End,
 }
 

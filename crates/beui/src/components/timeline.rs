@@ -123,6 +123,8 @@ pub struct Timeline {
 }
 
 impl Timeline {
+    /// A timeline without events. `id` is unique among its siblings, as the event in focus is kept
+    /// under it.
     pub fn new(id: impl Into<ElementId>) -> Self {
         Self {
             id: id.into(),
@@ -143,11 +145,15 @@ impl Timeline {
         }
     }
 
+    /// Adds an event to the right of the ones before it. They aren't sorted, so add the earliest
+    /// first.
     pub fn event(mut self, event: TimelineEvent) -> Self {
         self.events.push(event);
         self
     }
 
+    /// Adds events to the right of the ones before them. They aren't sorted, so give the earliest
+    /// first.
     pub fn events(mut self, events: impl IntoIterator<Item = TimelineEvent>) -> Self {
         self.events.extend(events);
         self
@@ -180,7 +186,7 @@ impl Timeline {
         self
     }
 
-    /// 600 by default.
+    /// How high the timeline is, 600px by default. The years behind the cards grow with it.
     pub fn height(mut self, height: impl Into<Pixels>) -> Self {
         self.height = f32::from(height.into());
         self
@@ -204,7 +210,7 @@ impl Timeline {
         self
     }
 
-    /// Writes the date on a card. "Mar 4 ’24" by default.
+    /// Writes the date on a card, and for screen readers. "Mar 4 ’24" by default.
     pub fn format_date(mut self, format: impl Fn(Date) -> SharedString + 'static) -> Self {
         self.format_date = Box::new(format);
         self
@@ -222,7 +228,8 @@ impl Timeline {
         self
     }
 
-    /// Tells assistive technology how to use it, for translations.
+    /// Tells assistive technology how to use it, "Use the left and right arrow keys to move between
+    /// events." by default.
     pub fn hint(mut self, hint: impl Into<SharedString>) -> Self {
         self.hint = hint.into();
         self

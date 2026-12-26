@@ -19,6 +19,7 @@ pub struct AnimatedSidebarMenu {
 }
 
 impl AnimatedSidebarMenu {
+    /// Starts empty. `id` must be unique among the menus of the sidebar.
     pub fn new(id: impl Into<ElementId>) -> Self {
         Self {
             id: id.into(),
@@ -92,6 +93,7 @@ pub struct AnimatedSidebarMenuItem {
 }
 
 impl AnimatedSidebarMenuItem {
+    /// `id` must be unique in its menu, and stay the same for the item to glide to a new place.
     pub fn new(id: impl Into<ElementId>) -> Self {
         Self {
             id: id.into(),
@@ -212,6 +214,7 @@ pub struct AnimatedSidebarMenuSub {
 }
 
 impl AnimatedSidebarMenuSub {
+    /// Starts closed. Put it in an [`AnimatedSidebarMenuItem`], after the button.
     pub fn new() -> Self {
         Self {
             open: false,
@@ -220,6 +223,8 @@ impl AnimatedSidebarMenuSub {
         }
     }
 
+    /// Whether the list shows, `false` by default. Keep it yourself, and change it in the button's
+    /// `on_select`.
     pub fn open(mut self, open: bool) -> Self {
         self.open = open;
         self

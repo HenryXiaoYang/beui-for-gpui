@@ -9,14 +9,16 @@ use std::collections::HashSet;
 pub struct FunnelStage {
     /// Unique, and the same whenever the count changes.
     pub id: SharedString,
+    /// Its name in the tooltip and in the line below the plot.
     pub label: SharedString,
-    /// How many reached it.
+    /// How many reached it. A stage with a negative or infinite count is left out.
     pub value: f64,
-    /// A shade of blue to teal by its place, unless it is set.
+    /// Color of its part of the funnel. Without it, one of five from blue to teal by its place.
     pub color: Option<Hsla>,
 }
 
 impl FunnelStage {
+    /// `id` is unique in the chart, `label` is shown, and `value` is how many reached the stage.
     pub fn new(id: impl Into<SharedString>, label: impl Into<SharedString>, value: f64) -> Self {
         Self {
             id: id.into(),
@@ -26,6 +28,7 @@ impl FunnelStage {
         }
     }
 
+    /// Color of its part of the funnel, one of five from blue to teal by default.
     pub fn color(mut self, color: impl Into<Hsla>) -> Self {
         self.color = Some(color.into());
         self

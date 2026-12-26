@@ -39,6 +39,8 @@ macro_rules! part {
         }
 
         impl $name {
+            /// Reads the book from the [`OrderBook`](super::OrderBook) around it, and panics
+            /// without one.
             #[expect(
                 clippy::new_without_default,
                 reason = "every component starts with `new`"

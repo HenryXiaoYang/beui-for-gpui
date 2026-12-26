@@ -69,6 +69,8 @@ pub fn shader(source: impl Into<SharedString>) -> ShaderElement {
     }
 }
 
+/// An element filled by a shader, from [`shader`]. It has no size of its own: set one with
+/// `Styled`.
 pub struct ShaderElement {
     source: SharedString,
     uniforms: Vec<[f32; 4]>,

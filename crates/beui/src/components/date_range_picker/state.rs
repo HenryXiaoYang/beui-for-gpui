@@ -146,14 +146,19 @@ impl DateRangePickerHandle {
         self.popover.as_ref()
     }
 
+    /// The selection as it was drawn last, or `None`. A range that has only been started has no
+    /// last day.
     pub fn value(&self) -> Option<DateRange> {
         self.picker.value
     }
 
+    /// Whether the popover is open. It means nothing for a calendar in the page.
     pub fn is_open(&self) -> bool {
         self.picker.open
     }
 
+    /// Whether the whole picker is disabled. Single dates can be unavailable apart from that: see
+    /// [`is_available`](Self::is_available).
     pub fn is_disabled(&self) -> bool {
         self.picker.rules.disabled
     }
@@ -163,6 +168,8 @@ impl DateRangePickerHandle {
         self.picker.month
     }
 
+    /// Whether days, months or years show now, which is what [`previous`](Self::previous) and
+    /// [`next`](Self::next) page through.
     pub fn view(&self) -> DateRangePickerView {
         self.picker.view
     }
@@ -373,6 +380,8 @@ impl DateRangePickerHandle {
         }
     }
 
+    /// Whether [`previous`](Self::previous) would go anywhere: `false` at the limit of
+    /// [`min`](super::DateRangePicker::min) and while disabled.
     pub fn has_previous(&self) -> bool {
         let Picker { rules, view, .. } = &*self.picker;
         !rules.disabled
@@ -383,6 +392,8 @@ impl DateRangePickerHandle {
             }
     }
 
+    /// Whether [`next`](Self::next) would go anywhere: `false` at the limit of
+    /// [`max`](super::DateRangePicker::max) and while disabled.
     pub fn has_next(&self) -> bool {
         let Picker { rules, view, .. } = &*self.picker;
         !rules.disabled

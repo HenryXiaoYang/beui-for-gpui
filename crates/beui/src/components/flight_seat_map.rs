@@ -27,6 +27,7 @@ mod seat;
 /// How a seat is sold.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum SeatType {
+    /// An ordinary seat.
     #[default]
     Standard,
     /// One with more room in front.
@@ -55,6 +56,8 @@ impl SeatSection {
         }
     }
 
+    /// How its seats are sold, [`SeatType::Standard`] by default. It decides their color and what
+    /// they are called, not their price.
     pub fn kind(mut self, kind: SeatType) -> Self {
         self.kind = kind;
         self
@@ -94,12 +97,13 @@ impl SeatMapLayout {
         self
     }
 
+    /// Adds rows behind those there are, from front to back.
     pub fn sections(mut self, sections: impl IntoIterator<Item = SeatSection>) -> Self {
         self.sections.extend(sections);
         self
     }
 
-    /// One of the [`exit_rows`](Self::exit_rows).
+    /// Adds a row with an emergency exit beside it, marked in green at both edges of the floor.
     pub fn exit_row(self, row: u32) -> Self {
         self.exit_rows([row])
     }
@@ -125,7 +129,8 @@ pub struct SeatPassenger {
 }
 
 impl SeatPassenger {
-    /// `id` has to be unique on the booking.
+    /// `id` has to be unique on the booking, and is the key in a [`SeatSelection`]. The initials of
+    /// `name` show on the map.
     pub fn new(id: impl Into<SharedString>, name: impl Into<SharedString>) -> Self {
         Self {
             id: id.into(),
@@ -141,26 +146,54 @@ pub type SeatSelection = BTreeMap<SharedString, SharedString>;
 /// The words of a [`FlightSeatMap`]. `{seat}` and `{name}` are filled in.
 #[derive(Clone, Debug)]
 pub struct FlightSeatMapLabels {
+    /// Name of the cabin for screen readers, "Seat map" by default.
     pub map: SharedString,
+    /// Name of a seat, in its tooltip and for screen readers. "Seat {seat}" by default.
     pub seat: SharedString,
+    /// Position of a seat at the cabin's wall, in its tooltip, its passenger's row and for screen
+    /// readers. "Window" by default.
     pub window: SharedString,
+    /// Position of a seat between others, in the same places as `window`. "Middle" by default.
     pub middle: SharedString,
+    /// Position of a seat at an aisle, in the same places as `window`. "Aisle" by default.
     pub aisle: SharedString,
+    /// Name of [`SeatType::Standard`], in the legend, a seat's tooltip and its passenger's row.
+    /// "Standard" by default.
     pub standard: SharedString,
+    /// Name of [`SeatType::ExtraLegroom`], in the same places as `standard`. "Extra legroom" by
+    /// default.
     pub extra_legroom: SharedString,
+    /// Name of [`SeatType::Premium`], in the same places as `standard`. "Premium" by default.
     pub premium: SharedString,
+    /// Read out by screen readers for a free seat, "Available" by default.
     pub available: SharedString,
+    /// Shown for seats that are sold, in the legend and their tooltips. "Taken" by default.
     pub taken: SharedString,
+    /// Name of the legend for screen readers, "Seat types" by default.
     pub legend: SharedString,
+    /// Read out by screen readers for a seat that a passenger has, "selected for {name}" by
+    /// default.
     pub selected_for: SharedString,
+    /// Shown in place of a price of 0, "Included" by default.
     pub included: SharedString,
+    /// Name of the list of passengers for screen readers, "Passengers" by default.
     pub passengers: SharedString,
+    /// Shown for a passenger who has no seat and isn't being seated now, "No seat yet" by default.
     pub no_seat: SharedString,
+    /// Shown before the sum of all prices, "Total" by default.
     pub total: SharedString,
+    /// Name of the color of the booking's own seats in the legend, "Selected" by default.
     pub selected: SharedString,
+    /// Tooltip and name of the button that gives up a passenger's seat, "Remove seat for {name}" by
+    /// default.
     pub clear: SharedString,
+    /// Read out by screen readers when a seat is picked, "Seat {seat} selected for {name}" by
+    /// default.
     pub announce: SharedString,
+    /// Read out by screen readers when a seat is given up, "Seat removed for {name}" by default.
     pub announce_cleared: SharedString,
+    /// Shown for the passenger who is being seated, "Pick a seat for {name}" by default. `{name}`
+    /// is only the first name here.
     pub hint: SharedString,
 }
 
@@ -247,6 +280,8 @@ pub struct FlightSeatMap {
 }
 
 impl FlightSeatMap {
+    /// `id` is unique among its siblings: the selection is kept under it. Without
+    /// [`passengers`](Self::passengers) no seat can be picked.
     pub fn new(id: impl Into<ElementId>, layout: SeatMapLayout) -> Self {
         Self {
             id: id.into(),
@@ -264,7 +299,7 @@ impl FlightSeatMap {
         }
     }
 
-    /// One of the [`passengers`](Self::passengers).
+    /// Adds someone who needs a seat.
     pub fn passenger(self, passenger: SeatPassenger) -> Self {
         self.passengers([passenger])
     }
@@ -281,7 +316,8 @@ impl FlightSeatMap {
         self
     }
 
-    /// The selected seats, when the caller keeps them.
+    /// Makes the selection controlled: these seats show, by the passengers' ids. Keep what
+    /// [`on_change`](Self::on_change) gives you, or picking does nothing.
     pub fn value(mut self, value: SeatSelection) -> Self {
         self.value = Some(value);
         self
@@ -322,6 +358,7 @@ impl FlightSeatMap {
         self
     }
 
+    /// Replaces the map's own texts, which are in English by default.
     pub fn labels(mut self, labels: FlightSeatMapLabels) -> Self {
         self.labels = labels;
         self

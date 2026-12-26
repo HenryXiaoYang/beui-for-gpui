@@ -26,6 +26,8 @@ pub struct FunnelChartPlot {
 }
 
 impl FunnelChartPlot {
+    /// 300px high when it narrows to the right, else 72px for each stage and 320px at least. Panics
+    /// when it is drawn outside a [`FunnelChart`](super::FunnelChart).
     #[expect(
         clippy::new_without_default,
         reason = "every component starts with `new`"

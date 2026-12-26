@@ -15,7 +15,8 @@ fn focus_handle(window: &mut Window, cx: &mut App) -> FocusHandle {
 }
 
 impl Viewer {
-    /// A button that shows an image and opens it.
+    /// A button that shows the image with this id and opens it. Draws nothing if there is no such
+    /// image.
     pub fn thumbnail(&self, id: impl Into<SharedString>) -> ImageViewerThumbnail {
         let id = id.into();
         self.thumbnail_of(self.images.iter().find(|image| image.id == id).cloned())
@@ -32,7 +33,7 @@ impl Viewer {
         }
     }
 
-    /// Which image is open, and of how many.
+    /// Which image is open and of how many, such as "2 / 5".
     pub fn counter(&self) -> Div {
         let current = self.index().map_or(0, |index| index + 1);
         let label = self
@@ -45,7 +46,7 @@ impl Viewer {
             .child(text(label).id("counter").live().tabular())
     }
 
-    /// The caption of the open image.
+    /// The caption of the open image, or its `alt` text if it has none.
     pub fn caption(&self, window: &mut Window, cx: &mut App) -> Div {
         let content = self.image().map(|image| match &self.caption {
             Some(render) => render(image, window, cx),
@@ -60,14 +61,19 @@ impl Viewer {
         div().min_w_0().text_center().type_sm().children(content)
     }
 
+    /// The round button that closes the viewer, for a header or footer of your own.
     pub fn close_button(&self) -> ImageViewerControl {
         self.control(Action::Close)
     }
 
+    /// The round button to the image before, for a header or footer of your own. Fades and stops
+    /// working at the first image.
     pub fn previous_button(&self) -> ImageViewerControl {
         self.control(Action::Previous)
     }
 
+    /// The round button to the next image, for a header or footer of your own. Fades and stops
+    /// working at the last image.
     pub fn next_button(&self) -> ImageViewerControl {
         self.control(Action::Next)
     }
@@ -94,6 +100,7 @@ pub struct ImageViewerThumbnail {
 }
 
 impl ImageViewerThumbnail {
+    /// Takes no presses and no focus. It looks the same, so fade it yourself if that should show.
     pub fn disabled(mut self, disabled: bool) -> Self {
         self.disabled = disabled;
         self
@@ -246,6 +253,8 @@ pub struct ImageViewerControl {
 }
 
 impl ImageViewerControl {
+    /// Fades it, and takes no presses and no focus. Buttons that page do so by themselves at the
+    /// ends.
     pub fn disabled(mut self, disabled: bool) -> Self {
         self.disabled = disabled;
         self

@@ -56,18 +56,29 @@ impl ContextSegment {
 /// The texts of a [`ContextMeter`]. `{percent}`, `{used}` and `{limit}` stand for its numbers.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ContextMeterLabels {
-    /// Names the pill for assistive technology.
+    /// Names the pill for assistive technology. "Context window: {percent}% used, {used} of {limit}
+    /// tokens" by default.
     pub trigger: SharedString,
-    /// Names the header of the open panel, which closes it.
+    /// Names the header of the open panel, which closes it. "Hide context breakdown" by default.
     pub collapse: SharedString,
-    /// Goes after the number of tokens used.
+    /// Goes after the number of tokens used. "/ {limit} tokens" by default.
     pub tokens: SharedString,
+    /// Last in the panel's list, for what is left of the limit, "Free" by default.
     pub free: SharedString,
+    /// Shown at the bottom of the panel in the warning color, "Nearing the limit. Compact to free
+    /// up space." by default.
     pub warning: SharedString,
+    /// Takes the warning's place in the danger color, "Almost full. Older messages may be dropped."
+    /// by default.
     pub danger: SharedString,
-    /// Read out when the warning or danger color is reached.
+    /// Read out when the warning or danger color is reached. "Context window {percent}% full" by
+    /// default.
     pub warning_reached: SharedString,
+    /// Name and tooltip of the button of [`on_compact`](ContextMeter::on_compact), "Compact" by
+    /// default.
     pub compact: SharedString,
+    /// Name and tooltip of the compact button while [`compacting`](ContextMeter::compacting) is on,
+    /// "Compacting" by default.
     pub compacting: SharedString,
 }
 
@@ -134,6 +145,7 @@ impl ContextMeter {
         }
     }
 
+    /// Adds one part of what fills the context window, after those that are already there.
     pub fn segment(mut self, segment: ContextSegment) -> Self {
         self.segments.push(segment);
         self
@@ -151,7 +163,7 @@ impl ContextMeter {
         self
     }
 
-    /// The share from where it has the danger color. 0.95 by default.
+    /// The share of the window, from 0 to 1, from where it has the danger color. 0.95 by default.
     pub fn danger_at(mut self, share: f32) -> Self {
         self.danger_at = share;
         self
@@ -163,7 +175,8 @@ impl ContextMeter {
         self
     }
 
-    /// Whether that is going on, which shows the button as busy.
+    /// Whether room is being made: the button spins and takes no press. Shows nothing without
+    /// [`on_compact`](Self::on_compact).
     pub fn compacting(mut self, compacting: bool) -> Self {
         self.compacting = compacting;
         self
@@ -191,6 +204,8 @@ impl ContextMeter {
         self
     }
 
+    /// Replaces every text of the pill and its panel, for translation. The names of the segments
+    /// come with the segments.
     pub fn labels(mut self, labels: ContextMeterLabels) -> Self {
         self.labels = labels;
         self

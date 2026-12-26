@@ -25,6 +25,8 @@ pub struct ScrollTo {
 }
 
 impl ScrollTo {
+    /// `id` is unique among its siblings. A press scrolls to the start, unless [`to`](Self::to)
+    /// names another place.
     pub fn new(id: impl Into<ElementId>) -> Self {
         Self {
             id: id.into(),
@@ -65,11 +67,13 @@ impl ScrollTo {
         self
     }
 
+    /// Uses this handle instead of one of its own, to focus the button from code.
     pub fn track_focus(mut self, focus: &FocusHandle) -> Self {
         self.focus = Some(focus.clone());
         self
     }
 
+    /// Takes no presses and no focus from Tab. It looks the same, so change its style yourself.
     pub fn disabled(mut self, disabled: bool) -> Self {
         self.disabled = disabled;
         self

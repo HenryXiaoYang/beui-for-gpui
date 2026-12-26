@@ -3,6 +3,7 @@ use super::{BookSide, OrderBookLevel};
 /// A level of the book together with everything before it.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct DepthLevel {
+    /// The price of the level in the quote asset.
     pub price: f64,
     /// What rests at this price, with equal prices added up.
     pub size: f64,
@@ -13,6 +14,7 @@ pub struct DepthLevel {
 /// What it takes to fill an order up to the inspected level.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct DepthSummary {
+    /// The side of the inspected level: asks are what it takes to buy, bids to sell.
     pub side: BookSide,
     /// How many levels there are from the best price to the inspected one.
     pub levels: usize,

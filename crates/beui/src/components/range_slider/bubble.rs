@@ -26,6 +26,8 @@ pub struct BubbleSlider {
 }
 
 impl BubbleSlider {
+    /// `id` is unique among its siblings: the value is kept under it. It goes from 0 to 100 in
+    /// steps of 1.
     pub fn new(id: impl Into<ElementId>) -> Self {
         Self {
             id: id.into(),
@@ -35,7 +37,8 @@ impl BubbleSlider {
         }
     }
 
-    /// Formats the value in the bubble.
+    /// Writes the value in the bubble, which is the bare number otherwise. Assistive technology
+    /// says the same.
     pub fn format<S: Into<SharedString>>(mut self, format: impl Fn(f64) -> S + 'static) -> Self {
         self.format = Some(std::rc::Rc::new(move |value| format(value).into()));
         self

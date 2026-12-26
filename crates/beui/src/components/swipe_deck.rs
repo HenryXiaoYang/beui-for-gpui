@@ -19,7 +19,9 @@ mod tests;
 /// Which way a card was swiped.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum SwipeDirection {
+    /// Passed: swiped to the left or with the X button.
     Left,
+    /// Liked: swiped to the right or with the heart button.
     Right,
 }
 
@@ -37,10 +39,12 @@ impl SwipeDirection {
 pub struct SwipeDecision {
     /// The [`SwipeCard`]'s id.
     pub id: SharedString,
+    /// Which way the card went.
     pub direction: SwipeDirection,
 }
 
 impl SwipeDecision {
+    /// A swipe of the card with this id, for [`SwipeDeck::value`] and [`SwipeDeck::default_value`].
     pub fn new(id: impl Into<SharedString>, direction: SwipeDirection) -> Self {
         Self {
             id: id.into(),
@@ -78,20 +82,26 @@ impl SwipeCard {
 /// The words of a [`SwipeDeck`].
 #[derive(Clone, Debug)]
 pub struct SwipeDeckLabels {
-    /// The deck for assistive technology.
+    /// Name of the deck for screen readers, "Card deck" by default.
     pub label: SharedString,
-    /// The top card. `{index}` and `{count}` are filled in.
+    /// Name of the top card for screen readers, "Card {index} of {count}" by default.
     pub card: SharedString,
-    /// On the button and the stamp for a swipe to the left.
+    /// On the button and the stamp for a swipe to the left, "Pass" by default. The stamp is in
+    /// capitals.
     pub left: SharedString,
-    /// On the button and the stamp for a swipe to the right.
+    /// On the button and the stamp for a swipe to the right, "Like" by default. The stamp is in
+    /// capitals.
     pub right: SharedString,
+    /// Tooltip and name of the button that brings the last card back, "Undo" by default.
     pub undo: SharedString,
-    /// Announced after a swipe. `{label}` is the card's.
+    /// Read out after a swipe to the left, "Passed on {label}" by default. `{label}` is the card's.
     pub swiped_left: SharedString,
+    /// Read out after a swipe to the right, "Liked {label}" by default. `{label}` is the card's.
     pub swiped_right: SharedString,
+    /// Read out when an undo brings a card back, "Brought back {label}" by default.
     pub restored: SharedString,
-    /// Shown once every card is swiped.
+    /// Shown once every card is swiped, "No more cards" by default. [`SwipeDeck::empty`] replaces
+    /// it.
     pub empty: SharedString,
 }
 
@@ -152,6 +162,8 @@ pub struct SwipeDeck {
 }
 
 impl SwipeDeck {
+    /// A deck without cards, with its three buttons below. `id` is unique among its siblings, as
+    /// the swipes are kept under it.
     pub fn new(id: impl Into<ElementId>) -> Self {
         Self {
             id: id.into(),
@@ -266,6 +278,7 @@ impl SwipeDeck {
         self
     }
 
+    /// Replaces the words of the deck, which are English by default.
     pub fn labels(mut self, labels: SwipeDeckLabels) -> Self {
         self.labels = labels;
         self

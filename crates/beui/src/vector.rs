@@ -22,8 +22,11 @@ pub struct SvgPath(Rc<Vec<Command>>);
 /// How a path's outline is drawn, in the path's own units like SVG's `stroke-*` attributes.
 #[derive(Clone, Copy, Debug)]
 pub struct Stroke {
+    /// How thick the line is, half of it on either side of the path.
     pub width: f32,
+    /// How open ends look. Cut off square by default.
     pub cap: LineCap,
+    /// How corners look. Pointed by default.
     pub join: LineJoin,
     /// The part of the outline to draw, as fractions of its length: `motion`'s `pathOffset` and
     /// the end of `pathLength`. Applies to every subpath on its own.
@@ -33,6 +36,7 @@ pub struct Stroke {
 }
 
 impl Stroke {
+    /// The whole outline as one solid line of this width.
     pub fn new(width: f32) -> Self {
         Self {
             width,
@@ -52,11 +56,14 @@ impl Stroke {
         }
     }
 
+    /// Draws only the part from `start` to `end`, from 0 to 1: `.trim(0., t)` has it draw itself.
     pub fn trim(mut self, start: f32, end: f32) -> Self {
         self.trim = (start.clamp(0., 1.), end.clamp(0., 1.));
         self
     }
 
+    /// Draws dashes of a length with gaps between them. `offset` moves the pattern back along the
+    /// path.
     pub fn dash(mut self, dash: f32, gap: f32, offset: f32) -> Self {
         self.dash = Some(([dash, gap], offset));
         self
@@ -118,14 +125,18 @@ pub fn dashed_border(radius: f32, color: Hsla) -> Canvas<()> {
 /// Places a path: its units become `scale` pixels, turned by `rotate` degrees, from `origin`.
 #[derive(Clone, Copy, Debug)]
 pub struct Placement {
+    /// Where the point (0, 0) of the path goes, in window coordinates.
     pub origin: Point<Pixels>,
+    /// How many pixels one of the path's units is.
     pub scale: f32,
     /// Degrees clockwise around `pivot`, which is in the path's units.
     pub rotate: f32,
+    /// The point that stays where it is when the path is turned.
     pub pivot: [f32; 2],
 }
 
 impl Placement {
+    /// Puts the path's point (0, 0) at `origin`, without turning it.
     pub fn at(origin: Point<Pixels>, scale: f32) -> Self {
         Self {
             origin,
@@ -147,6 +158,8 @@ impl Placement {
         }
     }
 
+    /// Turns it clockwise around the [`pivot`](Self::pivot), which [`fit`](Self::fit) puts in the
+    /// middle of the view box.
     pub fn rotated(mut self, degrees: f32) -> Self {
         self.rotate = degrees;
         self
@@ -177,10 +190,12 @@ impl SvgPath {
         })
     }
 
+    /// An empty path to add to, in absolute coordinates.
     pub fn builder() -> SvgPathBuilder {
         SvgPathBuilder::default()
     }
 
+    /// Fills it with SVG's default rule, `nonzero`. Call it while painting, as in [`drawing`].
     pub fn fill(&self, at: Placement, color: impl Into<Background>, window: &mut Window) {
         // SVG's default rule, unlike GPUI's.
         let mut builder = PathBuilder::fill().with_style(PathStyle::Fill(FillOptions {
@@ -190,6 +205,7 @@ impl SvgPath {
         paint(builder, color, window);
     }
 
+    /// Draws its outline. Call it while painting, as in [`drawing`].
     pub fn stroke(
         &self,
         stroke: Stroke,
@@ -388,16 +404,19 @@ fn slice(line: &[[f32; 2]], start: f32, end: f32) -> Vec<[f32; 2]> {
 pub struct SvgPathBuilder(Vec<Command>);
 
 impl SvgPathBuilder {
+    /// Starts a new part of the path here. A path begins with it.
     pub fn move_to(mut self, x: f32, y: f32) -> Self {
         self.0.push(Command::Move([x, y]));
         self
     }
 
+    /// A straight line to here.
     pub fn line_to(mut self, x: f32, y: f32) -> Self {
         self.0.push(Command::Line([x, y]));
         self
     }
 
+    /// A Bézier curve to `to`, with the control points `a` and `b`.
     pub fn cubic_to(mut self, a: [f32; 2], b: [f32; 2], to: [f32; 2]) -> Self {
         self.0.push(Command::Cubic(a, b, to));
         self
@@ -413,11 +432,13 @@ impl SvgPathBuilder {
         self
     }
 
+    /// A line back to where this part of the path began.
     pub fn close(mut self) -> Self {
         self.0.push(Command::Close);
         self
     }
 
+    /// The path, ready to fill, stroke and measure.
     pub fn build(self) -> SvgPath {
         SvgPath(Rc::new(self.0))
     }

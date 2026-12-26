@@ -27,7 +27,8 @@ fn at_end() -> bool {
     agent::message_context().side == Some(MessageSide::End)
 }
 
-/// A row of a conversation: an optional [`MessageAvatar`] and a [`MessageContent`]. Rows of the
+/// A row of a conversation: an optional [`MessageAvatar`] and a [`MessageContent`] with a
+/// [`MessageBubble`], which is the one of [`message_bubble`](crate::message_bubble). Rows of the
 /// user are at the end of the line and those of the assistant at the start, and the bubbles,
 /// headers and footers in them go along. One that is removed is gone at once, as in beUI without an
 /// `AnimatePresence` around it.
@@ -51,6 +52,8 @@ pub struct Message {
 }
 
 impl Message {
+    /// `from` decides its side of the row and its name for assistive technology. `id` is unique
+    /// among its siblings and stays with the message.
     pub fn new(id: impl Into<ElementId>, from: MessageFrom) -> Self {
         Self {
             id: id.into(),
@@ -154,16 +157,20 @@ pub struct MessageGroup {
 }
 
 impl MessageGroup {
+    /// An empty group with 6px between its messages.
     pub fn new() -> Self {
         Self::default()
     }
 
-    /// 6px for `Compact`, which it is by default, and 16px for `Default`.
+    /// The space between messages: 6px for `Compact`, which it is by default, and 16px for
+    /// `Default`.
     pub fn spacing(mut self, spacing: MessageSpacing) -> Self {
         self.spacing = spacing;
         self
     }
 
+    /// Adds a message under the others. One of the same speaker as the last reads as part of the
+    /// same turn, as with [`Message::continued`].
     pub fn message(mut self, mut message: Message) -> Self {
         message.continued |= self.last == Some(message.from);
         self.last = Some(message.from);
@@ -171,6 +178,7 @@ impl MessageGroup {
         self
     }
 
+    /// Adds many messages, each as [`message`](Self::message) does.
     pub fn messages(self, messages: impl IntoIterator<Item = Message>) -> Self {
         messages.into_iter().fold(self, Self::message)
     }
@@ -223,6 +231,8 @@ pub struct MessageAvatar {
 }
 
 impl MessageAvatar {
+    /// An empty circle of 28px in the muted color. Give it an [`image`](Self::image), or an icon or
+    /// initials as a child.
     pub fn new() -> Self {
         Self::default()
     }
@@ -291,6 +301,7 @@ macro_rules! part {
         }
 
         impl $name {
+            /// Starts out empty. It shows the children it is given.
             pub fn new() -> Self {
                 Self::default()
             }
@@ -386,6 +397,8 @@ pub struct MessageTyping {
 }
 
 impl MessageTyping {
+    /// Three small dots in the text color, for a bubble or a row of their own. `id` is unique among
+    /// its siblings.
     pub fn new(id: impl Into<ElementId>) -> Self {
         Self {
             id: id.into(),

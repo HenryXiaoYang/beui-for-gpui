@@ -33,6 +33,8 @@ enum Entry {
 }
 
 impl Dock {
+    /// `id` is unique among its siblings: where the highlight is and what has focus are kept under
+    /// it.
     pub fn new(id: impl Into<ElementId>) -> Self {
         Self {
             id: id.into(),
@@ -48,11 +50,13 @@ impl Dock {
         self
     }
 
+    /// Adds an item to the right end.
     pub fn item(mut self, item: DockItem) -> Self {
         self.entries.push(Entry::Item(Box::new(item)));
         self
     }
 
+    /// Adds items to the right end, after what the dock already has.
     pub fn items(self, items: impl IntoIterator<Item = DockItem>) -> Self {
         items.into_iter().fold(self, Self::item)
     }
@@ -147,12 +151,14 @@ impl DockItem {
         self
     }
 
-    /// Names the button that [`on_click`](Self::on_click) makes.
+    /// Names the button for screen readers. Does nothing without [`on_click`](Self::on_click), as
+    /// the item is no button then.
     pub fn aria_label(mut self, label: impl Into<SharedString>) -> Self {
         self.aria_label = Some(label.into());
         self
     }
 
+    /// Makes the item a button. Called for a click, and for Enter or Space while it has focus.
     pub fn on_click(
         mut self,
         handler: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
@@ -225,6 +231,7 @@ pub struct DockSeparator {
 }
 
 impl DockSeparator {
+    /// A line 1px wide and 24px high. Add it between items with [`child`](ParentElement::child).
     pub fn new() -> Self {
         Self::default()
     }

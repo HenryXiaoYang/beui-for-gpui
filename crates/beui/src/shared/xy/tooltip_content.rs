@@ -7,9 +7,13 @@ use std::time::Duration;
 /// One series at the inspected category.
 #[derive(Clone, Debug, PartialEq)]
 pub struct XYTooltipRow {
+    /// The `id` of the series.
     pub id: SharedString,
+    /// The `name` of the series.
     pub name: SharedString,
+    /// The `color` of the series.
     pub color: Hsla,
+    /// `None` where the series has a gap.
     pub value: Option<f64>,
 }
 

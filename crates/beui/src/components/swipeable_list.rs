@@ -14,7 +14,9 @@ mod row;
 /// The side of a row its actions are on. Swiping right shows the left ones.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum SwipeSide {
+    /// At the left edge, shown by swiping the row to the right.
     Left,
+    /// At the right edge, shown by swiping the row to the left.
     Right,
 }
 
@@ -24,20 +26,27 @@ pub enum SwipeTone {
     /// Muted until it is hovered.
     #[default]
     Neutral,
+    /// The theme's foreground, for the action that matters most.
     Primary,
+    /// Green, for something that is settled or kept.
     Success,
+    /// Amber, for something to think about first.
     Warning,
+    /// The theme's destructive color, for deleting.
     Danger,
 }
 
 /// A row that is open, and which of its actions show.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SwipeOpen {
+    /// The id of the [`SwipeItem`].
     pub item: SharedString,
+    /// The side whose actions show.
     pub side: SwipeSide,
 }
 
 impl SwipeOpen {
+    /// The row with the id `item`, open at `side`. A side without actions shows nothing.
     pub fn new(item: impl Into<SharedString>, side: SwipeSide) -> Self {
         Self {
             item: item.into(),
@@ -49,8 +58,11 @@ impl SwipeOpen {
 /// An action that was pressed.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SwipeActionEvent {
+    /// The id of the [`SwipeItem`] it belongs to.
     pub item: SharedString,
+    /// The id of the [`SwipeAction`].
     pub action: SharedString,
+    /// The side of the row that the action is on.
     pub side: SwipeSide,
 }
 
@@ -85,6 +97,7 @@ impl SwipeAction {
         }
     }
 
+    /// The color of the icon, [`SwipeTone::Neutral`] by default.
     pub fn tone(mut self, tone: SwipeTone) -> Self {
         self.tone = tone;
         self
@@ -194,9 +207,9 @@ impl SwipeItem {
 /// The words of a [`SwipeableList`], for translation. `{title}` is filled in.
 #[derive(Clone, Debug, PartialEq)]
 pub struct SwipeableListLabels {
-    /// Names the button that shows the actions of a row.
+    /// Names the button that shows the actions of a row. "Actions for {title}" by default.
     pub actions_for: SharedString,
-    /// Names that button where the row has no title.
+    /// Names that button where the row has no title. "Show actions" by default.
     pub show_actions: SharedString,
 }
 
@@ -242,6 +255,7 @@ pub struct SwipeableList {
 }
 
 impl SwipeableList {
+    /// An empty list. `id` is unique among its siblings, as the open row is kept under it.
     pub fn new(id: impl Into<ElementId>) -> Self {
         Self {
             id: id.into(),
@@ -258,11 +272,13 @@ impl SwipeableList {
         }
     }
 
+    /// Adds a row below the ones before it.
     pub fn item(mut self, item: SwipeItem) -> Self {
         self.items.push(item);
         self
     }
 
+    /// Adds rows below the ones before them.
     pub fn items(mut self, items: impl IntoIterator<Item = SwipeItem>) -> Self {
         self.items.extend(items);
         self
@@ -304,7 +320,8 @@ impl SwipeableList {
         self
     }
 
-    /// The least a row has to be dragged to open when it is let go, in pixels. 34 by default.
+    /// The least a row has to be dragged to open when it is let go, 34px by default. It is never
+    /// less than 46% of the width of its actions, but a flick needs less.
     pub fn reveal_threshold(mut self, distance: impl Into<Pixels>) -> Self {
         self.reveal_threshold = f32::from(distance.into());
         self
@@ -316,6 +333,7 @@ impl SwipeableList {
         self
     }
 
+    /// Replaces the names of the buttons that show a row's actions, which only screen readers hear.
     pub fn labels(mut self, labels: SwipeableListLabels) -> Self {
         self.labels = labels;
         self

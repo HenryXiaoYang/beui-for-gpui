@@ -55,17 +55,29 @@ impl LiquiditySnapshot {
 /// The chart's texts, for translation. Names in braces are filled in.
 #[derive(Clone, Debug, PartialEq)]
 pub struct LiquidityHeatmapLabels {
-    /// Names the chart unless it has an [`aria_label`](LiquidityHeatmap::aria_label).
+    /// Names the chart for screen readers unless it has an
+    /// [`aria_label`](LiquidityHeatmap::aria_label). "Liquidity heatmap" by default.
     pub label: SharedString,
-    /// Stands after sizes unless the chart has a [`unit`](LiquidityHeatmap::unit).
+    /// Stands after sizes unless the chart has a [`unit`](LiquidityHeatmap::unit). "units" by
+    /// default.
     pub unit: SharedString,
+    /// Shown in place of the plot while no snapshot has a valid level. "No liquidity data" by
+    /// default.
     pub empty: SharedString,
+    /// Name of the table of all cells that only screen readers get. "Liquidity by price and time"
+    /// by default.
     pub table: SharedString,
-    /// What a screen reader says of a cell.
+    /// What a screen reader says of a cell. "{time}, {price}: {size} {unit}" by default.
     pub cell: SharedString,
+    /// What a screen reader says of a cell whose snapshot has no size at that price. "{time},
+    /// {price}: No data" by default.
     pub cell_empty: SharedString,
+    /// Stands in the tooltip in place of the size where there is none. "No data" by default.
     pub no_data: SharedString,
+    /// The line in the tooltip with what the market paid then. "Market {price}" by default.
     pub market: SharedString,
+    /// The text beside the colors in a [`LiquidityHeatmapLegend`]. "Resting liquidity · {unit}" by
+    /// default.
     pub legend: SharedString,
 }
 
@@ -178,6 +190,7 @@ impl LiquidityHeatmap {
         self
     }
 
+    /// Replaces the English texts, on screen and for screen readers.
     pub fn labels(mut self, labels: LiquidityHeatmapLabels) -> Self {
         self.labels = labels;
         self
@@ -279,6 +292,7 @@ pub struct LiquidityHeatmapLegend {
 }
 
 impl LiquidityHeatmapLegend {
+    /// Reads its colors and sizes from the [`LiquidityHeatmap`] around it, and panics without one.
     #[expect(
         clippy::new_without_default,
         reason = "every component starts with `new`"

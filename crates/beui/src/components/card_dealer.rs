@@ -26,12 +26,15 @@ pub enum DealerZone {
 pub struct DealerCard {
     /// Unique on the table. A card that keeps its id flies when its zone changes.
     pub id: SharedString,
+    /// Where it lies now. Pass another zone for the same id and the card flies there.
     pub zone: DealerZone,
     /// Names it for assistive technology while it is in the hand.
     pub label: SharedString,
 }
 
 impl DealerCard {
+    /// `id` is what [`CardDealer::on_select`] is given, and `label` names the card for screen
+    /// readers. What the card shows comes from [`CardDealer::face`].
     pub fn new(
         id: impl Into<SharedString>,
         zone: DealerZone,
@@ -78,6 +81,8 @@ pub struct CardDealer {
 }
 
 impl CardDealer {
+    /// An empty table, 320px high and as wide as its parent. Where the cards are is kept under
+    /// `id`, so it must be unique among its siblings.
     pub fn new(id: impl Into<ElementId>) -> Self {
         Self {
             id: id.into(),
@@ -94,7 +99,7 @@ impl CardDealer {
         }
     }
 
-    /// One of the [`cards`](Self::cards).
+    /// Adds one card on top of its zone. For the whole table use [`cards`](Self::cards).
     pub fn card(self, card: DealerCard) -> Self {
         self.cards([card])
     }

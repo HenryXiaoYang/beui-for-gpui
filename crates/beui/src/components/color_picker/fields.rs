@@ -158,6 +158,8 @@ pub struct ColorPickerHexInput {
 }
 
 impl ColorPickerHexInput {
+    /// `picker` is what the closure of [`ColorPicker::child`](super::ColorPicker::child) is given.
+    /// The field grows in a flex row and shows the hex in capitals after a fixed `#`.
     pub fn new(picker: &ColorPickerContext) -> Self {
         Self {
             context: picker.clone(),
@@ -166,6 +168,8 @@ impl ColorPickerHexInput {
         }
     }
 
+    /// Names the field for assistive technology,
+    /// [`ColorPickerLabels::hex`](super::ColorPickerLabels::hex) by default.
     pub fn aria_label(mut self, label: impl Into<SharedString>) -> Self {
         self.aria_label = Some(label.into());
         self
@@ -251,8 +255,11 @@ impl RenderOnce for ColorPickerHexInput {
 /// Which channels [`ColorPickerChannels`] edits.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum ColorPickerFormat {
+    /// Red, green and blue, from 0 to 255.
     #[default]
     Rgb,
+    /// Hue from 0 to 360, saturation and lightness from 0 to 100. This is not the brightness of the
+    /// area.
     Hsl,
 }
 
@@ -422,6 +429,8 @@ pub struct ColorPickerChannels {
 }
 
 impl ColorPickerChannels {
+    /// `picker` is what the closure of [`ColorPicker::child`](super::ColorPicker::child) is given.
+    /// Three fields side by side, and a fourth for the opacity if the picker has that.
     pub fn new(picker: &ColorPickerContext) -> Self {
         Self {
             context: picker.clone(),
@@ -430,6 +439,8 @@ impl ColorPickerChannels {
         }
     }
 
+    /// Which three channels there are, [`ColorPickerFormat::Rgb`] by default. It doesn't offer a
+    /// switch: change this from a control of your own.
     pub fn format(mut self, format: ColorPickerFormat) -> Self {
         self.format = format;
         self
@@ -539,6 +550,8 @@ pub struct ColorPickerSwatch {
 }
 
 impl ColorPickerSwatch {
+    /// `picker` is what the closure of [`ColorPicker::child`](super::ColorPicker::child) is given.
+    /// The circle is 36px wide, as high as the fields, and only shows the color.
     pub fn new(picker: &ColorPickerContext) -> Self {
         Self {
             context: picker.clone(),
