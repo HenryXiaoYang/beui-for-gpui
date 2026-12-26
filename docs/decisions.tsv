@@ -48,3 +48,8 @@ when	area	decision	why	evidence
 2026-12-26	difference	Message Scroller stays at the end when the view itself gets smaller, and starts there	beUI loses the end when the prompt grows and shows the top for one frame	read from the code and seen in Chrome
 2026-12-26	difference	Swipe Deck's cards always end fully opaque and in place	in beUI a card grabbed while it fades in stays translucent, and one undone into an empty deck rests 0.23px low	seen in plain Chrome with a real clock
 2026-12-26	decision	Hover follows what is under the pointer in every frame	Chrome tests it only after a layout or a pointer move, so content that slides away by a transform stays hovered for a while; a quirk of the browser, not of the design	collapsible opening-160ms, avatar-group expand-128ms
+2026-12-26	difference	Animated Sidebar's sheet is 288px wide, and its floating and inset panels fit their space	in beUI the sheet loses its width where it is portaled, and the panels are 100% wide plus margins, so the page covers their edge	measured in plain Chrome
+2026-12-26	difference	OTP Input goes on at the first empty slot after the app sets or clears the code	beUI keeps the old slot, so after a wrong code is cleared the first digit lands in the last one	read from the code
+2026-12-26	difference	Alert's icon fades out in place	in beUI it jumps 16px to the right and down	seen in plain Chrome with a real clock
+2026-12-26	difference	File Diff makes room for line numbers of five digits and more	in beUI they run into each other	seen in Chrome
+2026-12-26	decision	Links in citations open only as http, https or mailto	sources often come from a model, and any other address could start an app or open a file	test in citations

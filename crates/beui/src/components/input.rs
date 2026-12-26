@@ -377,6 +377,7 @@ impl RenderOnce for Input {
                 let line = div()
                     .id("error")
                     .role(Role::Alert)
+                    .aria(|node| node.set_live(gpui::accesskit::Live::Assertive))
                     .aria_label(last.clone())
                     .px_1()
                     .type_xs()

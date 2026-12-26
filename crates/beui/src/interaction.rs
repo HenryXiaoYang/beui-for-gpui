@@ -353,14 +353,26 @@ pub fn draggable(
 }
 
 thread_local! {
-    /// Whether the last keys pressed were a shortcut, which shows no focus ring in a browser.
-    static SHORTCUT_WAS_LAST: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    /// Whether the last key was a plain one. Unknown since the pointer was used.
+    static PLAIN_KEY: std::cell::Cell<Option<bool>> = const { std::cell::Cell::new(None) };
+}
+
+/// Whether a browser would show where the focus is: after a key, but not after a shortcut.
+fn shows_focus(window: &Window) -> bool {
+    if !window.last_input_was_keyboard() {
+        PLAIN_KEY.set(None);
+    }
+    PLAIN_KEY.get() == Some(true)
 }
 
 pub(crate) fn init(cx: &mut App) {
-    cx.intercept_keystrokes(|event, _, _| {
+    cx.intercept_keystrokes(|event, window, _| {
         let keys = event.keystroke.modifiers;
-        SHORTCUT_WAS_LAST.set(keys.control || keys.platform);
+        let plain = !keys.control && !keys.platform;
+        // GPUI has drawn already for this key.
+        if PLAIN_KEY.replace(Some(plain)) != Some(plain) {
+            window.refresh();
+        }
     })
     .detach();
 }
@@ -379,7 +391,7 @@ pub fn focus_visible(
     // Focused, and by keyboard.
     let state = window.use_keyed_state(id, cx, |_, _| (false, false));
     let focused = focus.is_focused(window);
-    let by_keyboard = window.last_input_was_keyboard() && !SHORTCUT_WAS_LAST.get();
+    let by_keyboard = shows_focus(window);
     state.update(cx, |state, _| {
         if state.0 != focused {
             *state = (focused, false);
@@ -551,5 +563,34 @@ mod tests {
         assert_eq!(speed(0., &[], 0.), 0.);
         // One step alone has no speed yet.
         assert_eq!(speed(0., &[10.], 0.), 0.);
+    }
+
+    #[gpui::test]
+    fn a_shortcut_shows_no_focus_ring(cx: &mut gpui::TestAppContext) {
+        struct Page(gpui::FocusHandle, std::rc::Rc<std::cell::Cell<bool>>);
+        impl gpui::Render for Page {
+            fn render(
+                &mut self,
+                window: &mut Window,
+                cx: &mut gpui::Context<Self>,
+            ) -> impl gpui::IntoElement {
+                self.1.set(focus_visible("ring", &self.0, window, cx));
+                {
+                    use gpui::{InteractiveElement as _, Styled as _};
+                    gpui::div().size_full().track_focus(&self.0)
+                }
+            }
+        }
+        cx.update(crate::init);
+        let ringed = std::rc::Rc::new(std::cell::Cell::new(false));
+        let (_, cx) = cx.add_window_view(|_, cx| Page(cx.focus_handle(), ringed.clone()));
+        cx.simulate_click(
+            gpui::point(gpui::px(9.), gpui::px(9.)),
+            gpui::Modifiers::default(),
+        );
+        cx.simulate_keystrokes("ctrl-b");
+        assert!(!ringed.get());
+        cx.simulate_keystrokes("a");
+        assert!(ringed.get());
     }
 }
