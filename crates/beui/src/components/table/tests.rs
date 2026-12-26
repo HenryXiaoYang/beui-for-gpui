@@ -1,0 +1,241 @@
+use super::*;
+use gpui::{
+    Context, Global, KeyUpEvent, Keystroke, Modifiers, MouseButton, Point, Render, ScrollDelta,
+    ScrollEvent, TestAppContext, VisualTestContext,
+};
+use std::time::Duration;
+
+type Row = (usize, &'static str);
+type Build = Box<dyn Fn(&mut App) -> Table<Row>>;
+
+struct Stage(Build);
+
+impl Render for Stage {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let table = (self.0)(cx);
+        crate::interaction::browser_focus(div().size_full().child(table), window, cx)
+    }
+}
+
+#[derive(Default)]
+struct Log(Vec<String>);
+
+impl Global for Log {}
+
+fn log(cx: &mut App, line: impl ToString) {
+    cx.global_mut::<Log>().0.push(line.to_string());
+}
+
+/// What happened since the last call.
+fn lines(cx: &mut VisualTestContext) -> String {
+    cx.update(|_, cx| std::mem::take(&mut cx.global_mut::<Log>().0).join(" "))
+}
+
+fn stage(
+    cx: &mut TestAppContext,
+    build: impl Fn(&mut App) -> Table<Row> + 'static,
+) -> &mut VisualTestContext {
+    cx.update(|cx| {
+        crate::init(cx);
+        cx.set_global(Log::default());
+    });
+    let (_, cx) = cx.add_window_view(move |_, _| Stage(Box::new(build)));
+    cx.simulate_resize(size(px(602.), px(600.)));
+    cx.update(|window, _| window.activate_window());
+    frames(cx, 2);
+    cx
+}
+
+fn frames(cx: &mut VisualTestContext, count: usize) {
+    for _ in 0..count {
+        cx.executor().advance_clock(Duration::from_millis(16));
+        cx.update(|window, cx| window.simulate_next_frame(cx));
+        cx.run_until_parked();
+    }
+}
+
+fn at(x: f32, y: f32) -> Point<Pixels> {
+    // Inside the border.
+    point(px(x + 1.), px(y + 1.))
+}
+
+fn drag(cx: &mut VisualTestContext, from: (f32, f32), to: (f32, f32)) {
+    let none = Modifiers::default();
+    cx.simulate_mouse_move(at(from.0, from.1), None, none);
+    frames(cx, 1);
+    cx.simulate_mouse_down(at(from.0, from.1), MouseButton::Left, none);
+    frames(cx, 1);
+    if from != to {
+        cx.simulate_mouse_move(at(to.0, to.1), MouseButton::Left, none);
+        frames(cx, 1);
+    }
+    cx.simulate_mouse_up(at(to.0, to.1), MouseButton::Left, none);
+    frames(cx, 1);
+}
+
+fn click(cx: &mut VisualTestContext, x: f32, y: f32) {
+    drag(cx, (x, y), (x, y));
+}
+
+fn key(cx: &mut VisualTestContext, key: &'static str, count: usize) {
+    for _ in 0..count {
+        cx.simulate_keystrokes(key);
+        let keystroke = Keystroke::parse(key).expect("a key");
+        cx.simulate_event(KeyUpEvent { keystroke });
+        frames(cx, 1);
+    }
+}
+
+fn scroll(cx: &mut VisualTestContext, by: f32) {
+    cx.simulate_event(ScrollEvent {
+        position: at(300., 200.),
+        delta: ScrollDelta::Pixels(point(px(0.), px(-by))),
+        ..Default::default()
+    });
+    frames(cx, 1);
+}
+
+/// Rows of 50px, and columns at 48, 248 and 448.
+fn table(rows: impl Into<Rc<[Row]>>) -> Table<Row> {
+    Table::new("table", rows)
+        .column(
+            TableColumn::new("name", "Name")
+                .width(px(200.))
+                .text(|row: &Row| row.1)
+                .sortable(),
+        )
+        .column(
+            TableColumn::new("size", "Size")
+                .width(px(200.))
+                .text(|row: &Row| row.0.to_string())
+                .sort_by(|row| row.0)
+                .sortable(),
+        )
+        .row_id(|row, _| row.0.to_string())
+        .selectable()
+        .row_height(px(50.))
+        .height(px(300.))
+        .on_selection_change(|ids, _, cx| log(cx, format!("{ids:?}")))
+        .on_sort_change(|sort, _, cx| {
+            let sort = sort.as_ref();
+            log(
+                cx,
+                sort.map_or("none".into(), |s| format!("{}:{:?}", s.key, s.direction)),
+            )
+        })
+}
+
+const ROWS: [Row; 3] = [(10, "b"), (9, "c"), (100, "a")];
+
+#[gpui::test]
+fn sorts_and_selects_by_itself(cx: &mut TestAppContext) {
+    let cx = stage(cx, |_| table(ROWS));
+    click(cx, 24., 75.);
+    assert_eq!(lines(cx), r#"["10"]"#);
+    // By number, so 9 comes first. The selection stays with its row.
+    click(cx, 300., 25.);
+    click(cx, 24., 75.);
+    assert_eq!(lines(cx), r#"size:Ascending ["10", "9"]"#);
+    click(cx, 24., 125.);
+    assert_eq!(lines(cx), r#"["9"]"#);
+    click(cx, 24., 25.);
+    assert_eq!(lines(cx), r#"["9", "10", "100"]"#);
+    click(cx, 24., 25.);
+    assert_eq!(lines(cx), "[]");
+    click(cx, 300., 25.);
+    click(cx, 300., 25.);
+    click(cx, 100., 25.);
+    assert_eq!(lines(cx), "size:Descending none name:Ascending");
+}
+
+#[gpui::test]
+fn only_changes_with_the_caller_when_controlled(cx: &mut TestAppContext) {
+    let cx = stage(cx, |_| {
+        table(ROWS)
+            .sort(Some(TableSort::ascending("name")))
+            .selected(["100".into()])
+    });
+    click(cx, 24., 75.);
+    click(cx, 24., 75.);
+    assert_eq!(lines(cx), "[] []");
+    click(cx, 100., 25.);
+    click(cx, 100., 25.);
+    assert_eq!(lines(cx), "name:Descending name:Descending");
+}
+
+#[gpui::test]
+fn moves_and_resizes_columns(cx: &mut TestAppContext) {
+    let cx = stage(cx, |_| {
+        table(ROWS)
+            .reorderable()
+            .resizable()
+            .on_column_order_change(|keys, _, cx| log(cx, format!("{keys:?}")))
+            .on_column_resize(|key, width, _, cx| log(cx, format!("{key}:{width}")))
+    });
+    // A press on the grip alone does nothing.
+    click(cx, 60., 25.);
+    assert_eq!(lines(cx), "");
+    drag(cx, (60., 25.), (400., 25.));
+    assert_eq!(lines(cx), r#"["size", "name"]"#);
+    // Size is first now.
+    drag(cx, (246., 25.), (346., 25.));
+    drag(cx, (346., 25.), (0., 25.));
+    assert_eq!(lines(cx), "size:300px size:64px");
+    // The checkbox for all rows, then the first grip.
+    key(cx, "tab", 2);
+    key(cx, "right", 1);
+    assert_eq!(lines(cx), r#"["name", "size"]"#);
+}
+
+#[gpui::test]
+fn tab_brings_rows_into_view(cx: &mut TestAppContext) {
+    let rows: Rc<[Row]> = (0..10_000).map(|n| (n, "row")).collect();
+    let cx = stage(cx, move |_| table(rows.clone()));
+    // The header comes first: a checkbox and two titles. Then there are nine rows, of which five
+    // were in view.
+    key(cx, "tab", 2);
+    key(cx, "enter", 1);
+    key(cx, "tab", 10);
+    key(cx, "space", 1);
+    assert_eq!(lines(cx), r#"name:Ascending ["8"]"#);
+    // It is the last one in view, so its checkbox is at the bottom.
+    click(cx, 24., 275.);
+    assert_eq!(lines(cx), "[]");
+}
+
+#[gpui::test]
+fn scrolls_through_many_rows(cx: &mut TestAppContext) {
+    let rows: Rc<[Row]> = (0..10_000).map(|n| (n, "row")).collect();
+    let cx = stage(cx, move |_| {
+        table(rows.clone()).on_end_reached(|_, cx| log(cx, "end"))
+    });
+    scroll(cx, 5_000.);
+    click(cx, 24., 75.);
+    assert_eq!(lines(cx), r#"["100"]"#);
+    scroll(cx, 1e9);
+    scroll(cx, -10.);
+    scroll(cx, 10.);
+    // The data fits what is there now, and the last row is whole.
+    click(cx, 24., 275.);
+    assert_eq!(lines(cx), r#"end ["100", "9999"]"#);
+}
+
+#[gpui::test]
+fn survives_odd_data(cx: &mut TestAppContext) {
+    let long: &'static str = "long ".repeat(500).leak();
+    for rows in [vec![], vec![(1, ""), (1, long)]] {
+        for loading in [false, true] {
+            let rows: Rc<[Row]> = rows.clone().into();
+            let shown = rows.clone();
+            let cx = stage(cx, move |_| table(shown.clone()).loading(loading));
+            click(cx, 24., 25.);
+            click(cx, 100., 25.);
+            scroll(cx, 500.);
+            scroll(cx, -500.);
+            let empty = stage(cx, move |_| {
+                Table::new("bare", rows.clone()).loading(loading)
+            });
+            scroll(empty, 500.);
+        }
+    }
+}

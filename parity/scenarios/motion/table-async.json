@@ -1,0 +1,30 @@
+{
+  "size": [900, 520],
+  "steps": [
+    { "shot": "first" },
+    { "wait": 320 },
+    { "shot": "loading-320ms" },
+    { "wait": 352 },
+    { "shot": "loading-672ms" },
+    { "wait": 96 },
+    { "shot": "loaded" },
+    { "move": [450, 270] },
+    { "wait": 300 },
+    { "scroll": [0, 300] },
+    { "wait": 300 },
+    { "shot": "scrolled" },
+    { "scroll": [0, 280] },
+    { "wait": 160 },
+    { "shot": "more-160ms" },
+    { "scroll": [0, 600] },
+    { "wait": 160 },
+    { "shot": "skeletons-in-view" },
+    { "wait": 640 },
+    { "shot": "second-page" },
+    { "scroll": [0, 2000] },
+    { "wait": 960 },
+    { "scroll": [0, 2000] },
+    { "wait": 960 },
+    { "shot": "fourth-page" }
+  ]
+}
