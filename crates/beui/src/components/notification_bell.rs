@@ -215,7 +215,7 @@ impl RenderOnce for NotificationBell {
             } else {
                 self.labels.0
             };
-            let ringed = focus_visible("ringed", &focus, window, cx);
+            let ringed = focus_visible("ringed", &focus, window, cx) && !self.disabled;
             // GPUI paints an element's own border over its children, and this one passes under the
             // badge.
             let border = self.style.border_color.take().unwrap_or(theme.border);
@@ -239,15 +239,21 @@ impl RenderOnce for NotificationBell {
                 })
                 .child(outline)
                 .child(bell.element())
-                .children(badge);
+                .children(badge)
+                .track_focus(&focus.tab_stop(!self.disabled));
+            button = pointer.track(button);
             if !self.disabled {
                 let (sound, controlled) = (self.sound, self.count.is_some());
                 let on_count_change = self.on_count_change;
-                button = pointer
-                    .track(button)
-                    .track_focus(&focus.tab_stop(true))
+                button = button
                     .cursor(CursorStyle::PointingHand)
                     .on_click(move |_, window, cx| {
+                        // A press can come before the last one has been drawn.
+                        let count = if controlled {
+                            count
+                        } else {
+                            state.read(cx).own
+                        };
                         if count == 0 {
                             return;
                         }
@@ -436,6 +442,8 @@ fn badge(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use gpui::{TestAppContext, VisualTestContext};
+    use std::{cell::Cell, rc::Rc};
 
     #[test]
     fn counts_ring_bump_and_nod() {
@@ -451,5 +459,94 @@ mod tests {
         assert!(moves.nodding);
         assert!(moves.see(1));
         assert_eq!((moves.bumps, moves.nodding), (1, false));
+    }
+
+    struct Stage(Box<dyn Fn(&mut App) -> AnyElement>);
+
+    impl gpui::Render for Stage {
+        fn render(&mut self, _: &mut Window, cx: &mut gpui::Context<Self>) -> impl IntoElement {
+            div().size_full().p_5().child((self.0)(cx))
+        }
+    }
+
+    fn open(
+        draw: impl Fn(&mut App) -> AnyElement + 'static,
+        cx: &mut TestAppContext,
+    ) -> &mut VisualTestContext {
+        cx.update(crate::init);
+        let (_, cx) = cx.add_window_view(|_, _| Stage(Box::new(draw)));
+        cx.update(|window, _| window.activate_window());
+        frames(cx, 2);
+        cx
+    }
+
+    /// Returns in how many of the frames something waited for the next one.
+    fn frames(cx: &mut VisualTestContext, count: usize) -> usize {
+        let mut busy = 0;
+        for _ in 0..count {
+            cx.executor()
+                .advance_clock(std::time::Duration::from_millis(16));
+            busy += usize::from(cx.update(|window, cx| window.simulate_next_frame(cx)) > 0);
+            cx.run_until_parked();
+        }
+        busy
+    }
+
+    fn click(cx: &mut VisualTestContext, x: f32) {
+        cx.simulate_click(point(px(20. + x), px(36.)), gpui::Modifiers::default());
+    }
+
+    fn redraw(cx: &mut VisualTestContext) {
+        cx.update(|window, _| window.refresh());
+        cx.run_until_parked();
+    }
+
+    #[gpui::test]
+    fn it_comes_to_rest_whatever_the_count_does(cx: &mut TestAppContext) {
+        let count = Rc::new(Cell::new(0));
+        let shown = count.clone();
+        let cx = open(
+            move |_| {
+                let cleared = shown.clone();
+                NotificationBell::new("bell")
+                    .count(shown.get())
+                    .on_count_change(move |count, _, _| cleared.set(count))
+                    .into_any_element()
+            },
+            cx,
+        );
+        assert_eq!(frames(cx, 10), 0);
+        for (next, wait) in [(1, 3), (2, 3), (12, 40), (0, 3), (1, 3), (usize::MAX, 0)] {
+            count.set(next);
+            redraw(cx);
+            frames(cx, wait);
+        }
+        frames(cx, 100);
+        assert_eq!(frames(cx, 10), 0, "never comes to rest");
+        click(cx, 20.);
+        assert_eq!(count.get(), 0);
+        redraw(cx);
+        assert!(frames(cx, 5) > 0);
+        frames(cx, 100);
+        assert_eq!(frames(cx, 10), 0, "never comes to rest");
+    }
+
+    #[gpui::test]
+    fn it_clears_its_own_count_once(cx: &mut TestAppContext) {
+        let heard = Rc::new(Cell::new(0));
+        let log = heard.clone();
+        let cx = open(
+            move |_| {
+                let log = log.clone();
+                NotificationBell::new("bell")
+                    .default_count(3)
+                    .on_count_change(move |_, _, _| log.set(log.get() + 1))
+                    .into_any_element()
+            },
+            cx,
+        );
+        click(cx, 20.);
+        click(cx, 20.);
+        assert_eq!(heard.get(), 1);
     }
 }

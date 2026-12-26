@@ -197,7 +197,7 @@ impl RenderOnce for LikeButton {
                 })
             });
 
-            let ringed = focus_visible("ringed", &focus, window, cx);
+            let ringed = focus_visible("ringed", &focus, window, cx) && !self.disabled;
             let mut button = div()
                 .id(id)
                 .relative()
@@ -218,16 +218,21 @@ impl RenderOnce for LikeButton {
                     this.child(box_shadow(px(16.), [ring(2., alpha(theme.ring, 0.5))]))
                 })
                 .child(icon)
-                .children(count);
+                .children(count)
+                .track_focus(&focus.tab_stop(!self.disabled));
+            button = pointer.track(button);
             if !self.disabled {
                 let (sound, controlled) = (self.sound, self.liked.is_some());
                 let on_liked_change = self.on_liked_change;
-                button = pointer
-                    .track(button)
-                    .track_focus(&focus.tab_stop(true))
+                button = button
                     .cursor(CursorStyle::PointingHand)
                     .on_click(move |_, window, cx| {
-                        let next = !liked;
+                        // A press can come before the last one has been drawn.
+                        let next = !(if controlled {
+                            liked
+                        } else {
+                            state.read(cx).own
+                        });
                         if sound {
                             let pitch = if next { 1.2 } else { 0.85 };
                             crate::sounds::TAP.play_with(1., pitch, cx);
@@ -327,4 +332,120 @@ fn burst(nth: usize, color: Hsla, window: &mut Window, cx: &mut App) -> Option<A
             .child(sparks.cover())
             .into_any_element(),
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use gpui::{TestAppContext, VisualTestContext};
+    use std::{cell::Cell, rc::Rc};
+
+    struct Stage(Box<dyn Fn(&mut App) -> AnyElement>);
+
+    impl gpui::Render for Stage {
+        fn render(&mut self, _: &mut Window, cx: &mut gpui::Context<Self>) -> impl IntoElement {
+            div().size_full().p_5().child((self.0)(cx))
+        }
+    }
+
+    fn open(
+        draw: impl Fn(&mut App) -> AnyElement + 'static,
+        cx: &mut TestAppContext,
+    ) -> &mut VisualTestContext {
+        cx.update(crate::init);
+        let (_, cx) = cx.add_window_view(|_, _| Stage(Box::new(draw)));
+        cx.update(|window, _| window.activate_window());
+        frames(cx, 2);
+        cx
+    }
+
+    /// Returns in how many of the frames something waited for the next one.
+    fn frames(cx: &mut VisualTestContext, count: usize) -> usize {
+        let mut busy = 0;
+        for _ in 0..count {
+            cx.executor()
+                .advance_clock(std::time::Duration::from_millis(16));
+            busy += usize::from(cx.update(|window, cx| window.simulate_next_frame(cx)) > 0);
+            cx.run_until_parked();
+        }
+        busy
+    }
+
+    fn click(cx: &mut VisualTestContext, x: f32) {
+        cx.simulate_click(point(px(20. + x), px(36.)), gpui::Modifiers::default());
+    }
+
+    #[gpui::test]
+    fn presses_count_even_before_they_are_drawn(cx: &mut TestAppContext) {
+        let heard = Rc::new(std::cell::RefCell::new(Vec::new()));
+        let log = heard.clone();
+        let cx = open(
+            move |_| {
+                let log = log.clone();
+                LikeButton::new("like")
+                    .count(9)
+                    .on_liked_change(move |liked, _, _| log.borrow_mut().push(liked))
+                    .into_any_element()
+            },
+            cx,
+        );
+        cx.update(|window, cx| {
+            for _ in 0..3 {
+                let position = point(px(36.), px(36.));
+                let button = gpui::MouseButton::Left;
+                window.dispatch_event(
+                    gpui::PlatformInput::MouseDown(gpui::MouseDownEvent {
+                        button,
+                        position,
+                        click_count: 1,
+                        ..Default::default()
+                    }),
+                    cx,
+                );
+                window.dispatch_event(
+                    gpui::PlatformInput::MouseUp(gpui::MouseUpEvent {
+                        button,
+                        position,
+                        click_count: 1,
+                        ..Default::default()
+                    }),
+                    cx,
+                );
+            }
+        });
+        assert_eq!(*heard.borrow(), [true, false, true]);
+        frames(cx, 100);
+        assert_eq!(frames(cx, 10), 0, "never comes to rest");
+    }
+
+    #[gpui::test]
+    fn an_app_can_refuse_a_like_and_disable_it(cx: &mut TestAppContext) {
+        let (heard, disabled) = (Rc::new(Cell::new(0)), Rc::new(Cell::new(false)));
+        let (count, off) = (heard.clone(), disabled.clone());
+        let cx = open(
+            move |_| {
+                let count = count.clone();
+                LikeButton::new("like")
+                    .liked(false)
+                    .disabled(off.get())
+                    .on_liked_change(move |liked, _, _| {
+                        assert!(liked);
+                        count.set(count.get() + 1);
+                    })
+                    .into_any_element()
+            },
+            cx,
+        );
+        click(cx, 16.);
+        click(cx, 16.);
+        assert_eq!(heard.get(), 2);
+        disabled.set(true);
+        cx.update(|window, _| window.refresh());
+        cx.run_until_parked();
+        click(cx, 16.);
+        cx.simulate_keystrokes("enter");
+        assert_eq!(heard.get(), 2);
+        frames(cx, 100);
+        assert_eq!(frames(cx, 10), 0, "never comes to rest");
+    }
 }

@@ -1,7 +1,5 @@
 //! How a flicked scale slows down: `motion`'s inertia, which it uses after a drag.
 
-use super::follow::spring;
-
 /// The share of a second's movement that a flick still travels.
 const POWER: f64 = 0.22;
 /// Milliseconds in which the rest of the way shrinks to a third.
@@ -10,6 +8,23 @@ const TIME_CONSTANT: f64 = 320.;
 /// notices at one that an end was passed.
 const SAMPLE: f64 = 50.;
 const LONGEST: f64 = 20_000.;
+
+/// Where a damped spring is after `t` seconds, and its speed. For `[stiffness, damping, mass]`
+/// that don't bounce.
+pub(super) fn spring(
+    [stiffness, damping, mass]: [f64; 3],
+    [from, to]: [f64; 2],
+    velocity: f64,
+    t: f64,
+) -> (f64, f64) {
+    let decay = damping / (2. * mass);
+    let root = (decay * decay - stiffness / mass).sqrt();
+    let (slow, fast) = (root - decay, -root - decay);
+    let distance = from - to;
+    let a = (velocity - fast * distance) / (slow - fast);
+    let (a, b) = (a * (slow * t).exp(), (distance - a) * (fast * t).exp());
+    (to + a + b, slow * a + fast * b)
+}
 
 /// The movement after a release. Times are in milliseconds.
 #[derive(Clone, Copy, Debug)]
@@ -93,6 +108,14 @@ impl Coast {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn springs_start_where_they_are_told() {
+        let (x, speed) = spring([500., 40., 0.6], [10., 0.], -30., 0.);
+        assert!((x - 10.).abs() < 1e-9 && (speed + 30.).abs() < 1e-9);
+        let (x, _) = spring([500., 40., 0.6], [10., 0.], -30., 2.);
+        assert!(x.abs() < 1e-6);
+    }
 
     #[test]
     fn a_flick_travels_its_share_and_stops() {

@@ -141,7 +141,8 @@ pub(super) use slider_options;
 pub(super) fn clean(value: f64) -> f64 {
     // Beyond this the sixth decimal is already below the number's own precision.
     if value.abs() < 1e9 {
-        (value * 1e6).round() / 1e6
+        // Adding zero turns -0, which would be written with its sign, into 0.
+        (value * 1e6).round() / 1e6 + 0.
     } else {
         value
     }
@@ -373,7 +374,8 @@ impl Slider {
             .when_some(self.aria_label.clone(), |this, label| {
                 this.aria_label(label)
             })
-            .when_some(self.value_text.clone(), |this, text| this.aria_value(text));
+            .when_some(self.value_text.clone(), |this, text| this.aria_value(text))
+            .track_focus(&self.focus.clone().tab_stop(!self.disabled));
         if self.disabled {
             return surface;
         }
@@ -401,7 +403,6 @@ impl Slider {
         let (set, commit) = (self.commit.clone(), self.commit.clone());
         let state = self.state.clone();
         surface
-            .track_focus(&self.focus.clone().tab_stop(true))
             .on_key_down(move |event, window, cx| {
                 let modifiers = event.keystroke.modifiers;
                 if !(modifiers.alt || modifiers.control || modifiers.platform) {

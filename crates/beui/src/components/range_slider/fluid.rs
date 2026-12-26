@@ -1,5 +1,5 @@
 use super::{
-    follow::glide,
+    glide,
     shapes::{self, shape},
     state::{Format, Options, slider, slider_options},
 };
@@ -33,8 +33,7 @@ impl FluidSlider {
         }
     }
 
-    /// Text on the left. It doesn't name the slider for assistive technology; see
-    /// [`aria_label`](Self::aria_label).
+    /// Text on the left, which also names the slider for assistive technology.
     pub fn label(mut self, label: impl Into<SharedString>) -> Self {
         self.label = Some(label.into());
         self
@@ -57,6 +56,7 @@ impl RenderOnce for FluidSlider {
         options
             .format_value_text
             .get_or_insert_with(|| self.format.clone());
+        options.aria_label = options.aria_label.or_else(|| self.label.clone());
         window.with_id(id.clone(), |window| {
             let slider = slider(options, window, cx);
             let percent = glide(slider.percent, window, cx);
@@ -80,11 +80,7 @@ impl RenderOnce for FluidSlider {
                             .min_w_0()
                             .children(self.label.clone().map(|label| text(label).truncate())),
                     )
-                    .child(
-                        div()
-                            .flex_none()
-                            .child(text(readout.clone()).nowrap().tabular()),
-                    )
+                    .child(div().child(text(readout.clone()).tabular()))
             };
             let covered = drawing(move |bounds, window, _| {
                 let [width, height] = [bounds.size.width, bounds.size.height].map(f32::from);

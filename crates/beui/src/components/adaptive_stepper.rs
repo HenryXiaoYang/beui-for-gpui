@@ -239,9 +239,9 @@ impl Range {
             Direction::Down => (steps - 1e-10).ceil() - 1.,
         };
         let next = self.min + steps * self.step;
-        // Rounds off what binary fractions add.
+        // Rounds off what binary fractions add, and turns -0 into 0.
         let next = if next.abs() < 1e5 {
-            (next * 1e10).round() / 1e10
+            (next * 1e10).round() / 1e10 + 0.
         } else {
             next
         };
@@ -303,6 +303,12 @@ impl RenderOnce for AdaptiveStepper {
                 let (state, focus, on_change) = (state.clone(), focus.clone(), self.on_change);
                 Rc::new(
                     move |direction, event: &ClickEvent, window: &mut Window, cx: &mut App| {
+                        // A press can come before the last one has been drawn.
+                        let value = if controlled {
+                            value
+                        } else {
+                            range.clamp(state.read(cx).value)
+                        };
                         let next = range.next(value, direction);
                         if next == value {
                             return;
@@ -596,6 +602,8 @@ fn roll(value: f64, direction: f32, reduce: bool, window: &mut Window, cx: &mut 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use gpui::{TestAppContext, VisualTestContext};
+    use std::{cell::RefCell, rc::Rc};
 
     #[test]
     fn steps_count_from_the_minimum_and_stop_at_both_ends() {
@@ -621,5 +629,100 @@ mod tests {
         assert_eq!((range.min, range.max, range.step), (5., 5., 1.));
         assert_eq!(range.clamp(f64::NAN), 5.);
         assert_eq!(Range::new(f64::NAN, f64::INFINITY, -1.).clamp(3.), 0.);
+    }
+
+    struct Stage(Box<dyn Fn(&mut App) -> AnyElement>);
+
+    impl gpui::Render for Stage {
+        fn render(&mut self, _: &mut Window, cx: &mut gpui::Context<Self>) -> impl IntoElement {
+            div().size_full().p_5().child((self.0)(cx))
+        }
+    }
+
+    fn open(
+        draw: impl Fn(&mut App) -> AnyElement + 'static,
+        cx: &mut TestAppContext,
+    ) -> &mut VisualTestContext {
+        cx.update(crate::init);
+        let (_, cx) = cx.add_window_view(|_, _| Stage(Box::new(draw)));
+        cx.update(|window, _| window.activate_window());
+        frames(cx, 2);
+        cx
+    }
+
+    /// Returns in how many of the frames something waited for the next one.
+    fn frames(cx: &mut VisualTestContext, count: usize) -> usize {
+        let mut busy = 0;
+        for _ in 0..count {
+            cx.executor()
+                .advance_clock(std::time::Duration::from_millis(16));
+            busy += usize::from(cx.update(|window, cx| window.simulate_next_frame(cx)) > 0);
+            cx.run_until_parked();
+        }
+        busy
+    }
+
+    fn click(cx: &mut VisualTestContext, x: f32) {
+        cx.simulate_click(point(px(20. + x), px(36.)), gpui::Modifiers::default());
+    }
+
+    type Heard = Rc<RefCell<Vec<f64>>>;
+
+    fn stepper(
+        make: impl Fn() -> AdaptiveStepper + 'static,
+        cx: &mut TestAppContext,
+    ) -> (Heard, &mut VisualTestContext) {
+        let heard = Heard::default();
+        let log = heard.clone();
+        let draw = move |_: &mut App| {
+            let log = log.clone();
+            let stepper = make().on_change(move |value, _, _| log.borrow_mut().push(*value));
+            stepper.into_any_element()
+        };
+        (heard, open(draw, cx))
+    }
+
+    #[gpui::test]
+    fn it_steps_to_an_end_and_rests(cx: &mut TestAppContext) {
+        let make = || AdaptiveStepper::new("stepper").default_value(1.).max(3.);
+        let (heard, cx) = stepper(make, cx);
+        // The button is gone after the second press, and the value is where it was.
+        for _ in 0..4 {
+            click(cx, 192.);
+            frames(cx, 2);
+        }
+        assert_eq!(*heard.borrow(), [2., 3.]);
+        frames(cx, 100);
+        assert_eq!(frames(cx, 10), 0, "never comes to rest");
+        click(cx, 24.);
+        assert_eq!(heard.borrow().last(), Some(&2.));
+    }
+
+    #[gpui::test]
+    fn an_app_can_refuse_a_step(cx: &mut TestAppContext) {
+        let (heard, cx) = stepper(|| AdaptiveStepper::new("stepper").value(2.), cx);
+        click(cx, 192.);
+        click(cx, 192.);
+        assert_eq!(*heard.borrow(), [3., 3.]);
+        frames(cx, 100);
+        assert_eq!(frames(cx, 10), 0, "never comes to rest");
+    }
+
+    #[gpui::test]
+    fn the_keyboard_goes_on_with_the_button_that_is_left(cx: &mut TestAppContext) {
+        let make = || AdaptiveStepper::new("stepper").default_value(2.).max(3.);
+        let (heard, cx) = stepper(make, cx);
+        cx.update(|window, cx| {
+            window.focus_next(cx);
+            window.focus_next(cx);
+        });
+        for key in ["enter", "enter"] {
+            frames(cx, 2);
+            cx.simulate_keystrokes(key);
+            cx.simulate_event(gpui::KeyUpEvent {
+                keystroke: gpui::Keystroke::parse(key).unwrap(),
+            });
+        }
+        assert_eq!(*heard.borrow(), [3., 2.]);
     }
 }

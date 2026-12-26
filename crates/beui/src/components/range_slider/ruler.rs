@@ -1,6 +1,5 @@
 use super::{
-    coast::Coast,
-    follow::spring,
+    coast::{Coast, spring},
     state::{Options, slider, slider_options, snap, whole_steps},
 };
 use crate::{
@@ -95,8 +94,6 @@ enum Phase {
 struct Press {
     start: gpui::Point<Pixels>,
     at: gpui::Point<Pixels>,
-    /// Where the pointer was on each frame of the drag, for the speed of a flick.
-    trail: Vec<(f64, f64)>,
 }
 
 struct Strip {
@@ -106,6 +103,8 @@ struct Strip {
     last: (f64, f64),
     phase: Phase,
     press: Option<Press>,
+    /// Where the value is.
+    resting: f64,
 }
 
 /// The scale: pixels per step and where it ends.
@@ -132,36 +131,13 @@ impl Scale {
     }
 }
 
-/// Pixels per second over about the last tenth of a second of `trail`, as `motion` measures it.
-fn flick(trail: &[(f64, f64)]) -> f64 {
-    let Some(&(now, x)) = trail.last() else {
-        return 0.;
-    };
-    let mut first = trail
-        .iter()
-        .rposition(|(at, _)| now - at > 0.1)
-        .unwrap_or(0);
-    // The press itself may have been long before the movement.
-    if first == 0 && trail.len() > 2 && now - trail[0].0 > 0.2 {
-        first = 1;
-    }
-    let (since, from) = trail[first];
-    if now > since {
-        (x - from) / (now - since)
-    } else {
-        0.
-    }
-}
-
 impl Strip {
     fn press(&mut self, event: &DragEvent, scale: Scale, reduce: bool, now: f64) {
-        let x = f64::from(f32::from(event.position.x));
         match event.phase {
             DragPhase::Start => {
                 self.press = Some(Press {
                     start: event.position,
                     at: event.position,
-                    trail: vec![(now, x)],
                 });
                 if !matches!(self.phase, Phase::Rest) {
                     self.phase = Phase::Held;
@@ -173,11 +149,11 @@ impl Strip {
                 }
             }
             DragPhase::End => {
-                let Some(press) = self.press.take() else {
+                if self.press.take().is_none() {
                     return;
-                };
+                }
                 let velocity = match self.phase {
-                    Phase::Drag { .. } if !reduce => flick(&press.trail),
+                    Phase::Drag { .. } if !reduce => f64::from(f32::from(event.velocity.x)),
                     Phase::Drag { .. } | Phase::Held => 0.,
                     _ => return,
                 };
@@ -195,7 +171,7 @@ impl Strip {
             return false;
         }
         let before = self.x;
-        let follows = !matches!(self.phase, Phase::Rest);
+        let follows = !matches!(self.phase, Phase::Rest | Phase::Snap { .. });
         if let Some(press) = &mut self.press {
             let offset = press.at - press.start;
             let [dx, dy] = [offset.x, offset.y].map(|d| f64::from(f32::from(d)));
@@ -203,7 +179,6 @@ impl Strip {
                 self.phase = Phase::Drag { origin: self.x };
             }
             if let Phase::Drag { origin } = self.phase {
-                press.trail.push((now, f64::from(f32::from(press.at.x))));
                 let end = scale.place(scale.max);
                 let to = origin + dx;
                 let inside = to.min(0.).max(end);
@@ -236,6 +211,17 @@ impl Strip {
                 since,
             } => {
                 let (x, speed) = spring([500., 40., 0.6], [from, to], velocity, now - since);
+                // The value's owner wanted another one than the scale was heading for.
+                if self.resting != to {
+                    self.phase = Phase::Snap {
+                        from: x,
+                        to: self.resting,
+                        velocity: speed,
+                        since: now,
+                    };
+                    (self.x, self.last) = (x, (now, before));
+                    return false;
+                }
                 let (slow, near) = if (to - from).abs() < 5. {
                     (0.01, 0.005)
                 } else {
@@ -295,8 +281,10 @@ impl RenderOnce for RulerSlider {
                 last: (0., resting),
                 phase: Phase::Rest,
                 press: None,
+                resting,
             });
             let (x, moves, held) = strip.update(cx, |strip, _| {
+                strip.resting = resting;
                 if slider.disabled {
                     (strip.phase, strip.press) = (Phase::Rest, None);
                 }
@@ -459,5 +447,49 @@ impl RenderOnce for RulerSlider {
             }
             effect(root).opacity(if slider.disabled { 0.5 } else { 1. })
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_refused_value_is_glided_back_to() {
+        let scale = Scale {
+            min: 0.,
+            max: 100.,
+            step: 1.,
+            gap: 10.,
+        };
+        let mut strip = Strip {
+            x: -303.,
+            last: (0., -303.),
+            phase: Phase::Held,
+            press: Some(Press {
+                start: point(px(0.), px(0.)),
+                at: point(px(0.), px(0.)),
+            }),
+            resting: -200.,
+        };
+        let end = DragEvent {
+            phase: DragPhase::End,
+            position: point(px(0.), px(0.)),
+            offset: point(px(0.), px(0.)),
+            velocity: point(px(0.), px(0.)),
+        };
+        strip.press(&end, scale, false, 0.);
+        let mut last = strip.x;
+        for frame in 1..200 {
+            strip.frame(scale, false, f64::from(frame) * 0.016);
+            assert!(
+                (strip.x - last).abs() < 25.,
+                "jumped from {last} to {}",
+                strip.x
+            );
+            last = strip.x;
+        }
+        assert_eq!(strip.x, -200.);
+        assert!(!strip.moves());
     }
 }

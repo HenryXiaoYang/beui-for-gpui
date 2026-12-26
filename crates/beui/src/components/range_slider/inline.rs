@@ -242,23 +242,27 @@ impl RenderOnce for InlineSlider {
                 shapes::paint(bounds, &shapes, window);
             });
 
+            // A text that is cut short is as wide as it may be, not as what is left of it. The copy
+            // without height sees to that.
             let words = |content: crate::text::Text,
+                         whole: crate::text::Text,
                          tracker: &crate::interaction::BoundsTracker| {
                 div()
                     .absolute()
                     .top(relative(0.5))
                     .mt(px(-10.))
                     .max_w(relative(0.4))
+                    .overflow_hidden()
                     .type_sm()
                     .medium()
                     .text_color(theme.foreground)
                     .child(tracker.probe())
-                    .child(content)
+                    .child(content.truncate())
+                    .child(div().h_0().overflow_hidden().child(whole.nowrap()))
             };
-            let readout = text((self.format)(slider.current))
-                .tracking(tracking::TIGHT)
-                .tabular()
-                .truncate();
+            let label = || text(self.label.clone());
+            let readout = (self.format)(slider.current);
+            let readout = || text(readout.clone()).tracking(tracking::TIGHT).tabular();
             let mut track = div()
                 .id(id)
                 .relative()
@@ -269,8 +273,8 @@ impl RenderOnce for InlineSlider {
                 .bg(theme.muted)
                 .child(bounds.probe())
                 .child(under.cover())
-                .child(words(text(self.label.clone()).truncate(), &label_bounds).left_5())
-                .child(words(readout, &readout_bounds).right_5())
+                .child(words(label(), label(), &label_bounds).left_5())
+                .child(words(readout(), readout(), &readout_bounds).right_5())
                 .child(over.cover())
                 .when(slider.ring, |this| {
                     this.child(focus_outline(theme.muted_foreground))

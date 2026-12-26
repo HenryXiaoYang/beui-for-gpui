@@ -1,5 +1,6 @@
 use super::{
-    follow::{follow, glide},
+    coast::spring,
+    glide,
     state::{Format, Options, slider, slider_options},
 };
 use crate::prelude::*;
@@ -44,23 +45,67 @@ impl BubbleSlider {
 
 slider_options!(BubbleSlider);
 
-/// How far the bubble leans, from -1 to 1, against the direction `percent` moves in.
-fn lean(percent: f32, window: &mut Window, cx: &mut App) -> f32 {
-    let now = motion::now(cx);
-    let last = window.use_keyed_state("speed", cx, |_, _| (percent, now, 0f32));
-    let speed = last.update(cx, |(at, since, speed), _| {
-        if now > *since {
-            // A pause in drawing isn't a slow movement.
-            *speed = (percent - *at) / (now - *since).min(0.03) as f32;
-            (*at, *since) = (percent, now);
+/// How far the bubble leans, from -1 to 1, against the direction the thumb moves in: a `useSpring`
+/// on the `useVelocity` of its place.
+struct Lean {
+    at: f64,
+    speed: f64,
+    to: f64,
+    since: f64,
+    /// Where the thumb was, how fast, and where it was going.
+    percent: f32,
+    thumb_speed: f32,
+    goal: f32,
+    dragging: bool,
+    /// Whether `useVelocity` reads before the thumb has moved, and so a frame late. It does from
+    /// when the thumb gets a new goal on its way until the slider renders again.
+    late: bool,
+}
+
+impl Lean {
+    fn new(percent: f32, now: f64) -> Self {
+        Self {
+            at: 0.,
+            speed: 0.,
+            to: 0.,
+            since: now,
+            percent,
+            thumb_speed: 0.,
+            goal: percent,
+            dragging: false,
+            late: false,
         }
-        *speed
-    });
-    if speed != 0. {
-        window.request_animation_frame();
     }
-    let target = -(speed / FULL_TILT).clamp(-1., 1.);
-    follow("lean", target, SPRING_TILT, false, window, cx)
+
+    /// Returns where it is, and whether it has more to do.
+    fn step(&mut self, percent: f32, goal: f32, dragging: bool, now: f64) -> (f32, bool) {
+        if now > self.since {
+            let passed = now - self.since;
+            (self.at, self.speed) = spring(SPRING_TILT, [self.at, self.to], self.speed, passed);
+            if self.speed.abs() <= 0.01 && (self.at - self.to).abs() <= 0.001 {
+                (self.at, self.speed) = (self.to, 0.);
+            }
+            // `motion` counts no more than this, which a thumb that sets off has always waited.
+            let longest = 0.03;
+            let moved = self.thumb_speed != 0.;
+            let passed = if moved { passed.min(longest) } else { longest };
+            let thumb_speed = (percent - self.percent) / passed as f32;
+            let renders = goal != self.goal || dragging != self.dragging;
+            let read = if self.late && !renders {
+                self.thumb_speed
+            } else {
+                thumb_speed
+            };
+            if renders {
+                self.late = goal != self.goal && moved;
+            }
+            self.to = f64::from(-(read / FULL_TILT).clamp(-1., 1.));
+            (self.percent, self.thumb_speed, self.since) = (percent, thumb_speed, now);
+            (self.goal, self.dragging) = (goal, dragging);
+        }
+        let moves = self.at != self.to || self.to != 0. || self.thumb_speed != 0.;
+        (self.at as f32, moves)
+    }
 }
 
 impl RenderOnce for BubbleSlider {
@@ -76,7 +121,14 @@ impl RenderOnce for BubbleSlider {
             let slider = slider(options, window, cx);
             let percent = glide(slider.percent, window, cx);
             let left = relative(percent / 100.);
-            let lean = lean(percent, window, cx);
+            let now = motion::now(cx);
+            let lean = window.use_keyed_state("lean", cx, |_, _| Lean::new(percent, now));
+            let (lean, leaning) = lean.update(cx, |lean, _| {
+                lean.step(percent, slider.percent, slider.dragging, now)
+            });
+            if leaning {
+                window.request_animation_frame();
+            }
             let grown = if slider.dragging && !reduce { 1.25 } else { 1. };
             let grown = animated("grown", grown, motion::SPRING_PRESS, window, cx);
             let black = gpui::black();
@@ -228,5 +280,28 @@ impl RenderOnce for BubbleSlider {
             root.style().refine(&self.style);
             effect(root).opacity(if slider.disabled { 0.5 } else { 1. })
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Ten moves of a pointer, a frame apart, and what follows. From `motion`'s own `useSpring`.
+    #[test]
+    fn it_leans_with_the_speed_and_comes_to_rest() {
+        let mut lean = Lean::new(28., 0.);
+        let thumb = [28., 28.547, 29.977, 32.206, 35.078, 38.449, 42.204, 46.253];
+        let mut at = 0.;
+        for (nth, percent) in thumb.into_iter().enumerate() {
+            let goal = 33. + 5. * nth as f32;
+            (at, _) = lean.step(percent, goal, true, (nth + 1) as f64 * 0.016);
+        }
+        assert!((-0.35..-0.25).contains(&at), "{at}");
+        let mut moves = true;
+        for nth in 9..200 {
+            (at, moves) = lean.step(46.253, 68., true, f64::from(nth) * 0.016);
+        }
+        assert_eq!((at, moves), (0., false));
     }
 }

@@ -394,9 +394,9 @@ impl AnimatedBadge {
         let line = |label: SharedString| text(label).tabular().nowrap();
         let width = {
             let mut style = window.text_style();
-            style.refine(&self.style.text);
             style.font_size = px(size).into();
             style.font_weight = gpui::FontWeight::MEDIUM;
+            style.refine(&self.style.text);
             let shaped = line(self.label.clone()).shape(&style, window);
             shaped.clusters.last().map_or(0., |last| last.right)
         };
@@ -471,4 +471,80 @@ fn glide(bounds: Bounds<Pixels>, window: &mut Window, cx: &mut App) -> Bounds<Pi
     );
     state.update(cx, |glide, _| glide.shown = shown);
     shown
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use gpui::{TestAppContext, VisualTestContext};
+    use std::{cell::Cell, rc::Rc};
+
+    struct Stage(Box<dyn Fn(&mut App) -> AnyElement>);
+
+    impl gpui::Render for Stage {
+        fn render(&mut self, _: &mut Window, cx: &mut gpui::Context<Self>) -> impl IntoElement {
+            div().size_full().p_5().child((self.0)(cx))
+        }
+    }
+
+    fn open(
+        draw: impl Fn(&mut App) -> AnyElement + 'static,
+        cx: &mut TestAppContext,
+    ) -> &mut VisualTestContext {
+        cx.update(crate::init);
+        let (_, cx) = cx.add_window_view(|_, _| Stage(Box::new(draw)));
+        cx.update(|window, _| window.activate_window());
+        frames(cx, 2);
+        cx
+    }
+
+    /// Returns in how many of the frames something waited for the next one.
+    fn frames(cx: &mut VisualTestContext, count: usize) -> usize {
+        let mut busy = 0;
+        for _ in 0..count {
+            cx.executor()
+                .advance_clock(std::time::Duration::from_millis(16));
+            busy += usize::from(cx.update(|window, cx| window.simulate_next_frame(cx)) > 0);
+            cx.run_until_parked();
+        }
+        busy
+    }
+
+    fn redraw(cx: &mut VisualTestContext) {
+        cx.update(|window, _| window.refresh());
+        cx.run_until_parked();
+    }
+
+    #[gpui::test]
+    fn only_a_loading_badge_keeps_moving(cx: &mut TestAppContext) {
+        use AnimatedBadgeStatus::*;
+        let status = Rc::new(Cell::new(Loading));
+        let shown = status.clone();
+        let cx = open(
+            move |_| {
+                let label = format!("{:?}", shown.get());
+                AnimatedBadge::new("badge")
+                    .status(shown.get())
+                    .label(label)
+                    .into_any_element()
+            },
+            cx,
+        );
+        for next in [Success, Warning, Danger, Info, Neutral, Loading, Success] {
+            status.set(next);
+            redraw(cx);
+            // The one before it is still leaving when the next one comes.
+            assert!(frames(cx, 4) > 0);
+        }
+        frames(cx, 200);
+        assert_eq!(frames(cx, 10), 0, "never comes to rest");
+        status.set(Loading);
+        redraw(cx);
+        frames(cx, 200);
+        assert_eq!(frames(cx, 10), 10);
+        cx.update(|_, cx| cx.set_reduce_motion(true));
+        redraw(cx);
+        frames(cx, 2);
+        assert_eq!(frames(cx, 10), 0, "moves in spite of the setting");
+    }
 }

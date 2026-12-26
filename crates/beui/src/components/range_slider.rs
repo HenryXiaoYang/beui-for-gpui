@@ -3,11 +3,12 @@
 mod bubble;
 mod coast;
 mod fluid;
-mod follow;
 mod inline;
 mod ruler;
 mod shapes;
 mod state;
+#[cfg(test)]
+mod tests;
 mod wave;
 
 pub use bubble::BubbleSlider;
@@ -17,7 +18,6 @@ pub use ruler::RulerSlider;
 pub use wave::WaveSlider;
 
 use crate::{prelude::*, vector::drawing};
-use follow::glide;
 use shapes::{Shape, shape};
 use state::{Options, Slider, clean, slider, slider_options, whole_steps};
 
@@ -66,6 +66,15 @@ impl RangeSlider {
 }
 
 slider_options!(RangeSlider);
+
+/// `percent`, as the fill and thumb of a slider follow it.
+fn glide(percent: f32, window: &mut Window, cx: &mut App) -> f32 {
+    if motion::reduced_motion(cx) {
+        percent
+    } else {
+        motion::follow("glide", percent, motion::SPRING_GLIDE, window, cx)
+    }
+}
 
 /// How far along the track, from 0 to 1, each step is. Stops at the last whole one when the steps
 /// don't divide the range.

@@ -4,7 +4,7 @@ pub fn story(window: &mut Window, cx: &mut App) -> AnyElement {
     let theme = *cx.theme();
     let value = window.use_keyed_state("value", cx, |_, _| 45.);
     let current = *value.read(cx);
-    div()
+    let preview = div()
         .flex()
         .flex_col()
         .gap_2()
@@ -30,6 +30,29 @@ pub fn story(window: &mut Window, cx: &mut App) -> AnyElement {
                 .value(current)
                 .on_change(move |next, _, cx| value.write(cx, *next))
                 .aria_label("Gain"),
-        )
+        );
+    // What the preview doesn't show.
+    let more = div()
+        .absolute()
+        .left(px(40.))
+        .top(px(225.))
+        .w(px(448.))
+        .flex()
+        .flex_col()
+        .gap_2()
+        .child(
+            WaveSlider::new("bars")
+                .bars(12)
+                .default_value(70.)
+                .disabled(true),
+        );
+    div()
+        .size_full()
+        .relative()
+        .flex()
+        .items_center()
+        .justify_center()
+        .child(preview)
+        .child(more)
         .into_any_element()
 }

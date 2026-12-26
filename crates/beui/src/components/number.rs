@@ -275,6 +275,11 @@ impl NumberTicker {
 ///
 /// A change halfway through a count starts the new one at the value it was counting to, as beUI
 /// does.
+///
+/// ```
+/// # use beui::{number::AnimatedNumber, prelude::*};
+/// AnimatedNumber::new("users", 129_480.).type_4xl().semibold();
+/// ```
 #[derive(IntoElement)]
 pub struct AnimatedNumber {
     id: ElementId,
@@ -340,9 +345,10 @@ impl RenderOnce for AnimatedNumber {
             let view = crate::interaction::in_view("in-view", 0.6, window, cx);
             let shown = if !self.start_on_view || view.seen(cx) {
                 // Where this count started, and where it ends.
-                let trip = window.use_keyed_state("trip", cx, |_, _| (0., 0.));
+                let trip = window.use_keyed_state("trip", cx, |_, _| (0f64, 0f64));
                 let (from, to) = trip.update(cx, |trip, _| {
-                    if trip.1 != self.value {
+                    // By their bits, because NaN differs from itself and would count for ever.
+                    if trip.1.to_bits() != self.value.to_bits() {
                         *trip = (trip.1, self.value);
                     }
                     *trip
@@ -352,7 +358,7 @@ impl RenderOnce for AnimatedNumber {
                 } else {
                     self.duration
                 };
-                let elapsed = motion::elapsed("count", to, Some(duration), window, cx);
+                let elapsed = motion::elapsed("count", to.to_bits(), Some(duration), window, cx);
                 if elapsed >= duration {
                     to
                 } else {
@@ -820,6 +826,8 @@ fn root(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use gpui::{TestAppContext, VisualTestContext};
+    use std::cell::Cell;
 
     #[test]
     fn tickers_round_group_and_pad() {
@@ -831,5 +839,113 @@ mod tests {
             ticker(1.23456).decimals(2).format(|v| v.to_string()).text(),
             "1.23"
         );
+    }
+
+    struct Stage(Box<dyn Fn(&mut App) -> AnyElement>);
+
+    impl gpui::Render for Stage {
+        fn render(&mut self, _: &mut Window, cx: &mut gpui::Context<Self>) -> impl IntoElement {
+            div().size_full().p_5().child((self.0)(cx))
+        }
+    }
+
+    fn open(
+        draw: impl Fn(&mut App) -> AnyElement + 'static,
+        cx: &mut TestAppContext,
+    ) -> &mut VisualTestContext {
+        cx.update(crate::init);
+        let (_, cx) = cx.add_window_view(|_, _| Stage(Box::new(draw)));
+        cx.update(|window, _| window.activate_window());
+        frames(cx, 2);
+        cx
+    }
+
+    /// Returns in how many of the frames something waited for the next one.
+    fn frames(cx: &mut VisualTestContext, count: usize) -> usize {
+        let mut busy = 0;
+        for _ in 0..count {
+            cx.executor()
+                .advance_clock(std::time::Duration::from_millis(16));
+            busy += usize::from(cx.update(|window, cx| window.simulate_next_frame(cx)) > 0);
+            cx.run_until_parked();
+        }
+        busy
+    }
+
+    fn redraw(cx: &mut VisualTestContext) {
+        cx.update(|window, _| window.refresh());
+        cx.run_until_parked();
+    }
+
+    #[gpui::test]
+    fn numbers_come_to_rest_after_every_change(cx: &mut TestAppContext) {
+        let value = Rc::new(Cell::new(0.));
+        let shown = value.clone();
+        let cx = open(
+            move |_| {
+                let value = shown.get();
+                div()
+                    .child(NumberTicker::new("ticker", value).decimals(2).blur())
+                    .child(AnimatedNumber::new("number", value))
+                    .child(DigitSwap::new("swap", value.to_string()))
+                    .into_any_element()
+            },
+            cx,
+        );
+        for next in [999.99, 1000., -5.25, 0., f64::NAN, f64::INFINITY, 1e300, 7.] {
+            // Changes again on the way.
+            value.set(next + 1.);
+            redraw(cx);
+            assert!(frames(cx, 5) > 0, "{next} doesn't move");
+            value.set(next);
+            redraw(cx);
+            frames(cx, 200);
+            assert_eq!(frames(cx, 10), 0, "{next} never comes to rest");
+        }
+    }
+
+    #[gpui::test]
+    fn a_count_ends_at_its_number(cx: &mut TestAppContext) {
+        let last = Rc::new(Cell::new(0.));
+        let seen = last.clone();
+        let cx = open(
+            move |_| {
+                let seen = seen.clone();
+                AnimatedNumber::new("number", 1234.5)
+                    .format(move |value| {
+                        seen.set(value);
+                        value.to_string()
+                    })
+                    .into_any_element()
+            },
+            cx,
+        );
+        frames(cx, 30);
+        assert!(last.get() > 0. && last.get() < 1234.5);
+        frames(cx, 60);
+        assert_eq!(last.get(), 1234.5);
+    }
+
+    #[gpui::test]
+    fn odd_texts_draw(cx: &mut TestAppContext) {
+        let cx = open(
+            |_| {
+                div()
+                    .child(DigitSwap::new("empty", ""))
+                    .child(DigitSwap::new("long", "12 é漢🙂".repeat(20)))
+                    .child(NumberTicker::new("blank", 1.).format(|_| ""))
+                    .child(
+                        NumberTicker::new("still", 1.)
+                            .duration(0.)
+                            .stagger(0.)
+                            .blur(),
+                    )
+                    .child(AnimatedNumber::new("now", 1.).duration(0.))
+                    .into_any_element()
+            },
+            cx,
+        );
+        frames(cx, 200);
+        assert_eq!(frames(cx, 10), 0);
     }
 }
