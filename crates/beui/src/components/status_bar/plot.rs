@@ -314,13 +314,8 @@ fn bars(
         *seen |= in_view(bounds, 0., window);
         *seen
     });
-    let since = motion::elapsed(
-        "since",
-        visible,
-        visible.then_some(ENTRANCE_END),
-        window,
-        cx,
-    );
+    // The bars ask for the frames in which they move.
+    let since = motion::elapsed("since", visible, Some(0.), window, cx);
     let entering = visible && since < ENTRANCE_END;
 
     let count = model.rows.len();

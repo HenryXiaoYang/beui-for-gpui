@@ -89,6 +89,7 @@ mod tests {
         loading_states::{AgentProgress, ReasoningText, ThinkingShimmer},
         message::MessageTyping,
         prelude::*,
+        status_bar::{StatusBar, StatusBarDatum},
         todo_list::{TodoItem, TodoItemStatus, TodoList},
     };
     use gpui::{Context, Render, TestAppContext, VisualTestContext};
@@ -141,7 +142,7 @@ mod tests {
 
     #[gpui::test]
     fn loops_rest_while_nobody_sees_them(cx: &mut TestAppContext) {
-        let loops: [Loop; 7] = [
+        let loops: [Loop; 8] = [
             ("shimmer", || {
                 ThinkingShimmer::new("loop").into_any_element()
             }),
@@ -163,6 +164,11 @@ mod tests {
             ("tasks", || {
                 let task = TodoItem::new("write", "Write").status(TodoItemStatus::InProgress);
                 TodoList::new("loop").items([task]).into_any_element()
+            }),
+            // Moves in once it is seen.
+            ("bars", || {
+                let day = StatusBarDatum::new("monday", "Monday", "operational");
+                StatusBar::new("loop", [day]).into_any_element()
             }),
         ];
         for (name, draw) in loops {
