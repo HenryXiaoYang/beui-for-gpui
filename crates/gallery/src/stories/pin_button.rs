@@ -84,11 +84,27 @@ pub fn story(window: &mut Window, cx: &mut App) -> AnyElement {
             )
     });
     let rows: Vec<_> = rows.collect();
-    stage
-        .w_64()
+    let list = stage.w_64().flex().flex_col().gap_1p5().children(rows);
+    let more = div()
+        .absolute()
+        .left_2()
+        .top(px(262.))
         .flex()
-        .flex_col()
-        .gap_1p5()
-        .children(rows)
+        .gap_2()
+        .child(PinButton::new("label"))
+        .child(
+            PinButton::new("disabled")
+                .default_pinned(true)
+                .disabled(true),
+        )
+        .child(PinButton::new("icon").default_pinned(true).icon_only());
+    div()
+        .size_full()
+        .relative()
+        .flex()
+        .items_center()
+        .justify_center()
+        .child(list)
+        .child(more)
         .into_any_element()
 }

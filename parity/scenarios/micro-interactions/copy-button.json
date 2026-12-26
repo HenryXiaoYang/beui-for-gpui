@@ -39,6 +39,18 @@
     { "wait": 48 },
     { "shot": "back-96ms" },
     { "wait": 96 },
-    { "shot": "back-192ms" }
+    { "shot": "back-192ms" },
+    { "wait": 400 },
+    { "click": [24, 100] },
+    { "wait": 96 },
+    { "shot": "icon-96ms" },
+    { "wait": 200 },
+    { "shot": "icon-copied" },
+    { "wait": 192 },
+    { "shot": "icon-back" },
+    { "wait": 400 },
+    { "click": [80, 100] },
+    { "wait": 200 },
+    { "shot": "disabled" }
   ]
 }

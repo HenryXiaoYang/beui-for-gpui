@@ -322,9 +322,9 @@ fn spinner(window: &mut Window, cx: &mut App) -> impl IntoElement + use<> {
 /// otherwise the strokes of one turn into those of the next.
 fn mark(face: Face, window: &mut Window, cx: &mut App) -> impl IntoElement + use<> {
     let still = motion::reduced_motion(cx);
-    // While it makes room for the spinner it keeps the check it was turning into.
     let glyph = match face {
-        Face::Follow => PLUS,
+        // The plus stays a plus while it makes room for the spinner.
+        Face::Follow | Face::Loading => PLUS,
         Face::Unfollow => CROSS,
         _ => TICK,
     };

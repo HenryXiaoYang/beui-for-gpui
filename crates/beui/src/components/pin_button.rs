@@ -292,7 +292,9 @@ fn icon(
         Step::Land => (1., 0., SHADOW_OUT),
         Step::Unpin => {
             let out = Ease::OUT.at(t);
-            (1. - 0.6 * out, 0.5 * (1. - out), Transition::NONE)
+            // The browser takes the middle one of beUI's three times for the end of the fade.
+            let shown = 0.5 * (1. - out / UNPIN_TIMES[1]).max(0.);
+            (1. - 0.6 * out, shown, Transition::NONE)
         }
     };
     let size = animated("shadow", size, transition, window, cx);

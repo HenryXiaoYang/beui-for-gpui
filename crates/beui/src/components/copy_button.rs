@@ -5,7 +5,7 @@
 mod pill;
 
 use crate::{Transform, motion::SPRING_SWAP, prelude::*};
-use gpui::{ClipboardItem, Task};
+use gpui::{ClipboardItem, Context, Task};
 use pill::{Action, Look, Pill, Shape, pill_button};
 use std::{rc::Rc, time::Duration};
 
@@ -17,12 +17,12 @@ type OnCopy = Rc<dyn Fn(&SharedString, &mut Window, &mut App)>;
 ///
 /// ```
 /// # use beui::{copy_button::CopyButton, prelude::*};
-/// CopyButton::new("copy").value("cargo add beui").show_label();
+/// CopyButton::new("copy", "cargo add beui").show_label();
 /// ```
 #[derive(IntoElement)]
 pub struct CopyButton {
     pill: Pill,
-    value: Option<Value>,
+    value: Value,
     on_copy: Option<OnCopy>,
     timeout: Duration,
     show_label: bool,
@@ -46,31 +46,27 @@ impl Default for CopyButtonLabels {
 }
 
 impl CopyButton {
-    pub fn new(id: impl Into<ElementId>) -> Self {
+    /// A button that copies `value`.
+    pub fn new(id: impl Into<ElementId>, value: impl Into<SharedString>) -> Self {
+        let value = value.into();
+        Self::lazy(id, move |_, _| Task::ready(Ok(value.clone())))
+    }
+
+    /// A button that finds the text to copy when it is pressed. It confirms once the task is done
+    /// and the text is on the clipboard, and stays as it is if the task fails. Another press starts
+    /// over. The task goes on if the button disappears.
+    pub fn lazy(
+        id: impl Into<ElementId>,
+        value: impl Fn(&mut Window, &mut App) -> Task<gpui::Result<SharedString>> + 'static,
+    ) -> Self {
         Self {
             pill: Pill::new(id),
-            value: None,
+            value: Rc::new(value),
             on_copy: None,
             timeout: Duration::from_millis(1600),
             show_label: false,
             labels: CopyButtonLabels::default(),
         }
-    }
-
-    /// The text to copy.
-    pub fn value(self, value: impl Into<SharedString>) -> Self {
-        let value = value.into();
-        self.value_with(move |_, _| Task::ready(Ok(value.clone())))
-    }
-
-    /// Finds the text to copy when the button is pressed. It confirms once the task is done and the
-    /// text is on the clipboard, and stays as it is if the task fails. Another press starts over.
-    pub fn value_with(
-        mut self,
-        value: impl Fn(&mut Window, &mut App) -> Task<gpui::Result<SharedString>> + 'static,
-    ) -> Self {
-        self.value = Some(Rc::new(value));
-        self
     }
 
     /// Called with the text once it is on the clipboard.
@@ -110,8 +106,25 @@ const DRAW: Transition = Transition::tween(0.28, Ease::OUT).delay(0.06);
 #[derive(Default)]
 struct State {
     copied: bool,
-    /// The copy under way, then the time until it settles back.
-    task: Option<Task<()>>,
+    /// How often it was pressed, so that only the last press copies.
+    presses: usize,
+    /// Settles it back after a copy.
+    timer: Option<Task<()>>,
+}
+
+impl State {
+    fn show_copied(&mut self, timeout: Duration, cx: &mut Context<Self>) {
+        self.copied = true;
+        self.timer = Some(cx.spawn(async move |this, cx| {
+            cx.background_executor().timer(timeout).await;
+            this.update(cx, |this, cx| {
+                this.copied = false;
+                cx.notify();
+            })
+            .ok();
+        }));
+        cx.notify();
+    }
 }
 
 impl RenderOnce for CopyButton {
@@ -133,31 +146,43 @@ impl RenderOnce for CopyButton {
             } else {
                 (copy.clone(), SharedString::default())
             };
+            let name = if self.show_label { &word } else { &copy }.clone();
 
             let (value, on_copy) = (self.value, self.on_copy);
             let (sound, timeout) = (self.pill.sound, self.timeout);
             let press: Action = Rc::new(move |window, cx| {
-                let Some(value) = &value else { return };
-                let (value, on_copy, copying) = (value(window, cx), on_copy.clone(), state.clone());
-                let weak = copying.downgrade();
-                let task = window.spawn(cx, async move |cx| {
-                    let Ok(value) = value.await else { return };
-                    let shown = cx.update(|window, cx| {
-                        cx.write_to_clipboard(ClipboardItem::new_string(value.to_string()));
-                        if sound {
-                            crate::sounds::COPY.play(cx);
-                        }
-                        set(&weak, true, cx);
-                        if let Some(on_copy) = &on_copy {
-                            on_copy(&value, window, cx);
-                        }
-                    });
-                    if shown.is_ok() {
-                        cx.background_executor().timer(timeout).await;
-                        cx.update(|_, cx| set(&weak, false, cx)).ok();
-                    }
+                let (value, on_copy) = (value(window, cx), on_copy.clone());
+                let press = state.update(cx, |state, _| {
+                    state.presses += 1;
+                    state.presses
                 });
-                copying.update(cx, |state, _| state.task = Some(task));
+                // The button may be gone by the time the text is there.
+                let state = state.downgrade();
+                window
+                    .spawn(cx, async move |cx| {
+                        let Ok(value) = value.await else { return };
+                        cx.update(|window, cx| {
+                            let button = state.upgrade();
+                            if button
+                                .as_ref()
+                                .is_some_and(|it| it.read(cx).presses != press)
+                            {
+                                return;
+                            }
+                            cx.write_to_clipboard(ClipboardItem::new_string(value.to_string()));
+                            if sound {
+                                crate::sounds::COPY.play(cx);
+                            }
+                            if let Some(button) = button {
+                                button.update(cx, |state, cx| state.show_copied(timeout, cx));
+                            }
+                            if let Some(on_copy) = &on_copy {
+                                on_copy(&value, window, cx);
+                            }
+                        })
+                        .ok();
+                    })
+                    .detach();
             });
             let shape = Shape {
                 height: 32.,
@@ -168,23 +193,13 @@ impl RenderOnce for CopyButton {
             self.pill.show(pointer, shape, press, window, cx, |button| {
                 button
                     .px_2()
-                    .aria_label(copy)
+                    .aria_label(name)
                     .child(icon)
                     .when(self.show_label, |this| this.child(pill::word(word)))
                     .child(pill::announcement(said))
             })
         })
     }
-}
-
-fn set(state: &gpui::WeakEntity<State>, copied: bool, cx: &mut App) {
-    // The button may be gone by now.
-    state
-        .update(cx, |state, cx| {
-            state.copied = copied;
-            cx.notify();
-        })
-        .ok();
 }
 
 /// The sheets and the check, each in from a little smaller and blurred and out the same way.
@@ -225,43 +240,108 @@ fn icon(copied: bool, window: &mut Window, cx: &mut App) -> impl IntoElement + u
 #[cfg(test)]
 mod tests {
     use super::*;
-    use gpui::{Context, Render, TestAppContext, VisualTestContext};
+    use gpui::{Entity, Render, TestAppContext, VisualTestContext};
 
+    #[derive(Default)]
     struct Stage {
-        fails: bool,
-        copied: usize,
+        /// What each press gives, the last one first, and after how many milliseconds.
+        work: Work,
+        copied: Vec<SharedString>,
+        gone: bool,
     }
 
     impl Render for Stage {
         fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-            let (this, fails) = (cx.entity(), self.fails);
-            let button = CopyButton::new("copy")
-                .value_with(move |_, _| {
-                    Task::ready(if fails {
-                        Err(std::io::Error::other("no").into())
-                    } else {
-                        Ok("secret".into())
-                    })
+            let (this, copied) = (cx.entity(), cx.entity());
+            let button = CopyButton::lazy("copy", move |_, cx| {
+                let (takes, text) = this.update(cx, |this, _| this.work.pop().unwrap());
+                let work = cx.background_executor().timer(Duration::from_millis(takes));
+                cx.background_spawn(async move {
+                    work.await;
+                    text.map(Into::into).ok_or(std::fmt::Error.into())
                 })
-                .on_copy(move |_, _, cx| this.update(cx, |this, _| this.copied += 1));
-            crate::interaction::browser_focus(div().child(button), window, cx)
+            })
+            .on_copy(move |text, _, cx| {
+                copied.update(cx, |this, _| this.copied.push(text.clone()));
+            });
+            let button = (!self.gone).then_some(button);
+            crate::interaction::browser_focus(div().children(button), window, cx)
         }
     }
 
-    fn copy(fails: bool, cx: &mut TestAppContext) -> (Option<String>, usize) {
+    type Work = Vec<(u64, Option<&'static str>)>;
+
+    fn stage(work: Work, cx: &mut TestAppContext) -> (Entity<Stage>, &mut VisualTestContext) {
         cx.update(crate::init);
         cx.write_to_clipboard(ClipboardItem::new_string("before".into()));
-        let (stage, cx) = cx.add_window_view(|_, _| Stage { fails, copied: 0 });
+        cx.add_window_view(|_, _| Stage {
+            work,
+            ..Default::default()
+        })
+    }
+
+    fn click(cx: &mut VisualTestContext) {
         cx.simulate_click(point(px(16.), px(16.)), gpui::Modifiers::default());
+    }
+
+    /// What is on the clipboard a second later, and what was reported.
+    fn result(stage: &Entity<Stage>, cx: &mut VisualTestContext) -> (String, Vec<SharedString>) {
+        cx.executor().advance_clock(Duration::from_secs(1));
         cx.run_until_parked();
-        let cx: &mut VisualTestContext = cx;
         let text = cx.read_from_clipboard().and_then(|item| item.text());
-        (text, stage.read_with(cx, |stage, _| stage.copied))
+        let copied = stage.read_with(cx, |stage, _| stage.copied.clone());
+        (text.unwrap_or_default(), copied)
     }
 
     #[gpui::test]
-    fn it_only_says_copied_when_the_text_is_on_the_clipboard(cx: &mut TestAppContext) {
-        assert_eq!(copy(false, cx), (Some("secret".into()), 1));
-        assert_eq!(copy(true, cx), (Some("before".into()), 0));
+    fn copies_what_the_task_gives(cx: &mut TestAppContext) {
+        let (stage, cx) = stage(vec![(0, Some("secret"))], cx);
+        click(cx);
+        assert_eq!(result(&stage, cx), ("secret".into(), vec!["secret".into()]));
+    }
+
+    #[gpui::test]
+    fn a_task_that_fails_copies_nothing(cx: &mut TestAppContext) {
+        let (stage, cx) = stage(vec![(0, None)], cx);
+        click(cx);
+        assert_eq!(result(&stage, cx), ("before".into(), vec![]));
+    }
+
+    #[gpui::test]
+    fn only_the_last_press_copies(cx: &mut TestAppContext) {
+        let (stage, cx) = stage(vec![(100, Some("new")), (500, Some("old"))], cx);
+        click(cx);
+        click(cx);
+        assert_eq!(result(&stage, cx), ("new".into(), vec!["new".into()]));
+    }
+
+    #[gpui::test]
+    fn copies_even_if_the_press_closes_the_menu_it_is_in(cx: &mut TestAppContext) {
+        let (stage, cx) = stage(vec![(100, Some("secret"))], cx);
+        click(cx);
+        stage.update(cx, |stage, cx| {
+            stage.gone = true;
+            cx.notify();
+        });
+        cx.run_until_parked();
+        cx.update(|window, cx| window.simulate_next_frame(cx));
+        assert_eq!(result(&stage, cx), ("secret".into(), vec!["secret".into()]));
+    }
+
+    #[gpui::test]
+    fn settles_back_after_the_last_copy(cx: &mut TestAppContext) {
+        let state = cx.new(|_| State::default());
+        let copied = |ms, cx: &mut TestAppContext| {
+            cx.executor().advance_clock(Duration::from_millis(ms));
+            cx.run_until_parked();
+            state.read_with(cx, |state, _| state.copied)
+        };
+        for _ in 0..2 {
+            state.update(cx, |state, cx| {
+                state.show_copied(Duration::from_millis(100), cx)
+            });
+            assert!(copied(90, cx));
+        }
+        assert!(!copied(20, cx));
     }
 }

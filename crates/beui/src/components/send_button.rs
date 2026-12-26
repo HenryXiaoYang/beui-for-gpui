@@ -364,17 +364,22 @@ mod tests {
         assert_eq!(launch(1.), [30., -30., 0.]);
     }
 
+    #[derive(Default)]
     struct Stage {
         handle: SendButtonHandle,
         /// How long the work takes, and whether it fails.
         work: (u64, bool),
         starts: usize,
+        /// Whether the work has come to its end.
+        ended: bool,
+        gone: bool,
     }
 
     impl Render for Stage {
         fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+            let gone = self.gone;
             let this = cx.entity();
-            SendButton::new("button")
+            let button = SendButton::new("button")
                 .handle(&self.handle)
                 .on_send(move |_, cx| {
                     let (takes, fails) = this.update(cx, |this, _| {
@@ -382,14 +387,17 @@ mod tests {
                         this.work
                     });
                     let work = cx.background_executor().timer(Duration::from_millis(takes));
-                    cx.spawn(async move |_| {
+                    let this = this.clone();
+                    cx.spawn(async move |cx| {
                         work.await;
+                        this.update(cx, |this, _| this.ended = true);
                         if fails {
                             return Err(std::io::Error::other("no").into());
                         }
                         Ok(())
                     })
-                })
+                });
+            div().children((!gone).then_some(button))
         }
     }
 
@@ -401,7 +409,7 @@ mod tests {
         let (stage, cx) = cx.add_window_view(|_, _| Stage {
             handle: handle.clone(),
             work,
-            starts: 0,
+            ..Default::default()
         });
         cx.update(|window, cx| {
             for _ in 0..3 {
@@ -437,5 +445,45 @@ mod tests {
     #[gpui::test]
     fn a_failed_send_can_be_repeated_at_once(cx: &mut TestAppContext) {
         assert_eq!(press((100, true), 150, cx), (true, 1));
+    }
+    #[gpui::test]
+    fn the_work_goes_on_when_the_button_disappears(cx: &mut TestAppContext) {
+        cx.update(crate::init);
+        let handle = SendButtonHandle::default();
+        let (stage, cx) = cx.add_window_view(|_, _| Stage {
+            handle: handle.clone(),
+            work: (500, false),
+            ..Default::default()
+        });
+        cx.update(|window, cx| handle.press(window, cx));
+        pass(100, cx);
+        stage.update(cx, |stage, cx| {
+            stage.gone = true;
+            cx.notify();
+        });
+        pass(5000, cx);
+        assert!(stage.read_with(cx, |stage, _| stage.ended));
+        // Nothing is left to press.
+        assert!(!handle.is_ready());
+        cx.update(|window, cx| handle.press(window, cx));
+        assert_eq!(stage.read_with(cx, |stage, _| stage.starts), 1);
+    }
+
+    #[gpui::test]
+    fn a_handle_lets_go_of_a_button_that_was_never_pressed(cx: &mut TestAppContext) {
+        cx.update(crate::init);
+        let handle = SendButtonHandle::default();
+        let (stage, cx) = cx.add_window_view(|_, _| Stage {
+            handle: handle.clone(),
+            ..Default::default()
+        });
+        pass(32, cx);
+        assert!(handle.is_ready());
+        stage.update(cx, |stage, cx| {
+            stage.gone = true;
+            cx.notify();
+        });
+        pass(32, cx);
+        assert!(!handle.is_ready());
     }
 }

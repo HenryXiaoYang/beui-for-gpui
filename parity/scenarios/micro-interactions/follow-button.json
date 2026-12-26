@@ -3,7 +3,9 @@
   "steps": [
     { "wait": 400 },
     { "shot": "rest" },
-    { "wait": 2448 },
+    { "wait": 2416 },
+    { "shot": "loading-16ms" },
+    { "wait": 32 },
     { "shot": "loading-48ms" },
     { "wait": 64 },
     { "shot": "loading-112ms" },
@@ -49,6 +51,13 @@
     { "wait": 400 },
     { "key": "Tab" },
     { "wait": 300 },
-    { "shot": "focus" }
+    { "shot": "focus" },
+    { "click": [120, 60] },
+    { "wait": 500 },
+    { "click": [120, 60] },
+    { "wait": 64 },
+    { "click": [120, 60] },
+    { "wait": 32 },
+    { "shot": "cancelled-early-32ms" }
   ]
 }

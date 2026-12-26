@@ -35,3 +35,5 @@ when	area	decision	why	evidence
 2026-12-26	difference	Split Flap shows the old letter and its shadow while the top flap falls	in beUI the landing flap already lies over the bottom half, against its own comment	seen in plain Chrome with a real clock by the porting agent
 2026-12-26	difference	Tabs' pill stays in a row that moves	motion animates it in page coordinates, so it leaves the row and glides back, which the comment on layoutRoot wants to prevent	seen in plain Chrome with a real clock, motion/alert
 2026-12-26	difference	Shared Layout Background's highlight goes back to the focused row when the pointer leaves	beUI leaves it on the last hovered row, though its comment says it keeps the keyboard position visible	read from the code
+2026-12-26	difference	Follow Button always shows its spinner	in beUI following again after an early cancel skips the spinner and the check	seen in plain Chrome with a real clock
+2026-12-26	difference	Refresh Button's arrows come to rest upright when the refresh fails	beUI leaves them at the angle they had	read from the code

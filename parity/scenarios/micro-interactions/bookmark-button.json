@@ -41,6 +41,14 @@
     { "wait": 64 },
     { "shot": "reversed-again-64ms" },
     { "wait": 600 },
-    { "shot": "clicked" }
+    { "shot": "clicked" },
+    { "click": [24, 100] },
+    { "wait": 96 },
+    { "shot": "icon-96ms" },
+    { "wait": 500 },
+    { "shot": "icon" },
+    { "click": [80, 100] },
+    { "wait": 200 },
+    { "shot": "disabled" }
   ]
 }

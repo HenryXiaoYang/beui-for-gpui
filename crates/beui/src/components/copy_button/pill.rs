@@ -222,10 +222,9 @@ impl Pill {
                 };
                 this.child(box_shadow(px(shape.height / 2.), rings).border(1.))
             });
-        let mut button = fill(button);
+        let mut button = pointer.track(fill(button));
         if !self.disabled {
-            button = pointer
-                .track(button)
+            button = button
                 .track_focus(&focus.tab_stop(true))
                 .cursor(CursorStyle::PointingHand)
                 .on_click(move |_, window, cx| on_press(window, cx));
