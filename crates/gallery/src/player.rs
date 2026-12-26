@@ -151,6 +151,69 @@ pub fn play(story: &'static Story) -> Result<()> {
     Ok(())
 }
 
+pub const MEASURED: &str = "story\tframes asked of 125\tof those unchanged\tframe us\tslow frame us\tallocations per frame\tfirst picture ms\tlater picture ms\tgraphics MB";
+
+/// Leaves the story alone, then draws it again and again. Prints what [`MEASURED`] names: how often it
+/// asks for a frame while nothing happens, how many of those frames change nothing, and what one costs.
+pub fn measure(story: &'static Story) -> Result<()> {
+    const DRAWS: usize = 60;
+    let scenario = scenario(story)?;
+    let mut player = Player::new(story, &scenario, &scenario.themes[0], false)?;
+    let picture = |player: &mut Player| -> Result<(Vec<u8>, f64)> {
+        let Screen::Picture(cx) = &mut player.cx else {
+            unreachable!()
+        };
+        let start = std::time::Instant::now();
+        let image = cx.capture_screenshot(player.window)?;
+        Ok((image.into_raw(), start.elapsed().as_secs_f64() * 1e3))
+    };
+    let (_, first) = picture(&mut player)?;
+    let mut again = (0..5)
+        .map(|_| Ok(picture(&mut player)?.1))
+        .collect::<Result<Vec<_>>>()?;
+    again.sort_by(f64::total_cmp);
+    player.wait(6000)?;
+    let (mut idle, mut wasted) = (0, 0);
+    let mut shown = picture(&mut player)?.0;
+    for _ in 0..125 {
+        player.cx.advance_clock(Duration::from_millis(STEP));
+        if player.settle()? > 0 {
+            idle += 1;
+            let now = picture(&mut player)?.0;
+            wasted += u32::from(now == shown);
+            shown = now;
+        }
+    }
+    #[cfg(target_os = "macos")]
+    let graphics = objc2_metal::MTLCreateSystemDefaultDevice().map_or(0., |device| {
+        objc2_metal::MTLDevice::currentAllocatedSize(&*device) as f64 / 1e6
+    });
+    #[cfg(not(target_os = "macos"))]
+    let graphics = 0.;
+    let mut times = Vec::new();
+    let before = crate::ALLOCATED.load(std::sync::atomic::Ordering::Relaxed);
+    for _ in 0..DRAWS {
+        player.cx.advance_clock(Duration::from_millis(STEP));
+        let start = std::time::Instant::now();
+        player
+            .cx
+            .update_window(player.window, |window, _| window.refresh())?;
+        player.settle()?;
+        times.push(start.elapsed().as_secs_f64() * 1e6);
+    }
+    let allocations =
+        (crate::ALLOCATED.load(std::sync::atomic::Ordering::Relaxed) - before) / DRAWS;
+    times.sort_by(f64::total_cmp);
+    println!(
+        "{}\t{idle}\t{wasted}\t{:.0}\t{:.0}\t{allocations}\t{first:.1}\t{:.1}\t{graphics:.1}",
+        story.key,
+        times[DRAWS / 2],
+        times[DRAWS * 9 / 10],
+        again[2]
+    );
+    Ok(())
+}
+
 /// What the player plays in: one that takes pictures, or one that a screen reader looks at.
 enum Screen {
     Picture(HeadlessAppContext),

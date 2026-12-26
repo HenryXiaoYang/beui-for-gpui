@@ -5,6 +5,7 @@
 //! cargo run -p beui-gallery -- play <story>       # play its scenario to parity/out
 //! cargo run -p beui-gallery -- compare <story>    # compare with Chrome's images there
 //! cargo run -p beui-gallery -- audit <story>      # play it with a screen reader connected
+//! cargo run --release -p beui-gallery -- measure [<story>..]   # what its frames cost
 //! ```
 
 #[allow(dead_code)] // Only some stories play by themselves.
@@ -58,11 +59,38 @@ fn parity() -> PathBuf {
     )
 }
 
+/// Counts allocations for `measure`.
+pub static ALLOCATED: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+struct Counting;
+// SAFETY: Hands everything to the system's allocator.
+unsafe impl std::alloc::GlobalAlloc for Counting {
+    unsafe fn alloc(&self, layout: std::alloc::Layout) -> *mut u8 {
+        ALLOCATED.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        unsafe { std::alloc::System.alloc(layout) }
+    }
+    unsafe fn dealloc(&self, at: *mut u8, layout: std::alloc::Layout) {
+        unsafe { std::alloc::System.dealloc(at, layout) }
+    }
+}
+#[global_allocator]
+static COUNTING: Counting = Counting;
+
 fn main() -> anyhow::Result<()> {
     let args: Vec<String> = std::env::args().skip(1).collect();
     match args.iter().map(String::as_str).collect::<Vec<_>>()[..] {
         [] => browser::open(None),
         ["play", key] => player::play(story(key)?)?,
+        ["measure", ref keys @ ..] => {
+            println!("{}", player::MEASURED);
+            for story in stories::STORIES
+                .iter()
+                .filter(|story| keys.is_empty() || keys.contains(&story.key))
+            {
+                if let Err(error) = player::measure(story) {
+                    println!("{}\tFAILED {error:#}", story.key);
+                }
+            }
+        }
         ["compare", key] => compare::compare(key)?,
         ["audit", key] => player::audit(story(key)?)?,
         [key] => browser::open(Some(story(key)?)),

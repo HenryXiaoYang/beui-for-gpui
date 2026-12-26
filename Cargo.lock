@@ -499,6 +499,7 @@ dependencies = [
  "gpui",
  "image",
  "jiff",
+ "objc2-metal 0.3.2",
  "serde",
  "serde_json",
 ]
