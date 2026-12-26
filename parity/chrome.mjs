@@ -75,6 +75,11 @@ async function play(browser, theme) {
   await page.clock.install({ time: new Date(time.getTime() - 63 * STEP) });
   await page.clock.pauseAt(time);
   await page.addInitScript((seed) => {
+    // The server shows an error in any story on the pages of all. The client leaves the element for
+    // it alone if there is one of that name.
+    customElements.define("vite-error-overlay", class extends HTMLElement {
+      close() {}
+    });
     // Browsers drop fractions of a millisecond from delays. The fake clock keeps them, and timers
     // that start each other would drift.
     for (const name of ["setTimeout", "setInterval"]) {
