@@ -3,7 +3,8 @@
 mod surface;
 
 use crate::{
-    Transform, interaction::focus_visible, modal::inert, motion::presence_list, palette, prelude::*,
+    Transform, interaction::focus_visible, modal::inert, motion::presence_list, palette,
+    prelude::*, scope::scoped,
 };
 use gpui::{Entity, FocusHandle, Role, accesskit::Live};
 use std::rc::Rc;
@@ -253,7 +254,7 @@ impl AlertState {
 impl RenderOnce for Alert {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let id = self.id.clone();
-        window.with_id(id, |window| self.render_in_scope(window, cx))
+        scoped(id, window, |window| self.render_in_scope(window, cx))
     }
 }
 

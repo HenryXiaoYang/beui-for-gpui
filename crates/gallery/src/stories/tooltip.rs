@@ -53,7 +53,12 @@ fn button(label: &'static str, icon: Icon, window: &mut Window, cx: &mut App) ->
         .use_keyed_state(label, cx, |_, cx| cx.focus_handle().tab_stop(true))
         .read(cx)
         .clone();
-    let ringed = beui::interaction::focus_visible(SharedString::from(format!("{label}-ring")), &focus, window, cx);
+    let ringed = beui::interaction::focus_visible(
+        SharedString::from(format!("{label}-ring")),
+        &focus,
+        window,
+        cx,
+    );
     // `transition-colors` covers the outline, whose color starts as the text's.
     let (outline, transition) = if ringed {
         (theme.ring, Transition::CSS)

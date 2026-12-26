@@ -6,7 +6,7 @@ mod state;
 
 use crate::{
     aria::announcement, field::field, interaction::focus_visible, modal::cycle_focus,
-    overlay::overlay, prelude::*,
+    overlay::overlay, prelude::*, scope::scoped,
 };
 use gpui::{Div, Entity, FocusHandle, KeyDownEvent, Stateful, WeakEntity};
 use list::{List, empty};
@@ -292,9 +292,10 @@ const DROP: f32 = 8.;
 impl RenderOnce for CommandPalette {
     fn render(mut self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let id = self.id.clone();
-        window
-            .with_id(id, |window| self.build(window, cx))
-            .unwrap_or_else(|| gpui::Empty.into_any_element())
+        scoped(id, window, |window| {
+            let layer = self.build(window, cx);
+            layer.unwrap_or_else(|| gpui::Empty.into_any_element())
+        })
     }
 }
 

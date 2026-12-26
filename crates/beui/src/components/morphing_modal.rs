@@ -7,6 +7,7 @@ use crate::{
     modal::{cycle_focus, inert, step_focus, trap_focus},
     overlay::overlay,
     prelude::*,
+    scope::scoped,
 };
 use gpui::{AbsoluteLength, FocusHandle};
 use morph::morph;
@@ -132,9 +133,10 @@ struct Modal {
 impl RenderOnce for MorphingModal {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let id = self.id.clone();
-        window
-            .with_id(id, |window| self.layer(window, cx))
-            .unwrap_or_else(|| gpui::Empty.into_any_element())
+        scoped(id, window, |window| {
+            let layer = self.layer(window, cx);
+            layer.unwrap_or_else(|| gpui::Empty.into_any_element())
+        })
     }
 }
 

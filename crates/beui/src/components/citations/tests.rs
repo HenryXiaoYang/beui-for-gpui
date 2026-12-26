@@ -23,7 +23,7 @@ fn page(demo: &Demo, _: &mut Window, _: &mut App) -> AnyElement {
     div()
         .w(px(300.))
         .child(
-            CitedText::new()
+            CitedText::new("text")
                 .type_px(14., 24.)
                 .citation(marker)
                 .text(" and"),

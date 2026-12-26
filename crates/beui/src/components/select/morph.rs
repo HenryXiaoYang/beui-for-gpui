@@ -196,6 +196,7 @@ impl RenderOnce for MorphSelect {
             let chosen = common.chosen(&control);
             let is_chosen = chosen.is_some();
             let label = (chosen.unwrap_or(common.placeholder), is_chosen);
+            let name = common.label.unwrap_or_else(|| label.0.clone());
             let tabular = common.tabular;
             let shown = |(label, chosen): (SharedString, bool), cx: &App| {
                 let line = line(label, chosen, tabular, cx);
@@ -207,7 +208,7 @@ impl RenderOnce for MorphSelect {
                     radii: corners(radius, radius, false),
                     turn: 0.,
                     disabled: common.disabled,
-                    label: common.label.clone(),
+                    label: name.clone(),
                     style: StyleRefinement::default(),
                     surface: (!arrived).then_some(surface),
                 };
@@ -224,6 +225,7 @@ impl RenderOnce for MorphSelect {
 
             let panel = window.with_id(("stay", mount.stay), |window| {
                 let panel = Panel {
+                    name,
                     surface,
                     height,
                     still,
@@ -265,6 +267,7 @@ impl RenderOnce for MorphSelect {
 }
 
 struct Panel<'a> {
+    name: SharedString,
     surface: Surface,
     /// Without being stretched.
     height: f32,
@@ -303,6 +306,7 @@ impl Panel<'_> {
             .gap_2()
             .px_4()
             .role(Role::Button)
+            .aria_label(self.name)
             .aria_expanded(true)
             .cursor_pointer()
             .on_click(move |_, window, cx| close.set_open(false, false, window, cx))

@@ -914,7 +914,7 @@ pairs! {
         .on_approve(|_, _| {})
         .on_deny(|_, _| {}));
     citations: |i, _, _| any(div()
-        .child(citations::CitedText::new()
+        .child(citations::CitedText::new((ID[i], 0usize))
             .text("Springs carry their speed along ")
             .citation(citations::Citation::new(ID[i], 1).source(NAME[i], "motion")))
         .child(citations::Citations::new(ID[i])

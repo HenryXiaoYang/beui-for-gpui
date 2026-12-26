@@ -14,14 +14,15 @@ use std::{cell::RefCell, panic::Location, rc::Rc};
 ///
 /// ```
 /// # use beui::{prelude::*, citations::{Citation, CitedText}};
-/// CitedText::new()
+/// CitedText::new("answer-1")
 ///     .type_sm()
 ///     .text("It keeps its speed ")
 ///     .citation(Citation::new("1", 1).source("answer-1", "motion"))
 ///     .text(" when interrupted.");
 /// ```
-#[derive(Default, IntoElement)]
+#[derive(IntoElement)]
 pub struct CitedText {
+    id: ElementId,
     parts: Vec<Part>,
     style: StyleRefinement,
 }
@@ -32,8 +33,12 @@ enum Part {
 }
 
 impl CitedText {
-    pub fn new() -> Self {
-        Self::default()
+    pub fn new(id: impl Into<ElementId>) -> Self {
+        Self {
+            id: id.into(),
+            parts: Vec::new(),
+            style: StyleRefinement::default(),
+        }
     }
 
     /// Adds words. Put a space before a marker, as around any word.
@@ -71,7 +76,7 @@ impl RenderOnce for CitedText {
         // Beside the markers rather than around them, whose state must outlast a change of the words.
         root.child(
             div()
-                .id(ElementId::from(words.clone()))
+                .id(self.id)
                 .absolute()
                 .size_0()
                 .role(Role::Label)

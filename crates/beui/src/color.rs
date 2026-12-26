@@ -115,7 +115,10 @@ mod tests {
     fn capping_only_darkens() {
         let near = |a: Hsla, b: Hsla| (Rgba::from(a).g - Rgba::from(b).g).abs() < 1e-3;
         let green = Hsla::from(oklch(0.7, 0.1, 160.));
-        assert!(near(cap_lightness(green, 0.5), oklch(0.5, 0.1, 160.).into()));
+        assert!(near(
+            cap_lightness(green, 0.5),
+            oklch(0.5, 0.1, 160.).into()
+        ));
         assert!(near(cap_lightness(green, 0.8), green));
     }
 

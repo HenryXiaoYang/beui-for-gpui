@@ -7,6 +7,7 @@ use crate::{
     interaction::{BoundsTracker, focus_visible},
     number::DigitSwap,
     prelude::*,
+    scope::scoped,
     shared::pill::Action,
     vector::{Placement, Stroke, SvgPath, drawing},
 };
@@ -354,7 +355,7 @@ impl RenderOnce for ClapButton {
         let theme = *cx.theme();
         let reduce = motion::reduced_motion(cx);
         let id = self.id.clone();
-        window.with_id(id.clone(), |window| {
+        scoped(id.clone(), window, |window| {
             let latest = Latest {
                 count: self.count.unwrap_or(self.default_count),
                 claps: self.claps.unwrap_or(self.default_claps),

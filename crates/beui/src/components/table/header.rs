@@ -130,7 +130,13 @@ fn cell<T: 'static>(
     };
     let scale = animated("scale", grown, motion::SPRING_PRESS, window, cx);
     let shown = if dragged { 0.5 } else { 1. };
-    let opacity = animated("opacity", shown, motion::SPRING_PRESS.from_rest(), window, cx);
+    let opacity = animated(
+        "opacity",
+        shown,
+        motion::SPRING_PRESS.from_rest(),
+        window,
+        cx,
+    );
 
     let title = if column.sortable {
         sort_button(this, column, window, cx)

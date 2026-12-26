@@ -66,7 +66,7 @@ pub fn story(window: &mut Window, cx: &mut App) -> AnyElement {
         .w_full()
         .max_w(px(512.))
         .child(
-            CitedText::new()
+            CitedText::new("text")
                 .type_px(14., 24.)
                 .text_color(alpha(theme.foreground, 0.9))
                 .text("Use layout-aware motion for newly appended results ")

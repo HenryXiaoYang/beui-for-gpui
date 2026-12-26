@@ -8,6 +8,7 @@ use crate::{
     interaction::{DragPhase, PointerTracker, Roving, draggable, focus_visible},
     motion::presence_list,
     prelude::*,
+    scope::scoped,
     text::tracking,
     vector::{Placement, drawing},
 };
@@ -190,7 +191,7 @@ const PAPER: u32 = 0xfafaf8;
 impl RenderOnce for MorphingTabs {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let id = self.id.clone();
-        window.with_id(id, |window| self.render_in_scope(window, cx))
+        scoped(id, window, |window| self.render_in_scope(window, cx))
     }
 }
 

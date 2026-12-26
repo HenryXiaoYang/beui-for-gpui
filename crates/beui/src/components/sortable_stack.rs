@@ -5,7 +5,7 @@ mod parts;
 mod rows;
 mod state;
 
-use crate::prelude::*;
+use crate::{prelude::*, scope::scoped};
 use gpui::{Entity, Role, ScrollHandle, accesskit::Live};
 use list::List;
 use state::State;
@@ -285,7 +285,7 @@ impl<T> SortableItems<T> {
 impl<T: Clone + 'static> RenderOnce for SortableList<T> {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let id = self.id.clone();
-        window.with_id(id, |window| self.root(window, cx))
+        scoped(id, window, |window| self.root(window, cx))
     }
 }
 

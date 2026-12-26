@@ -178,7 +178,7 @@ const MARKER_PADDING: f32 = 2.;
 ///
 /// ```
 /// # use beui::citations::{Citation, CitationItem, Citations, CitedText};
-/// CitedText::new()
+/// CitedText::new("answer-1")
 ///     .text("Springs carry their speed along ")
 ///     .citation(Citation::new("1", 1).source("answer-1", "motion"))
 ///     .text(".");

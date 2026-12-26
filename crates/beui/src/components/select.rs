@@ -200,6 +200,7 @@ impl RenderOnce for Select {
             let label = common.chosen(&control);
             let chosen = label.is_some();
             let label = label.unwrap_or(common.placeholder);
+            let name = common.label.unwrap_or_else(|| label.clone());
             let value = value(label, chosen, common.tabular, instant, window, cx);
             let value = match self.trigger_content {
                 Some(content) => content(value, window, cx),
@@ -214,7 +215,7 @@ impl RenderOnce for Select {
                 radii: corners(TRIGGER_RADIUS, near, !above),
                 turn,
                 disabled: common.disabled,
-                label: common.label,
+                label: name,
                 style: self.trigger,
                 surface: None,
             };
@@ -424,7 +425,7 @@ struct Trigger {
     /// Of the chevron, in degrees.
     turn: f32,
     disabled: bool,
-    label: Option<SharedString>,
+    label: SharedString,
     style: StyleRefinement,
     /// What its background and border are drawn as while it is on its way to the panel.
     surface: Option<Surface>,
@@ -465,7 +466,7 @@ impl Trigger {
             .text_color(theme.foreground)
             .role(Role::Button)
             .aria_expanded(control.open)
-            .when_some(self.label, |this, label| this.aria_label(label));
+            .aria_label(self.label);
         trigger.style().refine(&self.style);
         trigger.style().corner_radii = corner_style(self.radii);
         let trigger = trigger
