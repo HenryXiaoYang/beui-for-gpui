@@ -1,4 +1,5 @@
-//! Compiles the effect shaders, which are WGSL so that every backend can share them.
+//! Translates the effect shaders, which are WGSL so that every backend can share them. The build
+//! script uses this too, for the passes.
 
 use anyhow::{Context as _, Result, anyhow};
 use naga::back::msl;
@@ -16,6 +17,8 @@ pub(super) const MASK_TEXTURE: usize = 1;
 pub(super) const BACKDROP_TEXTURE: usize = 2;
 pub(super) const LINEAR_SAMPLER: usize = 0;
 
+/// Only for the build script, which compiles them into the program.
+#[allow(dead_code)]
 pub(super) fn passes() -> Result<String> {
     to_msl(
         &format!("{PRELUDE}\n{PASSES}"),

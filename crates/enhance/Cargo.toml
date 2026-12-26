@@ -43,5 +43,7 @@ objc2-quartz-core = { version = "0.3.2", default-features = false, features = ["
 parking_lot.workspace = true
 
 [target.'cfg(target_os = "macos")'.build-dependencies]
+anyhow.workspace = true
 cbindgen = { version = "0.28.0", default-features = false }
+naga = { version = "31", default-features = false, features = ["wgsl-in", "msl-out"] }
 serde_json = "1"

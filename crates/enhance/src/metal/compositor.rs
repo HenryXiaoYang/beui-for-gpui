@@ -14,6 +14,7 @@ use crate::{
 };
 use anyhow::{Context as _, Result};
 use bytemuck::{Pod, Zeroable};
+use dispatch2::DispatchData;
 use gpui::{DevicePixels, Rgba, SharedString, Size};
 use objc2::{Message as _, rc::Retained, runtime::ProtocolObject};
 use objc2_foundation::NSString;
@@ -29,6 +30,7 @@ use std::{collections::HashMap, ptr::NonNull};
 
 type Pipeline = Retained<ProtocolObject<dyn MTLRenderPipelineState>>;
 
+const PASSES_METALLIB: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/passes.metallib"));
 /// Texture sizes are rounded up to this, so that a layer that grows a little every frame keeps
 /// reusing textures.
 const SIZE_STEP: usize = 64;
@@ -110,8 +112,8 @@ struct Draw<'a> {
 impl Compositor {
     fn new(device: &ProtocolObject<dyn MTLDevice>) -> Result<Self> {
         let library = device
-            .newLibraryWithSource_options_error(&NSString::from_str(&wgsl::passes()?), None)
-            .map_err(|error| anyhow::anyhow!("compiling effect passes: {error}"))?;
+            .newLibraryWithData_error(&DispatchData::from_static_bytes(PASSES_METALLIB))
+            .context("loading the effect passes")?;
         let descriptor = MTLSamplerDescriptor::new();
         descriptor.setMinFilter(MTLSamplerMinMagFilter::Linear);
         descriptor.setMagFilter(MTLSamplerMinMagFilter::Linear);

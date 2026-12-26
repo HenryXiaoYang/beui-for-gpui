@@ -1,5 +1,5 @@
 // Derived from gpui_platform_apple 0.3.0 (build.rs), Copyright Zed Industries, Inc., licensed
-// under Apache-2.0.
+// under Apache-2.0. Changed to also translate and compile the effect passes.
 
 #![allow(clippy::disallowed_methods, reason = "build scripts are exempt")]
 
@@ -9,8 +9,13 @@ fn main() {
 }
 
 #[cfg(target_os = "macos")]
+#[allow(dead_code)] // The rest of it translates custom shaders, while an app runs.
+#[path = "src/metal/wgsl.rs"]
+mod wgsl;
+
+#[cfg(target_os = "macos")]
 mod apple_build {
-    use std::ffi::OsString;
+    use std::ffi::{OsStr, OsString};
     use std::{
         env,
         path::{Path, PathBuf},
@@ -21,7 +26,16 @@ mod apple_build {
     pub fn run() {
         let header_path = generate_shader_bindings();
 
-        compile_metal_shaders(&header_path);
+        println!("cargo:rerun-if-changed=src/metal/shaders.metal");
+        let shaders = std::fs::read_to_string("src/metal/shaders.metal").unwrap();
+        let include = ["-include".as_ref(), header_path.as_os_str()];
+        compile_metal_shaders("shaders", &shaders, &include);
+
+        println!("cargo:rerun-if-changed=src/metal/wgsl.rs");
+        println!("cargo:rerun-if-changed=src/metal/prelude.wgsl");
+        println!("cargo:rerun-if-changed=src/metal/passes.wgsl");
+        let passes = super::wgsl::passes().expect("the effect passes do not translate");
+        compile_metal_shaders("passes", &passes, &[]);
     }
 
     fn generate_shader_bindings() -> PathBuf {
@@ -133,7 +147,7 @@ mod apple_build {
             .to_path_buf()
     }
 
-    fn compile_metal_shaders(header_path: &Path) {
+    fn compile_metal_shaders(name: &str, source: &str, arguments: &[&OsStr]) {
         use std::process::{self, Command};
 
         println!("cargo:rerun-if-env-changed=SDKROOT");
@@ -164,18 +178,16 @@ mod apple_build {
             OsString::from(sdk)
         };
 
-        let shader_path = "./src/metal/shaders.metal";
         let out_dir = PathBuf::from(env::var("OUT_DIR").unwrap());
-        let air_output_path = out_dir.join("shaders.air");
-        let metallib_output_path = out_dir.join("shaders.metallib");
-        println!("cargo:rerun-if-changed={}", shader_path);
+        let air_output_path = out_dir.join(format!("{name}.air"));
+        let metallib_output_path = out_dir.join(format!("{name}.metallib"));
 
         // The metal compiler records the resolved absolute path of its input
         // unconditionally. Compile a copy staged in OUT_DIR so the recorded
         // location is the build's canonical output directory, never the
         // checkout (corgi rejects artifacts that embed the build path).
-        let staged_shader_path = out_dir.join("shaders.metal");
-        std::fs::copy(shader_path, &staged_shader_path).unwrap();
+        let staged_shader_path = out_dir.join(format!("{name}.metal"));
+        std::fs::write(&staged_shader_path, source).unwrap();
 
         // When targeting macOS 12+, both `metal` and `metallib` also record
         // their working directory in the metallib. Run them from OUT_DIR so
@@ -192,7 +204,8 @@ mod apple_build {
                 "-c",
             ])
             .arg(&staged_shader_path)
-            .args(["-include", header_path.to_str().unwrap(), "-o"])
+            .args(arguments)
+            .arg("-o")
             .arg(&air_output_path)
             .output()
             .unwrap();
