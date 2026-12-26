@@ -257,6 +257,8 @@ async function play(browser, theme) {
   // The fake clock's origin is off by a millisecond now and then, and its frames count from there.
   const phase = Math.round(await page.evaluate(() => performance.now())) % STEP;
   await page.clock.runFor(STEP - phase);
+  // Loading took some of its time. The date starts where the GPUI player's does.
+  await page.clock.setSystemTime(time);
   await page.evaluate(() => {
     document.documentElement.style.overscrollBehavior = "none";
     window.__start();

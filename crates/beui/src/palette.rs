@@ -1257,6 +1257,12 @@ pub const GRAY_950: Rgba = Rgba {
     b: 0.071876,
     a: 1.,
 };
+pub const ZINC_50: Rgba = Rgba {
+    r: 0.980256,
+    g: 0.980256,
+    b: 0.980256,
+    a: 1.,
+};
 pub const ZINC_100: Rgba = Rgba {
     r: 0.956385,
     g: 0.956385,
@@ -1315,6 +1321,72 @@ pub const ZINC_950: Rgba = Rgba {
     r: 0.035374,
     g: 0.035359,
     b: 0.044318,
+    a: 1.,
+};
+pub const NEUTRAL_50: Rgba = Rgba {
+    r: 0.980256,
+    g: 0.980256,
+    b: 0.980256,
+    a: 1.,
+};
+pub const NEUTRAL_100: Rgba = Rgba {
+    r: 0.960587,
+    g: 0.960587,
+    b: 0.960587,
+    a: 1.,
+};
+pub const NEUTRAL_200: Rgba = Rgba {
+    r: 0.898161,
+    g: 0.898161,
+    b: 0.898161,
+    a: 1.,
+};
+pub const NEUTRAL_300: Rgba = Rgba {
+    r: 0.831444,
+    g: 0.831444,
+    b: 0.831444,
+    a: 1.,
+};
+pub const NEUTRAL_400: Rgba = Rgba {
+    r: 0.630163,
+    g: 0.630163,
+    b: 0.630163,
+    a: 1.,
+};
+pub const NEUTRAL_500: Rgba = Rgba {
+    r: 0.451519,
+    g: 0.451519,
+    b: 0.451519,
+    a: 1.,
+};
+pub const NEUTRAL_600: Rgba = Rgba {
+    r: 0.321993,
+    g: 0.321993,
+    b: 0.321993,
+    a: 1.,
+};
+pub const NEUTRAL_700: Rgba = Rgba {
+    r: 0.250471,
+    g: 0.250471,
+    b: 0.250471,
+    a: 1.,
+};
+pub const NEUTRAL_800: Rgba = Rgba {
+    r: 0.149382,
+    g: 0.149382,
+    b: 0.149382,
+    a: 1.,
+};
+pub const NEUTRAL_900: Rgba = Rgba {
+    r: 0.090527,
+    g: 0.090527,
+    b: 0.090527,
+    a: 1.,
+};
+pub const NEUTRAL_950: Rgba = Rgba {
+    r: 0.039388,
+    g: 0.039388,
+    b: 0.039388,
     a: 1.,
 };
 pub const STONE_50: Rgba = Rgba {
@@ -1381,6 +1453,12 @@ pub const STONE_950: Rgba = Rgba {
     r: 0.046959,
     g: 0.039356,
     b: 0.035544,
+    a: 1.,
+};
+pub const MAUVE_50: Rgba = Rgba {
+    r: 0.980256,
+    g: 0.980256,
+    b: 0.980256,
     a: 1.,
 };
 pub const MAUVE_100: Rgba = Rgba {

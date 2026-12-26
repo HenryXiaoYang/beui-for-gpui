@@ -30,6 +30,7 @@ pub fn overlay(id: impl Into<ElementId>, child: impl IntoElement) -> Overlay {
         panel: None,
         ignore: Vec::new(),
         modal: false,
+        notice: false,
         focus: None,
         on_dismiss: None,
     }
@@ -42,6 +43,7 @@ pub struct Overlay {
     panel: Option<BoundsTracker>,
     ignore: Vec<BoundsTracker>,
     modal: bool,
+    notice: bool,
     focus: Option<FocusHandle>,
     on_dismiss: Option<OnDismiss>,
 }
@@ -65,6 +67,13 @@ impl Overlay {
         self
     }
 
+    /// Stays above every other overlay, and a press on its panel dismisses none of them. For
+    /// notices such as toasts, which can appear while a dialog is open.
+    pub fn notice(mut self) -> Self {
+        self.notice = true;
+        self
+    }
+
     /// Focuses this as the overlay opens, and gives focus back as it closes.
     pub fn focus(mut self, focus: &FocusHandle) -> Self {
         self.focus = Some(focus.clone());
@@ -84,6 +93,7 @@ impl Overlay {
 struct Layer {
     window: WindowId,
     panel: Option<BoundsTracker>,
+    notice: bool,
     on_dismiss: Option<OnDismiss>,
     restore: Option<FocusHandle>,
     _released: Subscription,
@@ -144,6 +154,7 @@ impl RenderOnce for Overlay {
             Layer {
                 window: window_id,
                 panel: None,
+                notice: self.notice,
                 on_dismiss: None,
                 restore,
                 _released: cx.on_release(move |layer, cx| {
@@ -197,14 +208,16 @@ impl RenderOnce for Overlay {
                                         .is_some_and(|bounds| bounds.contains(&event.position))
                                 };
                                 // A press in a layer that opened from this one is inside too.
-                                let above = open_layers(window_id, cx)
-                                    .into_iter()
-                                    .rev()
-                                    .take_while(|layer| layer.entity_id() != this)
-                                    .any(|layer| {
-                                        let panel = layer.read(cx).panel.clone();
-                                        panel.is_some_and(|panel| inside(&panel, cx))
-                                    });
+                                let layers = open_layers(window_id, cx);
+                                let at = layers.iter().position(|layer| layer.entity_id() == this);
+                                let above = layers.iter().enumerate().any(|(i, layer)| {
+                                    let layer = layer.read(cx);
+                                    (layer.notice || at.is_some_and(|at| i > at))
+                                        && layer
+                                            .panel
+                                            .as_ref()
+                                            .is_some_and(|panel| inside(panel, cx))
+                                });
                                 if above
                                     || inside(&panel, cx)
                                     || ignore.iter().any(|tracker| inside(tracker, cx))
@@ -245,7 +258,7 @@ impl RenderOnce for Overlay {
                 .absolute()
                 .child(AtWindowOrigin(root.into_any_element())),
         )
-        .with_priority(1)
+        .with_priority(if self.notice { 2 } else { 1 })
     }
 }
 

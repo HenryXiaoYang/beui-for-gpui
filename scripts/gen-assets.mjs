@@ -23,9 +23,9 @@ function oklch(l, c, h) {
 }
 const css = readFileSync(join(upstream, "node_modules/tailwindcss/theme.css"), "utf8");
 const float = (v) => { const s = String(Number(v.toFixed(6))); return s.includes(".") ? s : `${s}.`; };
-const colors = [...css.matchAll(/--color-([a-z]+)-(\d+): oklch\(([\d.]+)% ([\d.]+) ([\d.]+)\)/g)].map(
+const colors = [...css.matchAll(/--color-([a-z]+)-(\d+): oklch\(([\d.]+)% ([\d.]+) ([\d.]+|none)\)/g)].map(
   ([, name, shade, l, c, h]) => {
-    const [r, g, b] = oklch(l / 100, +c, +h).map(float);
+    const [r, g, b] = oklch(l / 100, +c, +h || 0).map(float);
     return `pub const ${name.toUpperCase()}_${shade}: Rgba = Rgba { r: ${r}, g: ${g}, b: ${b}, a: 1. };`;
   },
 );

@@ -59,8 +59,8 @@ pub enum Transition {
         damping: f32,
         mass: f32,
         delay: f32,
-        /// When the spring stops even if it is still moving. Only springs made by duration have
-        /// one, and `motion` lets those ignore the speed of what they interrupt.
+        /// When the spring stops even if it is still moving. Only springs made by time have one,
+        /// and `motion` lets those ignore the speed of what they interrupt.
         cutoff: Option<f32>,
     },
     Tween {
@@ -118,7 +118,14 @@ impl Transition {
     pub fn spring_visual(duration: f32, bounce: f32) -> Self {
         let natural = 2. * PI / (duration * 1.2);
         let ratio = (1. - bounce).clamp(0.05, 1.);
-        Self::spring(natural * natural, 2. * ratio * natural, 1.)
+        Self::Spring {
+            stiffness: natural * natural,
+            damping: 2. * ratio * natural,
+            mass: 1.,
+            delay: 0.,
+            // Long enough for whatever is left to be too little to see.
+            cutoff: Some(12. / (ratio * natural)),
+        }
     }
 
     /// A spring by its feel, as `{ type: "spring", duration, bounce }` in `motion`. `motion`
