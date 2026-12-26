@@ -26,6 +26,7 @@ pub(super) fn element(
     round: &Round,
     game: &Game,
     open: bool,
+    with_map: bool,
     window: &mut Window,
     cx: &mut App,
 ) -> Option<AnyElement> {
@@ -87,7 +88,7 @@ pub(super) fn element(
             (labels.mines.clone(), game.mine_count().to_string().into()),
             last,
         ],
-        miniature: Some(map(&game, shown.serial, window, cx).into_any_element()),
+        miniature: with_map.then(|| map(&game, shown.serial, window, cx).into_any_element()),
         scale: 1.,
     };
     let focus = round.state.read(cx).backdrop.clone();

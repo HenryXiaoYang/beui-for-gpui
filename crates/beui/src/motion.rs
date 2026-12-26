@@ -534,9 +534,26 @@ pub fn follow<T: Animatable>(
     window: &mut Window,
     cx: &mut App,
 ) -> T {
+    follow_or_jump(id, target, false, spring, window, cx)
+}
+
+/// As [`follow`], but with `jump` it is there at once, at rest.
+pub(crate) fn follow_or_jump<T: Animatable>(
+    id: impl Into<ElementId>,
+    target: T,
+    jump: bool,
+    spring: Transition,
+    window: &mut Window,
+    cx: &mut App,
+) -> T {
     let now = now(cx);
     let state = window.use_keyed_state(id, cx, |_, _| Follow::new(target.clone(), now));
-    let (value, arrived) = state.update(cx, |state, _| state.step(target, spring, now));
+    let (value, arrived) = state.update(cx, |state, _| {
+        if jump {
+            *state = Follow::new(target.clone(), now);
+        }
+        state.step(target, spring, now)
+    });
     if !arrived {
         window.request_animation_frame();
     }
@@ -1004,64 +1021,109 @@ pub fn presence_list<K: Clone + PartialEq + 'static>(
     window: &mut Window,
     cx: &mut App,
 ) -> SmallVec<[Present<K>; 8]> {
-    struct Item<K> {
-        key: K,
-        initial: bool,
-        animated: Animated<f32>,
-    }
     let now = now(cx);
     let state = window.use_keyed_state(id, cx, |_, _| None::<Vec<Item<K>>>);
     let (present, moving) = state.update(cx, |state, _| {
         let initial = state.is_none();
-        let old = state.get_or_insert_default();
-        let mut merged: Vec<Item<K>> = Vec::with_capacity(keys.len());
-        // A leaving item stays behind the neighbour it followed.
-        let mut rest = std::mem::take(old).into_iter().peekable();
-        for key in keys {
-            while let Some(leaving) = rest.next_if(|item| !keys.contains(&item.key)) {
-                merged.push(leaving);
-            }
-            let mut known = None;
-            let mut others = Vec::new();
-            for item in rest {
-                if known.is_none() && item.key == *key {
-                    known = Some(item);
-                } else {
-                    others.push(item);
-                }
-            }
-            rest = others.into_iter().peekable();
-            merged.push(known.unwrap_or_else(|| Item {
-                key: key.clone(),
-                initial,
-                animated: Animated::new(0., now),
-            }));
+        let items = state.get_or_insert_default();
+        let open = items.iter().filter(|item| item.open);
+        if !open.map(|item| &item.key).eq(keys) {
+            *items = merge(std::mem::take(items), keys, initial, now);
         }
-        merged.extend(rest);
-        let mut present = SmallVec::new();
+        let mut present = SmallVec::with_capacity(items.len());
         let mut moving = false;
-        merged.retain_mut(|item| {
-            let open = keys.contains(&item.key);
-            let (target, transition) = if open { (1., enter) } else { (0., exit) };
+        items.retain_mut(|item| {
+            let (target, transition) = if item.open { (1., enter) } else { (0., exit) };
             let (progress, arrived) = item.animated.step(target, transition, now);
             moving |= !arrived;
-            let keep = open || !arrived;
+            let keep = item.open || !arrived;
             if keep {
                 present.push(Present {
                     key: item.key.clone(),
-                    presence: Presence { progress, open },
+                    presence: Presence {
+                        progress,
+                        open: item.open,
+                    },
                     initial: item.initial,
                 });
             }
             keep
         });
-        *old = merged;
         (present, moving)
     });
     if moving {
         window.request_animation_frame();
     }
     present
+}
+
+/// An item of a [`presence_list`], there or still leaving.
+struct Item<K> {
+    key: K,
+    open: bool,
+    initial: bool,
+    animated: Animated<f32>,
+}
+
+/// Items for `keys`, among which the ones that leave stay behind the neighbour they followed.
+fn merge<K: Clone + PartialEq>(
+    old: Vec<Item<K>>,
+    keys: &[K],
+    initial: bool,
+    now: f64,
+) -> Vec<Item<K>> {
+    // Most keep their order, so each is looked for from behind the last one that was found.
+    let mut places = vec![None; keys.len()];
+    let mut after = 0;
+    let stays: Vec<bool> = old
+        .iter()
+        .enumerate()
+        .map(|(at, item)| {
+            let found = (after..keys.len())
+                .chain(0..after)
+                .find(|&key| keys[key] == item.key && places[key].is_none());
+            if let Some(key) = found {
+                places[key] = Some(at);
+                after = key + 1;
+            }
+            found.is_some()
+        })
+        .collect();
+    let mut merged = Vec::with_capacity(old.len().max(keys.len()));
+    let mut old: Vec<Option<Item<K>>> = old.into_iter().map(Some).collect();
+    let mut next = 0;
+    // Takes the ones that leave from `next` on, up to one that stays and hasn't been taken yet.
+    let mut leave = |old: &mut Vec<Option<Item<K>>>, merged: &mut Vec<Item<K>>| {
+        while let Some(slot) = old.get_mut(next) {
+            match slot.take() {
+                Some(item) if stays[next] => {
+                    *slot = Some(item);
+                    break;
+                }
+                Some(item) => merged.push(Item {
+                    open: false,
+                    ..item
+                }),
+                None => {}
+            }
+            next += 1;
+        }
+    };
+    for (key, place) in keys.iter().zip(places) {
+        leave(&mut old, &mut merged);
+        let known = place.and_then(|at| old[at].take());
+        merged.push(match known {
+            Some(item) => Item { open: true, ..item },
+            None => Item {
+                key: key.clone(),
+                open: true,
+                initial,
+                animated: Animated::new(0., now),
+            },
+        });
+    }
+    leave(&mut old, &mut merged);
+    merged
 }
 
 /// A sine wave between 0 and 1 with the given period, for idle breathing.
@@ -1280,6 +1342,41 @@ mod tests {
             let (before, moving) = turned.step(0., spring.from_rest(), 0.049 + end);
             assert!(before.abs() < 0.01 && !moving, "{before}");
             assert_eq!(turned.step(0., spring.from_rest(), 0.051 + end), (0., true));
+        }
+    }
+
+    #[test]
+    fn what_leaves_stays_behind_its_neighbour() {
+        // What was there, with those that were leaving in capitals, the new keys, and the result.
+        for (old, keys, expected) in [
+            ("", "abc", "abc"),
+            ("abc", "", "ABC"),
+            ("abcd", "ad", "aBCd"),
+            ("abcd", "bd", "AbCd"),
+            ("abcd", "da", "daBC"),
+            ("abc", "xab", "xabC"),
+            ("abc", "xyz", "ABCxyz"),
+            ("aBc", "abc", "abc"),
+            ("aBCd", "adx", "aBCdx"),
+            ("aBcd", "dc", "ABdc"),
+        ] {
+            let item = |key: char| Item {
+                key: key.to_ascii_lowercase(),
+                open: key.is_lowercase(),
+                initial: true,
+                animated: Animated::new(1., 0.),
+            };
+            let keys: Vec<char> = keys.chars().collect();
+            let merged = merge(old.chars().map(item).collect(), &keys, false, 0.);
+            for item in &merged {
+                let known = old.to_lowercase().contains(item.key);
+                assert_eq!(item.initial, known, "it keeps its state");
+            }
+            let shown = merged.iter().map(|item| match item.open {
+                true => item.key,
+                false => item.key.to_ascii_uppercase(),
+            });
+            assert_eq!(shown.collect::<String>(), expected, "{old} to {keys:?}");
         }
     }
 }

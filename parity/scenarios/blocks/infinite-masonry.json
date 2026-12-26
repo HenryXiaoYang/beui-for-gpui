@@ -42,7 +42,7 @@
     { "wait": 208 },
     { "shot": "feed-focus" },
     { "key": "PageDown" },
-    { "wait": 304 },
+    { "wait": 1504 },
     { "shot": "page-down" },
     { "key": "Tab" },
     { "wait": 208 },

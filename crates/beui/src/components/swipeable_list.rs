@@ -410,7 +410,7 @@ impl List {
             .as_ref()
             .filter(|open| open.item == item.id)
             .map(|open| open.side);
-        let state = window.use_keyed_state("row", cx, |_, _| Row::default());
+        let state = window.use_keyed_state("row", cx, |_, cx| Row::new(motion::now(cx)));
         let toggle = window
             .use_keyed_state("toggle", cx, |_, cx| cx.focus_handle().tab_stop(true))
             .read(cx)
@@ -423,17 +423,12 @@ impl List {
             if row.grab.is_none() && row.target != Some(target) {
                 row.settle(target, 0., reduce, now);
             }
-            if let Some(settle) = row.settle {
-                row.x = settle.at(now).unwrap_or_else(|| {
-                    row.settle = None;
-                    settle.to
-                });
-            }
+            row.x.step(now);
             let focus_actions = side.is_some() && std::mem::take(&mut row.focus_actions);
             (
-                row.x,
+                row.x.get(),
                 row.grab.is_some(),
-                row.settle.is_some(),
+                row.x.is_moving(),
                 focus_actions,
             )
         });
@@ -580,7 +575,7 @@ impl List {
             surface = draggable("drag", surface, window, cx, move |event, window, cx| {
                 let dragged = state.update(cx, |row, cx| {
                     cx.notify();
-                    row.drag(event, reach)
+                    row.drag(event, reach, motion::now(cx))
                 });
                 match dragged {
                     Dragged::No => {}
@@ -599,7 +594,7 @@ impl List {
                             let (now, reduce) = (motion::now(cx), motion::reduced_motion(cx));
                             let next = state.update(cx, |row, cx| {
                                 cx.notify();
-                                let next = reach.release(side, row.x, velocity);
+                                let next = reach.release(side, row.x.get(), velocity);
                                 row.settle(reach.target(next), velocity, reduce, now);
                                 next
                             });

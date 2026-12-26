@@ -1,14 +1,12 @@
 //! Input.
 
 use crate::{
-    field::{Field, FieldEvent, field},
+    field::{Field, OnText, Watched, field},
     prelude::*,
     vector::{Placement, Stroke, SvgPath, drawing},
 };
-use gpui::{Context, CursorStyle, Entity, Focusable as _, MouseButton, Role, Subscription};
+use gpui::{CursorStyle, Entity, Focusable as _, MouseButton, Role};
 use std::rc::Rc;
-
-type OnText = Rc<dyn Fn(&str, &mut Window, &mut App)>;
 
 /// A labelled text field that shakes and explains itself when its value is wrong.
 ///
@@ -55,6 +53,8 @@ pub struct Input {
     disabled: bool,
     left: Option<AnyElement>,
     right: Option<AnyElement>,
+    box_style: StyleRefinement,
+    text_style: StyleRefinement,
     style: StyleRefinement,
 }
 
@@ -79,6 +79,8 @@ impl Input {
             disabled: false,
             left: None,
             right: None,
+            box_style: StyleRefinement::default(),
+            text_style: StyleRefinement::default(),
             style: StyleRefinement::default(),
         }
     }
@@ -181,43 +183,24 @@ impl Input {
         self.right = Some(icon.into_any_element());
         self
     }
+
+    /// Restyles the box around the text, such as its height and its border, whose color then stays
+    /// the same: `.box_style(|style| style.h_10().border_color(gray))`.
+    pub fn box_style(mut self, style: impl FnOnce(StyleRefinement) -> StyleRefinement) -> Self {
+        self.box_style = style(self.box_style);
+        self
+    }
+
+    /// Restyles the text and the space around it: `.text_style(|style| style.px_4().type_sm())`.
+    pub fn text_style(mut self, style: impl FnOnce(StyleRefinement) -> StyleRefinement) -> Self {
+        self.text_style = style(self.text_style);
+        self
+    }
 }
 
 impl Styled for Input {
     fn style(&mut self) -> &mut StyleRefinement {
         &mut self.style
-    }
-}
-
-/// The field an input shows, and who hears of it.
-struct Watched {
-    field: Entity<Field>,
-    on_change: Option<OnText>,
-    on_submit: Option<OnText>,
-    _subscription: Subscription,
-}
-
-impl Watched {
-    fn new(field: Entity<Field>, window: &mut Window, cx: &mut Context<Self>) -> Self {
-        let subscription = cx.subscribe_in(&field, window, |this, field, event, window, cx| {
-            let handler = match event {
-                FieldEvent::Change => this.on_change.clone(),
-                FieldEvent::Submit => this.on_submit.clone(),
-                _ => None,
-            };
-            if let Some(handler) = handler {
-                let text = field.read(cx).text().to_owned();
-                handler(&text, window, cx);
-            }
-            // Puts the value back if it is controlled and hasn't changed.
-            cx.notify();
-        });
-        Self {
-            field,
-            on_change: None,
-            on_submit: None,
-            _subscription: subscription,
-        }
     }
 }
 
@@ -231,25 +214,16 @@ impl RenderOnce for Input {
         let error = self.invalid || self.message.is_some();
         let id = self.id;
         window.with_id(id.clone(), |window| {
-            let watched = window.use_keyed_state("field", cx, |window, cx| {
-                let field = self.field.clone().unwrap_or_else(|| {
-                    cx.new(|cx| Field::new(window, cx).with_text(self.default_value))
-                });
-                Watched::new(field, window, cx)
-            });
-            let state = watched.update(cx, |watched, cx| {
-                if let Some(field) = self.field.filter(|field| *field != watched.field) {
-                    *watched = Watched::new(field, window, cx);
-                }
-                watched.on_change = self.on_change;
-                watched.on_submit = self.on_submit;
-                watched.field.clone()
-            });
+            let state = Watched {
+                field: self.field,
+                value: self.value,
+                default_value: self.default_value,
+                on_change: self.on_change,
+                on_submit: self.on_submit,
+            };
+            let state = state.field(window, cx);
             state.update(cx, |field, cx| {
                 field.set_disabled(self.disabled, cx);
-                if let Some(value) = self.value {
-                    field.set_text(value, cx);
-                }
                 if let Some(masked) = self.masked {
                     field.set_masked(masked, cx);
                 }
@@ -302,8 +276,11 @@ impl RenderOnce for Input {
             if let Some(message) = &self.message {
                 typed = typed.aria_description(message.clone());
             }
+            if error {
+                typed = typed.aria(|node| node.set_invalid(gpui::accesskit::Invalid::True));
+            }
             let pressed = state.clone();
-            let input = div()
+            let mut input = div()
                 .size_full()
                 .cursor(if self.disabled {
                     CursorStyle::OperationNotAllowed
@@ -338,6 +315,7 @@ impl RenderOnce for Input {
                     }
                 })
                 .child(typed);
+            input.style().refine(&self.text_style);
             let left = self.left.map(|icon| {
                 div()
                     .absolute()
@@ -349,19 +327,20 @@ impl RenderOnce for Input {
                     .text_color(theme.muted_foreground)
                     .child(icon)
             });
-            let control = div()
+            let mut control = div()
                 .relative()
                 .h_11()
                 .rounded_full()
                 .border_1()
                 .border_color(border)
                 .when_some(ring_color, |this, color| {
-                    this.child(box_shadow(px(22.), [ring(2., color)]).border(1.))
+                    this.child(box_shadow(px(9999.), [ring(2., color)]).border(1.))
                 })
                 .when(self.disabled, |this| this.opacity(0.6))
                 .children(left)
                 .child(input)
                 .children(right);
+            control.style().refine(&self.box_style);
 
             // A message that is there from the start doesn't come in.
             let told = self.message.is_some();

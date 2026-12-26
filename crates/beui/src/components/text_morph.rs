@@ -278,7 +278,7 @@ impl RenderOnce for TextMorph {
                 .line_height
                 .to_pixels(style.font_size, window.rem_size()))
             .role(Role::Label)
-            .aria_label(self.text.clone());
+            .aria_value(self.text.clone());
         window.with_id(self.id.clone(), |window| {
             let state = window.use_keyed_state("morph", cx, |_, _| Morph::default());
             let (glyphs, leaving, slides, changed, changes) = state.update(cx, |morph, _| {
@@ -502,5 +502,11 @@ mod tests {
         assert_eq!(morph.leaving.len(), 2);
         assert!(change(&mut morph, "cd").is_empty());
         assert_eq!(morph.glyphs[1].enter, Some(1));
+    }
+
+    #[gpui::test]
+    fn a_screen_reader_reads_the_text(cx: &mut TestAppContext) {
+        let tree = crate::aria::testing::read(cx, || TextMorph::new("word", "Saved"));
+        assert_eq!(tree, "Label =\"Saved\"\n");
     }
 }

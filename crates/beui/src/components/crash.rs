@@ -101,7 +101,8 @@ macro_rules! design {
 
             /// Decides where each round crashes, once as it starts: a server's answer, or
             /// `Task::ready(Ok(2.5))`. The main button says that the round is starting until it is
-            /// there, and an error goes back to the start. Anything below 1 plays as 1.
+            /// there, for as long as that takes, and an error goes back to the start. The request is
+            /// dropped if the game goes away. Anything below 1 plays as 1.
             ///
             /// Without it, chance decides with [`crash_point`], fairly. Ignored in live rounds.
             pub fn get_crash_point(
@@ -229,3 +230,6 @@ design!(
     CrashTower,
     tower::Tower
 );
+
+#[cfg(test)]
+mod tests;

@@ -1,5 +1,5 @@
 use beui::{
-    code_block::{CodeBlock, CodeBlockStatus},
+    code_block::{CodeBlock, CodeBlockStatus, CodeLanguage},
     prelude::*,
 };
 use gpui::{Context, Task};
@@ -18,6 +18,11 @@ export async function summarize(input: string) {
     generatedAt: new Date().toISOString(),
   };
 }"#;
+
+const SCRIPT: &str = "\
+# Everything that has to pass before a release, in the order the pipeline runs it.
+bun run lint --max-warnings 0 && bun run typecheck && bun test tests/a11y.test.tsx --coverage --reporter=verbose
+echo done";
 
 #[derive(Default)]
 struct Demo {
@@ -54,7 +59,7 @@ pub fn story(window: &mut Window, cx: &mut App) -> AnyElement {
     });
     let Demo { run, visible, .. } = *demo.read(cx);
     let lines: Vec<_> = CODE.lines().take(visible).collect();
-    div()
+    let preview = div()
         .relative()
         .h(px(340.))
         .w_full()
@@ -75,7 +80,20 @@ pub fn story(window: &mut Window, cx: &mut App) -> AnyElement {
                 demo.start(cx);
                 cx.notify();
             })
-        }))
+        }));
+    // Under it a block without line numbers and copy button, whose lines go on out of view.
+    let script = CodeBlock::new("script", SCRIPT)
+        .language(CodeLanguage::Bash)
+        .highlight_lines([2])
+        .show_line_numbers(false)
+        .copyable(false);
+    div()
+        .flex()
+        .flex_col()
+        .gap_6()
+        .w(px(576.))
+        .child(preview)
+        .child(script)
         .into_any_element()
 }
 

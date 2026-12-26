@@ -1,22 +1,14 @@
 //! One of the two screens.
 
 use gpui::{
-    AnyElement, App, Bounds, ContentMask, Element, ElementId, GlobalElementId, InspectorElementId,
-    LayoutId, Pixels, Window,
+    AnyElement, App, Bounds, Element, ElementId, GlobalElementId, InspectorElementId, LayoutId,
+    Pixels, Window,
 };
 use std::panic::Location;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(super) enum LayerState {
-    Active,
-    /// Still drawn, but the pointer goes through it.
-    Leaving,
-    /// Only takes up its space.
-    Hidden,
-}
-
 pub(super) struct Layer {
-    pub state: LayerState,
+    /// Whether it only takes up its space.
+    pub hidden: bool,
     pub screen: AnyElement,
 }
 
@@ -51,18 +43,8 @@ impl Element for Layer {
         window: &mut Window,
         cx: &mut App,
     ) {
-        match self.state {
-            LayerState::Active => {
-                self.screen.prepaint(window, cx);
-            }
-            LayerState::Leaving => {
-                // What the pointer can reach is decided here, and what shows only while painting.
-                let nowhere = ContentMask::default();
-                window.with_content_mask(Some(nowhere), |window| {
-                    self.screen.prepaint(window, cx);
-                });
-            }
-            LayerState::Hidden => {}
+        if !self.hidden {
+            self.screen.prepaint(window, cx);
         }
     }
 
@@ -76,7 +58,7 @@ impl Element for Layer {
         window: &mut Window,
         cx: &mut App,
     ) {
-        if self.state != LayerState::Hidden {
+        if !self.hidden {
             self.screen.paint(window, cx);
         }
     }

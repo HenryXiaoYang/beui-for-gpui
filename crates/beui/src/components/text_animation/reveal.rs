@@ -1,6 +1,7 @@
-use super::InView;
+use super::VISIBLE;
 use crate::{
     Transform,
+    interaction::in_view,
     prelude::*,
     text::{Shaped, paint_line},
     vector::drawing,
@@ -188,18 +189,22 @@ struct Unit {
 
 impl RenderOnce for TextReveal {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let spoken = self.lines.join(" ");
         let mut root = div()
             .id(self.id.clone())
             .relative()
             .role(self.role)
-            .aria_label(self.lines.join(" "));
+            .map(|this| match self.role {
+                Role::Label => this.aria_value(spoken),
+                _ => this.aria_label(spoken),
+            });
         root.style().refine(&self.style);
         window.with_id(self.id, |window| {
             let reduced = motion::reduced_motion(cx);
             let view = self
                 .while_in_view
-                .then(|| InView::new(self.once, window, cx));
-            let shown = view.as_ref().is_none_or(|view| view.get(cx));
+                .then(|| in_view("in-view", VISIBLE, window, cx).once(self.once));
+            let shown = view.as_ref().is_none_or(|view| view.seen(cx));
             // The same word or letter keeps its place when others come and go around it.
             let mut seen: HashMap<(SharedString, SharedString), usize> = HashMap::new();
             let mut nth = |line: SharedString, unit: SharedString| {
@@ -267,7 +272,7 @@ impl RenderOnce for TextReveal {
                 });
                 lines.push(boxes);
             }
-            root.children(view.map(InView::probe))
+            root.children(view.map(|view| view.probe()))
                 .child(Flow {
                     lines,
                     tracking: self.tracking,

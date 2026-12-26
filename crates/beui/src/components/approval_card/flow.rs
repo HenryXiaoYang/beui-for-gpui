@@ -1,7 +1,7 @@
 //! Which question is shown, and what has been answered.
 
 use super::{ApprovalAnswer, ApprovalAnswers, ApprovalQuestion, ApprovalStatus, OnAnswers, OnStep};
-use crate::prelude::*;
+use crate::{prelude::*, shared::agent::use_lasting_state};
 use gpui::{Entity, Task};
 use std::{rc::Rc, time::Duration};
 
@@ -42,7 +42,7 @@ impl Flow {
         cx: &mut App,
     ) -> Self {
         let card = Rc::new(card);
-        let state = window.use_keyed_state("flow", cx, |_, _| State {
+        let state = use_lasting_state("flow", window, cx, |_, _| State {
             card: card.clone(),
             answers: default_answers,
             step: default_step,

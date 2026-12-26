@@ -6,7 +6,8 @@ use crate::{
     interaction::focus_visible,
     prelude::*,
     shared::xy::{
-        Fills, Part, appeared, cell_outline, fill, focus_handles, follow_focus, measured, over,
+        Fills, Part, appeared, cell_outline, fill, focus_handles, follow_focus, measured,
+        outline_fade, over,
     },
     vector::{Placement, drawing},
 };
@@ -198,8 +199,9 @@ fn cells(
         .collect();
     let css = Transition::css(0.15, Ease::CSS_EASE);
     let fade = Transition::tween(0.12, Ease::OUT);
-    let shown = motion::presence_list("ends", &ends, css, css, window, cx);
-    let edges = motion::presence_list("edges", &edged, css, css, window, cx);
+    let line = outline_fade(reduce);
+    let shown = motion::presence_list("ends", &ends, line, line, window, cx);
+    let edges = motion::presence_list("edges", &edged, line, line, window, cx);
     let outlines = motion::presence_list("outlines", &outlined, fade, fade, window, cx);
     let press = pointer("press", window, cx);
     let pressed: Vec<_> = focused

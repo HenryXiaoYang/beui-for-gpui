@@ -1,7 +1,10 @@
 //! Where a row is: held, let go or on its way.
 
 use super::SwipeSide;
-use crate::interaction::{DragEvent, DragPhase};
+use crate::{
+    interaction::{DragEvent, DragPhase},
+    motion::{MotionValue, Transition},
+};
 
 /// A press becomes a drag after this many pixels.
 const DRAG_START: f64 = 3.;
@@ -64,41 +67,13 @@ impl Reach {
     }
 }
 
-/// The spring a row settles with, which unlike [`animated`] starts at the speed it was let go at.
-#[derive(Clone, Copy)]
-pub(super) struct Settle {
-    pub from: f32,
-    pub to: f32,
-    pub velocity: f32,
-    pub since: f64,
-}
+/// How a row settles, from the speed it was let go at.
+const SETTLE: Transition = Transition::spring(560., 48., 0.82);
 
-impl Settle {
-    /// Where the row is, or `None` once it has arrived.
-    pub fn at(&self, now: f64) -> Option<f32> {
-        const STIFFNESS: f32 = 560.;
-        const DAMPING: f32 = 48.;
-        const MASS: f32 = 0.82;
-        let t = (now - self.since) as f32;
-        let decay = DAMPING / (2. * MASS);
-        // Overdamped, so this is the root of a positive number.
-        let root = (decay * decay - STIFFNESS / MASS).sqrt();
-        let (slow, fast) = (root - decay, -root - decay);
-        let distance = self.from - self.to;
-        let a = (self.velocity - fast * distance) / (slow - fast);
-        let (slowly, fastly) = (a * (slow * t).exp(), (distance - a) * (fast * t).exp());
-        let (left, speed) = (slowly + fastly, slow * slowly + fast * fastly);
-        // A flick can carry the row past its target, where it is close but not at rest.
-        (t <= 0. || left.abs() > 0.5 || speed.abs() > 8.).then_some(self.to + left)
-    }
-}
-
-#[derive(Default)]
 pub(super) struct Row {
-    pub x: f32,
+    pub x: MotionValue,
     /// Where it was last told to go. `None` to be told again.
     pub target: Option<f32>,
-    pub settle: Option<Settle>,
     pub grab: Option<Grab>,
     /// The keyboard opened it, so focus goes on to the actions.
     pub focus_actions: bool,
@@ -118,8 +93,17 @@ pub(super) enum Dragged {
 }
 
 impl Row {
-    pub fn drag(&mut self, event: &DragEvent, reach: Reach) -> Dragged {
-        let x = self.x;
+    pub fn new(now: f64) -> Self {
+        Self {
+            x: MotionValue::new(0., now),
+            target: None,
+            grab: None,
+            focus_actions: false,
+        }
+    }
+
+    pub fn drag(&mut self, event: &DragEvent, reach: Reach, now: f64) -> Dragged {
+        let x = self.x.get();
         let grab = self.grab.get_or_insert(Grab {
             from: x,
             dragging: false,
@@ -127,9 +111,10 @@ impl Row {
         let was_dragging = grab.dragging;
         grab.dragging |= event.offset.magnitude() >= DRAG_START;
         let (from, dragging) = (grab.from, grab.dragging);
-        self.settle = None;
+        self.x.stop();
         if dragging {
-            self.x = reach.resist(from + f32::from(event.offset.x));
+            let x = reach.resist(from + f32::from(event.offset.x));
+            self.x.set(x, now);
         }
         if event.phase == DragPhase::End {
             self.grab = None;
@@ -149,14 +134,14 @@ impl Row {
 
     pub fn settle(&mut self, target: f32, velocity: f32, reduce: bool, now: f64) {
         self.target = Some(target);
-        self.settle = (!reduce).then_some(Settle {
-            from: self.x,
-            to: target,
-            velocity: velocity.clamp(-RELEASE_VELOCITY_LIMIT, RELEASE_VELOCITY_LIMIT),
-            since: now,
-        });
         if reduce {
-            self.x = target;
+            return self.x.jump(target, now);
         }
+        let velocity = velocity.clamp(-RELEASE_VELOCITY_LIMIT, RELEASE_VELOCITY_LIMIT);
+        self.x
+            .animate(target, SETTLE, now)
+            .with_velocity(velocity)
+            .rest_delta(0.5)
+            .rest_speed(8.);
     }
 }

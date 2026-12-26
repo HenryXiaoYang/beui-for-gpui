@@ -13,6 +13,7 @@ use crate::{
 use gpui::{
     Bounds, DispatchPhase, Entity, FocusHandle, FontWeight, HoverListenerMode, KeyDownEvent,
     MouseMoveEvent, Orientation, Point, Role, ScrollHandle, Task, TextAlign, Toggled,
+    accesskit::HasPopup,
 };
 use std::{rc::Rc, time::Duration};
 
@@ -253,7 +254,17 @@ impl Body {
                     };
                     scene.row(*row, window, cx)
                 }
-                Part::Label { text, inset, style } => label(menu.kind, text, inset, &style, cx),
+                Part::Label {
+                    text: words,
+                    inset,
+                    style,
+                } => {
+                    let words = match menu.kind {
+                        MenuKind::Dropdown => text(words),
+                        MenuKind::Context => text(words.to_uppercase()).tracking(0.12),
+                    };
+                    label(menu.kind, words.id(("label", child)), inset, &style, cx)
+                }
                 Part::Separator(style) => {
                     let mut line = div()
                         .flex_none()
@@ -585,6 +596,18 @@ impl Scene<'_> {
                 .when_some(row.shortcut.clone(), |this, keys| {
                     this.aria_keyshortcuts(keys)
                 })
+                .aria({
+                    let disabled = row.disabled;
+                    let sub = matches!(row.kind, RowKind::Sub { .. });
+                    move |node| {
+                        if disabled {
+                            node.set_disabled();
+                        }
+                        if sub {
+                            node.set_has_popup(HasPopup::Menu);
+                        }
+                    }
+                })
                 .when(self.active, |this| this.aria_active_descendant())
                 .children(row.icon.map(|icon| icon.size_4().text_color(icon_color)))
                 .children(row.children)
@@ -840,7 +863,7 @@ fn check(
 
 fn label(
     kind: MenuKind,
-    content: SharedString,
+    words: crate::text::Text,
     inset: bool,
     style: &StyleRefinement,
     cx: &App,
@@ -852,13 +875,10 @@ fn label(
         .text_color(cx.theme().muted_foreground)
         .when(inset, |this| this.pl_9());
     let mut label = match kind {
-        MenuKind::Dropdown => label.py_1p5().type_xs().child(text(content)),
-        MenuKind::Context => label
-            .pt_1p5()
-            .pb_1()
-            .type_ratio(11.)
-            .child(text(content.to_uppercase()).tracking(0.12)),
-    };
+        MenuKind::Dropdown => label.py_1p5().type_xs(),
+        MenuKind::Context => label.pt_1p5().pb_1().type_ratio(11.),
+    }
+    .child(words);
     label.style().refine(style);
     label.into_any_element()
 }

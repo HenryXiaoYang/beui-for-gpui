@@ -150,6 +150,7 @@ pub(super) fn button(
         .align(align)
         .side(side)
         .side_offset(px(6.))
+        .aria_label(label.clone())
         .p_2()
         .open(open)
         .on_open_change(move |open, _, cx| set_open(&toggle, open, cx))
@@ -262,7 +263,7 @@ fn paths(
                     .role(Role::ListItem)
                     .w_full()
                     .flex_none()
-                    .child(item.element(true, Some(close.clone()), window, cx))
+                    .child(item.element(open, true, Some(close.clone()), window, cx))
             })
         })
         .collect();

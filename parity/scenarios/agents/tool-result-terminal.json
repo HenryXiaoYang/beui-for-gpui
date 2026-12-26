@@ -39,6 +39,13 @@
     {"shot": "copied"},
     {"key": "Tab"},
     {"wait": 160},
-    {"shot": "focus-retry"}
+    {"shot": "focus-retry"},
+    { "click": [300, 52] },
+    { "wait": 64 },
+    { "click": [300, 52] },
+    { "wait": 48 },
+    { "shot": "reversed-48ms" },
+    { "wait": 400 },
+    { "shot": "reversed" }
   ]
 }

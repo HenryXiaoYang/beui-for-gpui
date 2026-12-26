@@ -5,7 +5,7 @@ use crate::{
     shared::shimmer::Shimmer,
     text_animation::scramble::Scramble,
 };
-use gpui::{Context, Role, Task};
+use gpui::{Context, Task, accesskit::Live};
 use std::time::Duration;
 
 /// How one phrase of a [`ReasoningText`] turns into the next.
@@ -169,12 +169,12 @@ impl RenderOnce for ReasoningText {
                         .variant(LoaderVariant::AsciiLine)
                         .size(14.)
                         .speed(0.8)
-                        .label("Reasoning")
+                        // The phrase says it.
+                        .label("")
                         .into_any_element()
                 });
                 root.id(self.id)
-                    .role(Role::Status)
-                    .aria_label(phrase)
+                    .announce(phrase, Live::Polite)
                     .child(
                         div()
                             .flex()
@@ -277,5 +277,17 @@ mod tests {
         }
         cx.update(|_, cx| change(cx, |page: &mut Page| page.1 = f32::NAN));
         frames(cx, 1);
+    }
+
+    #[gpui::test]
+    fn a_screen_reader_hears_each_phrase(cx: &mut gpui::TestAppContext) {
+        let draw = |_: &Page, _: &mut Window, _: &mut App| {
+            let texts = ReasoningText::new("text").phrases(["One", "Two"]);
+            let progress = crate::loading_states::AgentProgress::new("progress");
+            div().child(texts).child(progress).into_any_element()
+        };
+        let cx = stage(Page(0, 0.), draw, cx);
+        let expected = "Label =\"One\" polite\nLabel =\"Churning, in progress\" polite\n";
+        assert_eq!(crate::aria::testing::tree(cx), expected);
     }
 }

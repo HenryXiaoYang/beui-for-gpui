@@ -26,7 +26,10 @@ type OnOpenChange = Rc<dyn Fn(bool, &mut Window, &mut App)>;
 /// ```
 /// # use beui::{dropdown_menu::*, prelude::*};
 /// DropdownMenu::new("file")
-///     .trigger(|trigger, _, _| trigger.attach(div().id("open")).child(text("File")))
+///     .trigger(|trigger, _, _| {
+///         let button = trigger.attach(div().id("open"));
+///         button.aria_label("File").child(text("File"))
+///     })
 ///     .w_56()
 ///     .entry(MenuItem::new("new").icon(lucide::PLUS).label("New").shortcut("⌘N"))
 ///     .entry(MenuSeparator::new())

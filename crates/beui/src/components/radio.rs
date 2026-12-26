@@ -5,7 +5,7 @@ use crate::{
     motion::Animatable as _,
     prelude::*,
 };
-use gpui::{Axis, CursorStyle, FocusHandle, Role, Toggled};
+use gpui::{Axis, CursorStyle, FocusHandle, Role, Toggled, accesskit::Invalid};
 use std::rc::Rc;
 
 type OnChange = Rc<dyn Fn(&SharedString, &mut Window, &mut App)>;
@@ -13,9 +13,6 @@ type OnChange = Rc<dyn Fn(&SharedString, &mut Window, &mut App)>;
 /// Options of which one is picked, with a dot that glides to it.
 ///
 /// Tab reaches the picked option, and the arrow keys move from there and pick as they go.
-///
-/// GPUI has no `aria-required` or `aria-invalid`. Say so in
-/// [`aria_description`](Self::aria_description) instead.
 ///
 /// It keeps its own state, starting from [`default_value`](Self::default_value). Pass
 /// [`value`](Self::value) to keep the state yourself.
@@ -38,6 +35,8 @@ pub struct RadioGroup {
     items: Vec<RadioGroupItem>,
     aria_label: Option<SharedString>,
     aria_description: Option<SharedString>,
+    required: bool,
+    invalid: bool,
     on_change: Option<OnChange>,
     style: StyleRefinement,
 }
@@ -52,6 +51,8 @@ impl RadioGroup {
             items: Vec::new(),
             aria_label: None,
             aria_description: None,
+            required: false,
+            invalid: false,
             on_change: None,
             style: StyleRefinement::default(),
         }
@@ -104,6 +105,18 @@ impl RadioGroup {
     /// Announces a message shown elsewhere, such as a form error, with the group.
     pub fn aria_description(mut self, description: impl Into<SharedString>) -> Self {
         self.aria_description = Some(description.into());
+        self
+    }
+
+    /// Has assistive technology say that an option must be picked.
+    pub fn required(mut self) -> Self {
+        self.required = true;
+        self
+    }
+
+    /// Has assistive technology say that something is wrong with the choice.
+    pub fn invalid(mut self, invalid: bool) -> Self {
+        self.invalid = invalid;
         self
     }
 }
@@ -279,6 +292,14 @@ impl RenderOnce for RadioGroup {
                     Axis::Horizontal => this.flex_row().flex_wrap(),
                 })
                 .role(Role::RadioGroup)
+                .aria(move |node| {
+                    if self.required {
+                        node.set_required();
+                    }
+                    if self.invalid {
+                        node.set_invalid(Invalid::True);
+                    }
+                })
                 .when_some(self.aria_label, |this, label| this.aria_label(label))
                 .when_some(self.aria_description, |this, description| {
                     this.aria_description(description)
@@ -388,6 +409,7 @@ impl RadioGroupItem {
                     }
                 })
                 .role(Role::RadioButton)
+                .aria_disabled(self.disabled)
                 .aria_toggled(Toggled::from(dot.is_some()))
                 .aria_position_in_set(at + 1)
                 .aria_size_of_set(values.len())

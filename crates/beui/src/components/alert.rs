@@ -5,7 +5,7 @@ mod surface;
 use crate::{
     Transform, interaction::focus_visible, modal::inert, motion::presence_list, palette, prelude::*,
 };
-use gpui::{Entity, FocusHandle, Role};
+use gpui::{Entity, FocusHandle, Role, accesskit::Live};
 use std::rc::Rc;
 use surface::surface;
 
@@ -312,13 +312,13 @@ impl Alert {
             .children(
                 self.title
                     .clone()
-                    .map(|title| div().medium().child(text(title))),
+                    .map(|title| div().medium().child(text(title).id("title"))),
             )
             .children(self.description.clone().map(|description| {
                 div()
                     .type_px(14., 14. * 1.625)
                     .text_color(theme.muted_foreground)
-                    .child(text(description))
+                    .child(text(description).id("description"))
             }))
             .children(self.children)
             .when(!actions.is_empty(), |this| {
@@ -334,8 +334,14 @@ impl Alert {
             .id("alert")
             .track_focus(&inside)
             .role(if urgent { Role::Alert } else { Role::Status })
-            .when_some(self.title, |this, title| this.aria_label(title))
-            .when_some(self.description, |this, text| this.aria_description(text))
+            // What is in it is read out: the title and the description have ids.
+            .aria(move |node| {
+                node.set_live(if urgent {
+                    Live::Assertive
+                } else {
+                    Live::Polite
+                });
+            })
             .relative()
             .w_full()
             .rounded_2xl()

@@ -39,3 +39,20 @@ fn long_code_streams_and_wraps(cx: &mut gpui::TestAppContext) {
     frames(cx, 2);
     assert_eq!(top(cx), Some(40. + 1. + 16. + 40.));
 }
+
+#[gpui::test]
+fn a_screen_reader_finds_what_is_seen(cx: &mut gpui::TestAppContext) {
+    let draw = |_: &Page, _: &mut Window, _: &mut App| {
+        let block = CodeBlock::new("block", "let a = 1;").filename("a.ts");
+        block.status(CodeBlockStatus::Streaming).into_any_element()
+    };
+    let cx = stage(Page(1, CodeBlockStatus::Streaming, false), draw, cx);
+    let expected = r#"Label ="a.ts"
+Label ="TYPESCRIPT"
+Label ="Writing"
+Button "Copy code"
+Log busy polite
+  Code ="let a = 1;"
+"#;
+    assert_eq!(crate::aria::testing::tree(cx), expected);
+}

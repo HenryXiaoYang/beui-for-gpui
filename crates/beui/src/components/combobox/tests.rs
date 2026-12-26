@@ -187,3 +187,21 @@ fn a_long_list_draws_and_finds_what_is_near_view(cx: &mut TestAppContext) {
     click(cx, 200., 60. + 6. + 1. + 256. - 16.);
     assert_eq!(lines(cx), "pick 4999");
 }
+
+#[gpui::test]
+fn a_screen_reader_hears_the_active_option(cx: &mut TestAppContext) {
+    let cx = stage(fruit, Log::default(), cx);
+    keys(cx, "tab down");
+    let tree = crate::aria::testing::tree(cx);
+    for seen in [
+        "EditableComboBox \"Search options\"",
+        "ListBoxOption \"plum\" disabled unselected",
+        "ListBoxOption \"pear\" selected",
+        "Label =\"peach\" polite",
+    ] {
+        assert!(tree.contains(seen), "{seen} is missing in\n{tree}");
+    }
+    keys(cx, "z");
+    let tree = crate::aria::testing::tree(cx);
+    assert!(tree.contains("=\"No options found.\" polite"), "{tree}");
+}

@@ -4,15 +4,18 @@ mod accounts;
 mod balance;
 mod morph;
 mod search;
+#[cfg(test)]
+mod tests;
 
 use crate::{
     action_swap::ActionSwapText,
     button::{Button, ButtonSize, ButtonVariant},
+    color::oklch,
     format::NumberFormat,
     prelude::*,
 };
 use beui_enhance::Transform;
-use gpui::{Role, Stateful};
+use gpui::{Role, Stateful, linear_color_stop, linear_gradient};
 use std::rc::Rc;
 
 /// How far the content of the card is from the inside of its border.
@@ -52,14 +55,14 @@ impl WalletAccount {
     /// A picture of your own, 28 pixels wide. It is drawn more than once, so this takes a function:
     /// `.avatar(|| gpui::img("me.png").size_7().rounded_full())`.
     ///
-    /// Without it the card loads one made from the id from dicebear.com, which sends the id there
-    /// and needs an HTTP client in the app (`cx.set_http_client`).
+    /// Without it the card draws one from the id. beUI loads that from dicebear.com, which would tell
+    /// a third party about the account.
     pub fn avatar<E: IntoElement>(mut self, avatar: impl Fn() -> E + 'static) -> Self {
         self.avatar = Some(Rc::new(move || avatar().into_any_element()));
         self
     }
 
-    fn picture(&self, cx: &App) -> AnyElement {
+    fn picture(&self) -> AnyElement {
         if let Some(avatar) = &self.avatar {
             return avatar();
         }
@@ -68,29 +71,31 @@ impl WalletAccount {
         } else {
             &self.id
         };
-        gpui::img(format!(
-            "https://api.dicebear.com/9.x/glass/svg?seed={}",
-            encoded(seed)
-        ))
-        .flex_none()
-        .size_7()
-        .rounded_full()
-        .bg(cx.theme().muted)
-        .into_any_element()
+        let [angle, from, to] = tints(seed);
+        div()
+            .flex_none()
+            .size_7()
+            .rounded_full()
+            .bg(linear_gradient(
+                angle,
+                linear_color_stop(oklch(0.82, 0.12, from), 0.),
+                linear_color_stop(oklch(0.6, 0.17, to), 1.),
+            ))
+            .into_any_element()
     }
 }
 
-/// JavaScript's `encodeURIComponent`.
-fn encoded(text: &str) -> String {
-    let mut encoded = String::new();
-    for byte in text.bytes() {
-        if byte.is_ascii_alphanumeric() || b"-_.!~*'()".contains(&byte) {
-            encoded.push(byte as char);
-        } else {
-            encoded += &format!("%{byte:02X}");
-        }
-    }
-    encoded
+/// The angle and the two hues, all in degrees, of the picture for `seed`. The same ones for ever, as
+/// people know their accounts by them.
+fn tints(seed: &str) -> [f32; 3] {
+    // FNV-1a, whose result is written down, unlike that of Rust's own hasher.
+    let hash = (seed.bytes()).fold(0xcbf2_9ce4_8422_2325_u64, |hash, byte| {
+        (hash ^ u64::from(byte)).wrapping_mul(0x0100_0000_01b3)
+    });
+    let part = |at: u32, of: u64| (hash >> at & 0xffff) as f32 / 65536. * of as f32;
+    let hue = part(0, 360);
+    // Far enough apart to be two colors.
+    [part(16, 360), hue, (hue + 60. + part(32, 240)) % 360.]
 }
 
 /// The two ends of an address with more than twelve characters.
@@ -455,7 +460,7 @@ impl RenderOnce for WalletCard {
                             div()
                                 .type_xs()
                                 .text_color(theme.muted_foreground)
-                                .child(text(labels.balance.clone())),
+                                .child(text(labels.balance.clone()).id("balance-label")),
                         )
                         .child(
                             eye(is_hidden, &labels, window, cx).on_click(move |_, _, cx| {
@@ -644,25 +649,4 @@ fn action(
             })
             .child(effect(face).transform(Transform::new().scale(scale)))
     })
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn addresses_are_shortened() {
-        let address = "0x8f3Cb1a29e4D7c6F1B2a3E9d0C4b5A6f7D8e9C0b";
-        assert_eq!(shortened(address), "0x8f3C…9C0b");
-        assert_eq!(shortened("vitalik.eth1"), "vitalik.eth1");
-        assert_eq!(shortened("vitalik.eth12"), "vitali…th12");
-        assert_eq!(shortened("ééééééééééééé"), "éééééé…éééé");
-        assert_eq!(shortened(""), "");
-    }
-
-    #[test]
-    fn seeds_are_encoded() {
-        assert_eq!(encoded("main"), "main");
-        assert_eq!(encoded("a b&c/é"), "a%20b%26c%2F%C3%A9");
-    }
 }

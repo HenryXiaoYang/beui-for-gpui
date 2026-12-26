@@ -133,12 +133,16 @@ fn steps(points: &[Option<[f32; 2]>]) -> impl Iterator<Item = [[f32; 2]; 2]> {
         .filter_map(|pair| Some([pair[0]?, pair[1]?]))
 }
 
-/// The line through `points`, which leaves and reaches every rank level.
-pub(super) fn path(points: &[Option<[f32; 2]>], scale: f32) -> SvgPath {
+/// The line through `points`, which leaves and reaches every rank level. Leaves out what is not
+/// between the two ends of `seen`.
+pub(super) fn path(points: &[Option<[f32; 2]>], scale: f32, seen: (f32, f32)) -> SvgPath {
     let at = |[x, y]: [f32; 2]| [x * scale, y * scale];
     let mut path: SvgPathBuilder = SvgPath::builder();
     let mut end = None;
     for [from, to] in steps(points) {
+        if from[0].max(to[0]) < seen.0 || from[0].min(to[0]) > seen.1 {
+            continue;
+        }
         if end != Some(from) {
             let [x, y] = at(from);
             path = path.move_to(x, y);
@@ -216,7 +220,8 @@ mod tests {
         assert!(touches(&points, [5., 7.]) && !touches(&points, [5., 12.]));
         assert!(touches(&points, [95., 36.]) && !touches(&points, [30., 40.]));
         assert!(!touches(&points, [200., 40.]) && !touches(&points, [300., 40.]));
-        assert!(path(&points, 2.).length() > 200.);
-        assert_eq!(path(&points[2..], 1.).length(), 0.);
+        assert!(path(&points, 2., (0., 300.)).length() > 200.);
+        assert_eq!(path(&points[2..], 1., (0., 300.)).length(), 0.);
+        assert_eq!(path(&points, 1., (120., 300.)).length(), 0.);
     }
 }

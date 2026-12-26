@@ -59,6 +59,10 @@ fn toolbar(cx: &mut App) -> AnyElement {
 }
 
 fn stage(cx: &mut TestAppContext) -> &mut VisualTestContext {
+    stage_of(toolbar, cx)
+}
+
+fn stage_of(page: fn(&mut App) -> AnyElement, cx: &mut TestAppContext) -> &mut VisualTestContext {
     cx.update(|cx| {
         crate::init(cx);
         let focus = (0..3).map(|_| cx.focus_handle().tab_stop(true)).collect();
@@ -67,7 +71,7 @@ fn stage(cx: &mut TestAppContext) -> &mut VisualTestContext {
             ..Log::default()
         });
     });
-    let (_, cx) = cx.add_window_view(|_, _| Stage(toolbar));
+    let (_, cx) = cx.add_window_view(|_, _| Stage(page));
     cx.simulate_resize(size(px(640.), px(480.)));
     cx.update(|window, _| window.activate_window());
     frames(cx, 2);
@@ -205,4 +209,31 @@ fn one_that_is_disabled_or_gone_shows_no_more(cx: &mut TestAppContext) {
     change(cx, |log| log.gone = true);
     frames(cx, 20);
     assert_eq!(lines(cx), "b+ b- c+");
+}
+
+/// A dialog with a button that listens for Escape and has a tooltip.
+fn dialog(cx: &mut App) -> AnyElement {
+    let log = |line: &str, cx: &mut App| cx.global_mut::<Log>().lines.push(line.into());
+    let button = div()
+        .id("button")
+        .size(px(60.))
+        .track_focus(&cx.global::<Log>().focus[0])
+        .on_key_down(move |event, _, cx| log(&event.keystroke.key, cx));
+    let button = Tooltip::new("tip").label("Tip").child(button);
+    overlay("dialog", div().absolute().top(px(100.)).child(button))
+        .on_dismiss(move |_, _, cx| log("dismissed", cx))
+        .into_any_element()
+}
+
+#[gpui::test]
+fn escape_reaches_the_focus_but_no_layer_below(cx: &mut TestAppContext) {
+    let cx = stage_of(dialog, cx);
+    cx.simulate_keystrokes("tab");
+    frames(cx, 2);
+    lines(cx);
+    for heard in ["escape", "dismissed"] {
+        cx.simulate_keystrokes("escape");
+        frames(cx, 2);
+        assert_eq!(lines(cx), heard);
+    }
 }

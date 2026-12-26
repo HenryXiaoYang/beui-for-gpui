@@ -182,3 +182,17 @@ fn the_ring_goes_along_with_a_swatch_that_moves() {
     assert_eq!(moved.at(0.5), [50., 40.]);
     assert_eq!((moved.count, moved.to), (hop.count, [100., 50.]));
 }
+
+#[gpui::test]
+fn a_screen_reader_knows_what_is_asked(cx: &mut TestAppContext) {
+    let tree = crate::aria::testing::read(cx, || {
+        ColorSelector::new("color")
+            .aria_label("Color")
+            .required()
+            .item(ColorSelectorItem::new("red", gpui::red(), "Red").disabled(true))
+    });
+    assert_eq!(
+        tree,
+        "RadioGroup \"Color\" required\n  RadioButton \"Red\" disabled off\n"
+    );
+}

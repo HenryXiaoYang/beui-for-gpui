@@ -2,13 +2,17 @@
 
 use super::{
     AiSidebarLabels,
-    tree::{Flat, SidebarDropPosition, SidebarResource, SidebarResourceMove, find, moved, renamed},
+    tree::{
+        Flat, Items, SidebarDropPosition, SidebarResource, SidebarResourceMove, find, home, moved,
+        put_back, renamed,
+    },
 };
 use crate::{
     field::{Field, FieldEvent},
+    interaction::BoundsTracker,
     prelude::*,
 };
-use gpui::{Entity, FocusHandle, Focusable as _, Keystroke, Task};
+use gpui::{Entity, FocusHandle, Focusable as _, Keystroke, ScrollHandle, Task};
 use std::{collections::HashSet, rc::Rc};
 
 type Resolved = Task<gpui::Result<()>>;
@@ -29,9 +33,11 @@ pub(super) struct DropTarget {
 
 pub(super) struct State {
     /// The tree, while it isn't controlled.
-    pub items: Vec<SidebarResource>,
+    pub items: Items,
+    /// The app's tree as last rendered, if it keeps it.
+    pub theirs: Option<Items>,
     /// The tree that shows instead of the app's, and which one of the app's that was.
-    pub optimistic: Option<(Vec<SidebarResource>, Vec<SidebarResource>)>,
+    pub optimistic: Option<(Items, Items)>,
     pub active: Option<SharedString>,
     pub expanded: HashSet<SharedString>,
     /// The row that Tab reaches.
@@ -40,6 +46,8 @@ pub(super) struct State {
     pub drop: Option<DropTarget>,
     /// Whether the pointer is where letting go means `drop`.
     pub drops: bool,
+    /// Since when a drag has been at an edge of what scrolls, and when that last moved it.
+    pub edge: Option<[f64; 2]>,
     pub menu: Option<SharedString>,
     pub renaming: Option<(SharedString, Entity<Field>)>,
     /// The app hasn't said yet what became of the last move.
@@ -54,12 +62,13 @@ pub(super) struct Tree(pub Rc<Drawn>);
 
 pub(super) struct Drawn {
     pub state: Entity<State>,
-    pub items: Vec<SidebarResource>,
-    /// The app's tree, if it keeps it.
-    pub controlled: Option<Vec<SidebarResource>>,
+    pub items: Items,
     pub active: Option<SharedString>,
     pub active_controlled: bool,
     pub rows: Vec<Flat>,
+    /// Around all rows, whether they are drawn or not.
+    pub bounds: BoundsTracker,
+    pub scroll: Option<ScrollHandle>,
     pub labels: AiSidebarLabels,
     pub on_items_change: Option<OnItemsChange>,
     pub on_move: Option<OnMove>,
@@ -81,6 +90,17 @@ pub enum SidebarMoveDirection {
     Out,
 }
 
+impl State {
+    /// The tree that shows.
+    pub fn shown(&self) -> &Items {
+        match (&self.theirs, &self.optimistic) {
+            (None, _) => &self.items,
+            (Some(theirs), Some((base, items))) if base == theirs => items,
+            (Some(theirs), _) => theirs,
+        }
+    }
+}
+
 impl Tree {
     pub fn update(&self, cx: &mut App, change: impl FnOnce(&mut State)) {
         self.0.state.update(cx, |state, cx| {
@@ -90,18 +110,14 @@ impl Tree {
     }
 
     /// The tree now, which can be newer than what was drawn.
-    fn items(&self, cx: &App) -> Vec<SidebarResource> {
-        let state = self.0.state.read(cx);
-        match (&self.0.controlled, &state.optimistic) {
-            (None, _) => state.items.clone(),
-            (Some(theirs), Some((base, items))) if base == theirs => items.clone(),
-            (Some(theirs), _) => theirs.clone(),
-        }
+    fn items(&self, cx: &App) -> Items {
+        self.0.state.read(cx).shown().clone()
     }
 
     fn set_items(&self, next: Vec<SidebarResource>, window: &mut Window, cx: &mut App) {
+        let next: Items = next.into();
         let shown = next.clone();
-        self.update(cx, |state| match &self.0.controlled {
+        self.update(cx, |state| match &state.theirs {
             None => state.items = shown,
             Some(theirs) if *theirs == shown => state.optimistic = None,
             Some(theirs) => state.optimistic = Some((theirs.clone(), shown)),
@@ -123,7 +139,7 @@ impl Tree {
             return self.announce(&labels.move_pending, "", "", cx);
         }
         let before = self.items(cx);
-        let Some(next) = moved(&before, &step).filter(|next| *next != before) else {
+        let Some(next) = moved(&before, &step).filter(|next| **next != *before) else {
             return;
         };
         let label = |id: &str| find(&before, id).map(|item| item.label.clone());
@@ -136,6 +152,7 @@ impl Tree {
             (_, SidebarDropPosition::After) => &labels.moved_after,
         };
         self.announce(says, &item, &target.unwrap_or_default(), cx);
+        let parent = home(&next, &step.item_id).and_then(|(parent, _)| parent.cloned());
         self.set_items(next, window, cx);
         let Some(on_move) = &self.0.on_move else {
             return;
@@ -149,7 +166,11 @@ impl Tree {
                 cx.update(|window, cx| {
                     this.update(cx, |state| state.pending = false);
                     if let Err(error) = answer {
-                        this.set_items(before, window, cx);
+                        let now = this.items(cx);
+                        let id = &step.item_id;
+                        if let Some(back) = put_back(&now, &before, id, parent.as_ref()) {
+                            this.set_items(back, window, cx);
+                        }
                         this.announce(&this.0.labels.move_failed, &item, "", cx);
                         if let Some(on_move_error) = &this.0.on_move_error {
                             on_move_error(error.as_ref(), &step, window, cx);
@@ -210,6 +231,23 @@ impl Tree {
         self.update(cx, |state| state.focused = Some(id.clone()));
         let focus = self.0.state.read(cx).focus.clone();
         focus.focus(window, cx);
+    }
+
+    /// Focuses a row that may be out of view, and scrolls just far enough to show it.
+    fn go_to(&self, id: &SharedString, window: &mut Window, cx: &mut App) {
+        self.focus_row(id, window, cx);
+        let at = self.0.rows.iter().position(|row| row.item.id == *id);
+        let rows = self.0.bounds.get(cx);
+        let (Some(at), Some(rows), Some(scroll)) = (at, rows, &self.0.scroll) else {
+            return;
+        };
+        let (view, (height, step)) = (scroll.bounds(), super::row::sizes(window));
+        let top = rows.top() + step * at as f32;
+        let above = (view.top() - top).max(px(0.));
+        let below = (top + height - view.bottom()).max(px(0.));
+        let mut offset = scroll.offset();
+        offset.y += if above > px(0.) { above } else { -below };
+        scroll.set_offset(offset);
     }
 
     /// What a click on a row does, and Enter.
@@ -305,7 +343,11 @@ impl Tree {
             .spawn(cx, async move |cx| {
                 if answer.await.is_err() {
                     cx.update(|window, cx| {
-                        this.set_items(before, window, cx);
+                        let now = this.items(cx);
+                        // It may have another name by now, or be gone.
+                        if find(&now, &item.id).is_some_and(|now| now.label == label) {
+                            this.set_items(renamed(&now, &item.id, &item.label), window, cx);
+                        }
                         this.announce(&this.0.labels.rename_failed, &item.label, "", cx);
                     })
                     .ok();
@@ -334,7 +376,7 @@ impl Tree {
             _ => None,
         };
         if let Some(to) = to.and_then(|to| rows.get(to)) {
-            self.focus_row(&to.item.id, window, cx);
+            self.go_to(&to.item.id, window, cx);
             return true;
         }
         let open = self.0.state.read(cx).expanded.contains(&row.item.id);
@@ -367,14 +409,14 @@ impl Tree {
                     .get(at + 1)
                     .filter(|next| next.parent.as_ref() == Some(&row.item.id))
                 {
-                    self.focus_row(&first.item.id, window, cx);
+                    self.go_to(&first.item.id, window, cx);
                 }
             }
             SidebarMoveDirection::Out => {
                 if open && !row.item.disabled {
                     self.toggle(row.item.id.clone(), cx);
                 } else if let Some(parent) = &row.parent {
-                    self.focus_row(parent, window, cx);
+                    self.go_to(parent, window, cx);
                 }
             }
             _ => {}

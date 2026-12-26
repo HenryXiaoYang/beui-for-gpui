@@ -349,10 +349,10 @@ impl RenderOnce for PredictionMarketCard {
                     .gap_1p5()
                     .text_color(status_color)
                     .when(self.live, |this| this.child(dot(status_color)))
-                    .child(text(status))
+                    .child(text(status).id("status"))
             }))
             .when(separated, |this| this.child(text("·")))
-            .children(self.category.map(text));
+            .children(self.category.map(|category| text(category).id("category")));
         let header = div()
             .flex()
             .flex_none()
@@ -439,7 +439,7 @@ impl RenderOnce for PredictionMarketCard {
                 .child(
                     div()
                         .flex_none()
-                        .child(text(labels.volume.replace("{volume}", &self.volume))),
+                        .child(text(labels.volume.replace("{volume}", &self.volume)).id("volume")),
                 )
                 .child(div().ml_auto().flex_none().child(bookmark));
             root.child(header).child(
@@ -502,9 +502,9 @@ fn row(
     } else {
         "–".into()
     };
-    let (payout, ringed) = plain_button("payout", false, window, cx);
+    let payout_for = labels.payout_for.replace("{outcome}", &label);
+    let (payout, ringed) = plain_button("payout", payout_for, false, window, cx);
     let payout = payout
-        .aria_label(labels.payout_for.replace("{outcome}", &label))
         .px_2()
         .py_2()
         .type_sm()
@@ -552,7 +552,7 @@ fn row(
                         .min_w_0()
                         .type_sm()
                         .medium()
-                        .child(text(label).break_words()),
+                        .child(text(label).id("label").break_words()),
                 )
                 .child(div().flex_none().mx(px(-8.)).child(hint.child(payout)))
                 .child(odds),
@@ -577,7 +577,7 @@ fn odds_button(
     cx: &mut App,
 ) -> gpui::Stateful<gpui::Div> {
     let dark = cx.theme().dark;
-    let (button, ringed) = plain_button("odds", false, window, cx);
+    let (button, ringed) = plain_button("odds", label, false, window, cx);
     let pointer = pointer("odds-pointer", window, cx);
     let (hue, shade) = match side {
         MarketSide::Yes if dark => (palette::EMERALD_500, palette::EMERALD_400),
@@ -621,7 +621,6 @@ fn odds_button(
         .when(ringed, |this| this.child(outline(19., 3., cx)));
     pointer
         .track(button)
-        .aria_label(label)
         .child(effect(face).transform(Transform::new().scale(scale)))
 }
 
@@ -633,7 +632,7 @@ fn bookmark(
 ) -> gpui::Stateful<gpui::Div> {
     let theme = *cx.theme();
     let reduce = motion::reduced_motion(cx);
-    let (button, ringed) = plain_button("bookmark", false, window, cx);
+    let (button, ringed) = plain_button("bookmark", label, false, window, cx);
     let pointer = pointer("bookmark-pointer", window, cx);
     let background = if pointer.hovered {
         theme.muted
@@ -677,7 +676,6 @@ fn bookmark(
         .when(ringed, |this| this.child(outline(18., 0., cx)));
     pointer
         .track(button)
-        .aria_label(label)
         .aria_toggled(if saved {
             gpui::Toggled::True
         } else {

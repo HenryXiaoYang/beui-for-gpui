@@ -3,9 +3,10 @@
 use super::{
     SeatType,
     cabin::{SEAT_D, SEAT_W},
+    plane::{Item, Rect},
 };
 use crate::{Theme, color::oklch, prelude::*};
-use gpui::{BoxShadow, Div, Img, ObjectFit, RenderImage, Rgba, black, img};
+use gpui::{BoxShadow, RenderImage, Rgba, black};
 use std::{collections::HashMap, sync::Arc};
 
 /// Seatback height, and how far a head peeks over it.
@@ -126,11 +127,6 @@ fn blurred(color: Hsla, blur: f32) -> BoxShadow {
     }
 }
 
-fn boxed([x, y, w, h]: [f32; 4]) -> Div {
-    let div = div().absolute().left(px(x)).top(px(y));
-    div.w(px(w)).h(px(h))
-}
-
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
 enum Picture {
     Cushion(u32),
@@ -148,10 +144,10 @@ impl Art {
     fn picture(
         &mut self,
         key: Picture,
-        size: (f32, f32),
+        at: Rect,
         svg: impl FnOnce() -> String,
         cx: &App,
-    ) -> Option<Img> {
+    ) -> Option<Item> {
         let image = match self.0.get(&key) {
             Some(image) => image.clone(),
             None => {
@@ -162,63 +158,68 @@ impl Art {
                 image
             }
         };
-        let picture = img(image).w(px(size.0)).h(px(size.1));
-        Some(picture.object_fit(ObjectFit::Fill))
+        Some(Item::Picture(at, at, image))
     }
 
     /// What lies on the floor at `x`, `y`: the shadow the seat casts and its cushion with a stitched
     /// seam.
-    pub fn cushion(&mut self, x: f32, y: f32, fabric: Shade, cx: &App) -> [Div; 2] {
-        let shadow = boxed([x + 2., y + 6., SEAT_W - 4., SEAT_D - 3.])
-            .rounded(px(10.))
-            .shadow(vec![blurred(alpha(black(), 0.3), 3.)]);
-        let size = (SEAT_W - 10., SEAT_D - 5.);
+    pub fn cushion(&mut self, x: f32, y: f32, fabric: Shade, cx: &App) -> [Option<Item>; 2] {
+        let shadow = blurred(alpha(black(), 0.3), 3.);
+        let shadow = Item::Shadow([x + 2., y + 6., SEAT_W - 4., SEAT_D - 3.], 10., shadow);
+        let at = [x + 5., y + 3., SEAT_W - 10., SEAT_D - 5.];
         let key = Picture::Cushion(fabric.bits());
-        let cushion = self.picture(key, size, || cushion_svg(fabric), cx);
-        let cushion = boxed([x + 5., y + 3., size.0, size.1]).children(cushion);
-        [shadow, cushion]
+        [
+            Some(shadow),
+            self.picture(key, at, || cushion_svg(fabric), cx),
+        ]
     }
 
     /// An armrest from `top` to `bottom`: a padded top and a darker cap at the front.
-    pub fn armrest(&mut self, x: f32, top: f32, bottom: f32, shadow: bool, cx: &App) -> Div {
+    pub fn armrest(&mut self, x: f32, top: f32, bottom: f32, cx: &App) -> [Option<Item>; 2] {
         let theme = *cx.theme();
         let key = [theme.foreground, theme.background].map(|color| Shade::of(color).bits());
         let key = Picture::Armrest(key[0], key[1]);
-        let size = (6., bottom - top);
-        let rest = self.picture(key, size, || armrest_svg(&theme), cx);
-        let shadow = shadow.then(|| BoxShadow {
+        let at = [x, top, 6., bottom - top];
+        let shadow = BoxShadow {
             offset: point(px(0.), px(2.)),
             ..blurred(alpha(black(), 0.3), 1.5)
-        });
-        boxed([x, top, size.0, size.1])
-            .rounded(px(3.))
-            .shadow(shadow.into_iter().collect())
-            .children(rest)
+        };
+        [
+            Some(Item::Shadow(at, 3., shadow)),
+            self.picture(key, at, || armrest_svg(&theme), cx),
+        ]
     }
 
     /// The seatback seen from behind. The upholstered backrest, in the seat's colour, rises above
     /// a moulded shell and ends in a winged headrest with its cover. The shell carries the
     /// seatback screen, which is lit for the seat you picked, a stowed tray table with its latch
     /// and the seat pocket.
-    pub fn shell(&mut self, fabric: Shade, premium: bool, lit: bool, cx: &App) -> Option<Img> {
+    pub fn shell(
+        &mut self,
+        [x, y]: [f32; 2],
+        fabric: Shade,
+        premium: bool,
+        lit: bool,
+        cx: &App,
+    ) -> Option<Item> {
         let theme = *cx.theme();
         let plastic = Shade::of(theme.background).mix(fabric, 0.38);
         let screen = lit.then(|| Shade::of(theme.primary));
         let bits = [fabric, plastic, screen.unwrap_or(BLACK)].map(Shade::bits);
         let key = Picture::Shell(bits, premium, lit);
         let svg = || shell_svg(fabric, plastic, screen, premium);
-        self.picture(key, (BACK_W, BACK_H), svg, cx)
+        self.picture(key, [x, y, BACK_W, BACK_H], svg, cx)
     }
 
     /// A traveller already seated, seen from behind: hair and a little of each ear.
-    pub fn stranger(&mut self, seat: &str, cx: &App) -> Option<Img> {
+    pub fn stranger(&mut self, [x, y]: [f32; 2], seat: &str, cx: &App) -> Option<Item> {
         let seed = seed(seat);
         let (hair, skin) = (seed % HAIR.len(), (seed >> 3) % SKIN.len());
         let svg = || {
             let [hair, skin] = [HAIR[hair], SKIN[skin]].map(|color| Shade::of(rgb(color).into()));
             head_svg(hair, skin)
         };
-        self.picture(Picture::Head(hair, skin), (HEAD + 6., HEAD), svg, cx)
+        self.picture(Picture::Head(hair, skin), [x, y, HEAD + 6., HEAD], svg, cx)
     }
 }
 

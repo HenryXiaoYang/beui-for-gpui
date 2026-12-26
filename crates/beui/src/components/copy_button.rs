@@ -219,7 +219,7 @@ fn icon(copied: bool, window: &mut Window, cx: &mut App) -> impl IntoElement + u
         slot = slot.child(window.with_id(usize::from(face.key), |window| {
             let opacity = face.travel("opacity", [0., 1., 0.], FADE_IN, window, cx);
             let scale = face.travel("scale", [small, 1., small], SPRING_SWAP, window, cx);
-            let spring = pill::from_rest(SPRING_SWAP);
+            let spring = SPRING_SWAP.from_rest();
             let blur = face.travel("blur", [soft, 0., soft], spring, window, cx);
             let icon = if face.key {
                 pill::check(animated_from("draw", 0., 1., draw, window, cx))

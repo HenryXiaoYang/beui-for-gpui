@@ -76,6 +76,7 @@ fn link(
         let color = animated("color", color, Transition::CSS, window, cx);
         ScrollTo::new(id)
             .to(id)
+            .aria_label(label)
             .offset(px(-48.))
             .rounded_full()
             .child(

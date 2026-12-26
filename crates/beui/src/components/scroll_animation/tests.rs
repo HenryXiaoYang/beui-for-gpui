@@ -214,3 +214,57 @@ fn a_link_works_by_keyboard(cx: &mut TestAppContext) {
     pass(cx, 1300);
     assert_eq!(at(&handle, cx), 481.);
 }
+
+#[gpui::test]
+fn more_content_during_a_glide_can_be_scrolled_to(cx: &mut TestAppContext) {
+    let (handle, view, cx) = stage(false, cx);
+    let grow = |steps: usize, cx: &mut VisualTestContext| {
+        view.update(cx, |stage, cx| {
+            stage.steps = steps;
+            cx.notify();
+        });
+    };
+    wheel(cx, 0., 9000., POINTER);
+    pass(cx, 160);
+    let before = at(&handle, cx);
+    grow(1000, cx);
+    pass(cx, 16);
+    let after = at(&handle, cx);
+    assert!(after > before && after < 800., "{before} to {after}");
+    // The wheel goes on from where the glide was heading, past the old end.
+    wheel(cx, 0., 500., POINTER);
+    for steps in 1001..1050 {
+        grow(steps, cx);
+        pass(cx, 16);
+    }
+    pass(cx, 1300);
+    assert_eq!(at(&handle, cx), 1300.);
+}
+
+/// 200 reveals of 100px in a box that shows five of them.
+struct Reveals(SmoothScrollHandle);
+
+impl Render for Reveals {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        let reveal = |n: usize| ScrollReveal::new(("reveal", n)).h(px(100.));
+        SmoothScroll::new("scroll")
+            .track_scroll(&self.0)
+            .size(px(500.))
+            .children((0..200).map(reveal))
+    }
+}
+
+#[gpui::test]
+fn a_page_of_reveals_comes_to_rest(cx: &mut TestAppContext) {
+    cx.update(crate::init);
+    let handle = SmoothScrollHandle::new();
+    let (_, cx) = cx.add_window_view(|_, _| Reveals(handle.clone()));
+    let rests = |cx: &mut VisualTestContext| {
+        pass(cx, 3000);
+        cx.update(|window, cx| window.simulate_next_frame(cx)) == 0
+    };
+    assert!(rests(cx));
+    wheel(cx, 0., 19_500., POINTER);
+    assert!(rests(cx));
+    assert_eq!(at(&handle, cx), 19_500.);
+}

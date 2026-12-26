@@ -73,7 +73,7 @@ impl RenderOnce for TextScramble {
         let mut root = div()
             .id(self.id.clone())
             .role(Role::Label)
-            .aria_label(self.text.clone());
+            .aria_value(self.text.clone());
         root.style().refine(&self.style);
         window.with_id(self.id, |window| {
             let scramble = Scramble {

@@ -3,8 +3,9 @@ use super::{
     convert::{BLACK, Rgba},
     format_hex, parse_hex,
     surface::{Fill, Surface},
+    thumb::outline,
 };
-use crate::{Transform, prelude::*};
+use crate::{Transform, interaction::focus_visible, prelude::*};
 use gpui::{CursorStyle, Role, Toggled};
 
 const SIZE: f32 = 24.;
@@ -173,6 +174,8 @@ impl RenderOnce for ColorPickerPreset {
                 .read(cx)
                 .clone();
 
+            let ringed = live && focus_visible("ring", &focus, window, cx);
+
             let bounds = bounds_tracker("bounds", window, cx);
             let home = bounds
                 .get(cx)
@@ -193,7 +196,8 @@ impl RenderOnce for ColorPickerPreset {
                         .border_color(alpha(theme.foreground, 0.7));
                     effect(ring).transform(Transform::new().translate(x, y).scale(size))
                 }))
-                .child(Surface::new(Fill::Flat, color.unwrap_or(NOTHING), SIZE / 2.).cover());
+                .child(Surface::new(Fill::Flat, color.unwrap_or(NOTHING), SIZE / 2.).cover())
+                .when(ringed, |this| this.child(outline(3., cx)));
             circle.style().refine(&self.style);
 
             let button = pointer
@@ -203,8 +207,12 @@ impl RenderOnce for ColorPickerPreset {
                 .role(Role::Button)
                 .aria_label(self.label.unwrap_or(hex))
                 .aria_toggled(Toggled::from(selected))
+                .when(context.disabled(), |this| {
+                    this.aria(|node| node.set_disabled())
+                })
                 .child(bounds.probe())
-                .child(effect(circle).transform(Transform::new().scale(scale)));
+                .child(effect(circle).transform(Transform::new().scale(scale)))
+                .track_focus(&focus.tab_index(0).tab_stop(live));
             if !live {
                 return button.when(context.disabled(), |this| {
                     this.cursor(CursorStyle::OperationNotAllowed)
@@ -212,7 +220,6 @@ impl RenderOnce for ColorPickerPreset {
             }
             let value = self.value;
             button
-                .track_focus(&focus.tab_index(0).tab_stop(true))
                 .cursor(CursorStyle::PointingHand)
                 .on_click(move |_, window, cx| context.set_color(&value, window, cx))
         })

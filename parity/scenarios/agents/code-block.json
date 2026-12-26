@@ -1,5 +1,5 @@
 {
-  "size": [640, 400],
+  "size": [640, 541],
   "steps": [
     {"wait": 160},
     {"shot": "line-1"},
@@ -54,6 +54,10 @@
     {"wait": 1600},
     {"key": "Tab"},
     {"wait": 160},
-    {"shot": "focus"}
+    {"shot": "focus"},
+    { "move": [300, 490] },
+    { "scroll": [120, 0] },
+    { "wait": 400 },
+    { "shot": "scrolled-sideways" }
   ]
 }

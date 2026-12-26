@@ -312,7 +312,7 @@ impl RenderOnce for LiquidityHeatmapLegend {
             .gap_3()
             .type_ratio(11.)
             .text_color(cx.theme().muted_foreground)
-            .child(text(title))
+            .child(text(title).id("title"))
             .child(
                 div()
                     .flex()

@@ -7,7 +7,7 @@ use super::{
 };
 use crate::{
     interaction::{DragPhase, draggable},
-    modal::{cycle_focus, inert, trap_focus},
+    modal::{cycle_focus, inert, step_focus, trap_focus},
     overlay::overlay,
     prelude::*,
 };
@@ -42,6 +42,20 @@ pub(super) fn content(
         let stage = bounds_tracker("stage", window, cx);
         let bounds = stage.get(cx);
         let place = bounds.map(|stage| frame(stage, view, ratio));
+
+        // The button that paged away from the first or last image can't keep the focus.
+        let shown = viewer.image().map(|image| image.id.clone());
+        let last = window.use_keyed_state("shown", cx, |_, _| shown.clone());
+        if *last.read(cx) != shown {
+            last.update(cx, |last, _| *last = shown);
+            let panel = trap.clone();
+            window.on_next_frame(move |window, cx| {
+                if !panel.contains_focused(window, cx) {
+                    panel.focus(window, cx);
+                    step_focus(&panel, false, window, cx);
+                }
+            });
+        }
 
         // Another shape than the last image's makes the frame glide to it.
         let last = window.use_keyed_state("ratio", cx, |_, _| ratio);
@@ -83,6 +97,7 @@ pub(super) fn content(
                 .items_center()
                 .justify_between()
                 .gap_3()
+                .occlude()
         };
         let header = match &looks.header {
             Some(header) => row().child(header(viewer, window, cx)),
@@ -99,16 +114,10 @@ pub(super) fn content(
         let picture = bounds
             .zip(resting)
             .and_then(|(stage, resting)| picture(viewer, stage, resting, window, cx));
-        // A press beside the picture closes the viewer.
-        let beside = viewer.clone();
         let clipped = div()
             .id("stage")
             .cover()
             .child(stage.probe())
-            .on_mouse_down(MouseButton::Left, move |_, window, cx| {
-                window.prevent_default();
-                beside.close(window, cx);
-            })
             .children(picture);
         let middle = div()
             .relative()
@@ -117,7 +126,7 @@ pub(super) fn content(
             .child(effect(clipped).rounded(px(16.)).clip())
             .child(zoom_button(viewer, window, cx));
 
-        let keys = (viewer.clone(), trap.clone());
+        let (keys, beside) = ((viewer.clone(), trap.clone()), viewer.clone());
         let mut panel = div()
             .id("panel")
             .track_focus(&trap)
@@ -129,7 +138,13 @@ pub(super) fn content(
             .text_color(white())
             .occlude()
             .role(gpui::Role::Dialog)
+            .aria(|node| node.set_modal())
             .aria_label(looks.label)
+            // A press beside the picture and the two rows.
+            .on_mouse_down(MouseButton::Left, move |_, window, cx| {
+                window.prevent_default();
+                beside.close(window, cx);
+            })
             .when(open, |this| {
                 this.on_key_down(move |event, window, cx| {
                     let (viewer, trap) = &keys;
@@ -317,7 +332,7 @@ fn load_error(message: SharedString) -> AnyElement {
         .text_center()
         .type_sm()
         .text_color(white())
-        .child(text(message))
+        .child(text(message).id("error").live())
         .into_any_element()
 }
 

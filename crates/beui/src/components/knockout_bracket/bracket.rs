@@ -6,7 +6,7 @@ use crate::{
     tooltip::Tooltip,
     vector::{Placement, Stroke, SvgPath, SvgPathBuilder, drawing},
 };
-use gpui::{ObjectFit, Role};
+use gpui::{FocusHandle, ObjectFit, Role, accesskit::Live};
 use std::{cell::Cell, rc::Rc};
 
 const CARD_W: f32 = 250.;
@@ -332,6 +332,11 @@ impl RenderOnce for KnockoutBracket {
             let height = lowest + CARD_H / 2. + PAD_Y;
             let height = animated("height", height, ways.0, window, cx);
 
+            // Also of the one that isn't shown.
+            let focus = ["back-focus", "next-focus"].map(|id| {
+                let focus = window.use_keyed_state(id, cx, |_, cx| cx.focus_handle());
+                focus.read(cx).clone().tab_stop(true)
+            });
             let mut pager = |back: bool| {
                 let (id, icon, label, to) = if back {
                     let to = page.checked_sub(1)?;
@@ -341,11 +346,19 @@ impl RenderOnce for KnockoutBracket {
                     ("next", lucide::CHEVRON_RIGHT, &labels.next_round, to)
                 };
                 let state = state.clone();
-                let button = chevron(id, icon, label, window, cx).on_click(move |_, _, cx| {
+                let [own, other] = if back { [0, 1] } else { [1, 0] }.map(|at| focus[at].clone());
+                let last = to == 0 || to == max_page;
+                let button = chevron(id, &own, icon, label, window, cx);
+                let button = button.on_click(move |_, window, cx| {
                     state.update(cx, |page, cx| {
                         *page = to;
                         cx.notify();
-                    })
+                    });
+                    // This button goes away. In beUI that loses the focus.
+                    if last && own.is_focused(window) {
+                        let other = other.clone();
+                        window.on_next_frame(move |window, cx| other.focus(window, cx));
+                    }
                 });
                 let side = if back { Side::Right } else { Side::Left };
                 let tip = Tooltip::new((id, 0usize)).label(label.clone()).side(side);
@@ -390,6 +403,9 @@ impl RenderOnce for KnockoutBracket {
                 let label = self.third_place_label.as_ref();
                 let label = label.unwrap_or(&labels.third_place).clone();
                 div()
+                    .id("third")
+                    .role(Role::List)
+                    .aria_label(label.clone())
                     .mt_8()
                     .border_t_1()
                     .border_color(theme.border)
@@ -421,7 +437,8 @@ impl RenderOnce for KnockoutBracket {
                         .id("status")
                         .absolute()
                         .role(Role::Status)
-                        .aria_label(status),
+                        .aria_label(status)
+                        .aria(|node| node.set_live(Live::Polite)),
                 )
                 .child(header)
                 .child(stage)
@@ -498,6 +515,7 @@ fn pocket(height: f32) -> SvgPath {
 
 fn chevron(
     id: &'static str,
+    focus: &FocusHandle,
     icon: Icon,
     label: &SharedString,
     window: &mut Window,
@@ -506,9 +524,7 @@ fn chevron(
     let theme = *cx.theme();
     window.with_id(id, |window| {
         let pointer = pointer("pointer", window, cx);
-        let focus = window.use_keyed_state("focus", cx, |_, cx| cx.focus_handle());
-        let focus = focus.read(cx).clone().tab_stop(true);
-        let ringed = focus_visible("ring", &focus, window, cx);
+        let ringed = focus_visible("ring", focus, window, cx);
         let (background, color) = if pointer.hovered {
             (alpha(theme.foreground, 0.1), theme.foreground)
         } else {
@@ -518,7 +534,7 @@ fn chevron(
         let color = animated("color", color, Transition::CSS, window, cx);
         pointer
             .track(div().id(id))
-            .track_focus(&focus)
+            .track_focus(focus)
             .role(Role::Button)
             .aria_label(label.clone())
             .cursor_pointer()

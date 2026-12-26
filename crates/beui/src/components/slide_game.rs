@@ -155,8 +155,9 @@ impl SlideGame {
     }
 
     /// Decides the result of each round, once as it starts: a server's answer, or
-    /// `Task::ready(Ok(2.5))`. The button says that the round is starting until it is there, and an
-    /// error cancels the round. Anything below 1 plays as 1.
+    /// `Task::ready(Ok(2.5))`. The button says that the round is starting until it is there, for as
+    /// long as that takes, and an error cancels the round. The request is dropped if the game goes
+    /// away. Anything below 1 plays as 1.
     ///
     /// Without it, chance decides with [`slide_result`] and its house edge of 1%, which the chance
     /// to win on show always assumes.
@@ -257,6 +258,7 @@ impl RenderOnce for SlideGame {
                 }
             }
             let bet = self.bet.unwrap_or_else(|| parse_bet(draft.read(cx).text()));
+            let bet = if bet.is_finite() { bet } else { 0. };
             let sound = self.sound.unwrap_or(own_sound);
             let game = Game {
                 state: state.clone(),
@@ -366,18 +368,23 @@ impl RenderOnce for SlideGame {
                 .child(labelled(labels.target.clone(), menu.into_any_element()));
             let fact = |label: SharedString, value: SharedString| {
                 div()
+                    .id(label.clone())
                     .flex()
                     .flex_1()
                     .items_center()
                     .justify_between()
                     .gap_2()
-                    .child(div().text_color(theme.muted_foreground).child(text(label)))
+                    .child(
+                        div()
+                            .text_color(theme.muted_foreground)
+                            .child(text(label).id("name")),
+                    )
                     .child(
                         div()
                             .flex_1()
                             .text_right()
                             .medium()
-                            .child(text(value).tabular()),
+                            .child(text(value).tabular().id("value")),
                     )
             };
             let facts = stacked(div().flex())
@@ -397,7 +404,19 @@ impl RenderOnce for SlideGame {
                 Phase::Settled => &labels.slide_again,
                 Phase::Idle => &labels.slide,
             };
-            let action = play_button(&game, action.clone(), busy || bet <= 0., window, cx);
+            let action = Button::new("play")
+                .h_12()
+                .w_full()
+                .type_base()
+                .press_scale(0.96)
+                .blocked(bet <= 0.)
+                .busy(busy)
+                .aria_label(action.clone())
+                .child(text(action).tabular().nowrap())
+                .on_click({
+                    let game = game.clone();
+                    move |_, window, cx| game.play(window, cx)
+                });
             let controls = div()
                 .flex()
                 .flex_col()
@@ -516,7 +535,7 @@ impl RenderOnce for SlideGame {
                 .child(controls)
                 .child(game);
             root.child(width.probe())
-                .child(casino::announcement(announcement))
+                .child(crate::aria::announcement("announcement", announcement))
                 .child(card)
         })
     }
@@ -567,7 +586,12 @@ fn bet_field(
     };
     let amount = field(draft)
         .snug()
-        .aria_label(game.labels.bet_amount.clone());
+        .aria_label(game.labels.bet_amount.clone())
+        .aria(move |node| {
+            if missing {
+                node.set_invalid(gpui::accesskit::Invalid::True);
+            }
+        });
     let amount = div()
         .w_full()
         .min_w_0()
@@ -615,20 +639,5 @@ fn bet_field(
         .child(button(&double, "2×", &game.labels.double_bet, 2.))
 }
 
-fn play_button(
-    game: &Game,
-    label: SharedString,
-    blocked: bool,
-    window: &mut Window,
-    cx: &mut App,
-) -> impl IntoElement + use<> {
-    let game = game.clone();
-    let button = Button::new("play")
-        .h_12()
-        .w_full()
-        .type_base()
-        .aria_label(label.clone())
-        .child(text(label).tabular().nowrap())
-        .on_click(move |_, window, cx| game.play(window, cx));
-    casino::main_action(button, blocked, window, cx)
-}
+#[cfg(test)]
+mod tests;

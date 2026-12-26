@@ -33,6 +33,12 @@ impl XYSeries {
     }
 }
 
+/// Whether a value has a place on an axis. The distance between two that are larger than this, or
+/// the sum of many, may not be a finite number any more.
+pub(crate) fn drawable(value: &f64) -> bool {
+    value.abs() <= 1e300
+}
+
 /// Series that all have one value or gap for each category.
 #[derive(Clone)]
 pub(crate) struct Table {
@@ -49,7 +55,7 @@ impl Table {
             .collect();
         let mut seen = HashSet::new();
         let rows = series.iter().filter(|series| seen.insert(&series.id));
-        let valid = |value: &f64| value.is_finite() && (!nonnegative || *value >= 0.);
+        let valid = |value: &f64| drawable(value) && (!nonnegative || *value >= 0.);
         Self {
             rows: rows
                 .map(|series| XYSeries {
@@ -221,7 +227,7 @@ mod tests {
         let data = [
             series("a", [Some(1.), Some(2.), Some(f64::NAN)]),
             series("a", [None; 3]),
-            series("b", [Some(-1.), None, Some(3.)]),
+            series("b", [Some(-1.), Some(f64::MAX), Some(3.)]),
         ];
         let table = Table::new(&data, &categories, true);
         assert_eq!(*table.categories, ["Jan", "Feb", "Mar"]);

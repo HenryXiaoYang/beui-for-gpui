@@ -3,16 +3,19 @@
 mod copy;
 mod day;
 mod model;
-mod movement;
 
 pub use model::{DayAvailability, TimeRange, WeekAvailability};
 
-use crate::{Transform, interaction::focus_visible, prelude::*};
+use crate::{
+    Transform,
+    interaction::focus_visible,
+    movement::{Places, placed},
+    prelude::*,
+};
 use day::{Change, Panel, RangeKey, Row};
 use gpui::{CursorStyle, FocusHandle, Role};
 use jiff::civil::{Time, Weekday};
 use model::{WEEKDAYS, index};
-use movement::{Places, placed};
 use std::rc::Rc;
 
 type Format = Rc<dyn Fn(Time) -> SharedString>;
@@ -87,8 +90,9 @@ fn fill(label: &SharedString, day: &str) -> SharedString {
 ///     .default_value(WeekAvailability::default())
 ///     .step(15)
 ///     .on_change(|week, _, _| {
-///         let open = week.days().filter(|(_, day)| day.enabled).count();
-///         println!("open on {open} days");
+///         for (weekday, day) in week.days() {
+///             println!("{weekday:?}: {:?}", day.hours());
+///         }
 ///     });
 /// ```
 #[derive(IntoElement)]
@@ -269,7 +273,6 @@ impl RenderOnce for AvailabilityScheduler {
             let slots: Rc<[i32]> = model::slots(self.step).into();
             let labels = Rc::new(self.labels);
             let wide = window.viewport_size().width >= px(640.);
-            let reduce = motion::reduced_motion(cx);
             let places = window.use_keyed_state("places", cx, |_, _| Places::default());
             let rows: Vec<_> = WEEKDAYS
                 .into_iter()
@@ -310,7 +313,7 @@ impl RenderOnce for AvailabilityScheduler {
                                 this.border_b_1().border_color(theme.border)
                             })
                             .child(row.render(window, cx));
-                        placed(effect(row), &places, key, true, reduce)
+                        placed(row, &places, key, true)
                     })
                 })
                 .collect();

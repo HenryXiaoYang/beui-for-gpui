@@ -513,6 +513,7 @@ impl DeleteButton {
             .rounded_full()
             .role(Role::Button)
             .aria_label(self.labels.delete.clone())
+            .aria_disabled(self.disabled)
             .when(ringed, |this| {
                 let ring = ring(2., alpha(theme.ring, 0.5)).inset();
                 this.child(box_shadow(px(18.), [ring]))
@@ -629,11 +630,7 @@ impl DeleteButton {
 
 /// What assistive technology reads out as soon as it shows.
 fn status(id: &'static str, words: &SharedString) -> Stateful<Div> {
-    let words = words.to_string();
-    div().id(id).role(Role::Status).aria(|node| {
-        node.set_value(words);
-        node.set_live(Live::Polite);
-    })
+    div().id(id).announce(words.clone(), Live::Polite)
 }
 
 /// The cross or the tick. Colors are at rest and under the pointer.
@@ -892,5 +889,11 @@ mod tests {
     #[gpui::test]
     fn leaving_the_window_cancels(cx: &mut TestAppContext) {
         cancelled_by(|_, cx| cx.deactivate_window(), cx);
+    }
+
+    #[gpui::test]
+    fn a_screen_reader_knows_a_disabled_button(cx: &mut TestAppContext) {
+        let tree = crate::aria::testing::read(cx, || DeleteButton::new("delete").disabled(true));
+        assert_eq!(tree, "Button \"Delete\" disabled\n");
     }
 }

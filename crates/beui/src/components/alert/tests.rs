@@ -88,3 +88,14 @@ fn closing_reports_once_and_hands_the_focus_back(cx: &mut TestAppContext) {
         assert!(log.handles[0].is_focused(window));
     });
 }
+
+#[gpui::test]
+fn a_screen_reader_hears_the_alert(cx: &mut TestAppContext) {
+    let tree = crate::aria::testing::read(cx, || {
+        Alert::new("alert").title("Saved").description("All of it.")
+    });
+    assert_eq!(
+        tree,
+        "Status polite\n  Label =\"Saved\"\n  Label =\"All of it.\"\n"
+    );
+}

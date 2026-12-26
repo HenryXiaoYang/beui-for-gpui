@@ -176,11 +176,11 @@ impl RenderOnce for Select {
         let common = self.common;
         window.with_id(common.id.clone(), |window| {
             let on_open_change = self.on_open_change;
-            let grows = self.list_height.is_none();
+            let anchor = bounds_tracker("trigger", window, cx);
+            let grows = self.list_height.is_none().then(|| anchor.clone());
             let (open, default_open) = (self.open, self.default_open);
             let control = common.control(open, default_open, on_open_change, grows, window, cx);
             let open = control.open;
-            let anchor = bounds_tracker("trigger", window, cx);
             let bounds = bounds_tracker("panel", window, cx);
             let reduce = motion::reduced_motion(cx);
             let instant = control.instant(cx);
@@ -302,7 +302,9 @@ impl RenderOnce for Select {
                 } else {
                     (progress / 0.12, GAP * (1. - part(progress, 0.4, 1.)))
                 };
-                let panel = if reduce || shown == 1. {
+                // The cover takes the shadow with it, so it goes as soon as it hides nothing. The spring
+                // swings on a little below its end for some frames more.
+                let panel = if reduce || shown > 0.9999 {
                     panel
                 } else {
                     panel.mask(uncovered(shown, radii, above))

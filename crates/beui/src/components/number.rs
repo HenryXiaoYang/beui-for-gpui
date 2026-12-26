@@ -7,8 +7,8 @@ pub use crate::format::{NumberFormat, to_fixed};
 
 use crate::{format::round, prelude::*};
 use beui_enhance::without_font_smoothing;
-use gpui::{Bounds, ContentMask, TextStyle};
-use std::rc::Rc;
+use gpui::{Bounds, ContentMask, Point, TextStyle};
+use std::{cell::Cell, rc::Rc};
 
 type Format = Box<dyn FnOnce(f64) -> SharedString>;
 
@@ -375,7 +375,7 @@ impl RenderOnce for AnimatedNumber {
                 .id(id)
                 .relative()
                 .role(gpui::Role::Label)
-                .aria_label(label.clone())
+                .aria_value(label.clone())
                 .child(view.probe())
                 .child(text(label).tabular().tracking(self.tracking));
             root.style().refine(&self.style);
@@ -577,13 +577,6 @@ fn unit(length: f32) -> f32 {
     (length * 64.).floor() / 64.
 }
 
-/// `length` in whole pairs of device pixels. GPUI rounds a box down where Chrome rounds it to the
-/// nearest pixel, which differs for one that is centred and has an odd size.
-fn even(length: f32, window: &Window) -> Pixels {
-    let pair = 2. / window.scale_factor();
-    px((length / pair).round() * pair)
-}
-
 /// How a component's characters are set.
 struct Type {
     style: TextStyle,
@@ -740,11 +733,7 @@ impl Row {
         let height = self.items.iter().fold(0., |max: f32, item| {
             max.max(above - item.baseline + item.height)
         });
-        let row = div()
-            .relative()
-            .flex_none()
-            .w(even(self.width, window))
-            .h(even(height, window));
+        let row = div().relative().flex_none().w(px(self.width)).h(px(height));
         let mut blurred = Vec::new();
         let mut sharp = Vec::new();
         for item in self.items {
@@ -777,9 +766,27 @@ impl Row {
                 content => sharp.push((place, content)),
             }
         }
+        // GPUI moves what starts halfway between two device pixels, as a centred row can, to the
+        // first one. Something a quarter further on then lands on the second one, and tells.
+        let ahead = Rc::new(Cell::new(Point::default()));
+        let probe = gpui::canvas(
+            {
+                let ahead = ahead.clone();
+                move |bounds, _, _| ahead.set(bounds.origin)
+            },
+            |_, _, _, _| {},
+        );
+        let scale = window.scale_factor();
+        let quarter = |length: f32| gpui::relative(0.25 / (length * scale).max(1.));
+        let probe = probe
+            .absolute()
+            .left(quarter(self.width))
+            .top(quarter(height))
+            .size_0();
         let canvas = gpui::canvas(
             |_, _, _| {},
-            move |bounds, _, window, _| {
+            move |mut bounds, _, window, _| {
+                bounds.origin += (ahead.get() - bounds.origin) * 0.5;
                 without_font_smoothing(|| {
                     for (place, content) in &sharp {
                         let place = Bounds::new(bounds.origin + place.origin, place.size);
@@ -800,7 +807,7 @@ impl Row {
                 })
             },
         );
-        row.child(canvas.cover()).children(blurred)
+        row.child(probe).child(canvas.cover()).children(blurred)
     }
 }
 
@@ -817,7 +824,7 @@ fn root(
         .flex()
         .items_start()
         .role(gpui::Role::Label)
-        .aria_label(label)
+        .aria_value(label)
         .child(row);
     root.style().refine(&style);
     root
@@ -827,7 +834,6 @@ fn root(
 mod tests {
     use super::*;
     use gpui::{TestAppContext, VisualTestContext};
-    use std::cell::Cell;
 
     #[test]
     fn tickers_round_group_and_pad() {
@@ -947,5 +953,11 @@ mod tests {
         );
         frames(cx, 200);
         assert_eq!(frames(cx, 10), 0);
+    }
+
+    #[gpui::test]
+    fn a_screen_reader_reads_the_number(cx: &mut TestAppContext) {
+        let tree = crate::aria::testing::read(cx, || DigitSwap::new("digits", "42"));
+        assert!(tree.contains(r#"Label ="42""#), "{tree}");
     }
 }

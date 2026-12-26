@@ -9,7 +9,7 @@ use crate::{
     format::{round, to_fixed},
     prelude::*,
     shared::{
-        casino::{PRESS_GUARD, fill, floor2, format_short, history::Entry, sounds},
+        casino::{PRESS_GUARD, answered, fill, floor2, format_short, history::Entry, sounds},
         tick,
     },
 };
@@ -114,6 +114,21 @@ impl State {
             _typing: typing,
         }
     }
+
+    fn slide(&mut self, round: Round, labels: &SlideGameLabels, cx: &App) {
+        self.rounds += 1;
+        let round = Round {
+            id: self.rounds,
+            result: settle(round.result),
+            ..round
+        };
+        self.round = Some(round);
+        self.phase = Phase::Sliding;
+        let target = format_short(round.target);
+        self.announcement = fill(&labels.announce_sliding, &[("target", &target)]);
+        let (now, reduce) = (motion::now(cx), motion::reduced_motion(cx));
+        self.reel.spin(round.id, round.result, now, reduce);
+    }
 }
 
 /// The amount in what was typed, as JavaScript's `parseFloat` finds it, or 0.
@@ -149,6 +164,16 @@ pub(super) struct Game {
 }
 
 impl Game {
+    /// The next round, without its result.
+    fn round(&self) -> Round {
+        Round {
+            id: 0,
+            result: 1.,
+            target: self.target,
+            bet: self.bet,
+        }
+    }
+
     pub(super) fn play(&self, window: &mut Window, cx: &mut App) {
         let now = motion::now(cx);
         let (phase, ended) = {
@@ -166,41 +191,30 @@ impl Game {
         });
         let Some(get_result) = &self.get_result else {
             let result = slide_result(crate::env::random(cx).into(), 0.01);
-            return self.slide(result, cx);
+            let round = Round {
+                result,
+                ..self.round()
+            };
+            return self
+                .state
+                .update(cx, |state, cx| state.slide(round, &self.labels, cx));
         };
-        let (result, game) = (get_result(window, cx), self.clone());
-        let pending = cx.spawn(async move |cx| {
-            let result = result.await;
-            cx.update(|cx| match result {
-                Ok(result) => game.slide(result, cx),
-                Err(_) => game.state.update(cx, |state, cx| {
-                    state.phase = phase;
-                    state.announcement = game.labels.announce_failed.clone();
-                    cx.notify();
-                }),
+        let request = get_result(window, cx);
+        let round = self.round();
+        let labels = self.labels.clone();
+        let pending = answered(request, &self.state, cx, move |state, result, cx| {
+            state.update(cx, |state, cx| {
+                match result {
+                    Ok(result) => state.slide(Round { result, ..round }, &labels, cx),
+                    Err(_) => {
+                        state.phase = phase;
+                        state.announcement = labels.announce_failed.clone();
+                    }
+                }
+                cx.notify();
             });
         });
-        self.state
-            .update(cx, |state, _| state.pending = Some(pending));
-    }
-
-    pub(super) fn slide(&self, result: f64, cx: &mut App) {
-        let (now, reduce) = (motion::now(cx), motion::reduced_motion(cx));
-        self.state.update(cx, |state, cx| {
-            state.rounds += 1;
-            let round = Round {
-                id: state.rounds,
-                result: settle(result),
-                target: self.target,
-                bet: self.bet,
-            };
-            state.round = Some(round);
-            state.phase = Phase::Sliding;
-            let target = format_short(self.target);
-            state.announcement = fill(&self.labels.announce_sliding, &[("target", &target)]);
-            state.reel.spin(round.id, round.result, now, reduce);
-            cx.notify();
-        });
+        self.state.update(cx, |state, _| state.pending = pending);
     }
 
     /// Moves the reel for this frame and returns the round that ended in it.

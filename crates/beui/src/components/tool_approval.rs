@@ -378,6 +378,9 @@ impl RenderOnce for ToolApproval {
                 .id(id)
                 .role(Role::Group)
                 .aria_label(title)
+                .when(self.status.icon() == "busy", |this| {
+                    this.aria(|node| node.set_busy())
+                })
                 .w_full()
                 .overflow_hidden()
                 .rounded_2xl()

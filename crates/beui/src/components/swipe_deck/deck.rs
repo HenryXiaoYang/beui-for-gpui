@@ -1,10 +1,7 @@
 //! Where the cards of a deck are, from frame to frame.
 
-use super::{
-    SwipeCard, SwipeDecision, SwipeDirection,
-    physics::{Chase, Moving, Physics},
-};
-use crate::motion::{Ease, keyframes};
+use super::{SwipeCard, SwipeDecision, SwipeDirection};
+use crate::motion::{Ease, MotionValue, SPRING_LAYOUT, Transition, keyframes};
 use gpui::{Point, SharedString};
 
 /// Each card behind the top one sits this much smaller and lower, so its bottom edge peeks out
@@ -20,20 +17,18 @@ const FLICK_VELOCITY: f32 = 600.;
 const FLICK_DISTANCE: f32 = 30.;
 /// A thrown card keeps its release speed: a soft spring aimed well past the edge, faded out over
 /// `EXIT_DURATION` and removed then, so it never settles.
-const FLING: Physics = Physics::new(180., 30., 0.6);
+const FLING: Transition = Transition::spring(180., 30., 0.6);
 const EXIT_DURATION: f32 = 0.3;
 /// Far enough out that an undone card enters from beyond the deck's edge.
 const OFFSCREEN: f32 = 1.4;
 /// The card body is elastic: the tilt trails the drag on an underdamped spring, and the card
 /// shears against fast moves, so it wobbles when the pointer stops or changes direction.
-const WOBBLE: Physics = Physics::new(260., 12., 0.6).fine();
+const WOBBLE: Transition = Transition::spring(260., 12., 0.6);
 /// Drag speed (px/s) that reaches the full shear, and the shear there (deg).
 const SHEAR_SPEED: f32 = 1800.;
 const MAX_SHEAR: f32 = 7.;
 /// A card let go early, or undone, springs home and overshoots once.
-const SPRING_BACK: Physics = Physics::new(320., 16., 0.8);
-/// `motion::SPRING_LAYOUT`.
-const SPRING_LAYOUT: Physics = Physics::new(360., 32., 0.6);
+const SPRING_BACK: Transition = Transition::spring(320., 16., 0.8);
 /// Vertical drag never moves a card further than this (px).
 const MAX_LIFT: f32 = 90.;
 /// A press becomes a drag after this many pixels.
@@ -105,8 +100,8 @@ struct Card {
     count: usize,
     present: bool,
     is_top: bool,
-    x: Moving,
-    y: Moving,
+    x: MotionValue,
+    y: MotionValue,
     fade: Option<Fade>,
     opacity: f32,
     /// 1 when grabbed on the top half, -1 on the bottom, so the card swings around the pointer like
@@ -115,8 +110,8 @@ struct Card {
     tilt: f32,
     speed: f32,
     queued: Queued,
-    rotate: Chase,
-    skew: Chase,
+    rotate: MotionValue,
+    skew: MotionValue,
 }
 
 impl Card {
@@ -127,16 +122,16 @@ impl Card {
             count: 0,
             present: true,
             is_top: false,
-            x: Moving::new(0., now),
-            y: Moving::new(0., now),
+            x: MotionValue::new(0., now),
+            y: MotionValue::new(0., now),
             fade: None,
             opacity: 1.,
             grab: 1.,
             tilt: 0.,
             speed: 0.,
             queued: Queued::No,
-            rotate: Chase::default(),
-            skew: Chase::default(),
+            rotate: MotionValue::new(0., now),
+            skew: MotionValue::new(0., now),
         }
     }
 
@@ -153,9 +148,9 @@ impl Card {
         });
     }
 
-    fn spring_to(&mut self, x: (f32, f32), y: (f32, f32), physics: Physics, now: f64) {
-        self.x.spring_to(x.0, x.1, physics, now);
-        self.y.spring_to(y.0, y.1, physics, now);
+    fn spring_to(&mut self, x: (f32, f32), y: (f32, f32), spring: Transition, now: f64) {
+        self.x.animate(x.0, spring, now).with_velocity(x.1);
+        self.y.animate(y.0, spring, now).with_velocity(y.1);
     }
 
     /// Something new moves it from now on, which queues up behind the measuring.
@@ -167,8 +162,6 @@ impl Card {
 
     fn go_home(&mut self, x: f32, y: f32, reduce: bool, now: f64) {
         if reduce {
-            self.x.stop();
-            self.y.stop();
             self.x.set(0., now);
             self.y.set(0., now);
         } else {
@@ -194,12 +187,12 @@ impl Card {
     }
 
     fn moves(&self) -> bool {
-        self.x.moves()
-            || self.y.moves()
+        self.x.is_moving()
+            || self.y.is_moving()
             || self.fade.is_some()
             || self.queued != Queued::No
-            || self.rotate.moves()
-            || self.skew.moves()
+            || self.rotate.is_moving()
+            || self.skew.is_moving()
     }
 }
 
@@ -243,7 +236,7 @@ pub(super) struct Deck {
     lean: f32,
     /// Depth the stack still has to travel after a swipe, eased back to 0 so the cards behind glide
     /// forward instead of jumping a slot.
-    catch_up: Option<Moving>,
+    catch_up: Option<MotionValue>,
     /// The card being swiped, how far the stack leaned then, and whether the caller knows.
     advance: Option<(SharedString, f32, bool)>,
     exits: Vec<Exit>,
@@ -344,15 +337,16 @@ impl Deck {
         }
         self.last_frame = now;
         if let Some(catch_up) = &mut self.catch_up {
-            catch_up.tick(now);
+            catch_up.step(now);
         }
         for card in &mut self.cards {
             let measured = card.queued == Queued::BeforeMove;
             if measured {
                 card.measure(now, Queued::BeforeMove);
             }
-            card.y.tick(now);
-            let mut changed = card.x.tick(now);
+            card.y.step(now);
+            let was = card.x.get();
+            card.x.step(now);
             if let Some(drag) = self.drag.as_mut().filter(|_| card.is_top) {
                 if drag.origin.is_none() && drag.offset.x.hypot(drag.offset.y) >= DRAG_START {
                     drag.origin = Some((card.x.get(), card.y.get()));
@@ -367,11 +361,12 @@ impl Deck {
                     }
                     (Some((x, y)), None) => {
                         card.y.set(y + drag.offset.y, now);
-                        changed |= card.x.set(x + drag.offset.x, now);
+                        card.x.set(x + drag.offset.x, now);
                     }
                     _ => {}
                 }
             }
+            let changed = card.x.get() != was;
             if changed {
                 card.tilt =
                     (card.x.get() * ROTATE_PER_PX * card.grab).clamp(-MAX_ROTATE, MAX_ROTATE);
@@ -383,12 +378,12 @@ impl Deck {
                 card.measure(now, Queued::AfterMove);
             }
             if setup.reduce {
-                card.rotate.jump(0.);
-                card.skew.jump(0.);
+                card.rotate.jump(0., now);
+                card.skew.jump(0., now);
             } else {
                 let pull = (card.speed / SHEAR_SPEED).clamp(-1., 1.);
-                card.rotate.tick(card.tilt, WOBBLE, now);
-                card.skew.tick(-pull * MAX_SHEAR * card.grab, WOBBLE, now);
+                card.rotate.follow(card.tilt, WOBBLE, now);
+                card.skew.follow(-pull * MAX_SHEAR * card.grab, WOBBLE, now);
             }
             if let Some(fade) = card.fade {
                 let (opacity, done) = fade.at(now);
@@ -454,7 +449,7 @@ impl Deck {
                         entry.x.set(x, now);
                         entry.queued = Queued::BeforeMove;
                         entry.tilt = (x * ROTATE_PER_PX).clamp(-MAX_ROTATE, MAX_ROTATE);
-                        entry.x.spring_to(0., 0., SPRING_BACK, now);
+                        entry.x.animate(0., SPRING_BACK, now).with_velocity(0.);
                         entry.opacity = 0.;
                         entry.fade_to(1., EXIT_DURATION, now);
                         if is_top {
@@ -471,7 +466,9 @@ impl Deck {
             stack.push(entry);
         }
 
-        let catch_up = self.catch_up.get_or_insert_with(|| Moving::new(0., now));
+        let catch_up = self
+            .catch_up
+            .get_or_insert_with(|| MotionValue::new(0., now));
         if let Some((id, leaned, told)) = self.advance.take() {
             let kept = stack.iter_mut().find(|card| card.card.id == id);
             if let Some(kept) = kept {
@@ -485,13 +482,12 @@ impl Deck {
             } else {
                 // Every card moved up a slot; start them where they were drawn.
                 let start = catch_up.get() + leaned - 1.;
-                catch_up.stop();
                 catch_up.set(start.max(-(setup.visible as f32)), now);
                 self.lean = 0.;
                 if reduce {
                     catch_up.set(0., now);
                 } else {
-                    catch_up.spring_to(0., catch_up.velocity(now), SPRING_LAYOUT, now);
+                    catch_up.animate(0., SPRING_LAYOUT, now);
                 }
             }
         }
@@ -510,6 +506,10 @@ impl Deck {
                 _ => card.fade_to(0., 0.15, now),
             }
         }
+        if reduce && let Some(top) = stack.first() {
+            // It jumped home, between two frames.
+            self.lean = top.lean(setup.threshold);
+        }
         // Those that leave come before the ones they covered.
         left.append(&mut stack);
         self.cards = left;
@@ -517,7 +517,7 @@ impl Deck {
 
     pub fn moves(&self) -> bool {
         self.drag.is_some()
-            || self.catch_up.as_ref().is_some_and(Moving::moves)
+            || self.catch_up.as_ref().is_some_and(MotionValue::is_moving)
             || self.cards.iter().any(Card::moves)
     }
 
@@ -531,7 +531,7 @@ impl Deck {
                 card.count + 1
             }
         });
-        let catch_up = self.catch_up.as_ref().map_or(0., Moving::get);
+        let catch_up = self.catch_up.as_ref().map_or(0., MotionValue::get);
         let pose = |card: &Card| {
             let depth = if card.present {
                 (card.depth as f32 - self.lean - catch_up).max(0.)
@@ -644,6 +644,26 @@ mod tests {
         table.frames(200);
         assert_eq!(table.x(), 0.);
         assert!(!table.deck.moves());
+    }
+
+    #[test]
+    fn with_reduced_motion_the_others_go_back_too() {
+        let mut table = Table::new(&["a", "b"]);
+        let setup = Setup {
+            reduce: true,
+            ..SETUP
+        };
+        table.deck.press(true);
+        table.deck.pull(point(60., 0.));
+        table.now += FRAME;
+        table.deck.frame(setup, table.now);
+        assert!(table.deck.poses(setup)[0].drop < 6.);
+        table.deck.release((0., 0.), table.now);
+        table.now += FRAME;
+        table.deck.frame(setup, table.now);
+        table.deck.show(&cards(&["a", "b"]), setup, table.now);
+        let poses = table.deck.poses(setup);
+        assert_eq!((poses[0].drop, poses[1].x), (DEPTH_OFFSET, 0.));
     }
 
     #[test]

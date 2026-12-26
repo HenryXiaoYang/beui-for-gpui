@@ -1,7 +1,7 @@
 //! What opens a menu.
 
 use crate::prelude::*;
-use gpui::{Div, FocusHandle, Role, Stateful};
+use gpui::{Div, FocusHandle, Role, Stateful, accesskit::HasPopup};
 
 /// What a menu tells the element that opens it.
 ///
@@ -15,11 +15,13 @@ pub struct MenuTrigger {
 }
 
 impl MenuTrigger {
-    /// Makes `element` a button that takes focus and says whether the menu is open.
+    /// Makes `element` a button that takes focus and says whether the menu is open. Give it an
+    /// `aria_label`: assistive technology doesn't name it by the text in it.
     pub fn attach(&self, element: Stateful<Div>) -> Stateful<Div> {
         element
             .track_focus(&self.focus_handle)
             .role(Role::Button)
             .aria_expanded(self.open)
+            .aria(|node| node.set_has_popup(HasPopup::Menu))
     }
 }

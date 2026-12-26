@@ -33,6 +33,8 @@ type Part = Box<dyn FnOnce(&ColorPickerContext) -> AnyElement>;
 pub struct ColorPickerLabels {
     pub dialog: SharedString,
     pub area: SharedString,
+    /// Describes the area's thumb, which moves two ways.
+    pub area_role: SharedString,
     pub area_value: SharedString,
     pub hue: SharedString,
     pub hue_value: SharedString,
@@ -52,6 +54,7 @@ impl Default for ColorPickerLabels {
         Self {
             dialog: "Color picker".into(),
             area: "Saturation and brightness".into(),
+            area_role: "2D slider".into(),
             area_value: "Saturation {saturation}%, brightness {brightness}%".into(),
             hue: "Hue".into(),
             hue_value: "{value} degrees".into(),
@@ -207,7 +210,7 @@ impl ColorPickerContext {
 ///
 /// With a [`trigger`](Self::trigger) the parts go in a [`ColorPickerContent`], a panel that opens
 /// under it, whose area grows out of the trigger's color chip. Without one they are laid out in
-/// place.
+/// place. There is no eye dropper, because GPUI can't read the screen.
 ///
 /// It keeps its own state, starting from [`default_value`](Self::default_value). Pass
 /// [`value`](Self::value) to keep the state yourself. Colors are hex strings.
@@ -465,5 +468,194 @@ impl RenderOnce for ColorPicker {
             let root = root.children(self.children.into_iter().map(|child| child(&context)));
             effect(root).opacity(if self.disabled { 0.5 } else { 1. })
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use gpui::{Context, Modifiers, MouseButton, Render, TestAppContext, VisualTestContext};
+    use std::time::Duration;
+
+    #[derive(Default)]
+    struct Stage {
+        value: Option<&'static str>,
+        disabled: bool,
+        popover: bool,
+        changes: Vec<SharedString>,
+        commits: Vec<SharedString>,
+        opened: Vec<bool>,
+    }
+
+    impl Render for Stage {
+        fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+            let [changed, committed] = [0; 2].map(|_| cx.weak_entity());
+            let opened = cx.weak_entity();
+            let mut picker = ColorPicker::new("picker")
+                .default_value("#ff0000")
+                .disabled(self.disabled)
+                .on_change(move |hex, _, cx| {
+                    let push = changed.update(cx, |stage, _| stage.changes.push(hex.clone()));
+                    push.unwrap();
+                })
+                .on_commit(move |hex, _, cx| {
+                    let push = committed.update(cx, |stage, _| stage.commits.push(hex.clone()));
+                    push.unwrap();
+                })
+                .on_open_change(move |open, _, cx| {
+                    let push = opened.update(cx, |stage, _| stage.opened.push(open));
+                    push.unwrap();
+                });
+            picker.value = self.value.map(Into::into);
+            let picker = if self.popover {
+                picker.trigger(ColorPickerTrigger::new).child(|picker| {
+                    ColorPickerContent::new(picker)
+                        .area(ColorPickerArea::new(picker))
+                        .child(ColorPickerHexInput::new(picker))
+                })
+            } else {
+                picker
+                    .child(ColorPickerArea::new)
+                    .child(ColorPickerHexInput::new)
+                    .child(ColorPickerChannels::new)
+            };
+            crate::interaction::browser_focus(div().size_full().child(picker), window, cx)
+        }
+    }
+
+    fn open(stage: Stage, cx: &mut TestAppContext) -> (Entity<Stage>, &mut VisualTestContext) {
+        cx.update(crate::init);
+        let (stage, cx) = cx.add_window_view(|_, _| stage);
+        cx.update(|window, _| window.activate_window());
+        cx.simulate_resize(size(px(400.), px(600.)));
+        frames(cx, 3);
+        (stage, cx)
+    }
+
+    /// Returns in how many of the frames something waited for the next one.
+    fn frames(cx: &mut VisualTestContext, count: usize) -> usize {
+        let mut busy = 0;
+        for _ in 0..count {
+            cx.executor().advance_clock(Duration::from_millis(16));
+            busy += usize::from(cx.update(|window, cx| window.simulate_next_frame(cx)) > 0);
+            cx.run_until_parked();
+        }
+        busy
+    }
+
+    fn heard(
+        stage: &Entity<Stage>,
+        cx: &mut VisualTestContext,
+    ) -> (Vec<SharedString>, Vec<SharedString>) {
+        frames(cx, 2);
+        stage.update(cx, |stage, _| {
+            let commits = std::mem::take(&mut stage.commits);
+            (std::mem::take(&mut stage.changes), commits)
+        })
+    }
+
+    fn hexes(all: &[&'static str]) -> Vec<SharedString> {
+        all.iter().map(|hex| SharedString::from(*hex)).collect()
+    }
+
+    #[gpui::test]
+    fn typing_applies_whole_colors_and_enter_short_ones(cx: &mut TestAppContext) {
+        let (stage, cx) = open(Stage::default(), cx);
+        // The area's thumb, then the hex, whose text is selected.
+        cx.simulate_keystrokes("tab tab");
+        frames(cx, 1);
+        cx.simulate_input("0a");
+        assert_eq!(heard(&stage, cx), (vec![], vec![]));
+        cx.simulate_input("5");
+        cx.simulate_keystrokes("enter");
+        assert_eq!(
+            heard(&stage, cx),
+            (hexes(&["#00aa55"]), hexes(&["#00aa55"]))
+        );
+        cx.simulate_input("80");
+        assert_eq!(heard(&stage, cx), (hexes(&["#00aa5580"]), vec![]));
+        cx.simulate_keystrokes("tab");
+        assert_eq!(heard(&stage, cx), (vec![], hexes(&["#00aa5580"])));
+        // Red, where the arrows nudge and Shift does so by ten.
+        cx.simulate_keystrokes("shift-up");
+        assert_eq!(
+            heard(&stage, cx),
+            (hexes(&["#0aaa5580"]), hexes(&["#0aaa5580"]))
+        );
+        cx.simulate_keystrokes("backspace backspace");
+        cx.simulate_input("999");
+        assert_eq!(heard(&stage, cx).0.last().unwrap(), "#ffaa5580");
+    }
+
+    #[gpui::test]
+    fn an_app_that_keeps_its_value_gets_the_color_back(cx: &mut TestAppContext) {
+        let value = Some("#ff0000");
+        let (stage, cx) = open(
+            Stage {
+                value,
+                ..Default::default()
+            },
+            cx,
+        );
+        cx.simulate_keystrokes("tab");
+        for _ in 0..2 {
+            cx.simulate_keystrokes("shift-down");
+            assert_eq!(heard(&stage, cx).0, ["#e60000"]);
+        }
+    }
+
+    #[gpui::test]
+    fn a_drag_ends_when_the_picker_is_disabled(cx: &mut TestAppContext) {
+        let (stage, cx) = open(Stage::default(), cx);
+        let at = |x: f32| point(px(x), px(80.));
+        let left = MouseButton::Left;
+        cx.simulate_mouse_down(at(100.), left, Modifiers::default());
+        cx.simulate_mouse_move(at(144.), left, Modifiers::default());
+        assert_eq!(heard(&stage, cx).0.len(), 2);
+        for disabled in [true, false] {
+            stage.update(cx, |stage, cx| {
+                stage.disabled = disabled;
+                cx.notify();
+            });
+            frames(cx, 1);
+            cx.simulate_mouse_move(at(-90.), left, Modifiers::default());
+        }
+        cx.simulate_mouse_up(at(-90.), left, Modifiers::default());
+        assert_eq!(heard(&stage, cx), (vec![], vec![]));
+        frames(cx, 100);
+        assert_eq!(frames(cx, 10), 0, "it rests");
+    }
+
+    #[gpui::test]
+    fn escape_drops_what_is_typed_and_then_closes(cx: &mut TestAppContext) {
+        let popover = true;
+        let (stage, cx) = open(
+            Stage {
+                popover,
+                ..Default::default()
+            },
+            cx,
+        );
+        cx.simulate_keystrokes("tab enter");
+        let up = |key| gpui::KeyUpEvent {
+            keystroke: gpui::Keystroke::parse(key).unwrap(),
+        };
+        cx.simulate_event(up("enter"));
+        frames(cx, 60);
+        cx.simulate_keystrokes("tab");
+        frames(cx, 1);
+        cx.simulate_input("12");
+        cx.simulate_keystrokes("escape");
+        assert_eq!(stage.update(cx, |stage, _| stage.opened.clone()), [true]);
+        cx.simulate_keystrokes("escape");
+        frames(cx, 60);
+        // The focus is on the trigger again.
+        cx.simulate_keystrokes("enter");
+        cx.simulate_event(up("enter"));
+        assert_eq!(
+            stage.update(cx, |stage, _| stage.opened.clone()),
+            [true, false, true]
+        );
+        assert_eq!(heard(&stage, cx), (vec![], vec![]));
     }
 }

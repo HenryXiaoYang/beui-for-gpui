@@ -296,7 +296,7 @@ impl DateRangePicker {
     /// Brings what it remembers up to date and gives what the parts need. Call it inside the id.
     fn picker(&mut self, window: &mut Window, cx: &mut App) -> DateRangePickerHandle {
         let rules = std::mem::take(&mut self.rules);
-        let today = crate::env::now(cx).date();
+        let today = state::today(window, cx);
         let (default_value, default_open) = (self.default_value, self.default_open);
         let first = |value: Option<DateRange>| {
             self.default_month
@@ -413,13 +413,19 @@ impl RenderOnce for DateRangePicker {
         let id = self.id.clone();
         window.with_id(id.clone(), |window| {
             let picker = self.picker(window, cx);
+            let single = picker.picker.rules.single;
+            let announced = single.then(|| picker.picker.state.read(cx).announcement.clone());
+            let root = div()
+                .id(id)
+                .relative()
+                .children(announced.map(|says| parts::spoken("announcement", says)));
             let Some(trigger) = self.trigger else {
                 let Some(content) = self.content else {
                     let mut calendar = DateRangePickerCalendar::new(&picker);
                     *calendar.style() = self.style;
-                    return div().id(id).child(calendar).into_any_element();
+                    return root.child(calendar).into_any_element();
                 };
-                let mut root = div().id(id).child(content(&picker, window, cx));
+                let mut root = root.child(content(&picker, window, cx));
                 root.style().refine(&self.style);
                 return root.into_any_element();
             };
@@ -442,6 +448,7 @@ impl RenderOnce for DateRangePicker {
                 .side(self.side)
                 .align(self.align)
                 .shadow(false)
+                .aria_label(picker.label())
                 .disabled(picker.is_disabled())
                 .w(px(320.).min(window.viewport_size().width - px(24.)))
                 .open(picker.is_open())
@@ -459,7 +466,7 @@ impl RenderOnce for DateRangePicker {
                 })
                 .on_open_change(move |open, window, cx| picker.set_open(open, window, cx));
             popover.style().refine(&self.style);
-            div().id(id).max_w_full().child(popover).into_any_element()
+            root.max_w_full().child(popover).into_any_element()
         })
     }
 }

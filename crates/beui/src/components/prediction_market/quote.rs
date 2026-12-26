@@ -64,10 +64,34 @@ impl PredictionMarketQuote {
     }
 }
 
+/// `input` with a point where it has a decimal comma, and without the commas between thousands, so
+/// that a pasted `1,5` isn't 15 as in beUI. A lone comma before three digits is taken for one
+/// between thousands, as in `1,234`, unless nothing but a zero comes before it.
+fn pointed(input: &str) -> String {
+    let Some((whole, decimals)) = input.rsplit_once(',') else {
+        return input.into();
+    };
+    let digits = |text: &str| text.chars().filter(char::is_ascii_digit).count();
+    let decimal = if decimals.contains('.') || whole.contains(',') {
+        false
+    } else if let Some((_, thousands)) = whole.split_once('.') {
+        // As in 1.234,5. A comma typed after a point is a slip.
+        digits(decimals) > 0 && thousands.split('.').all(|group| digits(group) == 3)
+    } else {
+        let whole = whole.trim_start_matches(|c: char| !c.is_ascii_digit());
+        digits(decimals) != 3 || matches!(whole, "" | "0")
+    };
+    if decimal {
+        format!("{}.{decimals}", whole.replace('.', ""))
+    } else {
+        input.replace(',', "")
+    }
+}
+
 /// Digits and one point, with at most two decimals.
 pub(super) fn sanitize(input: &str) -> String {
     let kept = |c: &char| c.is_ascii_digit() || *c == '.';
-    let input: String = input.chars().filter(kept).collect();
+    let input: String = pointed(input).chars().filter(kept).collect();
     let Some((whole, decimals)) = input.split_once('.') else {
         return input;
     };
@@ -89,15 +113,23 @@ pub(super) fn parse(amount: &str) -> f64 {
 /// `amount` and `more`. Unlike in beUI, where 1.13 and 10 make 11.129999999999999, whole cents stay
 /// whole.
 pub(super) fn add(amount: &str, more: f64) -> String {
-    let cents = ((parse(amount) + more) * 100.).round() / 100.;
-    cents.to_string()
+    let sum = parse(amount) + more;
+    written((sum * 100.).round() / 100.).unwrap_or(amount.into())
+}
+
+/// `None` for what no field can hold.
+fn written(amount: f64) -> Option<String> {
+    amount.is_finite().then(|| amount.max(0.).to_string())
 }
 
 /// The most that can be bought for or sold. beUI rounds shares to the nearest cent, which may be
 /// more than there are.
 pub(super) fn most(mode: PredictionMarketMode, balance: f64, position: f64) -> String {
     if mode == PredictionMarketMode::Buy {
-        return balance.floor().to_string();
+        return written(balance.floor()).unwrap_or_default();
+    }
+    if !position.is_finite() || position < 0. {
+        return String::new();
     }
     if position % 1. == 0. {
         return to_fixed(position, 0);
@@ -152,6 +184,28 @@ mod tests {
     }
 
     #[test]
+    fn takes_a_comma_for_what_it_is() {
+        for (input, kept) in [
+            ("1,", "1."),
+            ("1,5", "1.5"),
+            ("0,125", "0.12"),
+            ("€ 0,125", "0.12"),
+            ("1,234", "1234"),
+            ("1,234,567", "1234567"),
+            ("1,234.5", "1234.5"),
+            ("1.234,5", "1234.5"),
+            ("1.234.567,89 €", "1234567.89"),
+            ("12 345,6", "12345.6"),
+            ("1.5,", "1.5"),
+            ("1.2,3", "1.23"),
+            (",5", ".5"),
+            (",", "."),
+        ] {
+            assert_eq!(sanitize(input), kept, "{input}");
+        }
+    }
+
+    #[test]
     fn parses_like_javascript() {
         for (input, value) in [
             ("", 0.),
@@ -175,6 +229,9 @@ mod tests {
         assert_eq!(add("1.13", 10.), "11.13");
         assert_eq!(add("0.1", 0.2), "0.3");
         assert_eq!(add("4.50", 1.), "5.5");
+        assert_eq!(add("5", f64::INFINITY), "5");
+        assert_eq!(add("5", f64::NAN), "5");
+        assert_eq!(add(&"9".repeat(400), 1.), "9".repeat(400));
     }
 
     #[test]
@@ -186,6 +243,10 @@ mod tests {
         assert_eq!(most(Sell, 0., 0.004), "0.00");
         assert_eq!(most(Sell, 0., 0.006), "0.00");
         assert_eq!(most(Sell, 0., 0.), "0");
+        for nothing in [f64::INFINITY, f64::NAN] {
+            assert_eq!([most(Buy, nothing, 0.), most(Sell, 0., nothing)], ["", ""]);
+        }
+        assert_eq!([most(Buy, -3., 0.), most(Sell, 0., -3.)], ["0", ""]);
     }
 
     #[test]

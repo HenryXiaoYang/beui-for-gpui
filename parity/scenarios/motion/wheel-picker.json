@@ -1,5 +1,5 @@
 {
-  "size": [420, 400],
+  "size": [660, 400],
   "steps": [
     { "wait": 400 },
     { "shot": "rest" },
@@ -32,7 +32,9 @@
     { "shot": "day-snap-48ms" },
     { "wait": 400 },
     { "shot": "day-settled" },
-    { "key": "Tab" },
+    { "key": "Shift+Tab" },
+    { "wait": 16 },
+    { "shot": "focused" },
     { "key": "ArrowUp" },
     { "wait": 96 },
     { "shot": "key-96ms" },
@@ -49,6 +51,20 @@
     { "wait": 96 },
     { "shot": "pull-back-96ms" },
     { "wait": 400 },
-    { "shot": "january" }
+    { "shot": "january" },
+    { "move": [480, 200] },
+    { "down": true },
+    { "wait": 16 },
+    { "up": true },
+    { "wait": 16 },
+    { "scroll": [0, 60] },
+    { "wait": 400 },
+    { "shot": "large" },
+    { "move": [600, 200] },
+    { "down": true },
+    { "drag": { "to": [600, 150], "ms": 96 } },
+    { "up": true },
+    { "wait": 400 },
+    { "shot": "disabled-dragged" }
   ]
 }

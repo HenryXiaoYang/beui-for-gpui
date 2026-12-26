@@ -154,6 +154,16 @@ pub(crate) fn focus_handles(count: usize, window: &mut Window, cx: &mut App) -> 
     })
 }
 
+/// How the outlines come and go that beUI shows with a CSS transition, which reduced motion ends at
+/// once.
+pub(crate) fn outline_fade(reduce: bool) -> Transition {
+    if reduce {
+        Transition::NONE
+    } else {
+        Transition::css(0.15, Ease::CSS_EASE)
+    }
+}
+
 /// How far the item with this key has appeared. One that was there at first is, and so are all
 /// that are open with `at_once`.
 pub(crate) fn appeared<K: PartialEq>(list: &[Present<K>], key: &K, at_once: bool) -> f32 {

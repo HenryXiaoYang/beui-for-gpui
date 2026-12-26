@@ -2,7 +2,7 @@
 
 use super::PlinkoValue;
 use crate::motion::Ease;
-use gpui::SharedString;
+use gpui::{SharedString, Task};
 use std::collections::HashMap;
 
 /// Space between two pegs, and between two rows of them, in the board's own units.
@@ -70,6 +70,17 @@ pub(super) struct Plan {
 }
 
 impl Plan {
+    /// Ends in `slot`. `random` gives chance from 0 to 1, of which every way there is as likely.
+    pub(super) fn to(board: Board, slot: usize, mut random: impl FnMut() -> f32) -> Self {
+        let (mut rights, mut rows) = (slot.min(board.rows), board.rows);
+        Self::new(board, || {
+            let right = rights == rows || random() * (rows as f32) < rights as f32;
+            rows -= 1;
+            rights -= usize::from(right);
+            right
+        })
+    }
+
     /// Goes right of each peg for which `right` says so.
     pub(super) fn new(board: Board, mut right: impl FnMut() -> bool) -> Self {
         let mut path = vec![[board.width() / 2., BALL]];
@@ -176,6 +187,9 @@ pub(super) struct Spot {
 pub(super) struct State {
     pub board: Board,
     pub balls: Vec<Ball>,
+    /// Balls whose slot isn't known yet, by a number of their own.
+    pub waiting: HashMap<usize, Task<()>>,
+    pub dropped: usize,
     /// When something last hit each peg and slot.
     pub pegs: HashMap<Peg, f64>,
     pub slots: HashMap<usize, f64>,
@@ -240,6 +254,12 @@ impl State {
         !(self.balls.is_empty() && self.pegs.is_empty() && self.slots.is_empty())
     }
 
+    /// How many balls are on the board or on their way to it.
+    pub(super) fn in_flight(&self) -> usize {
+        let flying = |ball: &&Ball| ball.landed.is_none();
+        self.balls.iter().filter(flying).count() + self.waiting.len()
+    }
+
     /// Counts a landing.
     pub(super) fn land(&mut self, slot: usize, value: &PlinkoValue, landed: &str) {
         self.last_slot = Some(slot);
@@ -257,6 +277,17 @@ mod tests {
     use super::*;
 
     #[test]
+    fn a_ball_ends_in_the_slot_it_was_given() {
+        let board = Board { rows: 12 };
+        for draw in [0., 0.3, 0.7, 1.] {
+            for slot in 0..=12 {
+                assert_eq!(Plan::to(board, slot, || draw).slot, slot);
+            }
+            assert_eq!(Plan::to(board, 99, || draw).slot, 12);
+        }
+    }
+
+    #[test]
     fn a_ball_hits_one_peg_a_row_and_lands_once() {
         let board = Board { rows: 8 };
         let mut turns = [true, false, true, true, false, false, true, false].into_iter();
@@ -266,6 +297,8 @@ mod tests {
         let mut state = State {
             board,
             balls: vec![Ball::new(plan)],
+            waiting: HashMap::new(),
+            dropped: 0,
             pegs: HashMap::new(),
             slots: HashMap::new(),
             last_slot: None,

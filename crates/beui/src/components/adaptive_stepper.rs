@@ -7,7 +7,7 @@ use crate::{
     motion::{Present, presence_list},
     prelude::*,
 };
-use gpui::{ClickEvent, CursorStyle, FocusHandle, Role};
+use gpui::{ClickEvent, CursorStyle, FocusHandle, Role, accesskit::Live};
 use liquid::{Blob, liquid};
 use std::rc::Rc;
 
@@ -418,8 +418,7 @@ impl RenderOnce for AdaptiveStepper {
                 .child(
                     place(value_blob)
                         .id("value")
-                        .role(Role::Status)
-                        .aria_label(value_text)
+                        .announce(value_text, Live::Polite)
                         .flex()
                         .items_center()
                         .justify_center()
@@ -526,7 +525,10 @@ impl Action {
                 .rounded_full()
                 .text_color(theme.foreground)
                 .track_focus(&focus.tab_stop(live))
-                .when(!hidden, |this| this.role(Role::Button).aria_label(label))
+                .when(!hidden, |this| {
+                    let button = this.role(Role::Button).aria_label(label);
+                    button.aria_disabled(disabled)
+                })
                 .when(live, |this| {
                     this.cursor(CursorStyle::PointingHand)
                         .on_click(move |event, window, cx| press(direction, event, window, cx))
@@ -724,5 +726,16 @@ mod tests {
             });
         }
         assert_eq!(*heard.borrow(), [3., 2.]);
+    }
+
+    #[gpui::test]
+    fn a_screen_reader_hears_the_value(cx: &mut TestAppContext) {
+        let tree = crate::aria::testing::read(cx, || {
+            AdaptiveStepper::new("guests")
+                .default_value(2.)
+                .disabled(true)
+        });
+        assert!(tree.contains(r#"Label ="2" polite"#), "{tree}");
+        assert!(tree.contains("disabled"), "{tree}");
     }
 }

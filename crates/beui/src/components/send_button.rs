@@ -210,12 +210,19 @@ impl RenderOnce for SendButton {
                 .pr_2p5()
                 .child(icon)
                 .child(pill::word(word.clone()));
-            self.pill.show(pointer, shape, press, window, cx, |button| {
-                // The pill cuts the plane off, so it leaves and comes back through the edge.
-                let row = effect(row).rounded(px(17.));
-                let row = if flights > 0 { row.clip() } else { row };
-                button.aria_label(word).child(row)
-            })
+            self.pill.busy(phase == Phase::Sending).show(
+                pointer,
+                shape,
+                press,
+                window,
+                cx,
+                |button| {
+                    // The pill cuts the plane off, so it leaves and comes back through the edge.
+                    let row = effect(row).rounded(px(17.));
+                    let row = if flights > 0 { row.clip() } else { row };
+                    button.aria_label(word).child(row)
+                },
+            )
         })
     }
 }
@@ -481,5 +488,11 @@ mod tests {
         });
         pass(32, cx);
         assert!(!handle.is_ready());
+    }
+
+    #[gpui::test]
+    fn a_screen_reader_knows_a_disabled_button(cx: &mut TestAppContext) {
+        let tree = crate::aria::testing::read(cx, || SendButton::new("send").disabled(true));
+        assert!(tree.contains(r#"Button "Send" disabled"#), "{tree}");
     }
 }

@@ -3,12 +3,12 @@ use super::{
         Batch, FileRejection, Intake, OnRejected, Picked, fill, format_megabytes, opens_dialog,
         takes_drops,
     },
-    parts::{Stops, dashes, offset_ring},
+    parts::{Stops, offset_ring},
     preview::{Shared, dialog},
     row::{Row, RowState, row},
     rows::Rows,
 };
-use crate::{Transform, interaction::focus_visible, prelude::*};
+use crate::{Transform, interaction::focus_visible, prelude::*, vector::dashed_border};
 use gpui::{CursorStyle, Entity, FocusHandle, ImageSource, Role};
 use std::{path::PathBuf, rc::Rc, time::Duration};
 
@@ -795,7 +795,13 @@ impl AttachmentUpload {
                         .border_1()
                         .border_color(gpui::transparent_black())
                         .bg(inside)
-                        .child(dashes(16., border)),
+                        .child(
+                            // Over the border, which is transparent.
+                            div()
+                                .absolute()
+                                .inset(px(-1.))
+                                .child(dashed_border(16., border)),
+                        ),
                 )
                 .child(
                     effect(

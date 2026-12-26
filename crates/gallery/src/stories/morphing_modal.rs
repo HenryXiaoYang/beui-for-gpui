@@ -1,4 +1,9 @@
-use beui::{Transform, interaction::focus_visible, morphing_modal::MorphingModal, prelude::*};
+use beui::{
+    Transform,
+    interaction::focus_visible,
+    morphing_modal::{ModalPlacement, MorphingModal},
+    prelude::*,
+};
 use gpui::{Div, Entity, Hsla, Stateful, relative};
 
 type View = Entity<Option<SharedString>>;
@@ -111,7 +116,7 @@ pub fn story(window: &mut Window, cx: &mut App) -> AnyElement {
             cx.notify();
         })
     });
-    div()
+    let preview = div()
         .flex()
         .flex_col()
         .items_center()
@@ -125,8 +130,47 @@ pub fn story(window: &mut Window, cx: &mut App) -> AnyElement {
                     "Click a row. The modal morphs height to match new content.",
                 )),
         )
-        .child(modal)
+        .child(modal);
+    div()
+        .size_full()
+        .flex()
+        .items_center()
+        .justify_center()
+        .child(preview)
+        .child(centered(window, cx))
         .into_any_element()
+}
+
+/// The placement that the preview doesn't show.
+fn centered(window: &mut Window, cx: &mut App) -> Div {
+    let muted = cx.theme().muted_foreground;
+    let view: View = window.use_keyed_state("center-view", cx, |_, _| None);
+    let (open, fill) = (go(&view, Some("note")), cx.theme().muted);
+    let trigger = button("center", "Center", false, open, window, cx, |this, _| {
+        this.h_10().bg(fill).px_5().type_sm().child(text("Center"))
+    });
+    let modal = MorphingModal::new("center-modal", move |_, _, _| {
+        let body = text("Nothing in here takes the focus.");
+        div()
+            .child(heading("In the middle", 0.).type_base())
+            .child(div().mt_2().type_sm().text_color(muted).child(body))
+            .into_any_element()
+    })
+    .view_id(view.read(cx).clone())
+    .aria_label("In the middle")
+    .placement(ModalPlacement::Center)
+    .on_close(move |_, cx| {
+        view.update(cx, |view, cx| {
+            *view = None;
+            cx.notify();
+        })
+    });
+    div()
+        .absolute()
+        .top_4()
+        .left_4()
+        .child(trigger)
+        .child(modal)
 }
 
 fn heading(words: &'static str, tracking: f32) -> Div {

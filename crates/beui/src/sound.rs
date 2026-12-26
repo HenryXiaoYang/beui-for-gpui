@@ -77,6 +77,24 @@ impl Sound {
         self
     }
 
+    /// Never waits: a thread of its own makes the sound and opens the audio device, which it lets
+    /// go of after 10 seconds without one. Without a device nothing is heard.
+    ///
+    /// A task plays one through its context, and so follows the [`SoundSettings`] too:
+    ///
+    /// ```
+    /// # use beui::sound::{Click, Sound};
+    /// const DONE: Sound = Sound::new("Done", 0.05, |voice| voice.click(Click::default()));
+    ///
+    /// fn work(cx: &mut gpui::App) {
+    ///     let work = cx.background_executor().spawn(async { /* .. */ });
+    ///     cx.spawn(async move |cx| {
+    ///         work.await;
+    ///         cx.update(|cx| DONE.play(cx));
+    ///     })
+    ///     .detach();
+    /// }
+    /// ```
     pub fn play(&self, cx: &mut App) {
         self.play_with(1., 1., cx);
     }
@@ -88,7 +106,7 @@ impl Sound {
             .copied()
             .unwrap_or_default();
         let volume = volume * settings.volume.clamp(0., 1.);
-        if !settings.enabled || volume <= 0. {
+        if !settings.enabled || !(volume > 0. && pitch > 0.) {
             return;
         }
         let spread = 1. + (random(cx) * 2. - 1.) * self.vary;
@@ -109,9 +127,8 @@ impl Sound {
         if self.room <= 0. || dry.is_empty() {
             return dry.iter().flat_map(|s| [*s, *s]).collect();
         }
-        let [left, right] = room::apply(&dry, self.room);
-        left.iter()
-            .zip(&right)
+        room::apply(&dry, self.room)
+            .into_iter()
             .enumerate()
             .flat_map(|(i, (l, r))| {
                 let dry = dry.get(i).copied().unwrap_or(0.);
@@ -483,7 +500,14 @@ impl Biquad {
 /// darkens as it fades.
 mod room {
     use super::{Noise, RATE};
-    use std::sync::OnceLock;
+    use std::{
+        collections::BTreeMap,
+        sync::{Arc, Mutex, OnceLock},
+    };
+
+    /// A complex number. The left channel is the real part and the right one the imaginary part, so
+    /// that one transform does for both.
+    type Bin = (f32, f32);
 
     const LENGTH: usize = (0.3 * RATE) as usize;
     /// Brings a `room` of 0.12 to a tail heard only as space, after the normalization below.
@@ -518,31 +542,41 @@ mod room {
         })
     }
 
-    pub fn apply(dry: &[f32], amount: f32) -> [Vec<f32>; 2] {
+    /// The spectrum of the responses, padded to `size`. Sounds come in few sizes.
+    fn spectrum(size: usize) -> Arc<[Bin]> {
+        static SPECTRA: Mutex<BTreeMap<usize, Arc<[Bin]>>> = Mutex::new(BTreeMap::new());
+        let mut spectra = SPECTRA.lock().unwrap_or_else(|error| error.into_inner());
+        let spectrum = spectra.entry(size).or_insert_with(|| {
+            let [left, right] = responses();
+            let mut bins: Vec<Bin> = left.iter().copied().zip(right.iter().copied()).collect();
+            bins.resize(size, (0., 0.));
+            transform(&mut bins, false);
+            bins.into()
+        });
+        spectrum.clone()
+    }
+
+    /// What the room adds to a sound, left and right.
+    pub fn apply(dry: &[f32], amount: f32) -> Vec<Bin> {
         let length = dry.len() + LENGTH;
         let size = length.next_power_of_two();
-        let spectrum = |samples: &[f32]| {
-            let mut bins = vec![(0f32, 0f32); size];
-            for (bin, sample) in bins.iter_mut().zip(samples) {
-                bin.0 = *sample;
-            }
-            transform(&mut bins, false);
-            bins
-        };
-        let dry = spectrum(dry);
-        responses().each_ref().map(|response| {
-            let mut bins = spectrum(response);
-            for (a, b) in bins.iter_mut().zip(&dry) {
-                *a = (a.0 * b.0 - a.1 * b.1, a.0 * b.1 + a.1 * b.0);
-            }
-            transform(&mut bins, true);
-            let scale = GAIN * amount / size as f32;
-            bins.iter().take(length).map(|bin| bin.0 * scale).collect()
-        })
+        let mut bins: Vec<Bin> = dry.iter().map(|sample| (*sample, 0.)).collect();
+        bins.resize(size, (0., 0.));
+        transform(&mut bins, false);
+        for (a, b) in bins.iter_mut().zip(spectrum(size).iter()) {
+            *a = (a.0 * b.0 - a.1 * b.1, a.0 * b.1 + a.1 * b.0);
+        }
+        transform(&mut bins, true);
+        bins.truncate(length);
+        let scale = GAIN * amount / size as f32;
+        for bin in &mut bins {
+            *bin = (bin.0 * scale, bin.1 * scale);
+        }
+        bins
     }
 
     /// An in-place radix-2 Fourier transform, unnormalized.
-    fn transform(bins: &mut [(f32, f32)], inverse: bool) {
+    fn transform(bins: &mut [Bin], inverse: bool) {
         let n = bins.len();
         let bits = n.trailing_zeros();
         for i in 0..n {
@@ -551,14 +585,19 @@ mod room {
                 bins.swap(i, j);
             }
         }
+        let angle = std::f64::consts::TAU / n as f64 * if inverse { 1. } else { -1. };
+        let turns: Vec<Bin> = (0..n / 2)
+            .map(|k| {
+                let (sin, cos) = (angle * k as f64).sin_cos();
+                (cos as f32, sin as f32)
+            })
+            .collect();
         let mut width = 2;
         while width <= n {
-            let angle = std::f64::consts::TAU / width as f64 * if inverse { 1. } else { -1. };
             for block in bins.chunks_exact_mut(width) {
                 let (low, high) = block.split_at_mut(width / 2);
-                for (k, (a, b)) in low.iter_mut().zip(high).enumerate() {
-                    let (sin, cos) = (angle * k as f64).sin_cos();
-                    let (sin, cos) = (sin as f32, cos as f32);
+                let turns = turns.iter().step_by(n / width);
+                for ((a, b), &(cos, sin)) in low.iter_mut().zip(high).zip(turns) {
                     let turned = (b.0 * cos - b.1 * sin, b.0 * sin + b.1 * cos);
                     *b = (a.0 - turned.0, a.1 - turned.1);
                     *a = (a.0 + turned.0, a.1 + turned.1);
@@ -613,6 +652,8 @@ mod output {
                 .mixer()
                 .add(rodio::buffer::SamplesBuffer::new(CHANNELS, RATE, samples));
         }
+        // Closing the device takes a while, and a sound asked for meanwhile would be lost.
+        drop(requests);
     }
 }
 
@@ -663,6 +704,23 @@ mod tests {
             "{tail} next to {}",
             level(&dry)
         );
+    }
+
+    #[test]
+    fn the_room_is_the_same_as_adding_up_every_echo() {
+        let dry = [0.5, -0.25, 0.75];
+        let wet = room::apply(&dry, 0.5);
+        let response = room::apply(&[1.], 0.5);
+        for at in (0..wet.len()).step_by(97) {
+            let echo = |back: usize| at.checked_sub(back).and_then(|i| response.get(i));
+            let slow = dry
+                .iter()
+                .enumerate()
+                .filter_map(|(i, s)| Some((s, echo(i)?)));
+            let slow = slow.fold((0., 0.), |sum, (s, e)| (sum.0 + s * e.0, sum.1 + s * e.1));
+            assert!((wet[at].0 - slow.0).abs() < 1e-4 && (wet[at].1 - slow.1).abs() < 1e-4);
+        }
+        assert!(wet.iter().any(|(left, right)| (left - right).abs() > 1e-3));
     }
 
     #[test]

@@ -110,9 +110,7 @@ impl RenderOnce for ReturnsCalendarTooltip {
             });
             let mut anchor = Layout::new(bounds.size.width).button(cell);
             anchor.origin += bounds.origin;
-            let clearing = model.clone();
-            let clear = move |window: &mut Window, cx: &mut App| clearing.select(None, window, cx);
-            let mut tooltip = cell_tooltip(id, &model.state, tip, anchor, content, clear, cx);
+            let mut tooltip = cell_tooltip(id, &model.state, tip, anchor, content, cx);
             tooltip.style().refine(&self.style);
             Some(tooltip)
         });

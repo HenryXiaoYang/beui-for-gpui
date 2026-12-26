@@ -1,12 +1,15 @@
 //! The cells.
 
-use super::{CELL, GAP, HeatCalendarCell, HeatCalendarSelection, MONTH_ROW, Model, long_date};
+use super::{
+    CELL, GAP, HeatCalendarCell, HeatCalendarDateStyle, HeatCalendarSelection, MONTH_ROW, Model,
+};
 use crate::{
     format::NumberFormat,
     interaction::focus_visible,
     prelude::*,
     shared::xy::{
-        Fills, Part, appeared, cell_outline, fill, focus_handles, follow_focus, measured, over,
+        Fills, Part, appeared, cell_outline, fill, focus_handles, follow_focus, measured,
+        outline_fade, over,
     },
     vector::{Placement, drawing},
 };
@@ -128,18 +131,11 @@ fn cells(
     let outlined = hot
         .map(HeatCalendarCell::index)
         .filter(|index| !ends.contains(index));
-    let end_fade = Transition::css(0.15, Ease::CSS_EASE);
+    let end_fade = outline_fade(reduce);
     let ends = motion::presence_list("ends", &ends, end_fade, end_fade, window, cx);
-    let outline_fade = Transition::tween(0.12, Ease::OUT);
+    let fade = Transition::tween(0.12, Ease::OUT);
     let outlined: Vec<_> = outlined.into_iter().collect();
-    let outlines = motion::presence_list(
-        "outlines",
-        &outlined,
-        outline_fade,
-        outline_fade,
-        window,
-        cx,
-    );
+    let outlines = motion::presence_list("outlines", &outlined, fade, fade, window, cx);
     let press = pointer("press", window, cx);
     let pressed: Vec<_> = focused
         .filter(|_| press.pressed && !reduce)
@@ -214,12 +210,9 @@ fn cells(
 
         let clicked = model.clone();
         let cleared = model.clone();
-        let says = [
-            ("count", NumberFormat::new().format(days.count(cell))),
-            ("unit", model.unit.to_string()),
-            ("date", long_date(days.date(index))),
-        ];
-        let says = says.each_ref().map(|(name, value)| (*name, value.as_str()));
+        let count = NumberFormat::new().format(days.count(cell));
+        let date = (model.format_date)(days.date(index), HeatCalendarDateStyle::Long);
+        let says = [("count", &*count), ("unit", &*model.unit), ("date", &*date)];
         buttons.push(
             div()
                 .id(("day", index))
@@ -295,7 +288,7 @@ fn months(model: &Model, pitch: f32, window: &mut Window, cx: &mut App) -> Vec<g
             .top_0()
             .left(px(week as f32 * pitch))
             .text_color(color)
-            .child(text(date.strftime("%b").to_string()).nowrap())
+            .child(text((model.format_date)(date, HeatCalendarDateStyle::Month)).nowrap())
     };
     days.month_starts().into_iter().map(name).collect()
 }

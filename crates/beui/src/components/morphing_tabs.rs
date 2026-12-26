@@ -731,6 +731,10 @@ fn panel(
                 let open = item.presence.open;
                 let transition = if open { enter } else { exit };
                 let mut value = |id: &'static str, from: f32, shown: f32, to: f32| {
+                    let transition = match id {
+                        "y" => transition,
+                        _ => transition.from_rest(),
+                    };
                     let from = if item.initial { shown } else { from };
                     let target = if open { shown } else { to };
                     animated_from(id, from, target, transition, window, cx)

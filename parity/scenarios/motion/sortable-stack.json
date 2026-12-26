@@ -52,6 +52,13 @@
     { "wait": 32 },
     { "shot": "flung-back-32ms" },
     { "wait": 96 },
-    { "shot": "flung-back-128ms" }
+    { "shot": "flung-back-128ms" },
+    { "wait": 800 },
+    { "key": "Tab" },
+    { "wait": 32 },
+    { "shot": "undo-focused" },
+    { "key": "Enter" },
+    { "wait": 800 },
+    { "shot": "undone-by-key" }
   ]
 }

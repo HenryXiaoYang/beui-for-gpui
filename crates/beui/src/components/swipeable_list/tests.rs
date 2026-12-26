@@ -1,4 +1,4 @@
-use super::{row::Settle, *};
+use super::{row::Row, *};
 use gpui::{Context, Global, Modifiers, MouseButton, Render, TestAppContext, VisualTestContext};
 use std::time::Duration;
 
@@ -43,26 +43,13 @@ fn an_open_row_closes_by_distance_or_speed() {
 }
 
 #[test]
-fn settling_starts_at_the_given_speed_and_ends_at_rest() {
-    let settle = Settle {
-        from: 60.,
-        to: 112.,
-        velocity: 900.,
-        since: 1.,
-    };
-    assert_eq!(settle.at(1.), Some(60.));
-    let speed = (settle.at(1.001).unwrap() - 60.) / 0.001;
-    assert!((speed - 900.).abs() < 20., "started at {speed}");
-    assert!(settle.at(1.05).unwrap() < 112.);
-    assert_eq!(settle.at(1.5), None);
-    // Fast and close to the end, it passes it before it comes back.
-    let flick = Settle {
-        from: 104.,
-        velocity: 1500.,
-        ..settle
-    };
-    let path = (0..).map_while(|ms| flick.at(1. + f64::from(ms) * 0.001));
+fn a_flick_close_to_the_end_passes_it_before_it_comes_back() {
+    let mut row = Row::new(1.);
+    row.x.jump(104., 1.);
+    row.settle(112., 9000., false, 1.);
+    let path = (1..500).map(|ms| row.x.step(1. + f64::from(ms) * 0.001));
     assert!(path.fold(0., f32::max) > 114.);
+    assert_eq!((row.x.get(), row.x.is_moving()), (112., false));
 }
 
 #[derive(Default)]

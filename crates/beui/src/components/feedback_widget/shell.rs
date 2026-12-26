@@ -11,8 +11,7 @@ use crate::{
     theme::Theme,
     vector::{Placement, SvgPath, SvgPathBuilder, drawing},
 };
-use gpui::{Bounds, Div, Element, GlobalElementId, InspectorElementId, LayoutId, Size, Style};
-use std::panic::Location;
+use gpui::Div;
 
 #[derive(Clone, Copy)]
 pub struct Shell {
@@ -232,71 +231,6 @@ fn rounded(
             .arc_to(x, y, false, false, [right - x, top])
     }
     .close()
-}
-
-/// An element that has been laid out already.
-pub struct Laid {
-    child: AnyElement,
-    size: Size<Pixels>,
-}
-
-impl Laid {
-    pub fn new(child: AnyElement, size: Size<Pixels>) -> Self {
-        Self { child, size }
-    }
-}
-
-impl Element for Laid {
-    type RequestLayoutState = ();
-    type PrepaintState = ();
-
-    fn id(&self) -> Option<ElementId> {
-        None
-    }
-
-    fn source_location(&self) -> Option<&'static Location<'static>> {
-        None
-    }
-
-    fn request_layout(
-        &mut self,
-        _: Option<&GlobalElementId>,
-        _: Option<&InspectorElementId>,
-        window: &mut Window,
-        cx: &mut App,
-    ) -> (LayoutId, ()) {
-        let style = Style {
-            size: self.size.map(Into::into),
-            flex_shrink: 0.,
-            ..Style::default()
-        };
-        (window.request_layout(style, [], cx), ())
-    }
-
-    fn prepaint(
-        &mut self,
-        _: Option<&GlobalElementId>,
-        _: Option<&InspectorElementId>,
-        bounds: Bounds<Pixels>,
-        _: &mut (),
-        window: &mut Window,
-        cx: &mut App,
-    ) {
-        self.child.prepaint_at(bounds.origin, window, cx);
-    }
-
-    fn paint(
-        &mut self,
-        _: Option<&GlobalElementId>,
-        _: Option<&InspectorElementId>,
-        _: Bounds<Pixels>,
-        _: &mut (),
-        _: &mut (),
-        window: &mut Window,
-        cx: &mut App,
-    ) {
-        self.child.paint(window, cx);
-    }
 }
 
 #[cfg(test)]

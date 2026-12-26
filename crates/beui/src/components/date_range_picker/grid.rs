@@ -13,9 +13,13 @@ use crate::{
     motion::{Present, presence_list},
     overlay::overlay,
     prelude::*,
+    scope::scoped,
     vector::{Placement, SvgPath, drawing},
 };
-use gpui::{CursorStyle, FocusHandle, HoverListenerMode, KeyDownEvent, MouseButton, Role, Toggled};
+use gpui::{
+    CursorStyle, FocusHandle, HoverListenerMode, KeyDownEvent, MouseButton, Role, Toggled,
+    accesskit::AriaCurrent,
+};
 use jiff::civil::{Date, date};
 use std::rc::Rc;
 
@@ -100,7 +104,7 @@ impl RenderOnce for DateRangePickerGrid {
                         picker,
                         to,
                     )| {
-                        window.with_id(key.id(), |window| {
+                        scoped(key.id(), window, |window| {
                             let from = if initial { 0. } else { direction * 12. };
                             let transition = if presence.open { enter } else { exit };
                             let x = animated_from("x", from, to, transition, window, cx);
@@ -330,6 +334,14 @@ impl Cell<'_> {
                 .text_color(color)
                 .role(Role::Button)
                 .aria_label(picker.format(date, DateStyle::Full))
+                .aria(move |node| {
+                    if disabled {
+                        node.set_disabled();
+                    }
+                    if today {
+                        node.set_aria_current(AriaCurrent::Date);
+                    }
+                })
                 .when(self.ringed, |this| {
                     let rings = [ring(2., theme.background), ring(4., theme.muted_foreground)];
                     this.child(box_shadow(px(16.), rings))
@@ -569,6 +581,9 @@ fn choices(
                     .role(Role::Button)
                     .aria_label(choice.name)
                     .aria_toggled(Toggled::from(choice.selected))
+                    .when(choice.disabled, |this| {
+                        this.aria(|node| node.set_disabled())
+                    })
                     .when(focused, |this| this.track_focus(&focus))
                     .child(pill);
                 let button = pointer.track(button).when(!choice.disabled, |this| {

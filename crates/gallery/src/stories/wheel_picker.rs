@@ -75,7 +75,7 @@ pub fn story(window: &mut Window, cx: &mut App) -> AnyElement {
             .bg(gpui::transparent_black())
     };
     let numbers = |range: std::ops::Range<usize>| range.map(|n| n.to_string().into()).collect();
-    div()
+    let preview = div()
         .flex()
         .flex_col()
         .items_center()
@@ -129,6 +129,22 @@ pub fn story(window: &mut Window, cx: &mut App) -> AnyElement {
             )
             .transform(Transform::new().scale(0.85))
             .origin(0., 0.5),
+        );
+    let cell = |width: f32| div().w(px(width)).flex().justify_center();
+    let sizes = [("Small", "Small"), ("Medium", "m"), ("Large", "Large")];
+    div()
+        .flex()
+        .items_center()
+        .child(cell(420.).child(preview))
+        .child(cell(120.).child(WheelPicker::new("size", sizes).default_value("m").w_24()))
+        .child(
+            cell(120.).child(
+                WheelPicker::new("disabled", sizes)
+                    .visible_count(3)
+                    .item_height(30.)
+                    .disabled(true)
+                    .w_24(),
+            ),
         )
         .into_any_element()
 }

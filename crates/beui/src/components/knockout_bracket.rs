@@ -2,6 +2,8 @@
 //! Both take the same rounds.
 
 mod bracket;
+#[cfg(test)]
+mod tests;
 mod wheel;
 
 use crate::prelude::*;
@@ -218,39 +220,4 @@ fn fill(template: &str, values: &[(&str, &str)]) -> String {
         rest = after;
     }
     filled + rest
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn initials_are_of_two_words() {
-        for (name, initials) in [
-            ("Real Madrid", "RM"),
-            ("  bosnia  and Herzegovina", "BA"),
-            ("T1", "T"),
-            ("\u{1f98a} fox", "\u{1f98a}F"),
-            ("", ""),
-        ] {
-            assert_eq!(Team::new(name).initials(), initials);
-        }
-    }
-
-    #[test]
-    fn fills_templates_once() {
-        let values = [("a", "{b}"), ("b", "2")];
-        assert_eq!(fill("{a} and {b}, {c} {", &values), "{b} and 2, {c} {");
-        assert_eq!(fill("é{b}é", &values), "é2é");
-    }
-
-    #[test]
-    fn a_winner_finishes_a_match_unless_its_status_says_otherwise() {
-        let game = Match::new("m", MatchSide::tbd(), MatchSide::tbd());
-        assert!(!game.finished());
-        assert!(game.clone().winner(Winner::Home).finished());
-        assert!(game.clone().status(MatchStatus::Finished).finished());
-        let game = game.winner(Winner::Away).status(MatchStatus::Upcoming);
-        assert!(!game.finished());
-    }
 }

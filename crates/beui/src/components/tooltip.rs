@@ -25,8 +25,8 @@ type OnOpenChange = Rc<dyn Fn(bool, &mut Window, &mut App)>;
 /// Shows a label by an element while the pointer rests on it, or while it has focus from the
 /// keyboard. The element keeps its own place in the layout and all its handlers.
 ///
-/// It stays while the pointer moves onto it, and leaves on Escape or a press anywhere. Give a
-/// trigger without text an `aria_label` too: the tooltip doesn't name it.
+/// It stays while the pointer moves onto it, and leaves on Escape or a press anywhere, which also
+/// do what they do without it. Give a trigger without text an `aria_label` too: the tooltip doesn't name it.
 ///
 /// ```
 /// # use beui::{prelude::*, tooltip::Tooltip};
@@ -257,6 +257,9 @@ impl RenderOnce for Tooltip {
                     layer.panel(&bounds).on_dismiss(move |reason, window, cx| {
                         if reason == Dismiss::Escape {
                             state.update(cx, |state, cx| state.finish(true, window, cx));
+                            // It is only a label, so what has the focus hears the key too. The
+                            // layers below don't.
+                            cx.propagate();
                         }
                     })
                 } else {

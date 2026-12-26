@@ -3,7 +3,7 @@
 use super::{ColorPickerContext, convert::Rgba, surface::Fill, surface::Surface};
 use crate::{
     Transform,
-    interaction::{BoundsTracker, DragPhase, draggable},
+    interaction::{BoundsTracker, DragPhase, draggable, focus_visible},
     prelude::*,
 };
 use gpui::{Div, Entity, FocusHandle, KeyDownEvent, Role, Stateful, accesskit, relative};
@@ -17,6 +17,17 @@ const SWING: f32 = 16.;
 const SWING_SPEED: f32 = 400.;
 const SIZE: f32 = 18.;
 const LOUPE: f32 = 40.;
+
+/// The focus mark that beUI asks for, `outline-2 outline-offset-*`, but never shows: its
+/// `outline-none` cancels it.
+pub(super) fn outline(offset: f32, cx: &App) -> Div {
+    div()
+        .absolute()
+        .inset(px(-2. - offset))
+        .rounded_full()
+        .border_2()
+        .border_color(cx.theme().foreground)
+}
 
 fn glide(id: &'static str, percent: f32, window: &mut Window, cx: &mut App) -> f32 {
     if motion::reduced_motion(cx) {
@@ -143,6 +154,7 @@ impl Thumb {
         });
 
         let live = context.takes_input();
+        let ringed = live && focus_visible("ring", &self.focus, window, cx);
         div()
             .id("thumb")
             .absolute()
@@ -152,10 +164,12 @@ impl Thumb {
             .mt(px(-SIZE / 2.))
             .size(px(SIZE))
             .role(Role::Slider)
-            .when(live, |this| {
-                this.track_focus(&self.focus.tab_index(0).tab_stop(true))
+            .when(context.disabled(), |this| {
+                this.aria(|node| node.set_disabled())
             })
+            .track_focus(&self.focus.tab_index(0).tab_stop(live))
             .child(effect(dot).transform(Transform::new().scale(scale)))
+            .when(ringed, |this| this.child(outline(2., cx)))
             .children(loupe)
     }
 }
@@ -198,8 +212,17 @@ pub(super) struct Rail {
 }
 
 impl Rail {
-    pub(super) fn new(bounds: BoundsTracker, window: &mut Window, cx: &mut App) -> Self {
+    pub(super) fn new(
+        bounds: BoundsTracker,
+        context: &ColorPickerContext,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> Self {
         let held = window.use_keyed_state("held", cx, |_, _| false);
+        // It can be disabled or closed in the middle of a drag.
+        if !context.takes_input() {
+            held.update(cx, |held, _| *held = false);
+        }
         let focus = window.use_keyed_state("focus", cx, |_, cx| cx.focus_handle());
         Self {
             bounds,

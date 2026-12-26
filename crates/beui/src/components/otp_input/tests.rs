@@ -248,3 +248,14 @@ fn an_input_method_enters_a_digit_once(cx: &mut TestAppContext) {
     write("2", false, cx);
     assert_eq!(shown(cx), "12");
 }
+
+#[gpui::test]
+fn a_screen_reader_hears_what_is_wrong(cx: &mut TestAppContext) {
+    let tree = crate::aria::testing::read(cx, || {
+        OtpInput::new("code")
+            .status(OtpStatus::Error)
+            .error_message("Wrong code")
+    });
+    assert!(tree.contains("invalid"), "{tree}");
+    assert!(tree.contains(r#"Label ="Wrong code" polite"#), "{tree}");
+}

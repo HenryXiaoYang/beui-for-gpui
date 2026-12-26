@@ -1,6 +1,6 @@
 //! Content above the rest of the window: popovers, menus, dialogs and sheets.
 
-use crate::{interaction::BoundsTracker, style::TailwindExt as _};
+use crate::{interaction::BoundsTracker, modal::step_focus, style::TailwindExt as _};
 use gpui::{
     Along as _, AnyElement, App, Axis, Bounds, Element, ElementId, FocusHandle, Global,
     GlobalElementId, InspectorElementId, LayoutId, Pixels, Point, Size, Subscription, WeakEntity,
@@ -246,17 +246,7 @@ impl RenderOnce for Overlay {
                         return;
                     }
                     cx.stop_propagation();
-                    // Walk on until focus is back inside, which is at most one lap.
-                    for _ in 0..1000 {
-                        if event.keystroke.modifiers.shift {
-                            window.focus_prev(cx);
-                        } else {
-                            window.focus_next(cx);
-                        }
-                        if focus.contains_focused(window, cx) {
-                            break;
-                        }
-                    }
+                    step_focus(&focus, event.keystroke.modifiers.shift, window, cx);
                 });
         }
         // What opens from a notice, such as the tooltip of its button, is above it.

@@ -6,8 +6,14 @@ use super::{
     parts::{Deal, Shape, caption, pressed, scaled, tappable, token_dot, tone},
     state::{Side, State, listed},
 };
-use crate::{Filter, field::field, overlay::overlay, prelude::*};
-use gpui::{Corners, Entity, FocusHandle, KeyDownEvent, ScrollHandle, relative};
+use crate::{
+    Filter,
+    field::field,
+    modal::{cycle_focus, trap_focus},
+    overlay::overlay,
+    prelude::*,
+};
+use gpui::{Corners, Entity, ScrollHandle, relative};
 
 const SCRIM: Transition = Transition::tween(0.2, Ease::OUT);
 /// The card's corners inside its border.
@@ -30,6 +36,8 @@ pub(super) fn picker(
     } else {
         motion::SPRING_PANEL
     };
+    // The first thing in it is the search field.
+    let focus = window.with_id("picker", |window| trap_focus(open, window, cx));
     let scrim = presence("scrim", open, SCRIM, SCRIM, window, cx);
     let sheet = presence("sheet", open, slide, slide, window, cx);
     let bounds = bounds_tracker("sheet-bounds", window, cx);
@@ -60,7 +68,6 @@ pub(super) fn picker(
         .opacity(scrim.map_or(0., |scrim| scrim.progress))
     };
 
-    let focus = state.read(cx).sheet.clone();
     let round = px(16.);
     let corners = Corners {
         top_left: round,
@@ -76,9 +83,10 @@ pub(super) fn picker(
         .track_focus(&focus)
         .on_key_down({
             let focus = focus.clone();
-            move |event, window, cx| keep_focus(event, &focus, window, cx)
+            move |event, window, cx| cycle_focus(event, &focus, window, cx)
         })
         .role(gpui::Role::Dialog)
+        .aria(|node| node.set_modal())
         .aria_label(title.clone())
         .occlude()
         .absolute()
@@ -115,7 +123,6 @@ pub(super) fn picker(
 
     let layer = open.then(|| {
         overlay("layer", gpui::Empty)
-            .focus(&focus)
             .on_dismiss(move |_, window, cx| close(window, cx))
             .into_any_element()
     });
@@ -126,25 +133,6 @@ pub(super) fn picker(
         .into_iter()
         .chain(layer)
         .collect()
-}
-
-/// Keeps Tab inside the sheet, going round.
-fn keep_focus(event: &KeyDownEvent, sheet: &FocusHandle, window: &mut Window, cx: &mut App) {
-    if event.keystroke.key != "tab" {
-        return;
-    }
-    cx.stop_propagation();
-    // At most one lap, as the search field is always there.
-    for _ in 0..1000 {
-        if event.keystroke.modifiers.shift {
-            window.focus_prev(cx);
-        } else {
-            window.focus_next(cx);
-        }
-        if sheet.contains_focused(window, cx) && !sheet.is_focused(window) {
-            break;
-        }
-    }
 }
 
 fn search_row(
@@ -159,7 +147,8 @@ fn search_row(
     search.update(cx, |field, cx| {
         field.set_placeholder(labels.search_placeholder.clone(), cx)
     });
-    let (pointer, button) = tappable("close", Shape::PILL, window, cx);
+    let label = labels.close.clone();
+    let (pointer, button) = tappable("close", label, Shape::PILL, window, cx);
     div()
         .flex()
         .flex_none()
@@ -176,14 +165,17 @@ fn search_row(
                 .min_w_0()
                 .type_sm()
                 .text_color(theme.foreground)
-                .child(field(&search).placeholder_color(alpha(theme.muted_foreground, 0.7))),
+                .child(
+                    field(&search)
+                        .aria_label(labels.search_placeholder.clone())
+                        .placeholder_color(alpha(theme.muted_foreground, 0.7)),
+                ),
         )
         .child(
             button
                 .h_7()
                 .w_7()
                 .justify_center()
-                .aria_label(labels.close.clone())
                 .text_color(theme.muted_foreground)
                 .when(pointer.hovered, |this| {
                     this.bg(alpha(theme.muted, 0.6))
@@ -212,7 +204,7 @@ fn chain_row(
             .clone();
         window.with_id(("chip", id.is_some() as usize), |window| {
             let key = id.clone().unwrap_or_default();
-            let (pointer, button) = tappable(key.clone(), Shape::OUTLINED, window, cx);
+            let (pointer, button) = tappable(key.clone(), name.clone(), Shape::PILL, window, cx);
             let (background, border) = if active {
                 (alpha(theme.muted, 0.6), alpha(theme.primary, 0.2))
             } else {
@@ -244,7 +236,7 @@ fn chain_row(
                         .text_color(color)
                         .child(text(chain.symbol.clone()).nowrap())
                 }
-                None => div().type_xs().medium().child(text(name.clone()).nowrap()),
+                None => div().type_xs().medium().child(text(name).nowrap()),
             };
             let state = state.clone();
             let button = button
@@ -261,7 +253,6 @@ fn chain_row(
                         this.px_3()
                     }
                 })
-                .aria_label(name)
                 .aria_toggled(if active {
                     gpui::Toggled::True
                 } else {
@@ -298,8 +289,18 @@ fn chain_row(
         .children(chips)
 }
 
-// shortcut: every row that matches is laid out, as in beUI, so thousands of tokens would be slow;
-// draw only the visible rows when an app has that many.
+/// The height of a token's row with the gap to the next one.
+const ROW: f32 = 54.5;
+
+/// The first and the last but one of `count` rows to draw, for a view of `height` that has been
+/// scrolled by `scrolled`. What is above the rows takes up to three of them.
+fn drawn(count: usize, scrolled: f32, height: f32) -> (usize, usize) {
+    let shown = (height / ROW).ceil() as usize + 14;
+    let first = ((scrolled / ROW) as usize).saturating_sub(7);
+    let first = first.min(count.saturating_sub(shown));
+    (first, (first + shown).min(count))
+}
+
 fn rows(
     deal: &Deal,
     known: &[(&Token, &Chain)],
@@ -331,7 +332,8 @@ fn rows(
             popular
                 .map(|(token, chain)| {
                     window.with_id(token.id.clone(), |window| {
-                        let (pointer, button) = tappable("button", Shape::OUTLINED, window, cx);
+                        let label = token.symbol.clone();
+                        let (pointer, button) = tappable("button", label, Shape::PILL, window, cx);
                         let scale =
                             animated("press", pressed(&pointer), Transition::CSS, window, cx);
                         let button = button
@@ -385,22 +387,18 @@ fn rows(
             .justify_center()
             .type_xs()
             .text_color(theme.muted_foreground)
-            .child(text(labels.empty.clone()))
+            .child(text(labels.empty.clone()).id("empty").live())
     });
+    let count = list.len();
+    let view = picker.rows.bounds().size.height.max(px(400.));
+    let (first, last) = drawn(count, -f32::from(picker.rows.offset().y), view.into());
+    let space = |rows: usize| (rows > 0).then(|| div().flex_none().h(px(rows as f32 * ROW - 2.)));
     let list: Vec<_> = window.with_id("rows", |window| {
-        list.into_iter()
+        list[first..last]
+            .iter()
+            .copied()
             .map(|(token, chain)| {
                 window.with_id(token.id.clone(), |window| {
-                    let shape = Shape {
-                        fade_from: Some(theme.foreground),
-                        ..Shape::PILL
-                    };
-                    let (pointer, button) = tappable("button", shape, window, cx);
-                    let active = token.id == picker.selected;
-                    let lit = if active || pointer.hovered { 0.6 } else { 0. };
-                    let background = alpha(theme.muted, lit);
-                    let background =
-                        animated("background", background, Transition::CSS, window, cx);
                     let detail = match (&token.address, token.balance) {
                         (Some(address), _) => address.clone(),
                         (None, Some(balance)) if balance != 0. && !balance.is_nan() => {
@@ -408,6 +406,14 @@ fn rows(
                         }
                         _ => SharedString::default(),
                     };
+                    let place = format!("{} · {}", token.symbol, chain.name);
+                    let label = format!("{} {place} {detail}", token.name);
+                    let (pointer, button) = tappable("button", label, Shape::PILL, window, cx);
+                    let active = token.id == picker.selected;
+                    let lit = if active || pointer.hovered { 0.6 } else { 0. };
+                    let background = alpha(theme.muted, lit);
+                    let background =
+                        animated("background", background, Transition::CSS, window, cx);
                     let small = || div().type_ratio(11.).text_color(theme.muted_foreground);
                     let button = button
                         .w_full()
@@ -435,12 +441,7 @@ fn rows(
                                                 .text_color(theme.foreground)
                                                 .child(text(token.name.clone()).truncate()),
                                         )
-                                        .child(
-                                            small().child(
-                                                text(format!("{} · {}", token.symbol, chain.name))
-                                                    .truncate(),
-                                            ),
-                                        ),
+                                        .child(small().child(text(place).truncate())),
                                 ),
                         )
                         .child(small().flex_none().child(text(detail).tabular().nowrap()))
@@ -471,6 +472,23 @@ fn rows(
                 .flex_col()
                 .gap_0p5()
                 .children(empty)
-                .children(list),
+                .children(space(first))
+                .children(list)
+                .children(space(count - last)),
         )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn draws_the_rows_in_view() {
+        assert_eq!(drawn(0, 0., 400.), (0, 0));
+        assert_eq!(drawn(20, 300., 400.), (0, 20));
+        assert_eq!(drawn(5000, 0., 400.), (0, 22));
+        assert_eq!(drawn(5000, 54.5 * 100., 400.), (93, 115));
+        // Before the list knows that it has become shorter.
+        assert_eq!(drawn(30, 54.5 * 1000., 400.), (8, 30));
+    }
 }

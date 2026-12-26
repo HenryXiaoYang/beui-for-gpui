@@ -126,6 +126,9 @@ struct Clock {
     seconds: f64,
     /// When the last frame was, if it moved.
     previous: Option<f64>,
+    hidden: bool,
+    /// The last level seen.
+    level: f32,
 }
 
 impl Clock {
@@ -142,11 +145,6 @@ impl RenderOnce for VoiceOrb {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let theme = *cx.theme();
         let still = self.paused || motion::reduced_motion(cx);
-        let activity = match &self.activity {
-            _ if still => 0.,
-            Activity::Level(value) => level(*value),
-            Activity::Shared(value) => level(*value.read(cx)),
-        };
         let speed = if self.speed.is_finite() {
             self.speed.max(0.)
         } else {
@@ -154,6 +152,19 @@ impl RenderOnce for VoiceOrb {
         };
         let orb = window.with_id(self.id.clone(), |window| {
             let clock = window.use_keyed_state("clock", cx, |_, _| Clock::default());
+            let Clock {
+                hidden,
+                level: last,
+                ..
+            } = *clock.read(cx);
+            let activity = match &self.activity {
+                _ if still => 0.,
+                Activity::Level(value) => level(*value),
+                // Reading it has the view rendered again for every change, which an orb out of
+                // sight doesn't need.
+                Activity::Shared(_) if hidden => last,
+                Activity::Shared(value) => level(*value.read(cx)),
+            };
             // The level rises from nothing when the orb appears.
             if !clock.update(cx, |clock, _| std::mem::replace(&mut clock.started, true)) {
                 motion::follow("smooth", 0., motion::SPRING_GLIDE, window, cx);
@@ -168,6 +179,7 @@ impl RenderOnce for VoiceOrb {
             let moves = !still && speed > 0.;
             let now = motion::now(cx);
             let time = clock.update(cx, |clock, _| {
+                clock.level = activity;
                 clock.step(now, moves.then_some(speed * (1. + energy * 0.6)))
             });
             let color = |color: Rgba| [color.r, color.g, color.b, 1.];
@@ -181,13 +193,15 @@ impl RenderOnce for VoiceOrb {
             // Only an orb in sight asks for the next frame, and time stands still for the others.
             let watch = gpui::canvas(
                 move |bounds, window, cx| {
-                    if !moves {
-                        return;
-                    }
-                    if bounds.intersects(&window.content_mask().bounds) {
+                    let hidden = !bounds.intersects(&window.content_mask().bounds);
+                    let returns = clock.update(cx, |clock, _| {
+                        if hidden {
+                            clock.previous = None;
+                        }
+                        std::mem::replace(&mut clock.hidden, hidden) && !hidden
+                    });
+                    if returns || moves && !hidden {
                         window.request_animation_frame();
-                    } else {
-                        clock.update(cx, |clock, _| clock.previous = None);
                     }
                 },
                 |_, _, _, _| {},
@@ -234,27 +248,4 @@ impl RenderOnce for VoiceOrb {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn levels_stay_in_range() {
-        assert_eq!(level(f32::NAN), 0.);
-        assert_eq!(level(-1.), 0.);
-        assert_eq!(level(7.), 1.);
-        assert_eq!(audio_level(&[]), 0.);
-        assert!((audio_level(&[0.1, -0.1, 0.1, -0.1]) - 0.3).abs() < 1e-6);
-        assert_eq!(audio_level(&[1., -1.]), 1.);
-    }
-
-    #[test]
-    fn time_passes_only_while_it_moves() {
-        let mut clock = Clock::default();
-        assert_eq!(clock.step(5., Some(1.)), 0.);
-        assert!((clock.step(5.016, Some(2.)) - 0.032).abs() < 1e-6);
-        // A long gap counts as one slow frame.
-        assert!((clock.step(9., Some(1.)) - 0.082).abs() < 1e-6);
-        assert!((clock.step(9.1, None) - 0.082).abs() < 1e-6);
-        assert!((clock.step(9.2, Some(1.)) - 0.082).abs() < 1e-6);
-    }
-}
+mod tests;

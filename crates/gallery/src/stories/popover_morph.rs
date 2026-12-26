@@ -16,6 +16,7 @@ const ACTIONS: [(Icon, &str); 4] = [
 
 pub fn story(_: &mut Window, _: &mut App) -> AnyElement {
     MorphPopover::new("options")
+        .aria_label("Options")
         .align(Align::Start)
         .trigger(options)
         .w_48()
@@ -42,6 +43,7 @@ fn options(popover: &PopoverHandle, window: &mut Window, cx: &mut App) -> impl I
     let ringed = focus_visible("ring", &popover.focus_handle, window, cx);
     let button = div()
         .id("button")
+        .aria_label("Options")
         .relative()
         .flex()
         .h_10()
@@ -92,6 +94,7 @@ fn action(
             .id(label)
             .track_focus(&focus)
             .role(Role::Button)
+            .aria_label(label)
             .flex()
             .w_full()
             .items_center()

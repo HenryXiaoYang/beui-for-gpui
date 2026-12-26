@@ -13,8 +13,8 @@ type Publish = Rc<dyn Fn(&[SharedString], &mut Window, &mut App)>;
 #[derive(Clone)]
 pub(super) struct List {
     pub state: Entity<State>,
-    /// What each item is called.
-    pub names: Rc<HashMap<SharedString, SharedString>>,
+    /// Where each item is and what it is called.
+    pub known: Rc<HashMap<SharedString, (usize, SharedString)>>,
     pub label: SharedString,
     pub labels: Rc<SortableListLabels>,
     pub disabled: bool,
@@ -36,13 +36,13 @@ impl List {
 
     /// Notes a move for assistive technology and to be undone.
     fn moved(&self, id: &SharedString, to: usize, before: Vec<SharedString>, cx: &mut App) {
-        let item = self.names.get(id).cloned().unwrap_or_default();
+        let item = self.known.get(id).map_or("", |(_, name)| name);
         let position = (to + 1).to_string();
         let announcement = self.labels.moved.replace("{position}", &position);
         let announcement = announcement.replace("{total}", &before.len().to_string());
         self.state.update(cx, |state, cx| {
             state.previous = Some(before);
-            state.announcement = announcement.replace("{item}", &item).into();
+            state.announcement = announcement.replace("{item}", item).into();
             cx.notify();
         });
     }

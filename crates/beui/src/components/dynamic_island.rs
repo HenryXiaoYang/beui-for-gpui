@@ -1,11 +1,7 @@
 //! A pill that springs open to show what is going on.
 
-use crate::{Transform, prelude::*};
-use gpui::{
-    AvailableSpace::MaxContent, Bounds, Element, GlobalElementId, InspectorElementId, LayoutId,
-    Refineable as _, Role, Size, Style,
-};
-use std::panic::Location;
+use crate::{Transform, laid_out::laid_out, prelude::*};
+use gpui::{AvailableSpace::MaxContent, Refineable as _, Role, accesskit::Live};
 
 const PILL: [f32; 2] = [126., 37.];
 /// Never animated: it is cut to half the height, so a pill grows into a rounded box by itself.
@@ -14,15 +10,16 @@ const RADIUS: Pixels = px(32.);
 /// A black pill, as at the top of an iPhone, that springs open to the size of the view it shows.
 ///
 /// Pin it to the top of its parent, so that views unfurl downward. The size follows the content,
-/// also when that changes while a view is open.
+/// also when that changes while a view is open. Assistive technology hears the texts with an id of
+/// a view that opens.
 ///
 /// ```
 /// # use beui::{dynamic_island::{DynamicIsland, DynamicIslandView}, prelude::*};
 /// # let ringing = true;
 /// DynamicIsland::new("island")
 ///     .view(ringing.then(|| "call".into()))
-///     .compact(text("9:41"))
-///     .child(DynamicIslandView::new("call").gap_4().child(text("Incoming call")));
+///     .compact(text("9:41").id("time"))
+///     .child(DynamicIslandView::new("call").gap_4().child(text("Incoming call").id("title")));
 /// ```
 #[derive(IntoElement)]
 pub struct DynamicIsland {
@@ -230,76 +227,18 @@ impl RenderOnce for DynamicIsland {
             shell.style().refine(&self.style);
             let radius = shell.style().corner_radii.top_left;
             let radius = radius.map_or(RADIUS, |radius| radius.to_pixels(window.rem_size()));
-            let shell = shell.overflow_hidden().child(Measured { content, size });
+            let shell = shell.overflow_hidden().child(laid_out(content, size));
             div()
                 .id(id)
                 .relative()
                 .role(Role::Status)
+                .aria(|node| node.set_live(Live::Polite))
                 .child(box_shadow(
                     radius,
                     [shadow(0., 25., 50., -12., gpui::black().opacity(0.25))],
                 ))
                 .child(effect(shell).rounded(radius).clip())
         })
-    }
-}
-
-/// Content that has been laid out already.
-struct Measured {
-    content: AnyElement,
-    size: Size<Pixels>,
-}
-
-impl Element for Measured {
-    type RequestLayoutState = ();
-    type PrepaintState = ();
-
-    fn id(&self) -> Option<ElementId> {
-        None
-    }
-
-    fn source_location(&self) -> Option<&'static Location<'static>> {
-        None
-    }
-
-    fn request_layout(
-        &mut self,
-        _: Option<&GlobalElementId>,
-        _: Option<&InspectorElementId>,
-        window: &mut Window,
-        cx: &mut App,
-    ) -> (LayoutId, ()) {
-        let style = Style {
-            size: self.size.map(Into::into),
-            flex_shrink: 0.,
-            ..Style::default()
-        };
-        (window.request_layout(style, [], cx), ())
-    }
-
-    fn prepaint(
-        &mut self,
-        _: Option<&GlobalElementId>,
-        _: Option<&InspectorElementId>,
-        bounds: Bounds<Pixels>,
-        _: &mut (),
-        window: &mut Window,
-        cx: &mut App,
-    ) {
-        self.content.prepaint_at(bounds.origin, window, cx);
-    }
-
-    fn paint(
-        &mut self,
-        _: Option<&GlobalElementId>,
-        _: Option<&InspectorElementId>,
-        _: Bounds<Pixels>,
-        _: &mut (),
-        _: &mut (),
-        window: &mut Window,
-        cx: &mut App,
-    ) {
-        self.content.paint(window, cx);
     }
 }
 

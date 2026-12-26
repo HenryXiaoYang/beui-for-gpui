@@ -139,3 +139,83 @@ fn a_controlled_card_only_asks(cx: &mut TestAppContext) {
     assert_eq!(heard(cx), ["step 1"]);
     assert_eq!(height(cx), before, "it stays at the first question");
 }
+
+#[gpui::test]
+fn it_is_read_and_two_cards_get_along(cx: &mut TestAppContext) {
+    let draw = |demo: &Demo, window: &mut Window, cx: &mut App| {
+        let question = page(demo, window, cx);
+        let status = if demo.settled {
+            ApprovalStatus::Rejected
+        } else {
+            ApprovalStatus::Submitting
+        };
+        let review = ApprovalCard::new("review")
+            .description("It takes a minute.")
+            .status(status);
+        div()
+            .child(question)
+            .child(review.on_reject(|_, _| ()))
+            .into_any_element()
+    };
+    let cx = stage(Demo::default(), draw, cx);
+    cx.simulate_accessibility_activation();
+    click(cx, 70., 67.);
+    let said = |words: &[&str], cx: &mut VisualTestContext| {
+        let tree = cx
+            .update(|window, _| window.debug_a11y_tree_json())
+            .unwrap();
+        for words in words {
+            assert!(tree.contains(words), "{words} is missing in {tree}");
+        }
+    };
+    said(&["One?", "1/3", "It takes a minute."], cx);
+    // One question leaves, then the whole form.
+    for _ in 0..40 {
+        frames(cx, 1);
+    }
+    said(&["Two?", "Question 2 of 3"], cx);
+    cx.update(|_, cx| change(cx, |demo: &mut Demo| demo.settled = true));
+    frames(cx, 3);
+    said(&["Response submitted", "Rejected"], cx);
+}
+
+#[derive(Clone, Default)]
+struct Scrolled {
+    row: crate::shared::agent::ScrolledRow,
+    away: bool,
+    heard: Rc<std::cell::RefCell<SharedString>>,
+}
+
+impl gpui::Global for Scrolled {}
+
+#[gpui::test]
+fn answers_last_while_the_message_is_out_of_view(cx: &mut TestAppContext) {
+    let draw = |page: &Scrolled, window: &mut Window, cx: &mut App| {
+        if page.away {
+            return div().into_any_element();
+        }
+        let heard = page.heard.clone();
+        let card = ApprovalCard::new("card")
+            .questions([ApprovalQuestion::new("1", "One?").allow_custom()])
+            .on_answers_change(move |answers, _, _| {
+                heard.replace(answers["1"].custom.clone());
+            });
+        page.row
+            .within(|| card.render(window, cx).into_any_element())
+    };
+    let cx = stage(Scrolled::default(), draw, cx);
+    frames(cx, 2);
+    click(cx, 100., 70.);
+    cx.simulate_input("ab");
+    for away in [true, false] {
+        cx.update(|_, cx| change(cx, |page: &mut Scrolled| page.away = away));
+        frames(cx, 3);
+    }
+    click(cx, 100., 70.);
+    cx.simulate_input("c");
+    frames(cx, 1);
+    assert_eq!(
+        cx.update(|_, cx| cx.global::<Scrolled>().heard.borrow().clone()),
+        "abc"
+    );
+}

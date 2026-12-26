@@ -233,6 +233,11 @@ fn model_button(
         .type_xs()
         .text_color(color)
         .aria_label(label.clone())
+        .aria(move |node| {
+            if disabled {
+                node.set_disabled();
+            }
+        })
         .when(ringed, |this| {
             this.child(box_shadow(px(16.), [ring(2., theme.ring)]))
         })
@@ -299,6 +304,11 @@ impl Send {
                 .text_color(color)
                 .role(Role::Button)
                 .aria_label(self.label.clone())
+                .aria(move |node| {
+                    if !enabled {
+                        node.set_disabled();
+                    }
+                })
                 .track_focus(&focus.tab_index(0).tab_stop(enabled))
                 .when(ringed, |this| {
                     this.child(crate::shadow::browser_ring(px(9999.), 0.))

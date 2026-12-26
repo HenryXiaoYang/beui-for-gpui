@@ -1,8 +1,8 @@
 //! The card's rows.
 
 use super::{
-    Chain, SwapLabels, Token,
-    amount::{exact, format, is_address, parse, truncate},
+    Chain, OnOrder, OnPress, SwapLabels, SwapOrder, Terms, Token,
+    amount::{format, is_address, parse, truncate},
     state::{Side, State},
 };
 use crate::prelude::*;
@@ -12,6 +12,7 @@ use crate::{
     interaction::{PointerTracker, focus_visible},
     overlay,
     reveal::reveal,
+    shadow::browser_ring,
     text::tracking,
     tooltip::Tooltip,
 };
@@ -41,53 +42,24 @@ impl Deal<'_> {
 const FADE: Transition = Transition::tween(0.14, Ease::OUT);
 const OPEN: Transition = Transition::tween(0.22, Ease::OUT);
 
-/// What [`tappable`] has to know about a button's looks to put a focus ring around it.
+/// What [`tappable`] has to know about a button.
 pub(super) struct Shape {
-    pub border: f32,
     pub radius: f32,
-    /// It is drawn somewhere else, and so is its ring.
+    /// It is drawn somewhere else, and so is its focus ring.
     pub unseen: bool,
     pub disabled: bool,
-    /// The text color, from which the ring's changes where beUI has `transition-colors`.
-    pub fade_from: Option<Hsla>,
 }
 
 impl Shape {
     pub const PILL: Self = Self {
-        border: 0.,
         radius: 9999.,
         unseen: false,
         disabled: false,
-        fade_from: None,
-    };
-    pub const OUTLINED: Self = Self {
-        border: 1.,
-        ..Self::PILL
     };
     const SQUARE: Self = Self {
         radius: 2.,
         ..Self::PILL
     };
-}
-
-/// The color of Chrome's focus ring.
-fn ring_color() -> Hsla {
-    rgb(0x005fcc).into()
-}
-
-/// Chrome's own focus ring, which lies on the button's border if it has one.
-fn focus_ring(shape: &Shape, color: Hsla) -> [Div; 2] {
-    let grown = if shape.border > 0. { shape.border } else { 1. };
-    let line = |grown: f32| {
-        div()
-            .absolute()
-            .inset(px(-grown))
-            .rounded(px(shape.radius + grown))
-    };
-    [
-        line(grown + 1.).border_1().border_color(gpui::white()),
-        line(grown).border_2().border_color(color),
-    ]
 }
 
 /// What the pointer and the keyboard do to a [`tappable`].
@@ -147,27 +119,23 @@ impl std::ops::Deref for Tap {
     }
 }
 
-/// A button without a look of its own.
+/// A button without a look of its own, which `label` is read out for.
 pub(super) fn tappable(
     id: impl Into<ElementId>,
+    label: impl Into<SharedString>,
     shape: Shape,
     window: &mut Window,
     cx: &mut App,
 ) -> (Tap, Stateful<Div>) {
     let id = id.into();
-    let (pointer, focus, ringed, arrived, color) = window.with_id(id.clone(), |window| {
+    let (pointer, focus, ringed, arrived) = window.with_id(id.clone(), |window| {
         let focus = window.use_keyed_state("focus", cx, |_, cx| cx.focus_handle());
         let focus = focus.read(cx).clone();
         let ringed = focus_visible("ring", &focus, window, cx);
         let last = window.use_keyed_state("was-ringed", cx, |_, _| false);
         let was = last.update(cx, |last, _| std::mem::replace(last, ringed));
         let pointer = pointer("pointer", window, cx);
-        let color = match shape.fade_from {
-            Some(text) if !ringed => text,
-            _ => ring_color(),
-        };
-        let color = animated("ring-color", color, Transition::CSS, window, cx);
-        (pointer, focus, ringed, ringed && !was, color)
+        (pointer, focus, ringed, ringed && !was)
     });
     let focus = focus.tab_stop(!shape.disabled);
     let button = pointer
@@ -177,6 +145,8 @@ pub(super) fn tappable(
         .items_center()
         .rounded(px(shape.radius))
         .role(gpui::Role::Button)
+        .aria_label(label)
+        .when(shape.disabled, |this| this.aria(|node| node.set_disabled()))
         .track_focus(&focus)
         .cursor(if shape.disabled {
             CursorStyle::OperationNotAllowed
@@ -184,7 +154,7 @@ pub(super) fn tappable(
             CursorStyle::PointingHand
         })
         .when(ringed && !shape.unseen, |this| {
-            this.children(focus_ring(&shape, color))
+            this.child(browser_ring(px(shape.radius), 0.))
         });
     let tap = Tap {
         pointer,
@@ -304,9 +274,15 @@ fn one_at_a_time<T: Clone + PartialEq + 'static>(
     })
 }
 
-pub(super) fn header(labels: &SwapLabels, window: &mut Window, cx: &mut App) -> Div {
+pub(super) fn header(
+    on_settings: Option<OnPress>,
+    labels: &SwapLabels,
+    window: &mut Window,
+    cx: &mut App,
+) -> Div {
     let theme = *cx.theme();
-    let (pointer, settings) = tappable("settings", Shape::PILL, window, cx);
+    let (pointer, settings) =
+        tappable("settings", labels.settings.clone(), Shape::PILL, window, cx);
     let scale = animated(
         "settings-press",
         pressed(&pointer),
@@ -328,19 +304,25 @@ pub(super) fn header(labels: &SwapLabels, window: &mut Window, cx: &mut App) -> 
                 .type_sm()
                 .medium()
                 .text_color(theme.foreground)
-                .child(text(labels.title.clone()).tracking(tracking::TIGHT)),
+                .child(
+                    text(labels.title.clone())
+                        .id("title")
+                        .tracking(tracking::TIGHT),
+                ),
         )
         .child(scaled(
             settings
                 .justify_center()
                 .size_8()
-                .aria_label(labels.settings.clone())
                 .text_color(theme.muted_foreground)
                 .when(pointer.hovered, |this| {
                     this.bg(alpha(theme.muted, 0.6))
                         .text_color(theme.foreground)
                 })
-                .child(lucide::SETTINGS.size_4()),
+                .child(lucide::SETTINGS.size_4())
+                .when_some(on_settings, |this, on_press| {
+                    this.on_click(move |_, window, cx| on_press(window, cx))
+                }),
             scale,
         ))
 }
@@ -389,6 +371,7 @@ pub(super) fn field_card(
                 field(&amount)
                     .tracking(tracking::TIGHT)
                     .snug()
+                    .aria_label(label.clone())
                     .placeholder_color(alpha(theme.muted_foreground, 0.6)),
             )
         } else {
@@ -407,9 +390,13 @@ pub(super) fn field_card(
                 .gap_2()
                 .child(
                     effect(
-                        div()
-                            .flex_none()
-                            .child(text(gets).tracking(tracking::TIGHT).tabular().nowrap()),
+                        div().flex_none().child(
+                            text(gets)
+                                .id("gets")
+                                .tracking(tracking::TIGHT)
+                                .tabular()
+                                .nowrap(),
+                        ),
                     )
                     .opacity(1. - 0.45 * dim)
                     .blur(2. * dim),
@@ -417,7 +404,7 @@ pub(super) fn field_card(
                 .children(spinner)
         };
 
-        let (pointer, button) = tappable("token", Shape::OUTLINED, window, cx);
+        let (pointer, button) = tappable("token", token.symbol.clone(), Shape::PILL, window, cx);
         let scale = animated(
             "token-press",
             pressed(&pointer),
@@ -447,19 +434,18 @@ pub(super) fn field_card(
             )
             .on_click({
                 let (state, selected) = (state.clone(), token.id.clone());
-                move |_, window, cx| {
+                move |_, _, cx| {
                     let selected = selected.clone();
-                    state.update(cx, |state, cx| {
-                        state.open_picker(side, selected, window, cx)
-                    });
+                    state.update(cx, |state, cx| state.open_picker(side, selected, cx));
                 }
             });
 
         let balance = token
             .balance
             .filter(|balance| *balance != 0. && !balance.is_nan());
-        let max = balance.filter(|_| pays).map(|balance| {
-            let (pointer, button) = tappable("max", Shape::PILL, window, cx);
+        let max = balance.filter(|balance| pays && *balance > 0. && balance.is_finite());
+        let max = max.map(|balance| {
+            let (pointer, button) = tappable("max", labels.max.clone(), Shape::PILL, window, cx);
             let color = if pointer.hovered {
                 theme.foreground
             } else {
@@ -474,7 +460,9 @@ pub(super) fn field_card(
                 .child(caption(&labels.max))
                 .on_click(move |_, _, cx| {
                     amount.update(cx, |field, cx| {
-                        field.set_text(exact(balance), cx);
+                        // All its digits. JavaScript would write a small one as 1e-7, which becomes 17
+                        // with the next key.
+                        field.set_text(balance.to_string(), cx);
                         cx.notify();
                     })
                 })
@@ -505,7 +493,7 @@ pub(super) fn field_card(
                                 .mt_1()
                                 .type_ratio(11.)
                                 .text_color(theme.muted_foreground)
-                                .child(text(format!("≈ ${value}")).tabular()),
+                                .child(text(format!("≈ ${value}")).id("value").tabular()),
                         ),
                     )
                     .child(nudged(scaled(button, scale))),
@@ -526,10 +514,11 @@ pub(super) fn field_card(
                             .child(nudged(lucide::WALLET.size_3()))
                             .child(
                                 text(balance.map_or("0.00".into(), |balance| format(balance, 6)))
+                                    .id("balance")
                                     .tabular()
                                     .nowrap(),
                             )
-                            .child(text(format!("· {chain_name}"))),
+                            .child(text(format!("· {chain_name}")).id("chain")),
                     )
                     .children(max),
             )
@@ -550,7 +539,7 @@ pub(super) fn flip(
         unseen: true,
         ..Shape::PILL
     };
-    let (pointer, button) = tappable("flip", shape, window, cx);
+    let (pointer, button) = tappable("flip", labels.reverse.clone(), shape, window, cx);
     let (scale, turned) = if motion::reduced_motion(cx) {
         (1., 0.)
     } else {
@@ -561,13 +550,10 @@ pub(super) fn flip(
     let turned = animated("flip-turn", turned, motion::SPRING_LAYOUT, window, cx);
     let state = state.clone();
     let (from, to) = (deal.from.id.clone(), deal.to.id.clone());
-    let button = button
-        .size_9()
-        .aria_label(labels.reverse.clone())
-        .on_click(move |_, _, cx| {
-            let (from, to) = (from.clone(), to.clone());
-            state.update(cx, |state, cx| state.flip(from, to, cx));
-        });
+    let button = button.size_9().on_click(move |_, _, cx| {
+        let (from, to) = (from.clone(), to.clone());
+        state.update(cx, |state, cx| state.flip(from, to, cx));
+    });
     let button = Tooltip::new("flip-tip")
         .label(labels.reverse.clone())
         .side(overlay::Side::Right)
@@ -585,7 +571,8 @@ pub(super) fn flip(
         .text_color(theme.foreground)
         .child(lucide::ARROW_DOWN_UP.size_3p5());
     let face = div().relative().child(face).when(pointer.ringed, |this| {
-        this.children(focus_ring(&Shape::OUTLINED, ring_color()).map(|line| line.m(px(1.))))
+        // Its border is thicker than the ring.
+        this.child(browser_ring(px(18.), -1.))
     });
     let face = effect(face).transform(Transform::new().scale(scale).rotate(turned));
     [button.into_any_element(), face.into_any_element()].map(|part| {
@@ -602,6 +589,7 @@ pub(super) fn flip(
 
 pub(super) fn quote_row(
     deal: &Deal,
+    terms: &Terms,
     labels: &SwapLabels,
     window: &mut Window,
     cx: &mut App,
@@ -616,8 +604,13 @@ pub(super) fn quote_row(
     } else {
         let (from, to) = (&deal.from.symbol, &deal.to.symbol);
         text(format!("1 {from} ≈ {} {to}", format(deal.rate(), 6)))
+            .id("rate")
             .tabular()
             .into_any_element()
+    };
+    let term = |id: &'static str, value: &SharedString| {
+        let value = text(value.clone()).id(id);
+        value.tabular().into_any_element()
     };
     let row = |label: &SharedString, value: AnyElement| {
         let cell = || div().flex_1().min_w_0();
@@ -627,7 +620,7 @@ pub(super) fn quote_row(
             .child(
                 cell()
                     .text_color(theme.muted_foreground)
-                    .child(text(label.clone())),
+                    .child(text(label.clone()).id(label.clone())),
             )
             .child(cell().flex().justify_end().text_right().child(value))
     };
@@ -641,15 +634,9 @@ pub(super) fn quote_row(
         .type_ratio(11.)
         .text_color(theme.foreground)
         .child(row(&labels.rate, rate))
-        .child(row(
-            &labels.network_fee,
-            text("$0.42").tabular().into_any_element(),
-        ))
-        .child(row(
-            &labels.slippage,
-            text("0.50%").tabular().into_any_element(),
-        ))
-        .child(row(&labels.eta, text("≈ 24s").into_any_element()))
+        .child(row(&labels.network_fee, term("fee", &terms.network_fee)))
+        .child(row(&labels.slippage, term("slippage", &terms.slippage)))
+        .child(row(&labels.eta, term("eta", &terms.eta)))
 }
 
 pub(super) fn destination(
@@ -664,7 +651,6 @@ pub(super) fn destination(
     let address = input.read(cx).text().to_owned();
     let valid = is_address(&address);
 
-    let (pointer, toggle) = tappable("send", Shape::SQUARE, window, cx);
     let turn = if sending && !reduce { 180. } else { 0. };
     let turn = animated(
         "send-turn",
@@ -674,10 +660,13 @@ pub(super) fn destination(
         cx,
     );
     let title = if sending && valid {
-        text(labels.send_to.replace("{address}", &truncate(&address)))
+        (labels.send_to)
+            .replace("{address}", &truncate(&address))
+            .into()
     } else {
-        text(labels.send_to_other.clone())
+        labels.send_to_other.clone()
     };
+    let (pointer, toggle) = tappable("send", title.clone(), Shape::SQUARE, window, cx);
     let color = if pointer.hovered {
         theme.foreground
     } else {
@@ -698,7 +687,7 @@ pub(super) fn destination(
                 .items_center()
                 .gap_2()
                 .child(lucide::SEND.size_3p5())
-                .child(title),
+                .child(text(title)),
         )
         .child(lucide::CHEVRON_DOWN.size_3p5().rotate(turn))
         .on_click({
@@ -719,7 +708,8 @@ pub(super) fn destination(
             let icon = lucide::CHECK.size_3p5().text_color(theme.primary);
             icon.into_any_element()
         } else {
-            let (pointer, clear) = tappable("clear", Shape::SQUARE, window, cx);
+            let label = labels.clear_address.clone();
+            let (pointer, clear) = tappable("clear", label, Shape::SQUARE, window, cx);
             let color = if pointer.hovered {
                 theme.foreground
             } else {
@@ -728,7 +718,6 @@ pub(super) fn destination(
             let input = input.clone();
             clear
                 .text_color(color)
-                .aria_label(labels.clear_address.clone())
                 .child(lucide::X.size_3p5())
                 .on_click(move |_, _, cx| {
                     input.update(cx, |field, cx| {
@@ -767,7 +756,11 @@ pub(super) fn destination(
                         .mono()
                         .type_xs()
                         .text_color(theme.foreground)
-                        .child(field(&input).placeholder_color(alpha(theme.muted_foreground, 0.6))),
+                        .child(
+                            field(&input)
+                                .aria_label(labels.address_placeholder.clone())
+                                .placeholder_color(alpha(theme.muted_foreground, 0.6)),
+                        ),
                 )
                 .children(mark),
         );
@@ -788,27 +781,20 @@ pub(super) fn destination(
 
 pub(super) fn action(
     deal: &Deal,
-    state: &Entity<State>,
+    order: SwapOrder,
+    on_swap: Option<OnOrder>,
     labels: &SwapLabels,
     window: &mut Window,
     cx: &mut App,
 ) -> impl IntoElement + use<> {
     let theme = *cx.theme();
-    let nothing = deal.amount <= 0.;
+    let nothing = deal.amount <= 0. || !deal.amount.is_finite();
     let too_much = deal
         .from
         .balance
         .is_some_and(|balance| deal.amount > balance);
     let disabled = nothing || too_much;
-    let address = {
-        let state = state.read(cx);
-        let address = if state.sending {
-            state.address.read(cx).text()
-        } else {
-            ""
-        };
-        is_address(address).then(|| truncate(address))
-    };
+    let address = order.address.as_ref().map(|address| truncate(address));
     let label = match address {
         _ if nothing => labels.enter_amount.clone(),
         _ if too_much => labels
@@ -825,9 +811,9 @@ pub(super) fn action(
 
     let (pointer, button) = tappable(
         "swap",
+        label.clone(),
         Shape {
             disabled,
-            fade_from: Some(theme.primary_foreground),
             ..Shape::PILL
         },
         window,
@@ -854,7 +840,9 @@ pub(super) fn action(
             .type_sm()
             .medium()
             .text_color(color)
-            .aria_label(label)
+            .when_some(on_swap.filter(|_| !disabled), |this, on_swap| {
+                this.on_click(move |_, window, cx| on_swap(&order, window, cx))
+            })
             .children(shown.map(|(label, shown): (SharedString, f32)| {
                 effect(div().child(text(label).nowrap())).opacity(shown)
             })),

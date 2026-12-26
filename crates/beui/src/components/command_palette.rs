@@ -5,7 +5,8 @@ mod search;
 mod state;
 
 use crate::{
-    field::field, interaction::focus_visible, modal::cycle_focus, overlay::overlay, prelude::*,
+    aria::announcement, field::field, interaction::focus_visible, modal::cycle_focus,
+    overlay::overlay, prelude::*,
 };
 use gpui::{Div, Entity, FocusHandle, KeyDownEvent, Stateful, WeakEntity};
 use list::{List, empty};
@@ -461,8 +462,6 @@ impl CommandPalette {
             };
             self.list(list, open, state, window, cx)
         };
-        // GPUI tells assistive technology about an active row only if focus is around it, and here
-        // the field has it.
         let spoken = match listing.order.get(active) {
             Some(&nth) => self.items[nth].label.clone(),
             None => self.empty_message.clone(),
@@ -479,10 +478,6 @@ impl CommandPalette {
             .child(lucide::SEARCH.size_4().text_color(theme.muted_foreground))
             .child(
                 div()
-                    .id("combobox")
-                    .role(gpui::Role::EditableComboBox)
-                    .aria_label(self.placeholder.clone())
-                    .aria_expanded(true)
                     .h_12()
                     .flex_1()
                     .min_w_0()
@@ -499,7 +494,11 @@ impl CommandPalette {
                             focus.focus(window, cx);
                         }
                     })
-                    .child(field(&field_state).aria_label(self.placeholder.clone())),
+                    .child(
+                        field(&field_state)
+                            .aria_label(self.placeholder.clone())
+                            .combobox(true),
+                    ),
             )
             // A leaving field would still take focus.
             .when(!open, |this| this.child(div().cover().occlude()));
@@ -560,13 +559,7 @@ impl CommandPalette {
                 .border(1.),
             )
             .child(header)
-            .child(
-                div()
-                    .absolute()
-                    .size(px(0.))
-                    .overflow_hidden()
-                    .child(text(spoken).id("active").live()),
-            )
+            .child(announcement("active", spoken))
             .child(
                 div()
                     .id("list")
@@ -661,7 +654,7 @@ impl CommandPalette {
                 .items_center()
                 .gap_1p5()
                 .children(keys)
-                .child(text(label.clone()).nowrap())
+                .child(text(label.clone()).nowrap().id(label.clone()))
         };
         div()
             .flex()

@@ -1,5 +1,5 @@
 use beui::{
-    clap_button::{ClapButton, ClapButtonHandle},
+    clap_button::{ButtonHandle, ClapButton},
     prelude::*,
 };
 use gpui::{Context, Entity, Task};
@@ -13,7 +13,7 @@ const GAP: Duration = Duration::from_millis(140);
 struct Preview {
     claps: u64,
     count: u64,
-    button: ClapButtonHandle,
+    button: ButtonHandle,
     focused: bool,
     timer: Option<Task<()>>,
     /// What a step has started, which goes on when the autoplay stops.
@@ -74,7 +74,7 @@ pub fn story(window: &mut Window, cx: &mut App) -> AnyElement {
         let mut preview = Preview {
             claps: 0,
             count: 128,
-            button: ClapButtonHandle::default(),
+            button: ButtonHandle::default(),
             focused: false,
             timer: None,
             step: None,
@@ -102,7 +102,7 @@ pub fn story(window: &mut Window, cx: &mut App) -> AnyElement {
         .count(preview.count)
         .claps(preview.claps);
     let (hovered, counted) = (state.clone(), state.clone());
-    div()
+    let preview = div()
         .id("stage")
         .pt_10()
         .on_hover(move |inside, window, cx| {
@@ -122,6 +122,20 @@ pub fn story(window: &mut Window, cx: &mut App) -> AnyElement {
                         cx.notify();
                     })
                 }),
+        );
+    let cell = |width: f32| div().flex().flex_none().w(px(width)).justify_center();
+    div()
+        .flex()
+        .items_end()
+        .child(cell(320.).child(preview))
+        .child(cell(160.).child(ClapButton::new("many").default_count(1234)))
+        .child(
+            cell(120.).child(
+                ClapButton::new("disabled")
+                    .default_count(7)
+                    .default_claps(7)
+                    .disabled(true),
+            ),
         )
         .into_any_element()
 }

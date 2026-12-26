@@ -5,7 +5,8 @@ use super::{CrashLabels, CrashReveal, Options};
 use crate::{
     motion,
     shared::casino::{
-        PRESS_GUARD, fill, floor2, format_multiplier, format_short, history::Entry, sounds,
+        PRESS_GUARD, answered, fill, floor2, format_multiplier, format_short, history::Entry,
+        sounds,
     },
 };
 use gpui::{App, Entity, Global, SharedString, Task, Window};
@@ -234,6 +235,19 @@ impl State {
             pending: None,
         }
     }
+
+    fn fly(&mut self, point: f64, live: bool, auto: Option<f64>, labels: &CrashLabels, cx: &App) {
+        self.flight = Flight::new(self.round, live, point, auto);
+        self.phase = Phase::Running;
+        self.last = motion::now(cx);
+        self.announcement = match auto {
+            None => labels.announce_started.clone(),
+            Some(auto) => {
+                let value = format_multiplier(auto);
+                fill(&labels.announce_started_auto, &[("multiplier", &value)])
+            }
+        };
+    }
 }
 
 /// Counts the rounds of the whole app, so that a crash point meant for one game can't end another's
@@ -446,51 +460,37 @@ impl Game {
             cx.notify();
         });
         if self.options.crash_at.is_some() {
-            return self.fly(f64::INFINITY, cx);
+            return self.fly(f64::INFINITY, true, cx);
         }
         let Some(get_crash_point) = &self.options.get_crash_point else {
             let point = crash_point(crate::env::random(cx).into(), 0.);
-            return self.fly(point, cx);
+            return self.fly(point, false, cx);
         };
-        let (point, game) = (get_crash_point(window, cx), self.clone());
-        let pending = cx.spawn(async move |cx| {
-            let point = point.await;
-            cx.update(|cx| match point {
-                Ok(point) => game.fly(settle(point), cx),
-                Err(_) => game.state.update(cx, |state, cx| {
-                    state.phase = Phase::Idle;
-                    state.announcement = game.labels.announce_start_failed.clone();
-                    cx.notify();
-                }),
-            });
-        });
-        self.state.update(cx, |state, cx| {
+        self.state.update(cx, |state, _| {
             state.phase = Phase::Starting;
             state.announcement = self.labels.announce_starting.clone();
-            state.pending = Some(pending);
-            cx.notify();
         });
+        let request = get_crash_point(window, cx);
+        let (labels, auto) = (self.labels.clone(), self.auto);
+        let pending = answered(request, &self.state, cx, move |state, point, cx| {
+            state.update(cx, |state, cx| {
+                match point {
+                    Ok(point) => state.fly(settle(point), false, auto, &labels, cx),
+                    Err(_) => {
+                        state.phase = Phase::Idle;
+                        state.announcement = labels.announce_start_failed.clone();
+                    }
+                }
+                cx.notify();
+            });
+        });
+        self.state.update(cx, |state, _| state.pending = pending);
     }
 
     /// Takes off, to crash at `point`.
-    fn fly(&self, point: f64, cx: &mut App) {
-        let now = motion::now(cx);
-        let live = self.options.crash_at.is_some();
-        let announcement = match self.auto {
-            None => self.labels.announce_started.clone(),
-            Some(auto) => {
-                let value = format_multiplier(auto);
-                fill(
-                    &self.labels.announce_started_auto,
-                    &[("multiplier", &value)],
-                )
-            }
-        };
+    fn fly(&self, point: f64, live: bool, cx: &mut App) {
         self.state.update(cx, |state, cx| {
-            state.flight = Flight::new(state.round, live, point, self.auto);
-            state.phase = Phase::Running;
-            state.last = now;
-            state.announcement = announcement;
+            state.fly(point, live, self.auto, &self.labels, cx);
             cx.notify();
         });
     }

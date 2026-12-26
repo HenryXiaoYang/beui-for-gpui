@@ -9,14 +9,8 @@ use surface::{Moves, Surface};
 
 const SPRING: Transition = Transition::spring(220., 17., 0.85);
 /// The same as the browser plays it for opacity and filters: from rest, also when it interrupts
-/// another trip. By then it has settled.
-const FADE: Transition = Transition::Spring {
-    stiffness: 220.,
-    damping: 17.,
-    mass: 0.85,
-    delay: 0.,
-    cutoff: Some(1.2),
-};
+/// another trip.
+const FADE: Transition = SPRING.from_rest();
 
 type OnChange = Rc<dyn Fn(bool, &mut Window, &mut App)>;
 type OnClick = Rc<dyn Fn(&ClickEvent, &mut Window, &mut App)>;

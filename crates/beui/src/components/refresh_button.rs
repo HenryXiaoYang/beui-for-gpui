@@ -288,14 +288,16 @@ impl RenderOnce for RefreshButton {
                 press: if phase == Phase::Idle { 0.95 } else { 1. },
                 gap: false,
             };
-            self.pill.show(pointer, shape, press, window, cx, |button| {
-                button
-                    .pl_3()
-                    .pr_2p5()
-                    .aria_label(word.clone())
-                    .child(icon)
-                    .child(pill::word(word))
-            })
+            self.pill
+                .busy(matches!(phase, Phase::Refreshing | Phase::Settling))
+                .show(pointer, shape, press, window, cx, |button| {
+                    button
+                        .pl_3()
+                        .pr_2p5()
+                        .aria_label(word.clone())
+                        .child(icon)
+                        .child(pill::word(word))
+                })
         })
     }
 }

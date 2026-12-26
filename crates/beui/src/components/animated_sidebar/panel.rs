@@ -177,9 +177,7 @@ impl AnimatedSidebar {
         let width = animated("width", width, fold, window, cx).max(px(0.));
         let slide = if reduced { REDUCED } else { SLIDE };
         let shown = animated("shown", if gone { 0. } else { 1. }, slide, window, cx);
-        if gone && shown == 0. && width == px(0.) {
-            return gpui::Empty.into_any_element();
-        }
+        let hidden = gone && shown == 0. && width == px(0.);
 
         let height = window.viewport_size().height;
         let floats = self.variant != SidebarVariant::Sidebar;
@@ -227,6 +225,10 @@ impl AnimatedSidebar {
                     .unwrap_or_else(|| shared.labels.label.clone()),
             );
         aside.style().refine(&self.style);
+        if hidden {
+            // Its content is still built, or it would forget its state.
+            aside = aside.hidden();
+        }
         let shadow =
             (self.variant == SidebarVariant::Floating).then(|| box_shadow(radius, SHADOW_SM));
         let aside = aside.child(

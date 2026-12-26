@@ -1,8 +1,8 @@
 //! SVG paths, drawn with GPUI's path renderer.
 
 use gpui::{
-    App, Background, Bounds, FillOptions, FillRule, LineCap, LineJoin, PathBuilder, PathStyle,
-    Pixels, Point, StrokeOptions, Window, point, px,
+    App, Background, Bounds, Canvas, FillOptions, FillRule, Hsla, LineCap, LineJoin, PathBuilder,
+    PathStyle, Pixels, Point, StrokeOptions, Styled as _, Window, point, px,
 };
 use std::{cell::RefCell, collections::HashMap, rc::Rc};
 
@@ -61,6 +61,58 @@ impl Stroke {
         self.dash = Some(([dash, gap], offset));
         self
     }
+}
+
+/// The gap between the dashes of a CSS border, which Chrome stretches or shrinks until they fit.
+/// Around a `closed` outline there are as many gaps as dashes; an open line ends with a dash.
+pub fn dash_gap(length: f32, [dash, gap]: [f32; 2], closed: bool) -> f32 {
+    let available = if closed { length } else { length + gap };
+    let few = (available / (dash + gap)).floor().max(1.);
+    let gap_for = |dashes: f32| {
+        let gaps = if closed { dashes } else { dashes - 1. };
+        (length - dashes * dash) / gaps
+    };
+    let (wide, narrow) = (gap_for(few), gap_for(few + 1.));
+    if narrow > 0. && (wide - gap).abs() >= (narrow - gap).abs() {
+        narrow
+    } else if wide.is_finite() {
+        wide
+    } else {
+        // A line with room for one dash.
+        gap
+    }
+}
+
+/// `border border-dashed` with `rounded-*`: a 1px line just inside its bounds, which cover those of
+/// its parent.
+pub fn dashed_border(radius: f32, color: Hsla) -> Canvas<()> {
+    drawing(move |bounds, window, _| {
+        let (w, h) = (
+            f32::from(bounds.size.width) - 1.,
+            f32::from(bounds.size.height) - 1.,
+        );
+        let r = (radius - 0.5).min(w / 2.).min(h / 2.);
+        if r < 0. {
+            return;
+        }
+        let (right, bottom) = (0.5 + w, 0.5 + h);
+        let outline = SvgPath::builder()
+            .move_to(0.5 + r, 0.5)
+            .line_to(right - r, 0.5)
+            .arc_to(r, r, false, true, [right, 0.5 + r])
+            .line_to(right, bottom - r)
+            .arc_to(r, r, false, true, [right - r, bottom])
+            .line_to(0.5 + r, bottom)
+            .arc_to(r, r, false, true, [0.5, bottom - r])
+            .line_to(0.5, 0.5 + r)
+            .arc_to(r, r, false, true, [0.5 + r, 0.5])
+            .build();
+        const DASH: f32 = 3.;
+        let stroke = Stroke::new(1.).dash(DASH, dash_gap(outline.length(), [DASH, 2.], true), 0.);
+        outline.stroke(stroke, Placement::at(bounds.origin, 1.), color, window);
+    })
+    .absolute()
+    .inset_0()
 }
 
 /// Places a path: its units become `scale` pixels, turned by `rotate` degrees, from `origin`.
@@ -658,6 +710,21 @@ mod tests {
             line.trimmed(0.25, 0.75).flatten(),
             [vec![[5., 0.], [10., 0.], [10., 5.]]]
         );
+    }
+
+    #[test]
+    fn dashes_of_a_border_fit() {
+        for length in [40f32, 240., 503., 511.5] {
+            for closed in [true, false] {
+                let gap = dash_gap(length, [3., 2.], closed);
+                let end = if closed { 0. } else { gap };
+                let count = (length + end) / (3. + gap);
+                assert!((count - count.round()).abs() < 1e-3, "{length}");
+                assert!((gap - 2.).abs() < 0.5, "{length}: {gap}");
+            }
+        }
+        assert_eq!(dash_gap(4., [3., 2.], false), 2.);
+        assert_eq!(dash_gap(240., [4., 2.], false), 80. / 39.);
     }
 
     #[test]

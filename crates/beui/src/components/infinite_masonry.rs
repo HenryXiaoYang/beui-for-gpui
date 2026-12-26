@@ -467,7 +467,7 @@ fn empty_message(title: SharedString, description: SharedString, cx: &App) -> im
                 .type_sm()
                 .medium()
                 .text_color(theme.foreground)
-                .child(text(title)),
+                .child(text(title).id("title")),
         )
         .child(
             div()
@@ -475,7 +475,7 @@ fn empty_message(title: SharedString, description: SharedString, cx: &App) -> im
                 .max_w(px(320.))
                 .type_px(12., 20.)
                 .text_color(theme.muted_foreground)
-                .child(text(description)),
+                .child(text(description).id("description")),
         )
 }
 
@@ -548,7 +548,7 @@ impl RenderOnce for ErrorCard {
                     .gap_2()
                     .text_color(theme.destructive)
                     .child(lucide::CIRCLE_ALERT.size_4().flex_none())
-                    .child(div().type_sm().medium().child(text(self.title))),
+                    .child(div().type_sm().medium().child(text(self.title).id("title"))),
             )
             .child(
                 div()

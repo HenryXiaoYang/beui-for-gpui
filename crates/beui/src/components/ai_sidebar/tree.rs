@@ -1,7 +1,10 @@
 //! The resources and what moves and new names make of them.
 
 use gpui::SharedString;
-use std::collections::HashSet;
+use std::{collections::HashSet, rc::Rc};
+
+/// The resources at the top, with all that is in them.
+pub(super) type Items = Rc<[SidebarResource]>;
 
 /// What a resource is, which decides its icon. Folders and projects can hold others.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -115,8 +118,11 @@ pub(super) fn flatten(items: &[SidebarResource], expanded: &HashSet<SharedString
         for item in items {
             rows.push(Flat {
                 item: SidebarResource {
+                    id: item.id.clone(),
+                    label: item.label.clone(),
+                    kind: item.kind,
                     children: Vec::new(),
-                    ..item.clone()
+                    disabled: item.disabled,
                 },
                 depth,
                 parent: parent.cloned(),
@@ -198,23 +204,67 @@ pub(super) fn moved(
     Some(items)
 }
 
+/// The list that `id` is in, and the resource around that.
+pub(super) fn home<'a>(
+    items: &'a [SidebarResource],
+    id: &str,
+) -> Option<(Option<&'a SharedString>, &'a [SidebarResource])> {
+    if items.iter().any(|item| item.id == id) {
+        return Some((None, items));
+    }
+    items.iter().find_map(|item| {
+        let (parent, list) = home(&item.children, id)?;
+        Some((parent.or(Some(&item.id)), list))
+    })
+}
+
+fn find_mut<'a>(items: &'a mut [SidebarResource], id: &str) -> Option<&'a mut SidebarResource> {
+    items.iter_mut().find_map(|item| {
+        if item.id == id {
+            Some(item)
+        } else {
+            find_mut(&mut item.children, id)
+        }
+    })
+}
+
+/// Puts `id` back where it was `before` a move into `parent`, and leaves everything else as it is
+/// `now`. `None` if it has gone elsewhere since, or its old place has gone.
+pub(super) fn put_back(
+    now: &[SidebarResource],
+    before: &[SidebarResource],
+    id: &str,
+    parent: Option<&SharedString>,
+) -> Option<Vec<SidebarResource>> {
+    let (old, siblings) = home(before, id)?;
+    if home(now, id)?.0 != parent {
+        return None;
+    }
+    let mut items = now.to_vec();
+    let resource = remove(&mut items, id)?;
+    let list = match old {
+        Some(old) => &mut find_mut(&mut items, old)?.children,
+        None => &mut items,
+    };
+    // After the nearest one of those that were above it.
+    let was = siblings.iter().position(|item| item.id == id)?;
+    let place = |above: &SidebarResource| list.iter().position(|item| item.id == above.id);
+    let at = siblings[..was].iter().rev().find_map(place);
+    let at = at.map_or(0, |at| at + 1);
+    list.insert(at, resource);
+    Some(items)
+}
+
 pub(super) fn renamed(
     items: &[SidebarResource],
     id: &str,
     label: &SharedString,
 ) -> Vec<SidebarResource> {
+    let mut items = items.to_vec();
+    if let Some(item) = find_mut(&mut items, id) {
+        item.label = label.clone();
+    }
     items
-        .iter()
-        .map(|item| SidebarResource {
-            label: if item.id == id {
-                label.clone()
-            } else {
-                item.label.clone()
-            },
-            children: renamed(&item.children, id, label),
-            ..item.clone()
-        })
-        .collect()
 }
 
 #[cfg(test)]
@@ -283,6 +333,35 @@ mod tests {
         assert!(moved(&items, &step("e", "a", After)).is_none());
         assert!(moved(&items, &step("b", "f", Inside)).is_none());
         assert!(moved(&items, &step("b", "f", After)).is_some());
+    }
+
+    #[test]
+    fn a_move_is_taken_back_without_what_came_after_it() {
+        let step = SidebarResourceMove {
+            item_id: "c".into(),
+            target_id: Some("f".into()),
+            position: Inside,
+        };
+        let back = |now: &[SidebarResource]| {
+            put_back(now, &tree(), "c", Some(&"f".into())).map(|items| written(&items))
+        };
+        let after = moved(&tree(), &step).unwrap();
+        assert_eq!(back(&after).unwrap(), "a(b c(d)) e f()");
+        // Names, and what was added next to it and taken out of it, stay.
+        let mut now = renamed(&after, "c", &"C".into());
+        now[0].children.push(SidebarResource::file("new", "new"));
+        now[2].children[0].children.clear();
+        assert_eq!(back(&now).unwrap(), "a(b C() new) e f()");
+        // The one above it is gone.
+        remove(&mut now, "b");
+        assert_eq!(back(&now).unwrap(), "a(C() new) e f()");
+        // Its old folder is gone, someone else moved it, or it is gone itself.
+        let mut gone = after.clone();
+        remove(&mut gone, "a");
+        assert_eq!(back(&gone), None);
+        assert_eq!(back(&tree()), None);
+        remove(&mut now, "c");
+        assert_eq!(back(&now), None);
     }
 
     #[test]

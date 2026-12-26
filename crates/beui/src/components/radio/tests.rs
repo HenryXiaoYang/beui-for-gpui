@@ -188,3 +188,18 @@ fn the_dot_glides_between_options_and_stays_on_one_that_moves(cx: &mut TestAppCo
     frames(cx, 60);
     assert!(lines(cx).ends_with(" 300"));
 }
+
+#[gpui::test]
+fn a_screen_reader_knows_what_is_asked(cx: &mut TestAppContext) {
+    let tree = crate::aria::testing::read(cx, || {
+        RadioGroup::new("plan")
+            .aria_label("Plan")
+            .required()
+            .invalid(true)
+            .item(RadioGroupItem::new("pro").label("Pro").disabled(true))
+    });
+    assert_eq!(
+        tree,
+        "RadioGroup \"Plan\" required invalid\n  RadioButton \"Pro\" disabled off\n"
+    );
+}

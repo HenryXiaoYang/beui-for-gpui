@@ -153,6 +153,7 @@ fn folder(
         );
     let button = div()
         .id("button")
+        .aria_label("Right click on me")
         .flex()
         .flex_col()
         .items_center()

@@ -1,5 +1,6 @@
 use super::{Button, ButtonSize, ButtonVariant};
 use crate::{
+    aria::announcement,
     motion::{Present, SPRING_SWAP, presence_list},
     prelude::*,
     text::{Shaped, paint_line},
@@ -135,8 +136,10 @@ impl RenderOnce for StatefulButton {
             ButtonState::Error => error_text,
         };
         button.aria_label.get_or_insert_with(|| label.clone());
-        button.disabled |= state == ButtonState::Loading;
-        button.child(Content { state, label, icon })
+        button.busy = state == ButtonState::Loading;
+        button.disabled |= button.busy;
+        let news = (state != ButtonState::Idle).then(|| announcement("news", label.clone()));
+        button.child(Content { state, label, icon }).children(news)
     }
 }
 

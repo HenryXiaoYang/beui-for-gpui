@@ -3,11 +3,13 @@ use super::{
         Batch, FileRejection, Intake, OnRejected, Picked, extension, fill, format_bytes,
         opens_dialog, takes_drops,
     },
-    parts::{RoundButton, Stops, dashes, offset_ring},
+    parts::{RoundButton, Stops, offset_ring},
     rows::{Rows, Shift, gliding},
     turn::turn,
 };
-use crate::{Transform, icon::IconElement, palette, prelude::*, tooltip::Tooltip};
+use crate::{
+    Transform, icon::IconElement, palette, prelude::*, tooltip::Tooltip, vector::dashed_border,
+};
 use gpui::{CursorStyle, Entity, Role};
 use std::{path::PathBuf, rc::Rc};
 
@@ -710,7 +712,13 @@ impl FileUpload {
                 .when(ringed, |this| {
                     this.child(box_shadow(px(16.), offset_ring(cx)).border(1.))
                 })
-                .child(dashes(16., border))
+                .child(
+                    // Over the border, which is transparent.
+                    div()
+                        .absolute()
+                        .inset(px(-1.))
+                        .child(dashed_border(16., border)),
+                )
                 .child(effect(bubble).transform(Transform::new().translate(0., lift)))
                 .child(words)
                 .child(pill);

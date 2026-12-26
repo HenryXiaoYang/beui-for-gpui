@@ -3,6 +3,7 @@
 use super::LightboxImage;
 use crate::{motion::Animatable as _, prelude::*};
 use gpui::{Bounds, Point, Size};
+use std::collections::HashMap;
 
 /// `x, y, width, height` in the window.
 pub(super) type Rect = [f32; 4];
@@ -39,7 +40,7 @@ pub(super) struct State {
     /// into, also after paging to another.
     pub origin: Option<SharedString>,
     /// Where the thumbnails are laid out, and how much a press shrinks them.
-    pub thumbs: Vec<(SharedString, Rect, f32)>,
+    pub thumbs: HashMap<SharedString, (Rect, f32)>,
     pub trip: Trip,
     /// Where the picture is.
     pub at: Option<Rect>,
@@ -136,7 +137,7 @@ impl State {
 
     fn thumb(&self) -> Option<Rect> {
         let origin = self.origin.as_ref()?;
-        let (_, rect, scale) = self.thumbs.iter().find(|(id, ..)| id == origin)?;
+        let (rect, scale) = self.thumbs.get(origin)?;
         Some(scaled(*rect, *scale))
     }
 
@@ -159,7 +160,7 @@ impl State {
             return;
         };
         self.at = Some(from.between(&to, progress));
-        let (arrives, leaves) = crossfade(progress);
+        let (arrives, leaves) = motion::crossfade(progress);
         (self.frame_opacity, self.thumb_opacity) = if self.open {
             (arrives, leaves * fades)
         } else {
@@ -204,13 +205,6 @@ impl State {
             ..Pan::default()
         };
     }
-}
-
-/// How visible the arriving and the leaving side are, as `motion` crossfades shared layouts.
-fn crossfade(progress: f32) -> (f32, f32) {
-    let arrives = (progress / 0.5).clamp(0., 1.);
-    let leaves = ((progress - 0.5) / 0.45).clamp(0., 1.);
-    ((1. - (1. - arrives).powi(2)).sqrt(), 1. - leaves)
 }
 
 /// Where the picture rests in a `stage`: as large as fits with its own proportions.
@@ -297,7 +291,7 @@ mod tests {
     fn state() -> State {
         let mut state = State::default();
         state.finish();
-        state.thumbs.push(("a".into(), THUMB, 1.));
+        state.thumbs.insert("a".into(), (THUMB, 1.));
         state
     }
 
@@ -317,7 +311,7 @@ mod tests {
         assert_eq!(state.at, halfway);
         assert_eq!((state.frame_opacity, state.thumb_opacity), (1., 0.));
         // The thumbnail moves meanwhile.
-        state.thumbs[0].1 = [0., 90., 40., 50.];
+        state.thumbs.insert("a".into(), ([0., 90., 40., 50.], 1.));
         state.advance(1., Some(FRAME), true);
         assert_eq!(state.at, Some([0., 90., 40., 50.]));
         assert!(state.arrived());

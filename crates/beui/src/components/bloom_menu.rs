@@ -222,7 +222,7 @@ fn step(key: &str, active: usize, count: usize) -> Option<usize> {
 
 impl RenderOnce for BloomMenu {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
-        window.with_id(self.id.clone(), |window| {
+        crate::scope::scoped(self.id.clone(), window, |window| {
             let menu = window.use_keyed_state("menu", cx, |_, cx| Menu {
                 open: false,
                 moves: 0,

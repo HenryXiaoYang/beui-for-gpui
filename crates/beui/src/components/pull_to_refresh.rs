@@ -3,7 +3,7 @@
 use crate::{
     Transform,
     interaction::{DragPhase, draggable},
-    motion::keyframes,
+    motion::{MotionValue, keyframes},
     prelude::*,
     vector::{Placement, Stroke, SvgPath, drawing},
 };
@@ -198,147 +198,20 @@ impl Limits {
     }
 }
 
-/// A number that springs move, and other things set. Unlike with [`animated`], a spring starts at
-/// the speed those gave it, as with a `MotionValue` in `motion`.
-#[derive(Clone, Copy, Debug, Default)]
-struct Value {
-    now: f32,
-    at: f64,
-    /// The one before `now`.
-    before: (f32, f64),
-    spring: Option<Spring>,
-    /// Where the last spring went, unless the value has been set since.
-    target: Option<f32>,
-}
-
-#[derive(Clone, Copy, Debug)]
-struct Spring {
-    from: f32,
-    velocity: f32,
-    since: f64,
-    transition: Transition,
-}
-
-impl Value {
-    fn new(value: f32) -> Self {
-        Self {
-            now: value,
-            before: (value, 0.),
-            target: Some(value),
-            ..Self::default()
-        }
-    }
-
-    fn put(&mut self, value: f32, now: f64) {
-        if now > self.at {
-            self.before = (self.now, self.at);
-            self.at = now;
-        }
-        self.now = value;
-    }
-
-    fn set(&mut self, value: f32, now: f64) {
-        self.spring = None;
-        self.target = None;
-        self.put(value, now);
-    }
-
-    fn velocity(&self, now: f64) -> f32 {
-        // What `motion` takes for standing still.
-        const OLD: f64 = 0.03;
-        let (before, at) = self.before;
-        if now - self.at > OLD || self.at <= at {
-            return 0.;
-        }
-        (self.now - before) / (self.at - at).min(OLD) as f32
-    }
-
-    /// Sets off for `target`, unless it is on its way or there already.
-    fn go(&mut self, target: f32, transition: Transition, now: f64) {
-        if self.target == Some(target) {
-            return;
-        }
-        self.spring = Some(Spring {
-            from: self.now,
-            velocity: self.velocity(now),
-            since: now,
-            transition,
-        });
-        self.target = Some(target);
-    }
-
-    /// Moves on to `now`, and returns whether there is more to come.
-    fn step(&mut self, now: f64) -> bool {
-        let (Some(spring), Some(target)) = (self.spring, self.target) else {
-            return false;
-        };
-        let t = (now - spring.since) as f32;
-        if t <= 0. {
-            return true;
-        }
-        let distance = spring.from - target;
-        let left = |t| spring.left(distance, t);
-        let speed = (left(t) - left(t - 0.001)) / 0.001;
-        let (rest_speed, rest_distance) = if distance.abs() < 5. {
-            (0.01, 0.005)
-        } else {
-            (2., 0.5)
-        };
-        // An overdamped spring creeps in, so `motion` doesn't wait for that to end.
-        let slow = spring.overdamped() || speed.abs() <= rest_speed;
-        if slow && left(t).abs() <= rest_distance {
-            self.spring = None;
-            self.put(target, now);
-            return false;
-        }
-        self.put(target + left(t), now);
-        true
-    }
-}
-
-impl Spring {
-    fn physics(&self) -> (f32, f32) {
-        let Transition::Spring {
-            stiffness,
-            damping,
-            mass,
-            ..
-        } = self.transition
-        else {
-            return (1., 1.);
-        };
-        let natural = (stiffness / mass).sqrt();
-        (natural, damping / (2. * (stiffness * mass).sqrt()))
-    }
-
-    fn overdamped(&self) -> bool {
-        self.physics().1 >= 1.
-    }
-
-    /// How far from the target it is after `t` seconds, when it started `distance` away.
-    fn left(&self, distance: f32, t: f32) -> f32 {
-        let (natural, ratio) = self.physics();
-        let decay = natural * ratio;
-        if ratio < 1. {
-            let angular = natural * (1. - ratio * ratio).sqrt();
-            let (sin, cos) = (angular * t).sin_cos();
-            let swing = (self.velocity + decay * distance) / angular;
-            return (-decay * t).exp() * (distance * cos + swing * sin);
-        }
-        let root = natural * (ratio * ratio - 1.).sqrt().max(1e-3);
-        let (slow, fast) = (root - decay, -root - decay);
-        let a = (self.velocity - fast * distance) / (slow - fast);
-        a * (slow * t).exp() + (distance - a) * (fast * t).exp()
+/// Sets off for `target`, unless it is on its way or there already.
+fn go(value: &mut MotionValue, target: f32, transition: Transition, now: f64) {
+    if value.target() != Some(target) {
+        value.animate(target, transition, now);
     }
 }
 
 /// The pose of the character.
 struct Buddy {
-    bob: Value,
-    tilt: Value,
-    scale: Value,
-    orbit: Value,
-    eyes: Value,
+    bob: MotionValue,
+    tilt: MotionValue,
+    scale: MotionValue,
+    orbit: MotionValue,
+    eyes: MotionValue,
     /// When it started going round, and its scale then.
     round: Option<(f64, f32)>,
 }
@@ -346,11 +219,11 @@ struct Buddy {
 impl Default for Buddy {
     fn default() -> Self {
         Self {
-            bob: Value::new(0.),
-            tilt: Value::new(0.),
-            scale: Value::new(1.),
-            orbit: Value::new(-35.),
-            eyes: Value::new(1.),
+            bob: MotionValue::new(0., 0.),
+            tilt: MotionValue::new(0., 0.),
+            scale: MotionValue::new(1., 0.),
+            orbit: MotionValue::new(-35., 0.),
+            eyes: MotionValue::new(1., 0.),
             round: None,
         }
     }
@@ -360,7 +233,7 @@ impl Buddy {
     /// Returns whether it is moving.
     fn step(&mut self, status: Status, now: f64) -> bool {
         if status == Status::Refreshing {
-            self.round.get_or_insert((now, self.scale.now));
+            self.round.get_or_insert((now, self.scale.get()));
         }
         if let Some((since, scale)) = self.round {
             let progress = ((now - since) / f64::from(LOOP)).fract() as f32;
@@ -386,8 +259,9 @@ impl Buddy {
         ]
         .into_iter()
         .fold(false, |moving, (value, target)| {
-            value.go(target, motion::SPRING_SWAP, now);
-            value.step(now) || moving
+            go(value, target, motion::SPRING_SWAP, now);
+            value.step(now);
+            value.is_moving() || moving
         })
     }
 }
@@ -396,7 +270,7 @@ struct Pull {
     held: bool,
     status: Status,
     /// Where the content is.
-    y: Value,
+    y: MotionValue,
     buddy: Buddy,
     /// The refresh that a pull started.
     task: Option<Task<()>>,
@@ -407,7 +281,7 @@ impl Default for Pull {
         Self {
             held: false,
             status: Status::Idle,
-            y: Value::new(0.),
+            y: MotionValue::new(0., 0.),
             buddy: Buddy::default(),
             task: None,
         }
@@ -451,24 +325,24 @@ impl RenderOnce for PullToRefresh {
                     pull.status
                 };
                 if refreshing {
-                    pull.y.go(limits.hold, motion::SPRING_PANEL, now);
+                    go(&mut pull.y, limits.hold, motion::SPRING_PANEL, now);
                 } else if !pull.held {
-                    pull.y.go(0., motion::SPRING_PANEL, now);
+                    go(&mut pull.y, 0., motion::SPRING_PANEL, now);
                 }
-                if reduce && let Some(target) = pull.y.target {
-                    pull.y.spring = None;
-                    pull.y.now = target;
+                if reduce && let Some(target) = pull.y.target() {
+                    pull.y.jump(target, now);
                 }
-                let moving = pull.y.step(now) | pull.buddy.step(status, now);
+                pull.y.step(now);
+                let moving = pull.buddy.step(status, now) | pull.y.is_moving();
                 let buddy = &pull.buddy;
                 let pose = [
-                    buddy.bob.now,
-                    buddy.tilt.now,
-                    buddy.scale.now,
-                    buddy.orbit.now,
-                    buddy.eyes.now,
+                    buddy.bob.get(),
+                    buddy.tilt.get(),
+                    buddy.scale.get(),
+                    buddy.orbit.get(),
+                    buddy.eyes.get(),
                 ];
-                (pull.y.now, status, moving, pose)
+                (pull.y.get(), status, moving, pose)
             });
             if moving {
                 window.request_animation_frame();
@@ -609,7 +483,7 @@ impl RenderOnce for PullToRefresh {
                     if !blocked && dy >= 0. && dx.abs() <= dy {
                         state.update(cx, |pull, cx| {
                             pull.y.set(limits.resist(dy), now);
-                            pull.status = limits.status(pull.y.now);
+                            pull.status = limits.status(pull.y.get());
                             cx.notify();
                         });
                     }
@@ -619,13 +493,13 @@ impl RenderOnce for PullToRefresh {
                     cx.notify();
                     pull.held = false;
                     pull.status = Status::Idle;
-                    let refresh = !blocked && pull.y.now >= limits.threshold;
+                    let refresh = !blocked && pull.y.get() >= limits.threshold;
                     let target = if refresh { limits.hold } else { 0. };
                     if refresh {
                         // beUI starts this spring twice, and the second time it is at rest.
-                        pull.y.set(pull.y.now, now);
+                        pull.y.set(pull.y.get(), now);
                     }
-                    pull.y.go(target, motion::SPRING_PANEL, now);
+                    go(&mut pull.y, target, motion::SPRING_PANEL, now);
                     refresh
                 });
                 if refresh && let Some(on_refresh) = &on_refresh {
@@ -636,7 +510,7 @@ impl RenderOnce for PullToRefresh {
                         weak.update(cx, |pull, cx| {
                             pull.task = None;
                             if !external {
-                                pull.y.go(0., motion::SPRING_PANEL, motion::now(cx));
+                                go(&mut pull.y, 0., motion::SPRING_PANEL, motion::now(cx));
                             }
                             cx.notify();
                         })

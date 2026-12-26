@@ -75,7 +75,7 @@ impl RenderOnce for CitedText {
                 .absolute()
                 .size_0()
                 .role(Role::Label)
-                .aria_label(words),
+                .aria_value(words),
         )
         .child(Flow(parts.collect()))
     }

@@ -7,7 +7,7 @@ mod state;
 use crate::prelude::*;
 use gpui::{Entity, ImageSource};
 use state::State;
-use std::rc::Rc;
+use std::{collections::HashSet, rc::Rc};
 
 pub use parts::{ImageViewerControl, ImageViewerThumbnail};
 
@@ -343,6 +343,8 @@ impl RenderOnce for ImageViewer {
                     // An image that comes back later doesn't open again.
                     state.value.clone_from(&value);
                 }
+                let ids: HashSet<_> = self.images.iter().map(|image| &image.id).collect();
+                state.thumbs.retain(|id, _| ids.contains(id));
                 state.show(open.map(|index| (index, self.images[index].clone())));
                 let shown = state.shown.clone().map(|image| (state.index, image));
                 (value, shown)
@@ -376,7 +378,7 @@ impl RenderOnce for ImageViewer {
                         .gap_3();
                     grid.style().refine(&self.style);
                     grid.children(viewer.images.iter().map(|image| {
-                        let mut thumbnail = viewer.thumbnail(image.id.clone());
+                        let mut thumbnail = viewer.thumbnail_of(Some(image.clone()));
                         thumbnail.style().refine(&self.thumbnail_style);
                         thumbnail
                     }))

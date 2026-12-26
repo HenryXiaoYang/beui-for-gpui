@@ -278,6 +278,7 @@ impl RenderOnce for ExpandingArrowButton {
                 .text_color(theme.primary_foreground)
                 .track_focus(&focus.tab_stop(!disabled))
                 .role(Role::Button)
+                .aria_disabled(disabled)
                 .when_some(aria_label, |this, label| this.aria_label(label));
             button.style().refine(&style);
             button = pointer.track(button);

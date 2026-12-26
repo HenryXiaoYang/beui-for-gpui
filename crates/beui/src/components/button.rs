@@ -84,6 +84,8 @@ pub struct Button {
     sound: bool,
     disabled: bool,
     aria_disabled: bool,
+    busy: bool,
+    blocked: bool,
     toggled: Option<bool>,
     aria_label: Option<SharedString>,
     focus: Option<FocusHandle>,
@@ -107,6 +109,8 @@ impl Button {
             sound: false,
             disabled: false,
             aria_disabled: false,
+            busy: false,
+            blocked: false,
             toggled: None,
             aria_label: None,
             focus: None,
@@ -168,10 +172,25 @@ impl Button {
     }
 
     /// Fades it and ignores clicks, but leaves it in the Tab order with its focus: for a button that
-    /// can't be used for a moment, such as one that is turned off by its own click. GPUI can't tell
-    /// assistive technology yet.
+    /// can't be used for a moment, such as one that is turned off by its own click.
     pub fn aria_disabled(mut self, disabled: bool) -> Self {
         self.aria_disabled = disabled;
+        self
+    }
+
+    /// For a button whose work is under way and that takes nothing until it is done: dims it a
+    /// little, tells assistive technology and ignores clicks. It doesn't respond to the pointer, and
+    /// keeps its focus. A [`StatefulButton`] shows the work itself.
+    pub fn busy(mut self, busy: bool) -> Self {
+        self.busy = busy;
+        self
+    }
+
+    /// As [`aria_disabled`](Self::aria_disabled) with the look of [`busy`](Self::busy): how the
+    /// main button of a game waits for what the player has to do first.
+    #[cfg(feature = "slide-game")]
+    pub(crate) fn blocked(mut self, blocked: bool) -> Self {
+        self.blocked = blocked;
         self
     }
 
@@ -245,7 +264,8 @@ impl RenderOnce for Button {
         let pointer = self.pointer(window, cx);
         let (focus_visible, focus) = self.focus(window, cx);
         window.with_id(id.clone(), |window| {
-            let hovered = pointer.hovered && !self.disabled;
+            let still = self.disabled || self.busy || self.blocked;
+            let hovered = pointer.hovered && !still;
             let faint = |on| if on { alpha(theme.muted, 0.6) } else { clear };
             let (background, color, bordered) = match self.variant {
                 ButtonVariant::Primary if hovered => {
@@ -263,7 +283,7 @@ impl RenderOnce for Button {
             let border = f32::from(u8::from(bordered));
             let border = animated("border", border, Transition::CSS, window, cx);
             let border = crate::color::transition(color, theme.border, border);
-            let pressed = pointer.pressed && !self.disabled && !motion::reduced_motion(cx);
+            let pressed = pointer.pressed && !still && !motion::reduced_motion(cx);
             let scale = if pressed { self.press_scale } else { 1. };
             let scale = animated("scale", scale, motion::SPRING_PRESS, window, cx);
             let radii = {
@@ -280,6 +300,7 @@ impl RenderOnce for Button {
             };
             let ripples = self.ripple.then(|| Ripples::new(color, radii, window, cx));
 
+            let (unavailable, busy) = (still || self.aria_disabled, self.busy);
             let mut button = div()
                 .id(id)
                 .flex()
@@ -293,6 +314,14 @@ impl RenderOnce for Button {
                 .role(self.role)
                 .when_some(self.aria_label, |this, label| this.aria_label(label))
                 .when_some(self.toggled, |this, on| this.aria_toggled(on.into()))
+                .aria(move |node| {
+                    if unavailable {
+                        node.set_disabled();
+                    }
+                    if busy {
+                        node.set_busy();
+                    }
+                })
                 .map(|this| match self.size {
                     ButtonSize::Sm => this.h_8().px_3().type_xs().gap_1p5(),
                     ButtonSize::Md => this.h_10().px_5().type_sm().gap_2(),
@@ -314,21 +343,22 @@ impl RenderOnce for Button {
             }
             button = pointer.track(button);
             if let Some(ripples) = ripples {
-                button = ripples.attach(button, bordered, !self.disabled);
+                button = ripples.attach(button, bordered, !still);
             }
             if !self.disabled {
-                button = button.cursor(if self.aria_disabled {
-                    CursorStyle::OperationNotAllowed
-                } else {
-                    CursorStyle::PointingHand
+                button = button.cursor(match (busy, unavailable) {
+                    // GPUI has no cursor for waiting.
+                    (true, _) => CursorStyle::Arrow,
+                    (false, true) => CursorStyle::OperationNotAllowed,
+                    (false, false) => CursorStyle::PointingHand,
                 });
-                if self.sound {
+                if self.sound && !still {
                     button = button.on_mouse_down(gpui::MouseButton::Left, |_, _, cx| {
                         crate::sounds::PRESS.play(cx)
                     });
                 }
-                let sound = self.sound;
-                let on_click = self.on_click.filter(|_| !self.aria_disabled);
+                let sound = self.sound && !still;
+                let on_click = self.on_click.filter(|_| !unavailable);
                 button = button.on_click(move |event, window, cx| {
                     // A pointer press has already sounded.
                     if sound && matches!(event, ClickEvent::Keyboard(_)) {
@@ -341,10 +371,10 @@ impl RenderOnce for Button {
             }
             effect(button.children(self.children))
                 .transform(crate::Transform::new().scale(scale))
-                .opacity(if self.disabled || self.aria_disabled {
-                    0.5
-                } else {
-                    1.
+                .opacity(match (self.disabled || self.aria_disabled, still) {
+                    (true, _) => 0.5,
+                    (false, true) => 0.6,
+                    (false, false) => 1.,
                 })
         })
     }

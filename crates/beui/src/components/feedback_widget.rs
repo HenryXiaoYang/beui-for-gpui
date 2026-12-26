@@ -8,13 +8,14 @@ mod views;
 
 use crate::{
     interaction::{BoundsTracker, focus_visible},
+    laid_out::laid_out,
     modal::inert,
     overlay::overlay,
     prelude::*,
     shadow::browser_ring,
 };
 use gpui::{AvailableSpace, CursorStyle, Entity, Role, Task};
-use shell::{Laid, Shell};
+use shell::Shell;
 use state::{OnSubmit, Status, Widget};
 use std::rc::Rc;
 use views::View;
@@ -224,7 +225,7 @@ impl FeedbackWidget {
                 if view == current {
                     content[1] = size.height.into();
                 }
-                views.push((view, Laid::new(element, size).into_any_element(), look));
+                views.push((view, laid_out(element, size).into_any_element(), look));
             }
         }
 

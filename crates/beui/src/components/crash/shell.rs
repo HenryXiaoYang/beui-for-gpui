@@ -161,7 +161,7 @@ pub(super) fn render<D: Design>(
             .items_center()
             .gap_2()
             .child(auto_menu(&game))
-            .child(main_button(&game, &main, window, cx));
+            .child(main_button(&game, &main, cx));
         root.track_focus(&section)
             .on_key_down(move |event: &KeyDownEvent, window, cx| {
                 if event.keystroke.key == "escape" && open {
@@ -169,7 +169,10 @@ pub(super) fn render<D: Design>(
                     close(&shell, window, cx);
                 }
             })
-            .child(casino::announcement(game.announcement.clone()))
+            .child(crate::aria::announcement(
+                "announcement",
+                game.announcement.clone(),
+            ))
             .child(
                 div()
                     .flex()
@@ -278,12 +281,14 @@ fn multiplier(
         (1., 1., 0.)
     };
     let label = format_multiplier(last.unwrap_or(game.multiplier));
-    let label = text(label).tabular().tracking(tracking::TIGHT).nowrap();
+    let label = text(label)
+        .tabular()
+        .tracking(tracking::TIGHT)
+        .nowrap()
+        .id("multiplier");
     let number = div()
         .flex_none()
         .semibold()
-        // Browsers use no contextual forms in spaced text, and the font's raises the sign.
-        .font_features(FontFeatures(std::sync::Arc::new(vec![("calt".into(), 0)])))
         .text_color(color)
         .map(|this| {
             if large {
@@ -327,6 +332,11 @@ fn status(game: &Game, window: &mut Window, cx: &mut App) -> impl IntoElement + 
         };
         let still = game.reduce || !open;
         let blur = if still { 0. } else { 4. * (1. - p) };
+        // One on its way out has been read.
+        let named = |label| {
+            let label = text(label).tabular().nowrap();
+            if open { label.id("status") } else { label }
+        };
         let (line, transform) = match present.key {
             Status::Cashed(label) => {
                 let badge = div()
@@ -343,7 +353,7 @@ fn status(game: &Game, window: &mut Window, cx: &mut App) -> impl IntoElement + 
                     .medium()
                     .text_color(theme.primary_foreground)
                     .child(lucide::CHECK.size_3p5().stroke_width(2.5))
-                    .child(text(label).tabular().nowrap());
+                    .child(named(label));
                 let scale = if still { 1. } else { 0.96 + 0.04 * p };
                 (badge, Transform::new().scale(scale))
             }
@@ -352,7 +362,7 @@ fn status(game: &Game, window: &mut Window, cx: &mut App) -> impl IntoElement + 
                     .flex_none()
                     .type_xs()
                     .text_color(theme.muted_foreground)
-                    .child(text(label).tabular().nowrap());
+                    .child(named(label));
                 let y = if still { 0. } else { 4. * (1. - p) };
                 (line, Transform::new().translate(0., y))
             }
@@ -418,12 +428,7 @@ fn auto_menu(game: &Game) -> impl IntoElement + use<> {
 }
 
 /// Starts, cashes out or skips. In flight it fills up with the way to the target.
-fn main_button(
-    game: &Game,
-    focus: &FocusHandle,
-    window: &mut Window,
-    cx: &mut App,
-) -> impl IntoElement + use<> {
+fn main_button(game: &Game, focus: &FocusHandle, cx: &mut App) -> impl IntoElement + use<> {
     let theme = *cx.theme();
     let label = game.action(cx);
     // On the scale that the multiplier grows on, so it fills at a steady pace.
@@ -442,19 +447,19 @@ fn main_button(
                 .clip(),
         )
     });
-    let button = Button::new("main")
+    Button::new("main")
         .track_focus(focus)
-        .w_full()
+        .flex_1()
+        .min_w_0()
+        .press_scale(0.96)
+        .busy(game.busy(cx))
         .aria_label(label.clone())
         .child(div().min_w_0().text_center().child(text(label).tabular()))
         .children(filled)
         .on_click({
             let game = game.clone();
             move |_, window, cx| game.act(window, cx)
-        });
-    casino::main_action(button, game.busy(cx), window, cx)
-        .flex_1()
-        .min_w_0()
+        })
 }
 
 fn result<D: Design>(

@@ -11,7 +11,7 @@ pub use reveal::{TextReveal, TextRevealSplit};
 pub use scramble::TextScramble;
 
 use crate::{action_swap::ActionSwapText, prelude::*, shared::shimmer::Shimmer};
-use gpui::{Bounds, Entity, Role};
+use gpui::Role;
 
 /// Muted text with a highlight that keeps sweeping over it, for something that is loading.
 ///
@@ -63,7 +63,7 @@ impl RenderOnce for TextShimmer {
         let mut root = div()
             .id(self.id.clone())
             .role(Role::Label)
-            .aria_label(self.text.clone());
+            .aria_value(self.text.clone());
         root.style().refine(&self.style);
         window.with_id(self.id, |window| {
             let label = || text(self.text.clone()).tracking(self.tracking);
@@ -107,39 +107,5 @@ impl RenderOnce for TextCascade {
     }
 }
 
-/// Whether 40% of an element is visible, or has been: `useInView`. The core's own never forgets.
-struct InView {
-    seen: Entity<bool>,
-    once: bool,
-    margin: f32,
-}
-
-impl InView {
-    fn new(once: bool, window: &mut Window, cx: &mut App) -> Self {
-        Self {
-            seen: window.use_keyed_state("in-view", cx, |_, _| false),
-            once,
-            margin: 0.,
-        }
-    }
-
-    fn get(&self, cx: &App) -> bool {
-        *self.seen.read(cx)
-    }
-
-    /// Goes in the element, which must be positioned.
-    fn probe(self) -> impl IntoElement {
-        let watch = move |bounds: Bounds<Pixels>, window: &mut Window, cx: &mut App| {
-            let area = |size: gpui::Size<Pixels>| f32::from(size.width) * f32::from(size.height);
-            let view = window.content_mask().bounds.dilate(px(self.margin));
-            let shown = area(bounds.intersect(&view).size);
-            let visible = shown > 0. && shown >= 0.4 * area(bounds.size);
-            let seen = *self.seen.read(cx);
-            if visible != seen && !(self.once && seen) {
-                self.seen.update(cx, |seen, _| *seen = visible);
-                window.request_animation_frame();
-            }
-        };
-        gpui::canvas(watch, |_, _, _, _| {}).cover()
-    }
-}
+/// How much of a text has to be visible for it to begin.
+const VISIBLE: f32 = 0.4;

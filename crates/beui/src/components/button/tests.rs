@@ -194,6 +194,32 @@ fn focus_stays_on_a_button_that_is_busy_for_a_while(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
+fn a_button_waits_while_it_is_busy(cx: &mut TestAppContext) {
+    thread_local!(static BUSY: std::cell::Cell<bool> = const { std::cell::Cell::new(true) });
+    let cx = stage(
+        || {
+            Button::new("start")
+                .label("Start")
+                .ripple()
+                .busy(BUSY.get())
+                .on_click(|_, _, cx| log(cx, "started"))
+                .into_any_element()
+        },
+        cx,
+    );
+    key(cx, "tab");
+    key(cx, "enter");
+    press(cx, 30., 20.);
+    release(cx, 30., 20.);
+    assert_eq!(lines(cx), "");
+    BUSY.set(false);
+    cx.update(|window, _| window.refresh());
+    frames(cx, 1);
+    key(cx, "enter");
+    assert_eq!(lines(cx), "started");
+}
+
+#[gpui::test]
 fn a_placed_button_stays_there_with_ripples(cx: &mut TestAppContext) {
     let cx = stage(
         || {
@@ -234,4 +260,25 @@ fn a_button_that_is_aria_disabled_keeps_its_focus(cx: &mut TestAppContext) {
     let rest = cx.update(|window, cx| window.focused(cx));
     key(cx, "tab");
     assert_ne!(cx.update(|window, cx| window.focused(cx)), rest);
+}
+
+#[gpui::test]
+fn a_screen_reader_hears_what_a_button_does(cx: &mut TestAppContext) {
+    let cx = stage(
+        || {
+            div()
+                .child(Button::new("drop").label("Drop").aria_disabled(true))
+                .child(Button::new("wait").label("Wait").busy(true))
+                .child(
+                    StatefulButton::new("save")
+                        .label("Save")
+                        .state(ButtonState::Loading),
+                )
+                .into_any_element()
+        },
+        cx,
+    );
+    let tree = crate::aria::testing::tree(cx);
+    let expected = "Button \"Drop\" disabled\nButton \"Wait\" disabled busy\nButton \"Loading\" disabled busy\n  Label =\"Loading\" polite\n";
+    assert!(tree.contains(expected), "{tree}");
 }

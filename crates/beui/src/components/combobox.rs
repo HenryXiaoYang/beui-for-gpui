@@ -108,18 +108,17 @@ impl RenderOnce for Combobox {
                 field.set_text(shown.as_str(), cx);
                 field.set_placeholder(placeholder, cx);
             });
+            let text_field = field(&state.read(cx).field)
+                .aria_label(props.label.clone())
+                .combobox(open);
             let input = div()
-                .id("input")
                 .flex()
                 .flex_1()
                 .min_w_0()
                 .items_center()
                 .gap_2()
-                .role(gpui::Role::EditableComboBox)
-                .aria_label(props.label.clone())
-                .aria_expanded(open)
                 .child(lucide::SEARCH.size_4().text_color(theme.muted_foreground))
-                .child(div().flex_1().min_w_0().child(field(&state.read(cx).field)));
+                .child(div().flex_1().min_w_0().child(text_field));
             let anchor = bounds_tracker("trigger-bounds", window, cx);
             let trigger = div()
                 .id("trigger")

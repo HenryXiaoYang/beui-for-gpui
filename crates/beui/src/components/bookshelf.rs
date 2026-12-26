@@ -438,7 +438,7 @@ fn key_target(key: &str, index: usize, count: usize) -> Option<usize> {
 impl RenderOnce for Bookshelf {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let id = self.id.clone();
-        window.with_id(id, |window| self.render_in_scope(window, cx))
+        crate::scope::scoped(id, window, |window| self.render_in_scope(window, cx))
     }
 }
 

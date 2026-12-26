@@ -2,13 +2,14 @@
 
 use super::{
     ApprovalAnswer, ApprovalCardLabels, ApprovalQuestion, ApprovalStatus, OnAction, counted,
-    flow::Flow, reply::reply,
+    flow::Flow,
 };
 use crate::{
     Transform,
     action_swap::ActionSwapText,
     button::{Button, ButtonSize, ButtonVariant},
     checkbox::Checkbox,
+    input::Input,
     interaction::focus_visible,
     motion::SPRING_SWAP,
     palette,
@@ -88,9 +89,18 @@ impl Face {
             "rejected" => lucide::X.size_4().into_any_element(),
             _ => lucide::CHECK.size_4().into_any_element(),
         });
-        let header = self.header(window, cx);
+        let title = self.title(cx);
+        let header = self.header(title.clone(), window, cx);
         let body = self.body(window, cx);
         div()
+            .id("card")
+            .role(Role::Group)
+            .aria_label(title)
+            .aria(move |node| {
+                if status == ApprovalStatus::Submitting {
+                    node.set_busy();
+                }
+            })
             .w_full()
             .p_4()
             .type_sm()
@@ -110,16 +120,26 @@ impl Face {
             .child(div().min_w_0().flex_1().child(header).child(body))
     }
 
-    fn header(&self, window: &mut Window, cx: &mut App) -> impl IntoElement + use<> {
+    fn title(&self, cx: &App) -> SharedString {
+        let card = self.flow.card(cx);
+        let question = card.questions.get(self.flow.step(cx));
+        question
+            .map(|question| question.title.clone())
+            .or(self.title.clone())
+            .unwrap_or(self.labels.title.clone())
+    }
+
+    fn header(
+        &self,
+        title: SharedString,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> impl IntoElement + use<> {
         let theme = *cx.theme();
         let card = self.flow.card(cx);
         let step = self.flow.step(cx);
         let (status, total) = (card.status, card.questions.len());
         let question = card.questions.get(step);
-        let title = question
-            .map(|question| question.title.clone())
-            .or(self.title.clone())
-            .unwrap_or(self.labels.title.clone());
         let title_key = question.map_or(key(status).into(), |question| question.id.clone());
         let end = if total > 0 && status.interactive() {
             (total > 1).then(|| {
@@ -130,7 +150,8 @@ impl Face {
                     .child(
                         text(counted(&self.labels.step_count, step, total))
                             .tabular()
-                            .nowrap(),
+                            .nowrap()
+                            .id("count"),
                     )
                     .into_any_element()
             })
@@ -251,7 +272,10 @@ impl Face {
             } else {
                 1.
             };
-            let result = div().mt_1().text_color(muted).child(text(result));
+            let result = div()
+                .mt_1()
+                .text_color(muted)
+                .child(text(result).id("result"));
             effect(result).opacity(shown)
         });
         // What fades looks as it did last.
@@ -351,7 +375,7 @@ impl Face {
                 animated_from(("turn", turn), [1., 0.], gone, still(LEAVE), window, cx);
             let left = card.questions.iter().find(|question| question.id == id);
             if let Some(left) = left.filter(|_| opacity > 0.) {
-                let left = self.fields(left, busy, window, cx);
+                let left = self.fields(left, busy, cx);
                 let left = left.child(div().cover().occlude());
                 return moved(left, opacity, x).into_any_element();
             }
@@ -364,119 +388,113 @@ impl Face {
             [0., 10. * direction]
         };
         let [opacity, x] = animated_from(("turn", turn), from, [1., 0.], still(ENTER), window, cx);
-        moved(self.fields(current, busy, window, cx), opacity, x).into_any_element()
+        moved(self.fields(current, busy, cx), opacity, x).into_any_element()
     }
 
     fn fields(
         &self,
         question: &ApprovalQuestion,
         busy: bool,
-        window: &mut Window,
-        cx: &mut App,
-    ) -> gpui::Div {
+        cx: &App,
+    ) -> gpui::Stateful<gpui::Div> {
         let answer = self.flow.answer_to(&question.id, cx);
         let theme = *cx.theme();
         let row = |this: StyleRefinement| this.min_h_9().rounded_lg().px_1p5().py_1();
-        window.with_id(ElementId::from(question.id.clone()), |window| {
-            let change = {
-                let (flow, question) = (self.flow.clone(), question.clone());
-                Rc::new(
-                    move |answer: ApprovalAnswer, window: &mut Window, cx: &mut App| {
-                        flow.answer(&question, answer, window, cx)
-                    },
-                )
-            };
-            let options = if question.options.is_empty() {
-                None
-            } else if question.multiple {
-                let boxes = question.options.iter().map(|option| {
-                    let (flow, change) = (self.flow.clone(), change.clone());
-                    let (id, value) = (question.id.clone(), option.value.clone());
-                    let mut element = Checkbox::new(option.value.clone())
-                        .checked(answer.selected.contains(&option.value))
-                        .disabled(busy || option.disabled)
-                        .label(option.label.clone())
-                        .on_change(move |checked, window, cx| {
-                            let mut answer = flow.answer_to(&id, cx);
-                            answer.selected.retain(|picked| *picked != value);
-                            if *checked {
-                                answer.selected.push(value.clone());
-                            }
-                            change(answer, window, cx);
-                        });
-                    if let Some(description) = &option.description {
-                        element = element.description(description.clone());
-                    }
-                    *element.style() = row(std::mem::take(element.style()));
-                    element
-                });
-                let boxes = div().flex().flex_col().gap_0p5().children(boxes);
-                Some(boxes.into_any_element())
-            } else {
-                let items = question.options.iter().map(|option| {
-                    let mut item = RadioGroupItem::new(option.value.clone())
-                        .label(option.label.clone())
-                        .disabled(busy || option.disabled);
-                    if let Some(description) = &option.description {
-                        item = item.description(description.clone());
-                    }
-                    *item.style() = row(std::mem::take(item.style()));
-                    item
-                });
+        let change = {
+            let (flow, question) = (self.flow.clone(), question.clone());
+            Rc::new(
+                move |answer: ApprovalAnswer, window: &mut Window, cx: &mut App| {
+                    flow.answer(&question, answer, window, cx)
+                },
+            )
+        };
+        let options = if question.options.is_empty() {
+            None
+        } else if question.multiple {
+            let boxes = question.options.iter().map(|option| {
                 let (flow, change) = (self.flow.clone(), change.clone());
-                let group = RadioGroup::new("options")
-                    .aria_label(question.title.clone())
-                    .value(answer.selected.first().cloned().unwrap_or_default())
-                    .items(items)
-                    .gap_0p5()
-                    .on_change(move |value, window, cx| {
-                        let answer = ApprovalAnswer {
-                            selected: vec![value.clone()],
-                            custom: SharedString::default(),
-                        };
+                let (id, value) = (question.id.clone(), option.value.clone());
+                let mut element = Checkbox::new(option.value.clone())
+                    .checked(answer.selected.contains(&option.value))
+                    .disabled(busy || option.disabled)
+                    .label(option.label.clone())
+                    .on_change(move |checked, window, cx| {
+                        let mut answer = flow.answer_to(&id, cx);
+                        answer.selected.retain(|picked| *picked != value);
+                        if *checked {
+                            answer.selected.push(value.clone());
+                        }
                         change(answer, window, cx);
-                        flow.picked(window, cx);
                     });
-                Some(group.into_any_element())
-            };
-            let custom = question.custom.then(|| {
-                let placeholder = question.custom_placeholder.clone();
-                let placeholder = placeholder.unwrap_or(self.labels.custom_placeholder.clone());
-                let (flow, id, multiple) =
-                    (self.flow.clone(), question.id.clone(), question.multiple);
-                let on_change = Rc::new(move |custom, window: &mut Window, cx: &mut App| {
+                if let Some(description) = &option.description {
+                    element = element.description(description.clone());
+                }
+                *element.style() = row(std::mem::take(element.style()));
+                element
+            });
+            let boxes = div().flex().flex_col().gap_0p5().children(boxes);
+            Some(boxes.into_any_element())
+        } else {
+            let items = question.options.iter().map(|option| {
+                let mut item = RadioGroupItem::new(option.value.clone())
+                    .label(option.label.clone())
+                    .disabled(busy || option.disabled);
+                if let Some(description) = &option.description {
+                    item = item.description(description.clone());
+                }
+                *item.style() = row(std::mem::take(item.style()));
+                item
+            });
+            let (flow, change) = (self.flow.clone(), change.clone());
+            let group = RadioGroup::new("options")
+                .aria_label(question.title.clone())
+                .value(answer.selected.first().cloned().unwrap_or_default())
+                .items(items)
+                .gap_0p5()
+                .on_change(move |value, window, cx| {
+                    let answer = ApprovalAnswer {
+                        selected: vec![value.clone()],
+                        custom: SharedString::default(),
+                    };
+                    change(answer, window, cx);
+                    flow.picked(window, cx);
+                });
+            Some(group.into_any_element())
+        };
+        let custom = question.custom.then(|| {
+            let placeholder = question.custom_placeholder.clone();
+            let placeholder = placeholder.unwrap_or(self.labels.custom_placeholder.clone());
+            let (flow, id, multiple) = (self.flow.clone(), question.id.clone(), question.multiple);
+            Input::new("reply")
+                .value(answer.custom)
+                .placeholder(placeholder)
+                .aria_label(question.title.clone())
+                .disabled(busy)
+                .box_style(|style| style.h_10().border_color(theme.border))
+                .text_style(|style| style.px_4().type_sm())
+                .p_0p5()
+                .when(options.is_some(), |this| this.mt_1p5())
+                .on_change(move |custom, window, cx| {
                     let selected = if multiple {
                         flow.answer_to(&id, cx).selected
                     } else {
                         Vec::new()
                     };
+                    let custom = custom.to_owned().into();
                     change(ApprovalAnswer { selected, custom }, window, cx);
-                });
-                let label = question.title.clone();
-                let reply = reply(
-                    answer.custom,
-                    placeholder,
-                    label,
-                    busy,
-                    on_change,
-                    window,
-                    cx,
-                );
+                })
+        });
+        div()
+            // The next question's controls are others.
+            .id(question.id.clone())
+            .relative()
+            .children(question.description.clone().map(|description| {
                 div()
-                    .p_0p5()
-                    .when(options.is_some(), |this| this.mt_1p5())
-                    .child(reply)
-            });
-            div()
-                .relative()
-                .children(question.description.clone().map(|description| {
-                    div()
-                        .mt_1()
-                        .text_color(theme.muted_foreground)
-                        .child(text(description))
-                }))
-                .child(div().mt_3().children(options).children(custom))
-        })
+                    .mt_1()
+                    .text_color(theme.muted_foreground)
+                    .child(text(description).id("description"))
+            }))
+            .child(div().mt_3().children(options).children(custom))
     }
 
     fn review(self, busy: bool, window: &mut Window, cx: &mut App) -> gpui::Div {
@@ -515,7 +533,7 @@ impl Face {
                 div()
                     .mt_1()
                     .text_color(theme.muted_foreground)
-                    .child(text(description))
+                    .child(text(description).id("description"))
             }))
             .when(!self.children.is_empty(), |this| {
                 this.child(div().mt_3().children(self.children))
@@ -534,7 +552,7 @@ impl Face {
     }
 }
 
-fn moved(question: gpui::Div, opacity: f32, x: f32) -> crate::Effect {
+fn moved(question: gpui::Stateful<gpui::Div>, opacity: f32, x: f32) -> crate::Effect {
     effect(question)
         .opacity(opacity)
         .transform(Transform::new().translate(x, 0.))

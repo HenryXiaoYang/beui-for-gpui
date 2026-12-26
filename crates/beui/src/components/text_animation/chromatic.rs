@@ -1,5 +1,5 @@
-use super::InView;
-use crate::{Transform, prelude::*, shared::shimmer::Gradient};
+use super::VISIBLE;
+use crate::{Transform, interaction::in_view, prelude::*, shared::shimmer::Gradient};
 use gpui::{Role, Task};
 use std::time::Duration;
 
@@ -171,15 +171,16 @@ impl RenderOnce for ChromaticTextReveal {
         let Some(count) = Some(self.words.len()).filter(|count| *count > 0) else {
             return root
                 .role(Role::Label)
-                .aria_label(self.prefix.clone())
+                .aria_value(self.prefix.clone())
                 .child(setting(self.prefix));
         };
 
         window.with_id(self.id, |window| {
             let still = motion::reduced_motion(cx);
-            let mut view = InView::new(self.once, window, cx);
-            view.margin = self.in_view_margin;
-            let reveals = !self.start_on_view || view.get(cx) || still;
+            let view = in_view("in-view", VISIBLE, window, cx)
+                .once(self.once)
+                .margin(self.in_view_margin);
+            let reveals = !self.start_on_view || view.seen(cx) || still;
             let turn = window.use_keyed_state("turn", cx, |_, _| Turn::default());
             let serial = turn.read(cx).count;
             let index = serial % count;
@@ -231,7 +232,7 @@ impl RenderOnce for ChromaticTextReveal {
             let painted =
                 gradient(sweep, &colors, foreground).clip_to(move || setting(shown.clone()));
             root.role(Role::Label)
-                .aria_label(format!("{} {word}", self.prefix))
+                .aria_value(format!("{} {word}", self.prefix))
                 .child(view.probe())
                 .child(
                     div()

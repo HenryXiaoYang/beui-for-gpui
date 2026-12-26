@@ -221,6 +221,7 @@ impl RenderOnce for TaskCheck {
                 // Also while disabled, so that Tab goes on from here if it had focus.
                 .track_focus(&focus.tab_index(0).tab_stop(!self.disabled))
                 .role(Role::CheckBox)
+                .aria_disabled(self.disabled)
                 .aria_toggled(gpui::Toggled::from(checked))
                 .aria_label(self.aria_label.unwrap_or_else(|| "Task".into()))
                 .child(effect(square).transform(crate::Transform::new().scale(scale)))

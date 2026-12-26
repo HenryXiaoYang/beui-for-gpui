@@ -1,9 +1,33 @@
 //! Amounts and addresses, read and written as beUI does.
 
+/// `input` with a point where it has a decimal comma, and without the commas between thousands, so
+/// that a pasted `1,5` isn't 15 as in beUI. A lone comma before three digits is taken for one
+/// between thousands, as in `1,234`, unless nothing but a zero comes before it.
+fn pointed(input: &str) -> String {
+    let Some((whole, decimals)) = input.rsplit_once(',') else {
+        return input.into();
+    };
+    let digits = |text: &str| text.chars().filter(char::is_ascii_digit).count();
+    let decimal = if decimals.contains('.') || whole.contains(',') {
+        false
+    } else if let Some((_, thousands)) = whole.split_once('.') {
+        // As in 1.234,5. A comma typed after a point is a slip.
+        digits(decimals) > 0 && thousands.split('.').all(|group| digits(group) == 3)
+    } else {
+        let whole = whole.trim_start_matches(|c: char| !c.is_ascii_digit());
+        digits(decimals) != 3 || matches!(whole, "" | "0")
+    };
+    if decimal {
+        format!("{}.{decimals}", whole.replace('.', ""))
+    } else {
+        input.replace(',', "")
+    }
+}
+
 /// What an amount field keeps of `input`: its digits and the first dot.
 pub(super) fn sanitize(input: &str) -> String {
     let mut dotted = false;
-    input
+    pointed(input)
         .chars()
         .filter(|c| c.is_ascii_digit() || (*c == '.' && !std::mem::replace(&mut dotted, true)))
         .collect()
@@ -56,26 +80,6 @@ pub(super) fn format(value: f64, decimals: usize) -> String {
     text
 }
 
-/// JavaScript's `String(value)`, which the Max button types: every digit, and an exponent for the
-/// very large and the very small.
-pub(super) fn exact(value: f64) -> String {
-    if value.is_infinite() {
-        return if value > 0. { "Infinity" } else { "-Infinity" }.into();
-    }
-    if value == 0. {
-        return "0".into();
-    }
-    if (1e-6..1e21).contains(&value.abs()) {
-        return value.to_string();
-    }
-    let text = format!("{value:e}");
-    if value.abs() >= 1. {
-        text.replace('e', "e+")
-    } else {
-        text
-    }
-}
-
 pub(super) fn is_address(input: &str) -> bool {
     let hex = input.strip_prefix("0x").is_some_and(|digits| {
         digits.len() == 40 && digits.bytes().all(|digit| digit.is_ascii_hexdigit())
@@ -111,6 +115,28 @@ mod tests {
             ("-1e5 ETH", "15"),
             ("007.10", "007.10"),
             ("\u{0661}2", "2"),
+        ] {
+            assert_eq!(sanitize(input), kept, "{input}");
+        }
+    }
+
+    #[test]
+    fn takes_a_comma_for_what_it_is() {
+        for (input, kept) in [
+            ("1,", "1."),
+            ("1,5", "1.5"),
+            ("0,125", "0.125"),
+            ("€ 0,125", "0.125"),
+            ("1,234", "1234"),
+            ("1,234,567", "1234567"),
+            ("1,234.5", "1234.5"),
+            ("1.234,5", "1234.5"),
+            ("1.234.567,89 €", "1234567.89"),
+            ("12 345,6", "12345.6"),
+            ("1.5,", "1.5"),
+            ("1.2,3", "1.23"),
+            (",5", ".5"),
+            (",", "."),
         ] {
             assert_eq!(sanitize(input), kept, "{input}");
         }
@@ -175,24 +201,6 @@ mod tests {
         ] {
             assert_eq!(format(value, 6), six, "{value}");
             assert_eq!(format(value, 2), two, "{value}");
-        }
-    }
-
-    #[test]
-    fn writes_balances_like_javascript() {
-        for (value, text) in [
-            (1.245, "1.245"),
-            (4521., "4521"),
-            (0.1 + 0.2, "0.30000000000000004"),
-            (0.000_001, "0.000001"),
-            (-0., "0"),
-            (1e-7, "1e-7"),
-            (1.5e-10, "1.5e-10"),
-            (123_456_789_012_345_680., "123456789012345680"),
-            (1e21, "1e+21"),
-            (-2.5, "-2.5"),
-        ] {
-            assert_eq!(exact(value), text);
         }
     }
 

@@ -146,3 +146,15 @@ fn odd_rows_are_fine(cx: &mut TestAppContext) {
     frames(cx, 120);
     assert!(at_rest(cx));
 }
+
+#[gpui::test]
+fn a_screen_reader_knows_a_disabled_tab(cx: &mut TestAppContext) {
+    let tree = crate::aria::testing::read(cx, || {
+        Tabs::new("tabs")
+            .default_value("a")
+            .tab(Tab::new("a", "A"))
+            .tab(Tab::new("b", "B").disabled(true))
+    });
+    assert!(tree.contains(r#"Tab "A" selected"#), "{tree}");
+    assert!(tree.contains(r#"Tab "B" disabled unselected"#), "{tree}");
+}

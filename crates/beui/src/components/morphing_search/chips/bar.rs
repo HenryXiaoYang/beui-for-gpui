@@ -148,10 +148,6 @@ impl BarView<'_> {
         let (actions, open) = (self.actions.clone(), self.actions.clone());
         div()
             .id("combobox")
-            .role(gpui::Role::EditableComboBox)
-            .aria_label(self.label.clone())
-            .aria_description(self.labels.hint.clone())
-            .aria_expanded(self.panel)
             .absolute()
             .left(px(left))
             .top(px((HEIGHT - CHIP) / 2.))
@@ -175,7 +171,8 @@ impl BarView<'_> {
                 field(&state)
                     .placeholder_color(theme.muted_foreground)
                     .aria_label(self.label.clone())
-                    .aria_description(self.labels.hint.clone()),
+                    .aria_description(self.labels.hint.clone())
+                    .combobox(self.panel),
             )
     }
 

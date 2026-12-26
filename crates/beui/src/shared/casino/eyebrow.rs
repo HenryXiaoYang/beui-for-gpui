@@ -130,7 +130,7 @@ impl RenderOnce for Eyebrow {
                     div().absolute().left(px(left)).top(px(1.)).child(drawn)
                 });
             }
-            row.child(div().min_w_0().child(label.truncate()))
+            row.child(div().min_w_0().child(label.truncate().id("state")))
         })
     }
 }

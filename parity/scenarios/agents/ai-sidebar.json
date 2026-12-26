@@ -54,6 +54,15 @@
     { "wait": 80 },
     { "shot": "dropped-80ms" },
     { "wait": 500 },
-    { "shot": "dropped" }
+    { "shot": "dropped" },
+    { "click": [301, 49] },
+    { "wait": 80 },
+    { "shot": "collapsed-80ms" },
+    { "move": [600, 600] },
+    { "wait": 800 },
+    { "shot": "collapsed" },
+    { "click": [45, 49] },
+    { "wait": 800 },
+    { "shot": "expanded" }
   ]
 }

@@ -1,10 +1,7 @@
 //! What the widget is doing, and the timers that move it on.
 
 use super::{FeedbackData, SLIDE, views::View};
-use crate::{
-    field::{Field, FieldEvent},
-    prelude::*,
-};
+use crate::{field::Field, prelude::*};
 use gpui::{Context, Entity, FocusHandle, Focusable as _, ScrollHandle, Subscription, Task};
 use std::{rc::Rc, time::Duration};
 
@@ -49,17 +46,7 @@ pub struct Widget {
 impl Widget {
     pub fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
         let field = cx.new(|cx| Field::new(window, cx).multiline());
-        let typing = cx.subscribe(&field, |this, field, event, cx| {
-            if matches!(event, FieldEvent::Change) {
-                let field = field.read(cx);
-                // shortcut: only the end is kept in view, which is where people type; follow the
-                // caret once `Field` tells where it is.
-                if field.selection().end == field.text().len() {
-                    this.scroll.scroll_to_bottom();
-                }
-            }
-            cx.notify();
-        });
+        let typing = cx.subscribe(&field, |_, _, _, cx| cx.notify());
         Self {
             status: Status::Idle,
             view: View::Form,

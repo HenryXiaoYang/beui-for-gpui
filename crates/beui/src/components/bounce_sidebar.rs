@@ -1,7 +1,7 @@
 //! A sidebar with a bouncing dot.
 
 use crate::{interaction::focus_visible, prelude::*};
-use gpui::{CursorStyle, Role};
+use gpui::{CursorStyle, Role, accesskit::AriaCurrent};
 use std::rc::Rc;
 
 /// One destination of a [`BounceSidebar`].
@@ -356,7 +356,14 @@ fn row(
         .text_color(ink)
         .role(if is_link { Role::Link } else { Role::Button })
         .aria_label(label.clone())
-        .aria_selected(active)
+        .aria(move |node| {
+            if active {
+                node.set_aria_current(AriaCurrent::Page);
+            }
+            if disabled {
+                node.set_disabled();
+            }
+        })
         .track_focus(&focus.tab_stop(!disabled))
         .cursor(if disabled {
             CursorStyle::OperationNotAllowed

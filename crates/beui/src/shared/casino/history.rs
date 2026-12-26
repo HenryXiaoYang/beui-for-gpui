@@ -86,12 +86,13 @@ impl RenderOnce for History {
                     };
                     let slot = div().absolute().top_0().h(px(HEIGHT)).flex().items_center();
                     let Some(id) = present.key else {
-                        let empty = text(self.empty.clone()).nowrap();
+                        let empty = text(self.empty.clone()).nowrap().id("empty");
                         let empty = div()
                             .type_xs()
                             .text_color(theme.muted_foreground)
                             .child(empty);
-                        return Some(slot.left_0().child(effect(empty).opacity(p)));
+                        let empty = slot.left_0().child(effect(empty).opacity(p));
+                        return Some(empty.into_any_element());
                     };
                     // The oldest leaves beyond the end of the strip, where nothing shows.
                     let (entry, left) = *places.iter().find(|(entry, _)| entry.id == id)?;
@@ -120,7 +121,11 @@ impl RenderOnce for History {
                             .scale(0.9 + 0.1 * p)
                     };
                     let pill = effect(pill).opacity(p.clamp(0., 1.)).transform(transform);
-                    Some(slot.left(px(left)).child(pill))
+                    let slot = slot
+                        .id(id)
+                        .role(Role::ListItem)
+                        .aria_label(format_multiplier(entry.value));
+                    Some(slot.left(px(left)).child(pill).into_any_element())
                 })
                 .collect();
             let strip = div().relative().w_full().h(px(HEIGHT)).children(pills);

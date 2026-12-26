@@ -434,3 +434,6 @@ fn circle(path: SvgPathBuilder, x: f32, y: f32, r: f32) -> SvgPathBuilder {
         .cubic_to([x + c, y - r], [x + r, y - c], [x + r, y])
         .close()
 }
+
+#[cfg(test)]
+mod tests;

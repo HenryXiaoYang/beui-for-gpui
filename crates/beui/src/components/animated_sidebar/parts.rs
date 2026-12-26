@@ -63,7 +63,11 @@ area!(
 area!(
     /// The middle of a sidebar, which scrolls. Styles go to what is scrolled.
     AnimatedSidebarContent,
-    |self, _window, _cx| {
+    |self, window, cx| {
+        let scroll = window
+            .use_keyed_state("sidebar-scroll", cx, |_, _| gpui::ScrollHandle::new())
+            .read(cx)
+            .clone();
         let column = div()
             .flex()
             .flex_none()
@@ -81,8 +85,9 @@ area!(
             .min_h_0()
             .overflow_x_hidden()
             .overflow_y_scroll()
+            .track_scroll(&scroll)
             .child(Provide::new(
-                AnimatedSidebarContext::current().anchored(),
+                AnimatedSidebarContext::current().scrolled(&scroll),
                 column,
             ))
     }

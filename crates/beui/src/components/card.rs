@@ -1,11 +1,11 @@
 //! Cards.
 
-use crate::{interaction::BoundsTracker, prelude::*};
+use crate::{interaction::BoundsTracker, prelude::*, text::Text};
 use gpui::{
-    AbsoluteLength, AvailableSpace, Bounds, Edges, Element, FocusHandle, GlobalElementId,
-    InspectorElementId, LayoutId, Overflow,
+    AbsoluteLength, AvailableSpace, Bounds, ContentMask, Edges, Element, FocusHandle,
+    GlobalElementId, InspectorElementId, LayoutId, MouseButton, Overflow, TextStyleRefinement,
 };
-use std::{cell::RefCell, panic::Location};
+use std::{cell::RefCell, panic::Location, rc::Rc};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum CardVariant {
@@ -38,6 +38,15 @@ impl CardSize {
 struct Surroundings {
     size: CardSize,
     bounds: BoundsTracker,
+    above: Rc<RefCell<Vec<Above>>>,
+}
+
+/// An element that is painted after the rest of the card, with what it inherits where it stands.
+struct Above {
+    element: AnyElement,
+    path: GlobalElementId,
+    mask: ContentMask<Pixels>,
+    color: Hsla,
 }
 
 thread_local! {
@@ -142,9 +151,11 @@ impl RenderOnce for Card {
                 CardVariant::Outlined => (theme.background, theme.border),
                 CardVariant::Muted => (theme.muted, gpui::transparent_black()),
             };
+            let press = window.use_keyed_state("press", cx, |_, _| false);
+            let down = *press.read(cx);
             let border = if self.selected {
                 theme.primary
-            } else if self.interactive && pointer.hovered {
+            } else if self.interactive && (pointer.hovered || down) {
                 theme.border_strong
             } else {
                 border
@@ -154,15 +165,28 @@ impl RenderOnce for Card {
             let selected = f32::from(u8::from(self.selected));
             let selected = animated("selected", selected, SELECT, window, cx);
             // A drag that starts from the card, of a sheet around it say, ends the press.
-            let pressed = self.interactive
-                && pointer.pressed
-                && !cx.has_active_drag()
-                && !motion::reduced_motion(cx);
+            let pressed =
+                self.interactive && down && !cx.has_active_drag() && !motion::reduced_motion(cx);
             let scale = if pressed { 0.985 } else { 1. };
             let scale = animated("scale", scale, motion::SPRING_PRESS, window, cx);
 
+            // Heard before the controls inside, which may keep a press or its end to themselves.
+            let hold = move |down: bool| {
+                let press = press.clone();
+                move |button: MouseButton, cx: &mut App| {
+                    if button == MouseButton::Left && *press.read(cx) != down {
+                        press.write(cx, down);
+                    }
+                }
+            };
+            let (begin, end, end_outside) = (hold(true), hold(false), hold(false));
             let mut surface = pointer
                 .track(div().id(id))
+                .capture_any_mouse_down(move |event, _, cx| begin(event.button, cx))
+                .capture_any_mouse_up(move |event, _, cx| end(event.button, cx))
+                .on_mouse_up_out(MouseButton::Left, move |event, _, cx| {
+                    end_outside(event.button, cx);
+                })
                 .relative()
                 .flex()
                 .flex_col()
@@ -224,6 +248,7 @@ impl RenderOnce for Card {
                 surroundings: Surroundings {
                     size: self.size,
                     bounds,
+                    above: Rc::default(),
                 },
                 focus,
                 around: around.into_any_element(),
@@ -321,7 +346,32 @@ impl Element for Frame {
         cx: &mut App,
     ) {
         self.around.paint(window, cx);
+        let outer = SURROUNDINGS.replace(Some(self.surroundings.clone()));
         self.surface.paint(window, cx);
+        SURROUNDINGS.set(outer);
+        let depth = window.with_global_id("card".into(), |id, _| id.len() - 1);
+        for mut above in self.surroundings.above.take() {
+            let color = TextStyleRefinement {
+                color: Some(above.color),
+                ..Default::default()
+            };
+            window.with_content_mask(Some(above.mask), |window| {
+                window.with_text_style(Some(color), |window| {
+                    let path = &above.path[depth..above.path.len() - 1];
+                    within_path(path, window, &mut |window| {
+                        above.element.paint(window, cx);
+                    });
+                });
+            });
+        }
+    }
+}
+
+/// Runs `paint` with `ids` on top of the window's stack of ids.
+fn within_path(ids: &[ElementId], window: &mut Window, paint: &mut dyn FnMut(&mut Window)) {
+    match ids {
+        [] => paint(window),
+        [id, rest @ ..] => window.with_id(id.clone(), |window| within_path(rest, window, paint)),
     }
 }
 
@@ -331,8 +381,8 @@ type Stretch = Box<dyn FnOnce(Edges<Pixels>) -> AnyElement>;
 /// or radio, so that hovering and clicking the card anywhere does so to the control. The control
 /// stays where it is.
 ///
-/// It works by padding, so the control's outermost element must have no surface of its own. Another
-/// control inside the card needs `occlude()`, and to come after this one, to get its own clicks.
+/// It works by padding, so the control's outermost element must have no surface of its own. Put any
+/// other control inside the card, such as a link or a menu, in [`above_card_target`].
 ///
 /// ```
 /// # use beui::{card::{Card, CardHeader, card_target}, prelude::*};
@@ -375,6 +425,95 @@ impl RenderOnce for CardTarget {
             .flex_none()
             .child(own.probe())
             .child(self.0(reach))
+    }
+}
+
+/// Keeps another control inside a card above the [`card_target`], so that a click on it isn't also
+/// one on the target. Tab reaches it after the rest of the card.
+///
+/// ```
+/// # use beui::{card::{Card, CardFooter, CardHeader, above_card_target, card_target}, prelude::*};
+/// # let (checkbox, preview) = (div(), div());
+/// Card::new("invoice")
+///     .interactive()
+///     .child(CardHeader::new().title("Invoice").action(card_target(checkbox)))
+///     .child(CardFooter::new().child(above_card_target(preview)));
+/// ```
+pub fn above_card_target(control: impl IntoElement) -> AboveCardTarget {
+    let control = div()
+        .flex()
+        .flex_none()
+        .cursor_default()
+        .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+        .child(control);
+    AboveCardTarget(Some(control.into_any_element()))
+}
+
+/// Made by [`above_card_target`].
+pub struct AboveCardTarget(Option<AnyElement>);
+
+impl Element for AboveCardTarget {
+    type RequestLayoutState = ();
+    type PrepaintState = ();
+
+    fn id(&self) -> Option<ElementId> {
+        None
+    }
+
+    fn source_location(&self) -> Option<&'static Location<'static>> {
+        None
+    }
+
+    fn request_layout(
+        &mut self,
+        _: Option<&GlobalElementId>,
+        _: Option<&InspectorElementId>,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> (LayoutId, ()) {
+        let control = self.0.as_mut().expect("a control that isn't painted yet");
+        (control.request_layout(window, cx), ())
+    }
+
+    fn prepaint(
+        &mut self,
+        _: Option<&GlobalElementId>,
+        _: Option<&InspectorElementId>,
+        _: Bounds<Pixels>,
+        _: &mut (),
+        window: &mut Window,
+        cx: &mut App,
+    ) {
+        if let Some(control) = &mut self.0 {
+            control.prepaint(window, cx);
+        }
+    }
+
+    fn paint(
+        &mut self,
+        _: Option<&GlobalElementId>,
+        _: Option<&InspectorElementId>,
+        _: Bounds<Pixels>,
+        _: &mut (),
+        _: &mut (),
+        window: &mut Window,
+        cx: &mut App,
+    ) {
+        let Some(mut element) = self.0.take() else {
+            return;
+        };
+        let above = SURROUNDINGS.with_borrow(|card| Some(card.as_ref()?.above.clone()));
+        let Some(above) = above else {
+            return element.paint(window, cx);
+        };
+        // The id only completes a path, of which `Frame::paint` leaves it out.
+        let path = window.with_global_id("above".into(), |id, _| id.clone());
+        above.borrow_mut().push(Above {
+            element,
+            path,
+            mask: window.content_mask(),
+            color: window.text_style().color,
+        });
     }
 }
 
@@ -467,10 +606,12 @@ impl RenderOnce for CardHeader {
     }
 }
 
-/// The title in a [`CardHeader`].
+/// The title in a [`CardHeader`]. Children, such as a badge, follow the text in its row.
 #[derive(IntoElement)]
 pub struct CardTitle {
     title: SharedString,
+    icon: Option<AnyElement>,
+    children: Vec<AnyElement>,
     level: Option<usize>,
     style: StyleRefinement,
 }
@@ -479,15 +620,29 @@ impl CardTitle {
     pub fn new(title: impl Into<SharedString>) -> Self {
         Self {
             title: title.into(),
+            icon: None,
+            children: Vec::new(),
             level: None,
             style: StyleRefinement::default(),
         }
+    }
+
+    /// Goes before the text.
+    pub fn icon(mut self, icon: impl IntoElement) -> Self {
+        self.icon = Some(icon.into_any_element());
+        self
     }
 
     /// Makes it a heading of this level, 1 to 6, for a card that starts a section.
     pub fn heading(mut self, level: usize) -> Self {
         self.level = Some(level);
         self
+    }
+}
+
+impl ParentElement for CardTitle {
+    fn extend(&mut self, elements: impl IntoIterator<Item = AnyElement>) {
+        self.children.extend(elements);
     }
 }
 
@@ -511,7 +666,17 @@ impl RenderOnce for CardTitle {
                     .aria_level(level)
                     .aria_label(self.title.clone())
             })
-            .child(text(self.title));
+            .map(|this| {
+                if self.icon.is_none() && self.children.is_empty() {
+                    return this.child(text(self.title));
+                }
+                this.flex()
+                    .items_center()
+                    .gap_2()
+                    .children(self.icon)
+                    .child(div().min_w_0().child(text(self.title)))
+                    .children(self.children)
+            });
         title.style().refine(&self.style);
         title
     }
@@ -520,14 +685,19 @@ impl RenderOnce for CardTitle {
 /// The muted text under a [`CardTitle`].
 #[derive(IntoElement)]
 pub struct CardDescription {
-    description: SharedString,
+    description: Text,
     style: StyleRefinement,
 }
 
 impl CardDescription {
     pub fn new(description: impl Into<SharedString>) -> Self {
+        Self::rich(text(description))
+    }
+
+    /// Text with emphasized parts, from [`rich_text`].
+    pub fn rich(description: Text) -> Self {
         Self {
-            description: description.into(),
+            description,
             style: StyleRefinement::default(),
         }
     }
@@ -544,7 +714,7 @@ impl RenderOnce for CardDescription {
         let mut description = div()
             .type_px(14., 22.75)
             .text_color(cx.theme().muted_foreground)
-            .child(text(self.description));
+            .child(self.description);
         description.style().refine(&self.style);
         description
     }
@@ -606,19 +776,4 @@ part!(
 );
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn a_target_reaches_the_cards_edges_and_no_less_than_its_own() {
-        let card = Bounds::new(point(px(10.), px(20.)), size(px(300.), px(80.)));
-        let control = Bounds::new(point(px(274.), px(36.)), size(px(20.), px(20.)));
-        let edges = reach(card, control);
-        assert_eq!(
-            [edges.top, edges.right, edges.bottom, edges.left],
-            [px(16.), px(16.), px(44.), px(264.)]
-        );
-        let outside = Bounds::new(point(px(0.), px(0.)), size(px(400.), px(200.)));
-        assert_eq!(reach(card, outside), Edges::default());
-    }
-}
+mod tests;

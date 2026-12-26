@@ -32,6 +32,18 @@
     {"wait": 48},
     {"shot": "folding-48ms"},
     {"wait": 400},
-    {"shot": "folded"}
+    {"shot": "folded"},
+    { "key": "Tab" },
+    { "wait": 200 },
+    { "shot": "focus" },
+    { "key": "Enter" },
+    { "wait": 64 },
+    { "key": "Enter" },
+    { "wait": 48 },
+    { "shot": "reversed-48ms" },
+    { "wait": 400 },
+    { "key": "Space" },
+    { "wait": 400 },
+    { "shot": "opened-by-key" }
   ]
 }

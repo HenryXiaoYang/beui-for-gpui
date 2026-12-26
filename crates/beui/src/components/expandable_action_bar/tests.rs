@@ -152,3 +152,12 @@ fn many_actions_scroll_in_little_room_and_can_go(cx: &mut TestAppContext) {
     wait(cx, 300);
     assert_eq!(heard(&stage, cx), ["false"]);
 }
+
+#[gpui::test]
+fn a_screen_reader_knows_a_disabled_action(cx: &mut TestAppContext) {
+    let tree = crate::aria::testing::read(cx, || {
+        ExpandableActionBar::new("bar")
+            .item(ExpandableActionBarItem::new("copy", "Copy").disabled(true))
+    });
+    assert!(tree.contains(r#"Button "Copy" disabled"#), "{tree}");
+}

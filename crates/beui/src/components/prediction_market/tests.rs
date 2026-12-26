@@ -6,6 +6,10 @@ use gpui::{Global, Modifiers, MouseButton, Render, TestAppContext, VisualTestCon
 struct Log {
     orders: Vec<PredictionMarketOrder>,
     trades: Vec<(String, f64)>,
+    /// The order, when the app keeps it.
+    kept: Option<PredictionMarketOrder>,
+    balance: Option<f64>,
+    gone: bool,
 }
 
 impl Global for Log {}
@@ -13,16 +17,19 @@ impl Global for Log {}
 struct Stage;
 
 impl Render for Stage {
-    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let log = cx.global::<Log>();
         let ticket = PredictionMarket::new("ticket")
             // One row of them, so that the button is where it is pressed.
             .quick_amounts([10.])
+            .balance(log.balance.unwrap_or(500.))
+            .when_some(log.kept.clone(), PredictionMarket::value)
             .on_change(|order, _, cx| cx.global_mut::<Log>().orders.push(order.clone()))
             .on_trade(|order, quote, _, cx| {
                 let trade = (order.amount.to_string(), quote.amount);
                 cx.global_mut::<Log>().trades.push(trade);
             });
-        div().size_full().child(ticket)
+        div().size_full().children((!log.gone).then_some(ticket))
     }
 }
 
@@ -117,4 +124,77 @@ fn changing_the_order_takes_a_trade_back(cx: &mut TestAppContext) {
         ..Default::default()
     };
     assert!(orders.contains(&sell));
+}
+
+fn paste(cx: &mut VisualTestContext, text: &str) {
+    let text = gpui::ClipboardItem::new_string(text.into());
+    cx.update(|_, cx| cx.write_to_clipboard(text));
+    typed(cx, "cmd-a cmd-v");
+}
+
+fn amount(cx: &mut VisualTestContext) -> String {
+    let last = cx.update(|_, cx| cx.global::<Log>().orders.last().cloned());
+    last.map(|order| order.amount.to_string())
+        .unwrap_or_default()
+}
+
+fn set(cx: &mut VisualTestContext, change: impl FnOnce(&mut Log)) {
+    cx.update(|window, cx| {
+        change(cx.global_mut::<Log>());
+        window.refresh();
+    });
+    pass(cx, 16);
+}
+
+#[gpui::test]
+fn takes_pasted_amounts_as_they_are_meant(cx: &mut TestAppContext) {
+    let cx = stage(cx);
+    paste(cx, "1,5");
+    assert_eq!(amount(cx), "1.5");
+    paste(cx, "$1,234.567");
+    assert_eq!(amount(cx), "1234.56");
+    paste(cx, &"9".repeat(400));
+    press(cx, TRADE.0, TRADE.1);
+    pass(cx, 700);
+    assert!(trades(cx).is_empty());
+    // A comma that is typed in the middle leaves the caret there.
+    typed(cx, "cmd-a 1 2 3 4 left left , 9");
+    assert_eq!(amount(cx), "12.93");
+}
+
+#[gpui::test]
+fn the_app_has_the_last_word_while_the_user_types(cx: &mut TestAppContext) {
+    let cx = stage(cx);
+    let order = |amount: &'static str| PredictionMarketOrder {
+        amount: amount.into(),
+        ..Default::default()
+    };
+    set(cx, |log| log.kept = Some(order("20")));
+    // It doesn't take this, so the field shows 20 again.
+    typed(cx, "end 5");
+    assert_eq!(amount(cx), "205");
+    pass(cx, 16);
+    cx.simulate_keystrokes("7");
+    assert_eq!(amount(cx), "207");
+    set(cx, |log| log.kept = Some(order("30")));
+    cx.simulate_keystrokes("1");
+    assert_eq!(amount(cx), "301");
+    // The price of the order is that of when it was placed.
+    press(cx, TRADE.0, TRADE.1);
+    set(cx, |log| {
+        log.kept = Some(order("3"));
+        log.balance = Some(1.);
+    });
+    pass(cx, 700);
+    assert_eq!(trades(cx), [("30".to_owned(), 30.)]);
+}
+
+#[gpui::test]
+fn a_ticket_that_goes_away_trades_nothing(cx: &mut TestAppContext) {
+    let cx = stage(cx);
+    typed(cx, "9");
+    press(cx, TRADE.0, TRADE.1);
+    set(cx, |log| log.gone = true);
+    pass(cx, 700);
+    assert!(trades(cx).is_empty());
 }

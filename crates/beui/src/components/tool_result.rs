@@ -16,7 +16,7 @@ use crate::{
         spinner,
     },
 };
-use gpui::Role;
+use gpui::{Role, accesskit::Live};
 use std::rc::Rc;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -461,7 +461,14 @@ impl ToolResult {
         let running = toggle.open && self.status == Status::Running;
         let scroller = scroller(running, window, cx);
         let output = div().p_3().children(self.children.drain(..));
+        let busy = self.status == Status::Running;
         let viewport = div().id("viewport").role(Role::Log).child(output);
+        let viewport = viewport.aria(move |node| {
+            node.set_live(Live::Polite);
+            if busy {
+                node.set_busy();
+            }
+        });
         let panel = div()
             .bg(alpha(cx.theme().muted, 0.8))
             .child(scroller.wrap(viewport, self.max_height))

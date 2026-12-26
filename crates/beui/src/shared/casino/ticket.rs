@@ -7,7 +7,7 @@ use crate::{
     modal::inert,
     prelude::*,
     text::tracking,
-    vector::{Placement, SvgPath, drawing},
+    vector::{Placement, Stroke, SvgPath, dash_gap, drawing},
 };
 use gpui::{FocusHandle, Role};
 use std::rc::Rc;
@@ -184,7 +184,8 @@ impl Ticket {
         };
         let title = text(self.title.to_uppercase())
             .tracking(tracking::WIDE)
-            .nowrap();
+            .nowrap()
+            .id("outcome");
         let title = div()
             .type_xs()
             .medium()
@@ -192,9 +193,9 @@ impl Ticket {
             .child(title);
         let readout = div().type_3xl().semibold().child(self.readout);
         let rows = self.rows.into_iter().map(|(label, value)| {
-            let label = text(label).nowrap();
-            div()
-                .flex()
+            let row = div().id(label.clone());
+            let label = text(label).nowrap().id("name");
+            row.flex()
                 .justify_between()
                 .gap_2()
                 .child(div().text_color(theme.muted_foreground).child(label))
@@ -203,7 +204,7 @@ impl Ticket {
                         .flex_auto()
                         .text_right()
                         .medium()
-                        .child(text(value).tabular().nowrap()),
+                        .child(text(value).tabular().nowrap().id("value")),
                 )
         });
         let rows = div()
@@ -251,36 +252,19 @@ impl Ticket {
 /// CSS's `border-dashed` of 2px, whose gaps stretch so that a dash ends each side.
 fn tear_line(color: Hsla) -> impl IntoElement {
     let line = drawing(move |bounds, window, _| {
-        let mut path = SvgPath::builder();
-        for x in dashes(bounds.size.width.into()) {
-            path = path
-                .move_to(x, 0.)
-                .line_to(x + DASH, 0.)
-                .line_to(x + DASH, 2.)
-                .line_to(x, 2.)
-                .close();
-        }
-        path.build()
-            .fill(Placement::at(bounds.origin, 1.), color, window);
+        let width = f32::from(bounds.size.width);
+        let gap = dash_gap(width, [DASH, 2.], false);
+        let line = SvgPath::builder()
+            .move_to(0., 1.)
+            .line_to(width, 1.)
+            .build();
+        let stroke = Stroke::new(2.).dash(DASH, gap, 0.);
+        line.stroke(stroke, Placement::at(bounds.origin, 1.), color, window);
     });
     div().mx_4().h(px(2.)).child(line.size_full())
 }
 
 const DASH: f32 = 4.;
-const DASH_GAP: f32 = 2.;
-
-/// Where the dashes of a line start: as many as come closest to the usual gap.
-fn dashes(width: f32) -> impl Iterator<Item = f32> {
-    let fewer = ((width + DASH_GAP) / (DASH + DASH_GAP)).floor().max(2.);
-    let gap = |count: f32| (width - count * DASH) / (count - 1.);
-    let (few, more) = (gap(fewer), gap(fewer + 1.));
-    let (count, gap) = if more <= 0. || (few - DASH_GAP).abs() < (more - DASH_GAP).abs() {
-        (fewer, few)
-    } else {
-        (fewer + 1., more)
-    };
-    (0..count as usize).map(move |nth| nth as f32 * (DASH + gap))
-}
 
 /// The ticket's shape: round corners and a notch at each end of the tear line.
 fn outline() -> impl IntoElement {
@@ -325,18 +309,6 @@ pub(crate) fn struck(label: String, top: f32, color: Hsla) -> impl IntoElement {
         .relative()
         .flex_none()
         .text_color(color)
-        .child(text(label).tabular().nowrap())
+        .child(text(label).tabular().nowrap().id("lost"))
         .child(line)
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn dashes_reach_both_ends() {
-        let starts: Vec<_> = dashes(240.).collect();
-        assert_eq!(starts.len(), 40);
-        assert!((starts[39] + DASH - 240.).abs() < 1e-3);
-    }
 }

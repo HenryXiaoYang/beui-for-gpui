@@ -31,6 +31,7 @@ pub struct ColorSelector {
     value: Option<SharedString>,
     default_value: SharedString,
     disabled: bool,
+    required: bool,
     label: Option<SharedString>,
     aria_label: Option<SharedString>,
     items: Vec<ColorSelectorItem>,
@@ -45,6 +46,7 @@ impl ColorSelector {
             value: None,
             default_value: SharedString::default(),
             disabled: false,
+            required: false,
             label: None,
             aria_label: None,
             items: Vec::new(),
@@ -78,6 +80,12 @@ impl ColorSelector {
     /// Dims every color and stops them from being picked.
     pub fn disabled(mut self, disabled: bool) -> Self {
         self.disabled = disabled;
+        self
+    }
+
+    /// Has assistive technology say that a color must be picked.
+    pub fn required(mut self) -> Self {
+        self.required = true;
         self
     }
 
@@ -360,6 +368,14 @@ impl RenderOnce for ColorSelector {
                 .id(id)
                 .min_w_0()
                 .role(Role::RadioGroup)
+                .aria(move |node| {
+                    if self.disabled {
+                        node.set_disabled();
+                    }
+                    if self.required {
+                        node.set_required();
+                    }
+                })
                 .when_some(name, |this, name| this.aria_label(name))
                 .children(self.label.map(|label| {
                     div()
@@ -455,6 +471,7 @@ impl ColorSelectorItem {
                 .role(Role::RadioButton)
                 .aria_toggled(Toggled::from(ring.is_some()))
                 .aria_label(self.label)
+                .aria_disabled(disabled)
                 .child(
                     effect(swatch)
                         .transform(crate::Transform::new().scale(scale))

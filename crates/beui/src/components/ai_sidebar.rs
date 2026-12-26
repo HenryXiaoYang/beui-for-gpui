@@ -1,7 +1,6 @@
 //! A tree of folders, projects, files and bookmarks.
 
 mod marquee;
-mod movement;
 mod row;
 mod state;
 #[cfg(test)]
@@ -12,14 +11,14 @@ pub use row::SidebarResourceMenu;
 pub use state::SidebarMoveDirection;
 pub use tree::{SidebarDropPosition, SidebarResource, SidebarResourceKind, SidebarResourceMove};
 
-use crate::prelude::*;
-use gpui::{DragMoveEvent, Role, Task};
-use movement::{Placed, Places};
-use row::{Dragged, Row};
-use state::{
-    Drawn, DropTarget, OnActiveChange, OnItemsChange, OnMove, OnMoveError, OnRename, State, Tree,
+use crate::{
+    movement::{Places, placed},
+    prelude::*,
 };
-use std::rc::Rc;
+use gpui::{DragMoveEvent, Entity, Role, ScrollHandle, Task};
+use row::{Dragged, Row};
+use state::{Drawn, OnActiveChange, OnItemsChange, OnMove, OnMoveError, OnRename, State, Tree};
+use std::{ops::Range, rc::Rc};
 use tree::flatten;
 
 type RenderIcon = Rc<dyn Fn(&SidebarResource, &mut Window, &mut App) -> AnyElement>;
@@ -100,7 +99,8 @@ fn fill(label: &SharedString, values: &[(&str, &str)]) -> SharedString {
 /// Tab reaches one row, and the arrow keys go on from there: up and down, and in and out of
 /// folders. With Alt and Shift they move the row itself. F2 renames, Shift+F10 opens the menu.
 ///
-/// An `AnimatedSidebar` that is collapsed to its icons has no room for it, so leave it out there.
+/// It scrolls with what it is in, which [`track_scroll`](Self::track_scroll) tells it about. In an
+/// `AnimatedSidebarContent` it knows, and it hides while that sidebar is collapsed.
 ///
 /// It keeps the tree and the selection itself, unless you pass [`items`](Self::items) or
 /// [`active`](Self::active).
@@ -134,6 +134,7 @@ pub struct AiSidebar {
     menu: Option<RenderMenu>,
     aria_label: Option<SharedString>,
     labels: AiSidebarLabels,
+    scroll: Option<ScrollHandle>,
     style: StyleRefinement,
 }
 
@@ -155,6 +156,7 @@ impl AiSidebar {
             menu: None,
             aria_label: None,
             labels: AiSidebarLabels::default(),
+            scroll: None,
             style: StyleRefinement::default(),
         }
     }
@@ -181,8 +183,8 @@ impl AiSidebar {
         self
     }
 
-    /// Called when a resource has been moved. An error undoes it. Until it is done nothing else
-    /// can be moved.
+    /// Called when a resource has been moved. An error takes it back to where it was, and leaves
+    /// alone what else has changed since. Until it is done nothing else can be moved.
     pub fn on_move(
         mut self,
         handler: impl Fn(&SidebarResourceMove, &mut Window, &mut App) -> Task<gpui::Result<()>>
@@ -284,11 +286,19 @@ impl AiSidebar {
         self
     }
 
+    /// The handle of the box around it that scrolls, so that it can show the row that the arrow keys
+    /// go to, and scroll while something is dragged near an edge.
+    pub fn track_scroll(mut self, scroll: &ScrollHandle) -> Self {
+        self.scroll = Some(scroll.clone());
+        self
+    }
+
     /// Brings what it remembers up to date. Call it inside the id.
     fn tree(&mut self, window: &mut Window, cx: &mut App) -> Tree {
         let active = self.active.clone().unwrap_or(self.default_active.clone());
         let state = window.use_keyed_state("state", cx, |_, cx| State {
-            items: std::mem::take(&mut self.default_items),
+            items: std::mem::take(&mut self.default_items).into(),
+            theirs: None,
             optimistic: None,
             active: self.default_active.take(),
             expanded: self.default_expanded.drain(..).collect(),
@@ -296,23 +306,22 @@ impl AiSidebar {
             dragging: None,
             drop: None,
             drops: false,
+            edge: None,
             menu: None,
             renaming: None,
             pending: false,
             announcement: SharedString::default(),
             focus: cx.focus_handle(),
         });
-        let controlled = self.items.take();
+        let theirs = self.items.take().map(tree::Items::from);
         let drags = cx.has_active_drag();
         let (items, rows, active) = state.update(cx, |state, _| {
-            let items = match (&controlled, &state.optimistic) {
-                (None, _) => state.items.clone(),
-                (Some(theirs), Some((base, items))) if base == theirs => items.clone(),
-                (Some(theirs), _) => {
-                    state.optimistic = None;
-                    theirs.clone()
-                }
-            };
+            state.theirs = theirs;
+            let based = |(base, _): &(tree::Items, _)| state.theirs.as_ref() == Some(base);
+            if !state.optimistic.as_ref().is_some_and(based) {
+                state.optimistic = None;
+            }
+            let items = state.shown().clone();
             let rows = flatten(&items, &state.expanded);
             let shows = |id: &SharedString| rows.iter().any(|row| row.item.id == *id);
             if !state.focused.as_ref().is_some_and(shows) {
@@ -326,10 +335,11 @@ impl AiSidebar {
         Tree(Rc::new(Drawn {
             state,
             items,
-            controlled,
             active: self.active.clone().unwrap_or(active),
             active_controlled: self.active.is_some(),
             rows,
+            bounds: bounds_tracker("rows", window, cx),
+            scroll: self.scroll.take(),
             labels: self.labels.clone(),
             on_items_change: self.on_items_change.take(),
             on_move: self.on_move.take(),
@@ -346,32 +356,126 @@ impl Styled for AiSidebar {
     }
 }
 
+/// Longer trees only draw the rows in view, and this many above and below them.
+const LONG: usize = 100;
+const OVERSCAN: usize = 8;
+
+/// The rows of a tree, and how they are drawn.
+struct Rows {
+    tree: Tree,
+    icon: Option<RenderIcon>,
+    menu: Option<RenderMenu>,
+    places: Entity<Places>,
+}
+
+impl Rows {
+    fn row(&self, at: usize, window: &mut Window, cx: &mut App) -> impl IntoElement + use<> {
+        let row = Row {
+            tree: &self.tree,
+            at,
+            render_icon: self.icon.as_ref(),
+            render_menu: self.menu.as_ref(),
+        };
+        let row = row.render(window, cx);
+        placed(
+            row,
+            &self.places,
+            self.tree.0.rows[at].item.id.clone(),
+            true,
+        )
+    }
+
+    fn element(self, window: &mut Window, cx: &mut App) -> AnyElement {
+        let count = self.tree.0.rows.len();
+        let list = div()
+            .relative()
+            .flex()
+            .flex_none()
+            .flex_col()
+            .gap_0p5()
+            .child(self.tree.0.bounds.probe());
+        if count <= LONG {
+            let rows: Vec<_> = (0..count).map(|at| self.row(at, window, cx)).collect();
+            let probe = Places::probe(&self.places);
+            return list.child(probe).children(rows).into_any_element();
+        }
+        let (height, step) = row::sizes(window);
+        // Which rows are in view is only known once the tree has its place.
+        let rows = gpui::canvas(
+            move |bounds, window, cx| {
+                let seen = bounds.intersect(&window.content_mask().bounds);
+                let nth = |y: Pixels| ((y - bounds.top()) / step).max(0.);
+                let view = nth(seen.top()) as usize..nth(seen.bottom()).ceil() as usize;
+                let rows = self.tree.drawn(view, cx).into_iter().map(|at| {
+                    let place = div().absolute().left_0().w_full().top(step * at as f32);
+                    place.child(self.row(at, window, cx))
+                });
+                let rows: Vec<_> = rows.collect();
+                let mut content = div()
+                    .relative()
+                    .size_full()
+                    .child(Places::probe(&self.places))
+                    .children(rows)
+                    .into_any_element();
+                let size = bounds.size.map(Into::into);
+                content.prepaint_as_root(bounds.origin, size, window, cx);
+                content
+            },
+            |_, mut content, window, cx| content.paint(window, cx),
+        );
+        let rows = rows.w_full().h(step * (count - 1) as f32 + height);
+        list.child(rows).into_any_element()
+    }
+}
+
+impl Tree {
+    /// The rows to draw when those in `view` can be seen: also those that are in use, or they would
+    /// lose the focus.
+    fn drawn(&self, view: Range<usize>, cx: &App) -> Vec<usize> {
+        let state = self.0.state.read(cx);
+        let renaming = state.renaming.as_ref().map(|(id, _)| id);
+        let used = [state.focused.as_ref(), state.menu.as_ref(), renaming];
+        let near = view.start.saturating_sub(OVERSCAN)..view.end + OVERSCAN;
+        let rows = self.0.rows.iter().enumerate();
+        rows.filter(|(at, row)| near.contains(at) || used.contains(&Some(&row.item.id)))
+            .map(|(at, _)| at)
+            .collect()
+    }
+}
+
+/// Whether the sidebar around this shows only icons or nothing, and what its content scrolls with.
+fn surroundings() -> (bool, Option<ScrollHandle>) {
+    #[cfg(feature = "animated-sidebar")]
+    if let Some(sidebar) = crate::animated_sidebar::AnimatedSidebarContext::find() {
+        return (sidebar.is_collapsed(), sidebar.scroll());
+    }
+    (false, None)
+}
+
 impl RenderOnce for AiSidebar {
     fn render(mut self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let theme = *cx.theme();
         let id = self.id.clone();
         window.with_id(id.clone(), |window| {
+            let (collapsed, scroll) = surroundings();
+            self.scroll = self.scroll.or(scroll);
             let tree = self.tree(window, cx);
+            tree.scroll_at_edges(window, cx);
+            let places = window.use_keyed_state("places", cx, |_, _| Places::default());
+            if collapsed {
+                return div().id(id).hidden();
+            }
             let state = tree.0.state.read(cx);
             let dragging = state.dragging.is_some();
             let to_top = state.drop.as_ref().is_some_and(|drop| drop.id.is_none());
             let announcement = state.announcement.clone();
-            let places = window.use_keyed_state("places", cx, |_, _| Places::default());
-            let rows: Vec<_> = (0..tree.0.rows.len())
-                .map(|at| {
-                    let row = Row {
-                        tree: &tree,
-                        at,
-                        render_icon: self.icon.as_ref(),
-                        render_menu: self.menu.as_ref(),
-                    };
-                    Placed {
-                        child: row.render(window, cx),
-                        places: places.clone(),
-                        key: tree.0.rows[at].item.id.clone(),
-                    }
-                })
-                .collect();
+            let rows = Rows {
+                tree: tree.clone(),
+                icon: self.icon,
+                menu: self.menu,
+                places,
+            };
+            let rows = rows.element(window, cx);
             let end = dragging.then(|| {
                 let (border, background, color) = if to_top {
                     (alpha(theme.primary, 0.5), theme.muted, theme.foreground)
@@ -404,30 +508,29 @@ impl RenderOnce for AiSidebar {
                 .flex()
                 .flex_col()
                 .min_w_0()
-                .gap_0p5()
                 .when(dragging, |this| this.pb_9())
                 .role(Role::Tree)
                 .aria_label(self.aria_label.unwrap_or(self.labels.label.clone()))
-                .on_drag_move::<Dragged>(move |event: &DragMoveEvent<Dragged>, _, cx| {
-                    // Below the rows, where there is room while something is dragged.
-                    let (at, area) = (event.event.position, event.bounds);
-                    let below = at.y > area.bottom() - px(36.);
-                    if below && area.contains(&at) && over.owns(event.drag(cx)) {
-                        let position = SidebarDropPosition::After;
-                        over.set_drop(DropTarget { id: None, position }, cx);
+                .on_drag_move::<Dragged>(move |event: &DragMoveEvent<Dragged>, window, cx| {
+                    let dragged = event.drag(cx);
+                    let (id, at) = (dragged.id.clone(), event.event.position);
+                    if over.owns(dragged)
+                        && event.bounds.contains(&at)
+                        && over.aim(&id, at, window, cx)
+                    {
+                        over.update(cx, |_| {});
                     }
                 })
                 .on_drop::<Dragged>(move |dragged, window, cx| dropped.drop(dragged, window, cx))
-                .child(Places::probe(&places))
-                .children(rows)
+                .child(rows)
                 .children(end)
                 .child(
                     div()
-                        .id("announcement")
                         .absolute()
-                        .size_0()
-                        .role(Role::Status)
-                        .aria_label(announcement),
+                        .size(px(1.))
+                        .overflow_hidden()
+                        .opacity(0.)
+                        .child(text(announcement).id("announcement").live()),
                 );
             root.style().refine(&self.style);
             root

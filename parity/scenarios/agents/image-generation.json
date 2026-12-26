@@ -23,6 +23,7 @@
     {"shot": "complete"},
     { "key": "Tab" },
     { "wait": 208 },
+    { "shot": "retry-focused" },
     { "move": [366, 238] },
     { "wait": 240 },
     { "shot": "retry-hover" },

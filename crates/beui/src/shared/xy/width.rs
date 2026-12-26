@@ -2,14 +2,14 @@
 
 use crate::{prelude::*, style::TailwindExt as _};
 use gpui::{
-    AvailableSpace, Bounds, Element, GlobalElementId, InspectorElementId, LayoutId, Point, Size,
-    Style, StyleRefinement, prelude::Refineable as _,
+    AvailableSpace, Bounds, Element, GlobalElementId, InspectorElementId, LayoutId, Point,
+    ScrollHandle, Size, Style, StyleRefinement, prelude::Refineable as _,
 };
 use std::panic::Location;
 
 /// A box whose content is made once its own bounds are known, which is in the first frame and in
 /// every later one: a plot is right at once and follows its container. As wide as its parent by
-/// default; style it like a `div`.
+/// default; style it like a `div`. Without any width it has no content.
 ///
 /// `build` runs in a scope named `id`, so state it keeps by element id is its own.
 pub(crate) fn measured(
@@ -72,7 +72,9 @@ impl Element for Measured {
         window: &mut Window,
         cx: &mut App,
     ) {
-        if let Some(build) = self.build.take() {
+        if bounds.size.width > px(0.)
+            && let Some(build) = self.build.take()
+        {
             let mut content = build(bounds, window, cx);
             let size = bounds.size.map(AvailableSpace::Definite);
             content.prepaint_as_root(bounds.origin, size, window, cx);
@@ -171,15 +173,22 @@ impl Element for Placed {
     }
 }
 
+/// Scrolls sideways to a box in the window that got the focus, as a browser does: to the middle,
+/// unless some of it shows already.
+pub(crate) fn scroll_to(scroll: &ScrollHandle, target: Bounds<Pixels>) {
+    let view = scroll.bounds();
+    if target.left() >= view.right() || target.right() <= view.left() {
+        let mut offset = scroll.offset();
+        offset.x += view.center().x - target.center().x;
+        offset.x = offset.x.max(-scroll.max_offset().x).min(px(0.));
+        scroll.set_offset(offset);
+    }
+}
+
 /// Whether more than `threshold` of `bounds` can be seen, for what beUI starts with an
 /// `IntersectionObserver` or `whileInView`. Call it while an element is prepainted.
 pub(crate) fn in_view(bounds: Bounds<Pixels>, threshold: f32, window: &Window) -> bool {
-    let area = |size: Size<Pixels>| f32::from(size.width) * f32::from(size.height);
-    let whole = area(bounds.size);
-    let mask = window.content_mask().bounds;
-    whole > 0.
-        && mask.intersects(&bounds)
-        && area(mask.intersect(&bounds).size) >= whole * threshold
+    crate::interaction::shows(bounds, threshold, 0., window)
 }
 
 /// Tailwind's `sm:` breakpoint, which looks at the window's width.

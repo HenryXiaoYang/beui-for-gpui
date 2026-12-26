@@ -166,6 +166,99 @@ fn the_calendar_starts_on_the_day_it_is_here(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
+fn today_changes_at_midnight_while_it_is_open(cx: &mut TestAppContext) {
+    // The clocks change in this night, so the day has 25 hours.
+    let now = "2026-10-31T23:58:30-04:00[America/New_York]";
+    let cx = stage(now, |_, _| inline().into_any_element(), cx);
+    assert_eq!(picker(cx).picker.today, date(2026, 10, 31));
+    cx.executor().advance_clock(Duration::from_secs(120));
+    frames(cx, 1);
+    assert_eq!(picker(cx).picker.today, date(2026, 11, 1));
+    // What is shown stays.
+    assert_eq!(picker(cx).month(), date(2026, 10, 1));
+}
+
+#[gpui::test]
+fn a_range_can_be_longer_than_a_year(cx: &mut TestAppContext) {
+    let draw: Draw = |_, _| {
+        inline()
+            .date_disabled(|date| date == jiff::civil::date(2029, 1, 1))
+            .into_any_element()
+    };
+    let cx = stage(DECEMBER, draw, cx);
+    let handle = picker(cx);
+    let select = |cx: &mut VisualTestContext, day: Date| {
+        cx.update(|window, cx| handle.select(day, window, cx));
+        frames(cx, 1);
+    };
+    select(cx, date(2026, 2, 28));
+    select(cx, date(2029, 1, 2));
+    assert_eq!(lines(cx), "2026-02-28..", "New Year 2029 is closed");
+    select(cx, date(2028, 12, 31));
+    assert_eq!(lines(cx), "2026-02-28..2028-12-31");
+    assert_eq!(
+        picker(cx).value().and_then(|range| range.days()),
+        Some(1038)
+    );
+}
+
+#[gpui::test]
+fn with_every_day_closed_it_can_still_be_browsed(cx: &mut TestAppContext) {
+    let draw: Draw = |_, _| {
+        inline()
+            .date_disabled(|_| true)
+            .auto_focus(true)
+            .into_any_element()
+    };
+    let cx = stage(DECEMBER, draw, cx);
+    click_day(cx, 2, 1);
+    keys(cx, "enter down right home");
+    assert_eq!(lines(cx), "");
+    let handle = picker(cx);
+    cx.update(|window, cx| handle.next(window, cx));
+    frames(cx, 1);
+    assert_eq!(picker(cx).month(), date(2027, 1, 1));
+}
+
+#[gpui::test]
+fn a_disabled_trigger_does_not_open_it(cx: &mut TestAppContext) {
+    let draw: Draw = |_, _| {
+        DateRangePicker::new("picker")
+            .trigger(|picker, _, _| DateRangePickerTrigger::new(picker).disabled(true))
+            .on_open_change(|_, _, cx| cx.global_mut::<Log>().lines.push("open".into()))
+            .into_any_element()
+    };
+    let cx = stage(DECEMBER, draw, cx);
+    click(cx, 40., 20.);
+    keys(cx, "enter space");
+    assert_eq!(lines(cx), "");
+}
+
+#[gpui::test]
+fn it_speaks_another_language(cx: &mut TestAppContext) {
+    let draw: Draw = |_, _| {
+        inline()
+            .format(|date, style| match style {
+                DateStyle::Month | DateStyle::ShortMonth => format!("{}月", date.month()).into(),
+                DateStyle::MonthYear => format!("{}年{}月", date.year(), date.month()).into(),
+                _ => format!("{date}").into(),
+            })
+            .into_any_element()
+    };
+    let cx = stage(DECEMBER, draw, cx);
+    cx.simulate_accessibility_activation();
+    cx.update(|window, _| window.refresh());
+    frames(cx, 1);
+    let tree = cx
+        .update(|window, _| window.debug_a11y_tree_json())
+        .expect("a tree");
+    for seen in ["2026年12月", "2026-12-25"] {
+        assert!(tree.contains(seen), "{seen}");
+    }
+    assert!(!tree.contains("December"));
+}
+
+#[gpui::test]
 fn closed_days_cannot_be_picked_or_spanned(cx: &mut TestAppContext) {
     let draw: Draw = |_, _| {
         inline()

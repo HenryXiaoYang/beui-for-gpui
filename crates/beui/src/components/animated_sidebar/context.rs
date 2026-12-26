@@ -4,7 +4,7 @@ use super::{OnOpen, SidebarVariant};
 use crate::prelude::*;
 use gpui::{
     Bounds, Context, Element, EntityId, GlobalElementId, InspectorElementId, LayoutId, Point,
-    Subscription, WeakEntity,
+    ScrollHandle, Subscription, WeakEntity,
 };
 use std::{
     cell::{Cell, RefCell},
@@ -39,6 +39,9 @@ pub struct AnimatedSidebarContext {
     right: bool,
     /// The corner of what the items scroll with. They animate when they move relative to it.
     pub(super) anchor: Rc<Cell<Point<Pixels>>>,
+    /// Of the content this is in.
+    #[cfg_attr(not(feature = "ai-sidebar"), allow(dead_code))]
+    scroll: Option<ScrollHandle>,
 }
 
 pub(super) struct Shared {
@@ -154,6 +157,7 @@ impl AnimatedSidebarContext {
             collapsed: false,
             right: false,
             anchor: Rc::default(),
+            scroll: None,
         }
     }
 
@@ -178,15 +182,32 @@ impl AnimatedSidebarContext {
         }
     }
 
+    /// The same for what scrolls with `scroll`.
+    pub(super) fn scrolled(&self, scroll: &ScrollHandle) -> Self {
+        Self {
+            scroll: Some(scroll.clone()),
+            ..self.anchored()
+        }
+    }
+
+    /// What this scrolls with, inside the content of a sidebar.
+    #[cfg(feature = "ai-sidebar")]
+    pub(crate) fn scroll(&self) -> Option<ScrollHandle> {
+        self.scroll.clone()
+    }
+
     /// Whether this is inside a sidebar on the right.
     pub(super) fn is_right(&self) -> bool {
         self.right
     }
 
+    /// The sidebar around what is being built, if there is one.
+    pub(crate) fn find() -> Option<Self> {
+        STACK.with_borrow(|stack| stack.last().cloned())
+    }
+
     pub(super) fn current() -> Self {
-        STACK
-            .with_borrow(|stack| stack.last().cloned())
-            .expect("the parts of an animated sidebar go inside an AnimatedSidebarProvider")
+        Self::find().expect("the parts of an animated sidebar go inside an AnimatedSidebarProvider")
     }
 
     /// Whether the sidebar is a sheet, because the window is narrow.

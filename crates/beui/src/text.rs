@@ -198,9 +198,16 @@ impl Text {
             if let Some(family) = &span.family {
                 font.family = family.clone();
             }
-            if self.tabular {
+            // Browsers join and adapt no letters that are set apart, such as the sign in "2×".
+            let spaced = !matches!(self.tracking, Tracking::Px(0.) | Tracking::Em(0.));
+            if self.tabular || spaced {
                 let mut features = font.features.0.as_ref().clone();
-                features.push(("tnum".into(), 1));
+                if self.tabular {
+                    features.push(("tnum".into(), 1));
+                }
+                if spaced {
+                    features.extend(["liga", "clig", "calt"].map(|name| (name.into(), 0)));
+                }
                 font.features = FontFeatures(Arc::new(features));
             }
             // Line breaks are handled here, and shaping expects none.
@@ -553,6 +560,8 @@ impl Element for Text {
         if let Some(live) = self.live.then_some(Live::Polite).or_else(live) {
             node.set_live(live);
         }
+        #[cfg(test)]
+        crate::aria::testing::note(node);
     }
 
     fn source_location(&self) -> Option<&'static Location<'static>> {

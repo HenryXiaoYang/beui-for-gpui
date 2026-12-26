@@ -1,13 +1,13 @@
 use beui::{
     prelude::*,
-    resend_button::{ResendButton, ResendButtonHandle, ResendButtonLabels},
+    resend_button::{ButtonHandle, ResendButton, ResendButtonLabels},
 };
 use gpui::{Context, Entity, Task};
 use std::time::Duration;
 
 #[derive(Default)]
 struct Preview {
-    button: ResendButtonHandle,
+    button: ButtonHandle,
     focused: bool,
     timer: Option<Task<()>>,
 }

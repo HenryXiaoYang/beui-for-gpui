@@ -470,6 +470,7 @@ impl ExpandableActionBar {
                     .text_color(color)
                     .role(Role::Button)
                     .aria_label(label)
+                    .aria_disabled(item.disabled)
                     .when_some(badge, |this, badge| this.aria_description(badge))
                     .track_focus(&focus)
                     .when(highlight == Some(index), |this| {

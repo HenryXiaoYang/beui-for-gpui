@@ -7,14 +7,8 @@ use crate::{
 use gpui::{DispatchPhase, Entity, Focusable as _, MouseMoveEvent};
 
 /// The lids snap open with a little overshoot. From rest even when interrupted, as `motion` plays
-/// springs over path data. It has settled to a millionth after the second.
-const LID: Transition = Transition::Spring {
-    stiffness: 480.,
-    damping: 17.,
-    mass: 0.6,
-    delay: 0.,
-    cutoff: Some(1.),
-};
+/// springs over path data.
+const LID: Transition = Transition::spring(480., 17., 0.6).from_rest();
 const PUPIL: Transition = Transition::spring(600., 14., 0.5);
 const PUPIL_DELAY: f32 = 0.08;
 const BURST: Transition = Transition::tween(0.2, Ease::OUT);

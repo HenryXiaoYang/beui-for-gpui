@@ -9,9 +9,9 @@ mod parts;
 mod preview;
 mod queue;
 mod row;
-mod rows;
 mod turn;
 
+use crate::shared::rows;
 pub use attachments::{
     AttachmentKind, AttachmentLabels, AttachmentStatus, AttachmentUpload, AttachmentUploadItem,
 };

@@ -27,8 +27,11 @@ type OnSettled = Rc<dyn Fn(bool, &mut Window, &mut App)>;
 /// A QR code of rounded dots that builds itself piece by piece. Hiding it plays the build
 /// backwards, from wherever it is.
 ///
-/// Cameras need a light `paper` and a dark `ink`, so the colors don't follow the theme. No QR code
-/// has room for a text of more than 2,331 bytes, which leaves the paper empty.
+/// Cameras need a light `paper` and a dark `ink`, so the colors don't follow the theme.
+///
+/// The default size is right for up to 331 bytes. A longer text needs a larger square, or cameras
+/// can't read the code, and one of more than 2,331 bytes has no code, which leaves the paper empty.
+/// For text that isn't your own, ask [`smallest_size`](Self::smallest_size) first.
 ///
 /// ```
 /// # use beui::{prelude::*, qr_code::{AnimatedQrCode, QrCodeVariant}};
@@ -67,6 +70,22 @@ impl AnimatedQrCode {
             on_settled: None,
             style: StyleRefinement::default(),
         }
+    }
+
+    /// The least [`size`](Self::size) at which readers make out the code of `value`, or `None` if
+    /// no QR code can hold that much.
+    ///
+    /// ```
+    /// # use beui::qr_code::AnimatedQrCode;
+    /// let room = |value: &str| AnimatedQrCode::smallest_size(value);
+    /// assert_eq!(room("https://beui.dev"), Some(116.));
+    /// assert_eq!(room(&"x".repeat(331)), Some(292.));
+    /// assert_eq!(room(&"x".repeat(2331)), Some(724.));
+    /// assert_eq!(room(&"x".repeat(2332)), None);
+    /// ```
+    pub fn smallest_size(value: &str) -> Option<f32> {
+        let code = encode::encode(value)?;
+        Some((code.size + QUIET * 2) as f32 * READABLE_CELL)
     }
 
     /// Whether the code is drawn. Turning it on builds the code and turning it off takes it down.
@@ -128,6 +147,9 @@ impl Styled for AnimatedQrCode {
 
 /// Empty modules around the code on every side.
 const QUIET: usize = 2;
+/// Side of a module in pixels from which on both ZBar and Apple's Vision read codes of a few hundred
+/// bytes, and ZBar all of them. The gaps between the dots are too wide in smaller ones.
+const READABLE_CELL: f32 = 4.;
 /// Milliseconds between the first and the last piece starting.
 const SPREAD: f32 = 600.;
 /// Milliseconds one piece takes.

@@ -511,7 +511,7 @@ impl RenderOnce for SplitFlap {
             .semibold()
             .type_px(em, em)
             .role(gpui::Role::Label)
-            .aria_label(self.value);
+            .aria_value(self.value);
         root.style().refine(&self.style);
         // A flex row would round the width of every tile and gap to a device pixel, and the board
         // would drift by their sum.
@@ -794,5 +794,11 @@ mod tests {
         assert_eq!(settled.get(), 1);
         show("", 10, cx);
         assert_eq!((show("", 10, cx), settled.get()), (0, 2));
+    }
+
+    #[gpui::test]
+    fn a_screen_reader_reads_the_board(cx: &mut TestAppContext) {
+        let tree = crate::aria::testing::read(cx, || SplitFlap::new("board", "OSLO"));
+        assert_eq!(tree, "Label =\"OSLO\"\n");
     }
 }

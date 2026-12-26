@@ -139,13 +139,6 @@ impl Pose {
     }
 }
 
-/// How visible the arriving and the leaving copy are, as `motion` crossfades shared layouts.
-pub(super) fn crossfade(progress: f32) -> (f32, f32) {
-    let arrives = (progress / 0.5).clamp(0., 1.);
-    let leaves = ((progress - 0.5) / 0.45).clamp(0., 1.);
-    ((1. - (1. - arrives).powi(2)).sqrt(), 1. - leaves)
-}
-
 /// How many cards the overlay shows in a row.
 pub(super) fn columns(view: f32) -> usize {
     match view {

@@ -138,7 +138,7 @@ impl ChannelSlider {
         window.with_id(id, |window| {
             let value = get(context.hsva());
             let bounds = bounds_tracker("rail", window, cx);
-            let rail = Rail::new(bounds, window, cx);
+            let rail = Rail::new(bounds, &context, window, cx);
             let thumb = Thumb {
                 color: self.thumb,
                 x: (value / max * 100.) as f32,

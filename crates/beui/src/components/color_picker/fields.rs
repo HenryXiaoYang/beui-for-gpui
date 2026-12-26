@@ -11,16 +11,16 @@ use crate::{
     field::{Field, FieldEvent, field},
     prelude::*,
 };
-use gpui::{Context, Entity, FontFeatures, MouseButton, Subscription};
+use gpui::{Context, CursorStyle, Entity, FontFeatures, MouseButton, Subscription};
 use std::sync::Arc;
 
 const SHAKE: [f32; 6] = [0., -5., 5., -3., 3., 0.];
 const HEIGHT: f32 = 36.;
 
-/// The round box of a field, which `Styled` applies to.
-fn pill(state: &Entity<Field>, window: &mut Window, cx: &mut App) -> gpui::Div {
+/// The round box of a field.
+fn pill(state: &Entity<Field>, disabled: bool, window: &mut Window, cx: &mut App) -> gpui::Div {
     let theme = *cx.theme();
-    let focused = state.read(cx).is_focused(window);
+    let focused = state.read(cx).is_focused(window) && !disabled;
     let border = if focused {
         alpha(theme.foreground, 0.4)
     } else {
@@ -45,13 +45,19 @@ fn pill(state: &Entity<Field>, window: &mut Window, cx: &mut App) -> gpui::Div {
             let glow = ring(2., alpha(theme.ring, 0.3));
             this.child(box_shadow(px(HEIGHT / 2.), [glow]).border(1.))
         })
-        // The text itself is smaller than the box, all of which takes a press.
-        .on_mouse_down(MouseButton::Left, move |_, window, cx| {
-            let focus = gpui::Focusable::focus_handle(state.read(cx), cx);
-            if !focus.is_focused(window) {
-                window.focus(&focus, cx);
-                window.prevent_default();
-            }
+        .cursor(if disabled {
+            CursorStyle::OperationNotAllowed
+        } else {
+            CursorStyle::IBeam
+        })
+        .when(!disabled, |this| {
+            this.on_mouse_down(MouseButton::Left, move |event, window, cx| {
+                // The line of text hears of its own presses.
+                if !window.default_prevented() {
+                    window.prevent_default();
+                    state.update(cx, |field, cx| field.press(event, window, cx));
+                }
+            })
         })
 }
 
@@ -202,28 +208,28 @@ impl RenderOnce for ColorPickerHexInput {
                 0.
             };
             let label = self.aria_label.unwrap_or(context.0.labels.hex.clone());
-            let mut root = div()
-                .id("hex")
-                .relative()
-                .flex_1()
-                .min_w_0()
-                .aria_label(label)
-                .on_key_down(move |event, _, cx| {
-                    // In a panel its overlay hears Escape first, and asks for this itself.
-                    if event.keystroke.key == "escape"
-                        && draft.update(cx, |draft, cx| draft.drop(cx))
-                    {
-                        cx.stop_propagation();
-                    }
-                });
+            let mut root =
+                div()
+                    .id("hex")
+                    .relative()
+                    .flex_1()
+                    .min_w_0()
+                    .on_key_down(move |event, _, cx| {
+                        // In a panel its overlay hears Escape first, and asks for this itself.
+                        if event.keystroke.key == "escape"
+                            && draft.update(cx, |draft, cx| draft.drop(cx))
+                        {
+                            cx.stop_propagation();
+                        }
+                    });
             root.style().refine(&self.style);
             let root = root
                 .child(
-                    pill(&state, window, cx)
+                    pill(&state, context.disabled(), window, cx)
                         .pl_6()
                         .pr_3()
                         .mono()
-                        .child(field(&state)),
+                        .child(field(&state).aria_label(label)),
                 )
                 .child(
                     div()
@@ -483,22 +489,7 @@ fn channel_field(
             });
             draft.field.clone()
         });
-        let shown = SharedString::from(state.read(cx).text().to_string());
         let digits = FontFeatures(Arc::new(vec![("tnum".into(), 1)]));
-        // A centred field draws its caret as if it weren't, so the field is as wide as its text
-        // and is centred itself. The caret goes after the text.
-        let input = div()
-            .relative()
-            .font_features(digits)
-            .child(div().invisible().child(text(shown).nowrap()))
-            .child(
-                div()
-                    .absolute()
-                    .left_0()
-                    .right(px(-2.))
-                    .top_0()
-                    .child(field(&state)),
-            );
         div()
             .id(id)
             .flex()
@@ -507,7 +498,6 @@ fn channel_field(
             .items_center()
             .min_w_0()
             .gap_1()
-            .aria_label(channel.name(context))
             .capture_key_down(move |event, window, cx| {
                 let by = match event.keystroke.key.as_str() {
                     "up" => 1.,
@@ -523,10 +513,11 @@ fn channel_field(
                 draft.update(cx, |draft, cx| draft.nudge(by, window, cx));
             })
             .child(
-                pill(&state, window, cx)
+                pill(&state, context.disabled(), window, cx)
                     .px_1()
-                    .justify_center()
-                    .child(input),
+                    .text_center()
+                    .font_features(digits)
+                    .child(field(&state).aria_label(channel.name(context))),
             )
             .child(
                 div()

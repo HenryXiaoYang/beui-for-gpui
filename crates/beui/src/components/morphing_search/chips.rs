@@ -8,6 +8,7 @@ mod state;
 use super::{OnOpenChange, OnText};
 use crate::{
     Effect,
+    aria::announcement,
     overlay::{Dismiss, overlay},
     prelude::*,
 };
@@ -497,8 +498,6 @@ impl MorphingSearchChips {
             state: &state,
         }
         .draw(window, cx);
-        // GPUI tells assistive technology about an active row only if focus is around it, and here
-        // the field has it.
         let spoken = {
             let state = state.read(cx);
             let ids: Vec<_> = actions.rows.iter().map(|row| row.id.clone()).collect();
@@ -511,13 +510,7 @@ impl MorphingSearchChips {
                 ("announcement", state.announcement.clone()),
             ]
         };
-        root = root.child(
-            div()
-                .absolute()
-                .size(px(0.))
-                .overflow_hidden()
-                .children(spoken.map(|(id, message)| text(message).id(id).live())),
-        );
+        root = root.children(spoken.map(|(id, message)| announcement(id, message)));
         // The card is over the page, and under the bar that it grows out of.
         let content = div().cover().children(panel).child(bar);
         root = root.child(if growing {

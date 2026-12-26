@@ -2,7 +2,7 @@ use crate::{
     prelude::*,
     vector::{Placement, SvgPath, drawing},
 };
-use gpui::Role;
+use gpui::accesskit::Live;
 
 /// A pulsing grid, what the agent is doing, and for how long.
 ///
@@ -14,6 +14,7 @@ use gpui::Role;
 pub struct AgentProgress {
     id: ElementId,
     label: SharedString,
+    aria_label: Option<SharedString>,
     elapsed: Option<f64>,
     initial: f64,
     running: bool,
@@ -25,6 +26,7 @@ impl AgentProgress {
         Self {
             id: id.into(),
             label: "Churning".into(),
+            aria_label: None,
             elapsed: None,
             initial: 0.,
             running: true,
@@ -35,6 +37,12 @@ impl AgentProgress {
     /// What the agent is doing.
     pub fn label(mut self, label: impl Into<SharedString>) -> Self {
         self.label = label.into();
+        self
+    }
+
+    /// Its name for assistive technology, which is "Churning, in progress" for example.
+    pub fn aria_label(mut self, label: impl Into<SharedString>) -> Self {
+        self.aria_label = Some(label.into());
         self
     }
 
@@ -110,6 +118,8 @@ fn format(seconds: f64) -> String {
 impl RenderOnce for AgentProgress {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let theme = *cx.theme();
+        let name = self.aria_label;
+        let name = name.unwrap_or_else(|| format!("{}, in progress", self.label).into());
         window.with_id(self.id.clone(), |window| {
             let clock = motion::elapsed("clock", (), None, window, cx);
             let now = motion::now(cx);
@@ -122,8 +132,7 @@ impl RenderOnce for AgentProgress {
             });
             let mut root = div()
                 .id(self.id)
-                .role(Role::Status)
-                .aria_label(format!("{}, in progress", self.label))
+                .announce(name, Live::Polite)
                 .flex()
                 .flex_none()
                 .items_center()
@@ -159,12 +168,12 @@ fn grid(t: f32, reduce: bool) -> impl IntoElement {
         let device = window.scale_factor();
         for i in 0..9 {
             let progress = ((t - i as f32 * 0.14).max(0.) / 1.55).fract();
-            let frames = if reduce {
-                [[0.35, 1.], [0.8, 1.], [0.35, 1.]]
-            } else {
-                [[0.28, 0.72], [1., 1.], [0.28, 0.72]]
-            };
-            let [opacity, scale] = motion::keyframes(&frames, &[], Ease::IN_OUT, progress);
+            let (dim, bright) = if reduce { (0.35, 0.8) } else { (0.28, 1.) };
+            // Browsers ease a fade once from end to end, and `motion` the scale from step to step.
+            let eased = Ease::IN_OUT.at(progress);
+            let opacity = motion::keyframes(&[dim, bright, dim], &[], Ease::LINEAR, eased);
+            let small = if reduce { 1. } else { 0.72 };
+            let scale = motion::keyframes(&[small, 1., small], &[], Ease::IN_OUT, progress);
             let at = |nth: usize| nth as f32 * (CELL + GAP);
             let cell = bounds.origin + point(px(at(i % 3)), px(at(i / 3)));
             // Browsers put the sides of a box on device pixels before they scale it.

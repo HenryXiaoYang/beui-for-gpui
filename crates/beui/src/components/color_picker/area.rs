@@ -1,7 +1,7 @@
 use super::{
     ColorPickerContext,
     convert::{Hsva, Rgba, hsva_to_rgba},
-    popover::{grown_box, leaving},
+    popover::grown_box,
     surface::{Fill, Surface},
     thumb::{Rail, Step, Thumb, steps},
 };
@@ -53,7 +53,7 @@ impl RenderOnce for ColorPickerArea {
             let picker = &context.0;
             let (hsva, rgba) = (context.hsva(), context.rgba());
             let morphs = self.morphs && !motion::reduced_motion(cx);
-            let rail = Rail::new(picker.area.clone(), window, cx);
+            let rail = Rail::new(picker.area.clone(), &context, window, cx);
 
             let hue = hsva_to_rgba(Hsva {
                 s: 100.,
@@ -74,7 +74,7 @@ impl RenderOnce for ColorPickerArea {
                 surface.cover[3] *= solid;
                 let appear = Transition::tween(0.2, Ease::CSS_OUT).delay(0.22);
                 thumb_shown = animated_from("thumb-shown", 0., 1., appear, window, cx);
-                shown = picker.closing.map_or(1., leaving);
+                shown = picker.closing.map_or(1., |gone| motion::crossfade(gone).1);
                 if let (Some(chip), Some(area)) = (chip, rail.bounds.get(cx)) {
                     let to = grown_box(chip, area, picker.morph);
                     let from = area.origin;
@@ -117,6 +117,13 @@ impl RenderOnce for ColorPickerArea {
                 .aria_max_numeric_value(100.)
                 .aria_numeric_value(saturation)
                 .aria_value(value);
+            let (role, disabled) = (picker.labels.area_role.to_string(), picker.disabled);
+            let thumb = thumb.aria(move |node| {
+                node.set_role_description(role);
+                if disabled {
+                    node.set_disabled();
+                }
+            });
             let stepped = context.clone();
             let thumb = steps(thumb, &context, move |step, window, cx| {
                 let hsva = stepped.latest(cx);

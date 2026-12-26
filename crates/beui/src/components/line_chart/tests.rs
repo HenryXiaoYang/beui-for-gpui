@@ -105,3 +105,72 @@ fn it_is_inspected_by_pointer_and_keys(cx: &mut TestAppContext) {
     }
     assert_eq!(took(), ["0", "199"]);
 }
+
+/// Values that come in one after the other, with the oldest leaving.
+struct Live {
+    first: usize,
+    count: usize,
+    width: f32,
+    value: fn(usize) -> f64,
+    series: Vec<&'static str>,
+}
+
+impl Render for Live {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        let range = self.first..self.first + self.count;
+        let values = range.clone().map(self.value);
+        let series: Vec<_> = (self.series.iter())
+            .map(|id| LineChartSeries::new(*id, *id, gpui::black(), values.clone()))
+            .collect();
+        let chart = LineChart::new("chart", series, range.map(|i| i.to_string()));
+        div()
+            .size_full()
+            .child(div().w(px(self.width)).child(chart))
+    }
+}
+
+#[gpui::test]
+fn live_data_can_do_anything(cx: &mut TestAppContext) {
+    cx.update(crate::init);
+    let (live, cx) = cx.add_window_view(|_, _| Live {
+        first: 0,
+        count: 50,
+        width: 460.,
+        value: |i| (i % 9) as f64,
+        series: vec!["a"],
+    });
+    cx.simulate_resize(size(px(3000.), px(500.)));
+    let mut set = |change: &dyn Fn(&mut Live)| {
+        live.update(cx, |live, cx| {
+            change(live);
+            cx.notify();
+        });
+        // The pointer keeps moving meanwhile, and data comes before the last has settled.
+        let x = 60. + cx.update(|window, _| f32::from(window.mouse_position().x) + 37.) % 380.;
+        cx.simulate_mouse_move(point(px(x), px(100.)), None, Modifiers::none());
+        frames(cx, 6);
+    };
+    for _ in 0..30 {
+        set(&|live| live.first += 1);
+    }
+    let values: [fn(usize) -> f64; 6] = [
+        |i| if i == 60 { 1e6 } else { (i % 9) as f64 },
+        |i| if i.is_multiple_of(2) { f64::NAN } else { 1. },
+        |_| f64::NAN,
+        |_| -3.,
+        |i| -(i as f64),
+        |i| if i == 60 { f64::MAX } else { f64::MIN },
+    ];
+    for value in values {
+        set(&|live| live.value = value);
+        for count in [1, 20_000, 0, 2] {
+            set(&|live| live.count = count);
+        }
+        for width in [0., 3000., 50., 460.] {
+            set(&|live| live.width = width);
+        }
+        for series in [vec!["a", "b"], vec!["b"], vec![], vec!["a", "a", "c"]] {
+            set(&|live| live.series = series.clone());
+        }
+    }
+}

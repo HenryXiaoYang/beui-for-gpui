@@ -1,4 +1,4 @@
-use beui::{Transform, field::Field, prelude::*, prompt_input::*};
+use beui::{Transform, prelude::*, prompt_input::*};
 use gpui::{Entity, ObjectFit, Task};
 use std::time::Duration;
 
@@ -43,11 +43,40 @@ fn command(
         .icon(icon)
 }
 
+/// The preview, and under it a disabled input with a text that is hard to wrap.
 pub fn story(window: &mut Window, cx: &mut App) -> AnyElement {
-    let field = window.use_keyed_state("prompt", cx, |window, cx| {
-        let text = "Review the current implementation and suggest the next improvement.";
-        Field::new(window, cx).multiline().with_text(text)
-    });
+    let text = format!(
+        "Long{} 👩‍👩‍👧 é {}\n\nand (so) on.\n",
+        "word".repeat(24),
+        "今天天气很好我们去公园散步吧".repeat(2),
+    );
+    let disabled = PromptInput::new("disabled")
+        .default_value(text)
+        .max_rows(3)
+        .models([PromptModel::new("a", "A")])
+        .model("gone")
+        .actions([PromptAction::new("a", "A")])
+        .disabled(true);
+    div()
+        .relative()
+        .flex()
+        .w_full()
+        .h(px(460.))
+        .items_center()
+        .justify_center()
+        .child(preview(window, cx))
+        .child(
+            div()
+                .absolute()
+                .left(px(40.))
+                .top(px(306.))
+                .w(px(480.))
+                .child(disabled),
+        )
+        .into_any_element()
+}
+
+fn preview(window: &mut Window, cx: &mut App) -> AnyElement {
     let demo = window.use_keyed_state("demo", cx, |_, _| Demo::default());
     let (submitted, stopped, chosen, found) =
         (demo.clone(), demo.clone(), demo.clone(), demo.clone());
@@ -71,7 +100,8 @@ pub fn story(window: &mut Window, cx: &mut App) -> AnyElement {
             lucide::FILE_TEXT,
         ),
     ];
-    let input = PromptInput::new(&field)
+    let input = PromptInput::new("prompt")
+        .default_value("Review the current implementation and suggest the next improvement.")
         .models([
             model("gpt-5.2", "GPT-5.2", "https://openai.com/favicon.ico"),
             model(

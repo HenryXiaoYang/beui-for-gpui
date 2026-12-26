@@ -7,7 +7,7 @@ use crate::{
         Axis, Inspector, Plan, Reactions, Snap, Way, animated_points, fill, measured, placed,
         rounded_rect, sm,
     },
-    vector::{Placement, SvgPath, SvgPathBuilder, drawing},
+    vector::{Placement, SvgPath, SvgPathBuilder, dash_gap, drawing},
 };
 use gpui::{Bounds, size};
 use std::rc::Rc;
@@ -80,7 +80,7 @@ impl RenderOnce for VolumeProfilePlot {
                 .justify_center()
                 .type_sm()
                 .text_color(muted)
-                .child(text(model.labels.empty.clone()));
+                .child(text(model.labels.empty.clone()).id("empty"));
         }
         let wide = sm(window);
         let label = |value: SharedString| {
@@ -300,7 +300,7 @@ fn marker(model: &Model, height: f32, snap: impl Fn(f32) -> f32, cx: &App) -> Op
         .child(text(model.labels.poc_badge.clone()).nowrap());
     let line = drawing(move |bounds, window, _| {
         let width = f32::from(bounds.size.width);
-        let (dash, gap) = dashes(width);
+        let (dash, gap) = (3f32, dash_gap(width, [3., 2.], false));
         let mut x = 0.;
         while x < width {
             let dash = Bounds {
@@ -326,23 +326,6 @@ fn marker(model: &Model, height: f32, snap: impl Fn(f32) -> f32, cx: &App) -> Op
             }))
             .into_any_element(),
     )
-}
-
-/// The dashes and gaps of a `1px dashed` border as Chromium draws it, which ends with a dash.
-fn dashes(length: f32) -> (f32, f32) {
-    let (dash, gap) = (3., 2.);
-    let count = ((length + gap) / (dash + gap)).floor();
-    let gap_for = |count: f32| (length - count * dash) / (count - 1.);
-    if count < 2. {
-        return (dash, gap);
-    }
-    let (wide, narrow) = (gap_for(count), gap_for(count + 1.));
-    let best = if narrow <= 0. || (wide - gap).abs() < (narrow - gap).abs() {
-        wide
-    } else {
-        narrow
-    };
-    (dash, best)
 }
 
 fn inspector(
@@ -374,20 +357,4 @@ fn inspector(
         set_open: Rc::new(move |open, cx| opening.set_open(open, cx)),
     };
     inspector.over(bounds, reactions, window, cx)
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn a_dashed_line_ends_with_a_dash() {
-        for length in [40f32, 503., 511.5] {
-            let (dash, gap) = dashes(length);
-            let count = (length + gap) / (dash + gap);
-            assert!((count - count.round()).abs() < 1e-3, "{length}");
-            assert!((gap - 2.).abs() < 0.5, "{length}: {gap}");
-        }
-        assert_eq!(dashes(4.), (3., 2.));
-    }
 }

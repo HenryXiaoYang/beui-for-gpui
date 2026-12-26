@@ -167,3 +167,15 @@ fn items_may_come_and_go(cx: &mut TestAppContext) {
     let waiting = cx.update(|window, cx| window.simulate_next_frame(cx));
     assert_eq!((waiting, lines(cx).as_str()), (0, "b"));
 }
+
+#[gpui::test]
+fn a_screen_reader_knows_the_current_page(cx: &mut TestAppContext) {
+    let tree = crate::aria::testing::read(cx, || {
+        BounceSidebar::new("nav")
+            .default_value("home")
+            .item(BounceSidebarItem::new("home", "Home"))
+            .item(BounceSidebarItem::new("team", "Team").disabled(true))
+    });
+    assert!(tree.contains(r#"Button "Home" current page"#), "{tree}");
+    assert!(tree.contains(r#"Button "Team" disabled"#), "{tree}");
+}

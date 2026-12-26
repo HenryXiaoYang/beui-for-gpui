@@ -281,7 +281,7 @@ impl CommandPalette {
                             .type_xs()
                             .medium()
                             .text_color(theme.muted_foreground)
-                            .child(text(groups[nth].0.clone()).nowrap()),
+                            .child(text(groups[nth].0.clone()).nowrap().id(("group", nth))),
                     );
                     continue;
                 }

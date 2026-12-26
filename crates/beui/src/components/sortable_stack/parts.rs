@@ -63,7 +63,7 @@ impl RenderOnce for SortableListGroup {
             .id("group")
             .role(Role::List)
             .aria_label(list.label)
-            .aria_size_of_set(list.names.len());
+            .aria_size_of_set(list.known.len());
         group.style().refine(&self.style);
         group.child(rows)
     }
@@ -90,7 +90,7 @@ impl SortableListItem {
         let theme = *cx.theme();
         let state = list.state.read(cx);
         let dragging = state.dragged() == Some(&self.id);
-        let position = state.live.iter().position(|id| *id == self.id);
+        let position = list.known.get(&self.id).map_or(0, |(index, _)| index + 1);
         let (scale, transition) = if motion::reduced_motion(cx) {
             (1., Transition::NONE)
         } else {
@@ -110,8 +110,8 @@ impl SortableListItem {
             .bg(theme.background)
             .p_3()
             .role(Role::ListItem)
-            .aria_position_in_set(position.map_or(0, |nth| nth + 1))
-            .aria_size_of_set(list.names.len());
+            .aria_position_in_set(position)
+            .aria_size_of_set(list.known.len());
         row.style().refine(&list.item_style);
         row.style().refine(&self.style);
         if dragging {
@@ -195,7 +195,8 @@ impl RenderOnce for SortableListHandle {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let (list, id) = (self.list, self.id);
         let disabled = self.disabled || list.disabled;
-        let name = list.names.get(&id).cloned().unwrap_or_default();
+        let name = list.known.get(&id).map_or("", |(_, name)| name);
+        let label = list.labels.reorder.replace("{item}", name);
         let element = ElementId::Name(format!("handle-{id}").into());
         let focus = list.state.update(cx, |state, cx| {
             let handles = &mut state.handles;
@@ -215,7 +216,6 @@ impl RenderOnce for SortableListHandle {
                 }
                 focused && ringed && !disabled
             });
-            let label = list.labels.reorder.replace("{item}", &name);
             let mut button = hover
                 .track(div().id(element))
                 .relative()
@@ -242,7 +242,9 @@ impl RenderOnce for SortableListHandle {
                 this.child(box_shadow(px(9999.), [ring(2., theme.ring)]))
             });
             if disabled {
-                let button = button.cursor(gpui::CursorStyle::OperationNotAllowed);
+                let button = button
+                    .cursor(gpui::CursorStyle::OperationNotAllowed)
+                    .aria(|node| node.set_disabled());
                 return effect(button).opacity(0.4);
             }
             let (keys, moving) = (list.clone(), id.clone());
@@ -368,7 +370,7 @@ impl RenderOnce for SortableListUndo {
                 button.children(self.children)
             };
             let button = if disabled {
-                button
+                button.aria(|node| node.set_disabled())
             } else {
                 button
                     .track_focus(&focus)

@@ -88,7 +88,13 @@ fn the_pointer_opens_it_and_a_click_lays_the_cards_out(cx: &mut TestAppContext) 
     click(cx, FRONT);
     assert_eq!(expansions(cx), [true]);
     frames(cx, 60);
-    click(cx, BESIDE);
+    // The dialog fills the window but for a gutter, and what is beside its panel lets it through.
+    let (width, height) = cx.update(|window, _| {
+        let view = window.viewport_size();
+        (view.width, view.height)
+    });
+    assert!(width > px(1100.), "the panel leaves room beside it");
+    click(cx, point(px(60.), height / 2.));
     assert_eq!(expansions(cx), [false]);
     // On their way back the cards let the pointer through, and turn round.
     frames(cx, 5);

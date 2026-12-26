@@ -244,6 +244,7 @@ impl RenderOnce for Checkbox {
                 // Also while disabled, so that Tab goes on from here if it had focus.
                 .track_focus(&focus.tab_index(0).tab_stop(!self.disabled))
                 .role(Role::CheckBox)
+                .aria_disabled(self.disabled)
                 .aria_toggled(match (self.indeterminate, checked) {
                     (true, _) => Toggled::Mixed,
                     (_, true) => Toggled::True,

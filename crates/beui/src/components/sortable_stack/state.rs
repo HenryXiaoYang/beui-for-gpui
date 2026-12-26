@@ -1,7 +1,8 @@
 //! The order of the rows, what Undo returns to, and where each row is on its way to its place.
 
+use crate::motion::{SPRING_REBOUND, spring_at};
 use gpui::{FocusHandle, SharedString};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 /// How far the pointer moves before a press becomes a drag, in any direction.
 const THRESHOLD: f32 = 3.;
@@ -74,20 +75,16 @@ pub enum SortableMove {
 impl State {
     /// Takes over the order to show, and forgets what is no longer in it.
     pub fn sync(&mut self, ids: Vec<SharedString>) {
-        self.rows.retain(|id, _| ids.contains(id));
-        self.handles.retain(|id, _| ids.contains(id));
-        if self
-            .drag
-            .as_ref()
-            .is_some_and(|drag| !ids.contains(&drag.id))
-        {
-            self.drag = None;
+        if self.live == ids {
+            return;
         }
-        if self
-            .previous
-            .as_ref()
-            .is_some_and(|previous| !same(previous, &ids))
-        {
+        let known: HashSet<_> = ids.iter().collect();
+        self.rows.retain(|id, _| known.contains(id));
+        self.handles.retain(|id, _| known.contains(id));
+        self.drag.take_if(|drag| !known.contains(&drag.id));
+        if self.previous.as_ref().is_some_and(|previous| {
+            previous.len() != ids.len() || previous.iter().any(|id| !known.contains(id))
+        }) {
             self.previous = None;
         }
         self.live = ids;
@@ -247,17 +244,10 @@ impl Row {
     }
 }
 
-/// What is left at `t` of the way back at the end of a drag: `motion`'s spring with stiffness 200
-/// and damping 40. It sets off at rest, however fast the row was thrown.
+/// What is left at `t` of the way back at the end of a drag. It sets off at rest, however fast the
+/// row was thrown.
 fn rebound(t: f32) -> f32 {
-    let root = 200f32.sqrt();
-    let (slow, fast) = (-20. + root, -20. - root);
-    (slow * (fast * t).exp() - fast * (slow * t).exp()) / (slow - fast)
-}
-
-/// Whether both have the same ids, in any order.
-fn same(a: &[SharedString], b: &[SharedString]) -> bool {
-    a.len() == b.len() && a.iter().all(|id| b.contains(id))
+    spring_at(SPRING_REBOUND, 1., 0., t).0
 }
 
 /// How far a scroll area goes in one frame with the pointer at `at`, which is negative near its

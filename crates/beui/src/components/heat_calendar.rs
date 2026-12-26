@@ -55,6 +55,18 @@ impl Default for HeatCalendarLabels {
     }
 }
 
+/// How much of a date a heat calendar writes.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum HeatCalendarDateStyle {
+    /// The month above its first column: "Oct".
+    Month,
+    /// An end of a range: "Oct 7".
+    Short,
+    /// A day in the tooltip and for assistive technology: "Wed, Oct 7".
+    Long,
+}
+
+type FormatDate = Rc<dyn Fn(Date, HeatCalendarDateStyle) -> SharedString>;
 type OnSelectionChange = Rc<dyn Fn(Option<HeatCalendarSelection>, &mut Window, &mut App)>;
 
 /// Weeks of activity in strengths of one color, a column for each week.
@@ -87,6 +99,7 @@ pub struct HeatCalendar {
     selection: Option<Option<HeatCalendarSelection>>,
     default_selection: Option<HeatCalendarSelection>,
     on_selection_change: Option<OnSelectionChange>,
+    format_date: FormatDate,
     labels: HeatCalendarLabels,
     children: Vec<AnyElement>,
     style: StyleRefinement,
@@ -107,6 +120,7 @@ impl HeatCalendar {
             selection: None,
             default_selection: None,
             on_selection_change: None,
+            format_date: Rc::new(english),
             labels: HeatCalendarLabels::default(),
             children: Vec::new(),
             style: StyleRefinement::default(),
@@ -164,6 +178,16 @@ impl HeatCalendar {
         self
     }
 
+    /// Writes every date. They are in English by default, whatever the user's language.
+    pub fn format_date<S: Into<SharedString>>(
+        mut self,
+        format: impl Fn(Date, HeatCalendarDateStyle) -> S + 'static,
+    ) -> Self {
+        self.format_date = Rc::new(move |date, style| format(date, style).into());
+        self
+    }
+
+    /// Its other texts, for translation.
     pub fn labels(mut self, labels: HeatCalendarLabels) -> Self {
         self.labels = labels;
         self
@@ -199,6 +223,7 @@ struct Model {
     state: Entity<State>,
     controlled: bool,
     on_selection_change: Option<OnSelectionChange>,
+    format_date: FormatDate,
     labels: HeatCalendarLabels,
     /// Where the grid is, for the tooltip.
     grid: BoundsTracker,
@@ -256,18 +281,20 @@ impl Model {
     }
 
     fn range(&self, first: Date, last: Date) -> SharedString {
-        let [start, end] = [first, last].map(short_date);
-        let values = [("start", start.as_str()), ("end", end.as_str())];
+        let short = |date| (self.format_date)(date, HeatCalendarDateStyle::Short);
+        let (start, end) = (short(first), short(last));
+        let values = [("start", &*start), ("end", &*end)];
         crate::shared::xy::fill(&self.labels.range, &values)
     }
 }
 
-fn short_date(date: Date) -> String {
-    date.strftime("%b %-d").to_string()
-}
-
-fn long_date(date: Date) -> String {
-    date.strftime("%a, %b %-d").to_string()
+fn english(date: Date, style: HeatCalendarDateStyle) -> SharedString {
+    let format = match style {
+        HeatCalendarDateStyle::Month => "%b",
+        HeatCalendarDateStyle::Short => "%b %-d",
+        HeatCalendarDateStyle::Long => "%a, %b %-d",
+    };
+    date.strftime(format).to_string().into()
 }
 
 impl RenderOnce for HeatCalendar {
@@ -304,6 +331,7 @@ impl RenderOnce for HeatCalendar {
             state,
             controlled: self.selection.is_some(),
             on_selection_change: self.on_selection_change,
+            format_date: self.format_date,
             labels: self.labels,
             grid,
         });

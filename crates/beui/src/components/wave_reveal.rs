@@ -11,7 +11,7 @@ use crate::{
     vector::{Placement, SvgPath, drawing},
 };
 use gpui::{AbsoluteLength, Bounds, FocusHandle, Rgba};
-use layer::{Layer, LayerState};
+use layer::Layer;
 use std::{
     f32::consts::{PI, TAU},
     rc::Rc,
@@ -481,12 +481,8 @@ impl RenderOnce for WaveReveal {
                             .col_start(1)
                             .row_start(1);
                         let layer = effect(Layer {
-                            state: match (active, &run) {
-                                (true, _) => LayerState::Active,
-                                (false, Some(_)) => LayerState::Leaving,
-                                (false, None) => LayerState::Hidden,
-                            },
-                            screen: screen.into_any_element(),
+                            hidden: !active && run.is_none(),
+                            screen: crate::modal::inert(screen, !active).into_any_element(),
                         });
                         match (&course, &moment) {
                             (Some(course), Some(moment)) => {
@@ -720,45 +716,4 @@ fn hand_over_focus(focus: &[FocusHandle; 2], revealed: bool, window: &mut Window
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    const SIZE: [f32; 2] = [300., 400.];
-
-    #[test]
-    fn a_wave_leaves_from_the_press_or_its_own_edge() {
-        let origin = |kind, from| Course::new(kind, SIZE, from, 1.6).origin;
-        let press = Some([40., 380.]);
-        assert_eq!(origin(WaveRevealType::Vertical, press), [40., 380.]);
-        assert_eq!(origin(WaveRevealType::Vertical, None), [150., 400.]);
-        assert_eq!(origin(WaveRevealType::Horizontal, None), [0., 200.]);
-        assert_eq!(origin(WaveRevealType::Center, press), [150., 200.]);
-    }
-
-    #[test]
-    fn the_front_leaves_every_corner_behind() {
-        for kind in [
-            WaveRevealType::Vertical,
-            WaveRevealType::Horizontal,
-            WaveRevealType::Center,
-        ] {
-            let course = Course::new(kind, SIZE, Some([290., 10.]), 1.6);
-            let end = Moment::new(&course, course.length());
-            let [x, y] = course.origin;
-            for [cx, cy] in [[0., 0.], [300., 0.], [0., 400.], [300., 400.]] {
-                let away = ((cx - x) / course.arc[0]).hypot((cy - y) / course.arc[1]);
-                assert!(end.radius >= away + OVERSHOOT - 0.01);
-            }
-            assert_eq!((end.band, end.core, end.rim, end.energy), (0., 0., 0., 0.));
-        }
-    }
-
-    #[test]
-    fn nothing_shows_before_the_wave_leaves_but_the_light() {
-        let course = Course::new(WaveRevealType::Vertical, SIZE, None, 0.);
-        let start = Moment::new(&course, 0.2);
-        assert_eq!((start.radius, start.band, start.rim), (0.5, 0., 0.));
-        assert!(start.gather > 0.);
-        assert!(Moment::new(&course, 0.6).radius.is_finite());
-    }
-}
+mod tests;

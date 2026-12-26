@@ -275,7 +275,10 @@ fn centered(scroll: f64, count: usize) -> usize {
     ((scroll + 0.5).floor() as i64).rem_euclid(count as i64) as usize
 }
 
-/// A soft spring to `to`, set off with the speed of what it takes over from.
+const GLIDE: Transition = Transition::spring(40., 20., 3.);
+
+/// A soft spring to `to`, set off with the speed of what it takes over from. Not a
+/// [`motion::MotionValue`]: a carousel that rolls on its own for days outgrows an `f32`.
 #[derive(Clone, Copy, Debug)]
 struct Glide {
     from: f64,
@@ -285,22 +288,12 @@ struct Glide {
 }
 
 impl Glide {
-    const STIFFNESS: f64 = 40.;
-    const DAMPING: f64 = 20.;
-    const MASS: f64 = 3.;
-
     /// The place at `now`, or `None` once it has arrived.
     fn at(&self, now: f64) -> Option<f64> {
-        let t = (now - self.since).max(0.);
-        let decay = Self::DAMPING / (2. * Self::MASS);
-        let angular = (Self::STIFFNESS / Self::MASS - decay * decay).sqrt();
-        let distance = self.to - self.from;
-        let a = (decay * distance - self.velocity) / angular;
-        let (sin, cos) = (angular * t).sin_cos();
-        let envelope = (-decay * t).exp();
-        let left = envelope * (a * sin + distance * cos);
-        let speed = decay * left + envelope * angular * (distance * sin - a * cos);
-        (left.abs() > 0.001 || speed.abs() > 0.005).then_some(self.to - left)
+        let left = (self.from - self.to) as f32;
+        let t = (now - self.since).max(0.) as f32;
+        let (left, speed) = motion::spring_at(GLIDE, left, self.velocity as f32, t);
+        (left.abs() > 0.001 || speed.abs() > 0.005).then_some(self.to + f64::from(left))
     }
 }
 
@@ -551,7 +544,7 @@ impl RenderOnce for CylinderCarousel {
                     CursorStyle::OpenHand
                 })
                 .role(Role::Application)
-                .aria_description(self.role_description)
+                .aria(move |node| node.set_role_description(self.role_description.to_string()))
                 .when_some(self.aria_label, |stage, label| stage.aria_label(label))
                 .track_focus(&focus.tab_stop(true))
                 .child(bounds.probe())

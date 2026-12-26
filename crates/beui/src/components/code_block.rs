@@ -13,7 +13,7 @@ use crate::{
         Action, CodeRows, OnCopy, copy_state, highlight, icon_swap, scroller, spinner,
     },
 };
-use gpui::Role;
+use gpui::{Role, accesskit::Live};
 use std::{collections::HashSet, rc::Rc};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -237,7 +237,7 @@ impl CodeBlock {
                     .mono()
                     .type_xs()
                     .text_color(alpha(theme.foreground, 0.8))
-                    .child(text(filename).truncate())
+                    .child(text(filename).truncate().id("filename"))
             }))
             .child(
                 small(div())
@@ -245,7 +245,8 @@ impl CodeBlock {
                     .child(
                         text(name(self.language))
                             .tracking(crate::text::tracking::WIDE)
-                            .nowrap(),
+                            .nowrap()
+                            .id("language"),
                     ),
             )
             .child(
@@ -337,7 +338,12 @@ impl CodeBlock {
         let lines = highlight(&self.code, self.language);
         let area = div()
             .id("viewport")
-            .when(streaming, |this| this.role(Role::Log))
+            .when(streaming, |this| {
+                this.role(Role::Log).aria(|node| {
+                    node.set_busy();
+                    node.set_live(Live::Polite);
+                })
+            })
             .py_2()
             .text_color(alpha(theme.foreground, 0.85))
             .child(CodeRows::new("rows", lines).wrap(wrap).row(gutter, row));

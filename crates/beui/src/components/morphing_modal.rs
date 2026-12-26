@@ -4,11 +4,11 @@ mod morph;
 
 use crate::{
     Filter, Transform,
-    modal::{cycle_focus, inert, trap_focus},
+    modal::{cycle_focus, inert, step_focus, trap_focus},
     overlay::overlay,
     prelude::*,
 };
-use gpui::{AbsoluteLength, FocusHandle, KeyDownEvent};
+use gpui::{AbsoluteLength, FocusHandle};
 use morph::morph;
 use std::rc::Rc;
 
@@ -155,7 +155,7 @@ impl MorphingModal {
             (modal.view.clone(), modal.initial)
         });
         let panel_focus = trap_focus(open, window, cx);
-        let leaving = follow_view(self.view.clone(), &panel_focus, window, cx);
+        follow_view(self.view.clone(), &panel_focus, window, cx);
         let view = view?;
 
         let start = if initial { 1. } else { 0. };
@@ -198,7 +198,7 @@ impl MorphingModal {
         .backdrop(Filter::Saturate(1.4))
         .opacity(scrim);
 
-        let views = self::views(&view, self.content, &leaving, reduce, window, cx);
+        let views = self::views(&view, self.content, reduce, window, cx);
         let border = |style: &StyleRefinement| style.border_widths.top;
         let mut panel = div()
             .id("panel")
@@ -212,6 +212,7 @@ impl MorphingModal {
             .text_color(theme.foreground)
             .occlude()
             .role(gpui::Role::Dialog)
+            .aria(|node| node.set_modal())
             .when_some(self.aria_label, |this, label| this.aria_label(label));
         panel.style().refine(&self.style);
         let width = match border(panel.style()) {
@@ -226,7 +227,7 @@ impl MorphingModal {
             .shadow(Vec::new());
         let panel = panel.child(div().p_5().children(views)).when(open, |this| {
             this.on_key_down(move |event, window, cx| {
-                cycle_view(event, &panel_focus, &leaving, window, cx)
+                cycle_focus(event, &panel_focus, window, cx);
             })
         });
         let surface = move |size: gpui::Size<Pixels>, transform| {
@@ -297,67 +298,26 @@ impl MorphingModal {
 }
 
 /// Moves focus to the first control of a view as it comes in, because the one that had it leaves.
-/// Returns the handle for the views on their way out.
-fn follow_view(
-    view: Option<SharedString>,
-    panel: &FocusHandle,
-    window: &mut Window,
-    cx: &mut App,
-) -> FocusHandle {
-    let state = window.use_keyed_state("view-focus", cx, |_, cx| (None, cx.focus_handle()));
-    state.update(cx, |(shown, leaving), _| {
+fn follow_view(view: Option<SharedString>, panel: &FocusHandle, window: &mut Window, cx: &mut App) {
+    let state = window.use_keyed_state("view-focus", cx, |_, _| None);
+    state.update(cx, |shown, _| {
         if view.is_some() && *shown != view {
-            let (panel, leaving) = (panel.clone(), leaving.clone());
-            // After `trap_focus`, which doesn't know that some controls are leaving.
+            let panel = panel.clone();
             window.on_next_frame(move |window, cx| {
                 if window.focused(cx).is_none() || panel.contains_focused(window, cx) {
-                    focus_view(&panel, &leaving, window, cx);
+                    panel.focus(window, cx);
+                    step_focus(&panel, false, window, cx);
                 }
             });
         }
         *shown = view;
-        leaving.clone()
     })
-}
-
-fn focus_view(panel: &FocusHandle, leaving: &FocusHandle, window: &mut Window, cx: &mut App) {
-    panel.focus(window, cx);
-    window.focus_next(cx);
-    let first = window.focused(cx);
-    while leaving.contains_focused(window, cx) {
-        window.focus_next(cx);
-        if window.focused(cx) == first {
-            return panel.focus(window, cx);
-        }
-    }
-    if !panel.contains_focused(window, cx) {
-        panel.focus(window, cx);
-    }
-}
-
-/// `cycle_focus` past the controls of the views on their way out.
-fn cycle_view(
-    event: &KeyDownEvent,
-    panel: &FocusHandle,
-    leaving: &FocusHandle,
-    window: &mut Window,
-    cx: &mut App,
-) {
-    cycle_focus(event, panel, window, cx);
-    let first = window.focused(cx);
-    while event.keystroke.key == "tab" && leaving.contains_focused(window, cx) {
-        cycle_focus(event, panel, window, cx);
-        if window.focused(cx) == first {
-            return panel.focus(window, cx);
-        }
-    }
 }
 
 /// The views that are still fading out, and the current one over them.
 fn views(
     current: &SharedString,
     content: Content,
-    leaving: &FocusHandle,
     reduce: bool,
     window: &mut Window,
     cx: &mut App,
@@ -400,12 +360,7 @@ fn views(
         if open { &mut new } else { &mut old }.push(shown.into_any_element());
     }
     if !old.is_empty() {
-        let old = div()
-            .id("leaving")
-            .track_focus(leaving)
-            .absolute()
-            .inset_5()
-            .children(old);
+        let old = div().absolute().inset_5().children(old);
         new.insert(0, inert(old, true).into_any_element());
     }
     new

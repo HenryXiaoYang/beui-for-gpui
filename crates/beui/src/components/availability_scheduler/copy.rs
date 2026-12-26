@@ -19,6 +19,8 @@ const COPIED: Duration = Duration::from_millis(1200);
 struct Menu {
     open: bool,
     picked: Vec<Weekday>,
+    /// They have been used, but still show in the panel while it closes.
+    applied: bool,
     copied: Option<Task<()>>,
 }
 
@@ -37,11 +39,15 @@ pub(super) fn menu(
     let open = state.read(cx).open;
     MorphPopover::new("copy-menu")
         .w(px(208.))
+        .aria_label(labels.copy_to.clone())
         .p_2()
         .open(open)
         .on_open_change(move |open, _, cx| {
             toggle.update(cx, |menu, cx| {
                 menu.open = open;
+                if open && std::mem::take(&mut menu.applied) {
+                    menu.picked.clear();
+                }
                 cx.notify();
             });
         })
@@ -103,7 +109,7 @@ fn apply(
     on_apply(days, window, cx);
     state.update(cx, |menu, cx| {
         menu.open = false;
-        menu.picked.clear();
+        menu.applied = true;
         menu.copied = Some(cx.spawn(async move |this, cx| {
             cx.background_executor().timer(COPIED).await;
             this.update(cx, |menu, cx| {
@@ -257,6 +263,7 @@ fn button(
             .text_color(color)
             .role(Role::Button)
             .aria_label(label.clone())
+            .when(disabled, |this| this.aria(|node| node.set_disabled()))
             .track_focus(&focus.tab_index(0).tab_stop(!disabled))
             .when(!disabled, |this| this.cursor(CursorStyle::PointingHand))
             .when(ringed && primary, |this| {

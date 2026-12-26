@@ -49,6 +49,16 @@
     { "wait": 64 },
     { "shot": "closing-64ms" },
     { "wait": 300 },
-    { "shot": "closed" }
+    { "shot": "closed" },
+    { "click": [50, 36] },
+    { "wait": 48 },
+    { "shot": "center-48ms" },
+    { "wait": 700 },
+    { "key": "Tab" },
+    { "wait": 32 },
+    { "shot": "center" },
+    { "key": "Escape" },
+    { "wait": 64 },
+    { "shot": "center-closing-64ms" }
   ]
 }

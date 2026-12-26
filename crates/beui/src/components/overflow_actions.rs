@@ -395,6 +395,7 @@ fn action(
             .bg(theme.background)
             .text_color(theme.foreground)
             .role(Role::Button)
+            .aria_disabled(item.disabled)
             .aria_label(item.aria_label.unwrap_or_else(|| item.label.clone()))
             .when(focus.ringed, |this| this.child(focus_ring(cx)))
             .children(icon)
@@ -952,5 +953,14 @@ mod tests {
         assert_eq!(half.width, 340.);
         assert_eq!((glide.turn(closed), glide.at(0.)), (2, half));
         assert_eq!((glide.turn(closed), glide.at(1.)), (2, closed));
+    }
+
+    #[gpui::test]
+    fn a_screen_reader_knows_a_disabled_action(cx: &mut TestAppContext) {
+        let tree = crate::aria::testing::read(cx, || {
+            OverflowActions::new("bar")
+                .primary_action(OverflowActionItem::new("copy", "Copy").disabled(true))
+        });
+        assert!(tree.contains(r#"Button "Copy" disabled"#), "{tree}");
     }
 }

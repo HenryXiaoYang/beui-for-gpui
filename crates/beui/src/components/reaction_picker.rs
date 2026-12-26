@@ -9,8 +9,11 @@ use crate::{
     prelude::*,
     vector::{Placement, SvgPath, drawing},
 };
-use gpui::{ClickEvent, CursorStyle, Entity, FocusHandle, Role};
-use std::{cell::RefCell, rc::Rc};
+use gpui::{ClickEvent, CursorStyle, Entity, FocusHandle, Role, accesskit::HasPopup};
+use std::{
+    cell::RefCell,
+    rc::{Rc, Weak},
+};
 
 type Draw = Rc<dyn Fn() -> AnyElement>;
 type OnValueChange = Rc<dyn Fn(Option<SharedString>, &mut Window, &mut App)>;
@@ -137,26 +140,29 @@ impl Default for ReactionPickerLabels {
 /// Works a [`ReactionPicker`] from code. Keep it with your state and give it to
 /// [`ReactionPicker::handle`].
 #[derive(Clone, Default)]
-pub struct ReactionPickerHandle(Rc<RefCell<Option<Picker>>>);
+pub struct ReactionPickerHandle(Rc<RefCell<Weak<Picker>>>);
 
 impl ReactionPickerHandle {
+    /// `None` when it is not there.
+    fn picker(&self) -> Option<Rc<Picker>> {
+        self.0.borrow().upgrade()
+    }
+
     /// Opens the tray, or closes it when it is open.
     pub fn toggle(&self, window: &mut Window, cx: &mut App) {
-        let picker = self.0.borrow().clone();
-        if let Some(picker) = picker {
+        if let Some(picker) = self.picker() {
             picker.toggle(window, cx);
         }
     }
 
     /// Whether the tray is open.
     pub fn is_open(&self, cx: &App) -> bool {
-        let picker = self.0.borrow();
-        picker.as_ref().is_some_and(|p| p.state.read(cx).open)
+        self.picker().is_some_and(|p| p.state.read(cx).open)
     }
 
     /// Picks a reaction from the open tray. Returns whether there was one to pick.
     pub fn pick(&self, id: &str, window: &mut Window, cx: &mut App) -> bool {
-        let Some(picker) = self.0.borrow().clone() else {
+        let Some(picker) = self.picker() else {
             return false;
         };
         let index = picker.reactions.iter().position(|r| r.id == id);
@@ -249,8 +255,7 @@ const SPRING_HOVER: Transition = Transition::spring(600., 26., 0.5);
 const OUT: Transition = Transition::tween(0.14, Ease::OUT);
 const FADE_IN: Transition = Transition::tween(0.12, Ease::OUT);
 const SPRING_REVEAL: Transition = Transition::spring(340., 32., 0.8);
-/// `motion`'s `useSpring` sets off a frame after its target changes.
-const SPRING_BLOB: Transition = Transition::spring(520., 34., 0.6).delay(0.016);
+const SPRING_BLOB: Transition = Transition::spring(520., 34., 0.6);
 const SPRING_JELLY: Transition = Transition::spring(620., 14., 0.6);
 const FLIGHT_SECONDS: f32 = 0.46;
 const LIFT_SCALE: f32 = 1.25;
@@ -402,6 +407,10 @@ impl Picker {
         let Some(reaction) = self.reactions.get(index) else {
             return;
         };
+        // A second press can come before the tray that it closes has been drawn.
+        if !self.state.read(cx).open {
+            return;
+        }
         let picked = self.chosen != Some(index);
         if self.sound {
             crate::sounds::SELECT.play_with(1., if picked { 1.1 } else { 0.85 }, cx);
@@ -482,16 +491,17 @@ impl ReactionPicker {
             (value, state.flight.clone())
         });
         let chosen = reactions.iter().position(|r| Some(&r.id) == value.as_ref());
-        let picker = Picker {
+        // The button on screen owns it, so the handle's is gone together with that.
+        let picker = Rc::new(Picker {
             state,
             reactions,
             chosen,
             controlled,
             sound: self.sound,
             on_value_change: self.on_value_change,
-        };
+        });
         if let Some(handle) = &self.handle {
-            *handle.0.borrow_mut() = Some(picker.clone());
+            *handle.0.borrow_mut() = Rc::downgrade(&picker);
         }
         let total = self.count + u64::from(value.is_some());
         let place = bounds_tracker("place", window, cx);
@@ -554,7 +564,7 @@ impl ReactionPicker {
 
 impl Picker {
     fn trigger(
-        &self,
+        self: &Rc<Self>,
         flight: Option<&Flight>,
         total: u64,
         labels: &ReactionPickerLabels,
@@ -633,6 +643,7 @@ impl Picker {
             .role(Role::Button)
             .aria_label(label)
             .aria_expanded(open)
+            .aria(|node| node.set_has_popup(HasPopup::Menu))
             .when(ringed, |this| {
                 let ring = ring(2., alpha(theme.ring, 0.5));
                 this.child(box_shadow(px(18.), [ring]).border(1.))
@@ -903,14 +914,19 @@ impl Picker {
         window: &mut Window,
         cx: &mut App,
     ) -> Option<impl IntoElement + use<>> {
-        let last = window.use_keyed_state("blob-at", cx, |_, _| (None, 0));
-        let (before, index) = *last.read(cx);
+        let last = window.use_keyed_state("blob-at", cx, |_, _| (None, 0, 0usize));
+        let (before, index, nth) = *last.read(cx);
         let index = active.unwrap_or(index);
-        last.update(cx, |last, _| *last = (active, index));
         // It appears in place, then glides.
         let jumps = active.is_some() && before.is_none() || reduce;
-        let glide = if jumps { Transition::NONE } else { SPRING_BLOB };
-        let x = animated("blob-x", index as f32 * SLOT, glide, window, cx);
+        let nth = nth + usize::from(jumps);
+        last.update(cx, |last, _| *last = (active, index, nth));
+        let x = index as f32 * SLOT;
+        let x = if reduce {
+            x
+        } else {
+            motion::follow(("blob-x", nth), x, SPRING_BLOB, window, cx)
+        };
         let shown = if active.is_some() { 1. } else { 0. };
         let opacity = animated("blob-opacity", shown, OUT, window, cx);
         let now = motion::now(cx);
@@ -1114,6 +1130,105 @@ fn defaults(labels: &ReactionPickerLabels, dark: bool) -> Vec<Reaction> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use gpui::{MouseButton, TestAppContext, VisualTestContext};
+    use std::time::Duration;
+
+    type Log<T> = Rc<RefCell<Vec<T>>>;
+
+    struct Stage(Box<dyn Fn() -> AnyElement>);
+
+    impl gpui::Render for Stage {
+        fn render(&mut self, _: &mut Window, _: &mut gpui::Context<Self>) -> impl IntoElement {
+            div().size_full().pt(px(100.)).child((self.0)())
+        }
+    }
+
+    fn open(
+        draw: impl Fn() -> AnyElement + 'static,
+        cx: &mut TestAppContext,
+    ) -> &mut VisualTestContext {
+        cx.update(crate::init);
+        let (_, cx) = cx.add_window_view(|_, _| Stage(Box::new(draw)));
+        cx.update(|window, _| window.activate_window());
+        frames(cx, 2);
+        cx
+    }
+
+    /// Returns in how many of the frames something waited for the next one.
+    fn frames(cx: &mut VisualTestContext, count: usize) -> usize {
+        let mut busy = 0;
+        for _ in 0..count {
+            cx.executor().advance_clock(Duration::from_millis(16));
+            busy += usize::from(cx.update(|window, cx| window.simulate_next_frame(cx)) > 0);
+            cx.run_until_parked();
+        }
+        busy
+    }
+
+    /// Presses twice before anything is drawn again.
+    fn double_click(cx: &mut VisualTestContext, x: f32, y: f32) {
+        cx.update(|window, cx| {
+            let (button, position) = (MouseButton::Left, point(px(x), px(y)));
+            for _ in 0..2 {
+                let down = gpui::MouseDownEvent {
+                    button,
+                    position,
+                    click_count: 1,
+                    ..Default::default()
+                };
+                window.dispatch_event(gpui::PlatformInput::MouseDown(down), cx);
+                let up = gpui::MouseUpEvent {
+                    button,
+                    position,
+                    click_count: 1,
+                    ..Default::default()
+                };
+                window.dispatch_event(gpui::PlatformInput::MouseUp(up), cx);
+            }
+        });
+        cx.run_until_parked();
+    }
+
+    fn press(key: &'static str, cx: &mut VisualTestContext) {
+        cx.simulate_keystrokes(key);
+        let keystroke = gpui::Keystroke::parse(key).unwrap();
+        cx.simulate_event(gpui::KeyUpEvent { keystroke });
+        frames(cx, 2);
+    }
+
+    #[gpui::test]
+    fn it_opens_picks_once_and_gives_focus_back(cx: &mut TestAppContext) {
+        let heard: Log<Option<SharedString>> = Rc::default();
+        let log = heard.clone();
+        let draw = move || {
+            let log = log.clone();
+            ReactionPicker::new("react")
+                .on_value_change(move |value, _, _| log.borrow_mut().push(value))
+                .into_any_element()
+        };
+        let cx = open(draw, cx);
+        cx.simulate_click(point(px(20.), px(118.)), Default::default());
+        frames(cx, 40);
+        double_click(cx, 23. + 38., 69.);
+        assert_eq!(heard.take(), [Some("love".into())]);
+        frames(cx, 60);
+        // The focus is on the button again, and the tray opens on the picked one.
+        cx.update(|window, cx| window.focus_next(cx));
+        press("up", cx);
+        frames(cx, 40);
+        press("left", cx);
+        press("left", cx);
+        press("enter", cx);
+        assert_eq!(heard.take(), [Some("party".into())]);
+        press("up", cx);
+        press("escape", cx);
+        press("enter", cx);
+        frames(cx, 40);
+        press("enter", cx);
+        assert_eq!(heard.take(), [None]);
+        frames(cx, 100);
+        assert_eq!(frames(cx, 10), 0, "it rests");
+    }
 
     #[test]
     fn a_flight_arcs_from_the_tray_onto_the_icon() {
@@ -1124,5 +1239,25 @@ mod tests {
             (y + 49.).abs() < 0.01 && (scale - 1.4).abs() < 0.01 && (degrees + 12.).abs() < 0.1
         );
         assert_eq!(flight_pose(from, 1.25, 9.), (ICON, LAND_SCALE, 0.));
+    }
+
+    #[gpui::test]
+    fn a_handle_lets_go_of_one_that_is_gone(cx: &mut TestAppContext) {
+        let handle = ReactionPickerHandle::default();
+        let gone = Rc::new(std::cell::Cell::new(false));
+        let (own, off) = (handle.clone(), gone.clone());
+        let draw = move || {
+            let button = ReactionPicker::new("button").handle(&own);
+            div()
+                .children((!off.get()).then_some(button))
+                .into_any_element()
+        };
+        let cx = open(draw, cx);
+        assert!(handle.picker().is_some());
+        gone.set(true);
+        cx.update(|window, _| window.refresh());
+        cx.run_until_parked();
+        frames(cx, 2);
+        assert!(!handle.picker().is_some());
     }
 }

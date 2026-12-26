@@ -8,12 +8,12 @@ use crate::{
     palette,
     prelude::*,
     shared::xy::{
-        Axis, Format, Inspector, LAST, PathPoint, Reactions, Snap, Way, animated_points, area_path,
-        fill, line_path, measured, resized, spring,
+        Area, Axis, Format, Inspector, LAST, PathPoint, Reactions, Snap, Way, animated_points,
+        drawable, fill, measured, paint_line, resized, spring,
     },
     vector::{Placement, Stroke, SvgPath, drawing},
 };
-use gpui::{Bounds, Entity, Role, linear_color_stop, linear_gradient};
+use gpui::{Bounds, Entity, Role};
 use std::rc::Rc;
 
 /// The space around the line, for its round ends and the dot.
@@ -86,7 +86,8 @@ pub struct Sparkline {
 
 impl Sparkline {
     /// `label` says what `data` is, such as "Revenue, last 30 days", for assistive technology.
-    /// `None` and what isn't a finite number leave a gap.
+    /// `None` and what isn't a finite number leave a gap. Each pixel shows the highest and the
+    /// lowest of its values, so thousands are fine.
     pub fn new<V: Into<Option<f64>>>(
         id: impl Into<ElementId>,
         label: impl Into<SharedString>,
@@ -96,9 +97,7 @@ impl Sparkline {
         Self {
             id: id.into(),
             label: label.into(),
-            data: data
-                .map(|value| value.filter(|value| value.is_finite()))
-                .collect(),
+            data: data.map(|value| value.filter(drawable)).collect(),
             labels: Vec::new(),
             variant: SparklineVariant::default(),
             curve: SparklineCurve::default(),
@@ -493,16 +492,12 @@ impl Line {
         let (color, inspecting) = (self.color, self.inspecting);
         let marks = drawing(move |bounds, window, _| {
             let origin = Placement::at(bounds.origin, 1.);
-            if self.variant == SparklineVariant::Area {
-                let fill = linear_gradient(
-                    180.,
-                    linear_color_stop(color.opacity(0.3), 0.),
-                    linear_color_stop(color.opacity(0.), 1.),
-                );
-                area_path(&points, height, self.curve).fill(origin, fill, window);
-            }
-            let line = line_path(&points, self.curve);
-            line.stroke(Stroke::round(self.stroke_width), origin, color, window);
+            let area = (self.variant == SparklineVariant::Area).then_some(Area {
+                baseline: height,
+                strength: 0.3,
+            });
+            let (curve, width) = (self.curve, self.stroke_width);
+            paint_line(&points, curve, width, color, area, origin, window);
             if let Some([x, y]) = dot {
                 let radius = if inspecting { 3.5 } else { 2.5 };
                 let circle = SvgPath::builder()
@@ -552,6 +547,7 @@ impl Line {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use gpui::{Context, Modifiers, Render, TestAppContext};
 
     fn line(data: &[Option<f64>]) -> Sparkline {
         Sparkline::new("line", "Errors", data.iter().copied())
@@ -584,5 +580,49 @@ mod tests {
             (line.name(0), line.name(1)),
             ("Mon".into(), "Sample 2".into())
         );
+    }
+
+    struct Stage(Vec<f64>, f32);
+
+    impl Render for Stage {
+        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            let line = Sparkline::new("line", "Live", self.0.iter().copied())
+                .variant(SparklineVariant::Area)
+                .show_delta()
+                .interactive();
+            div().size_full().child(div().w(px(self.1)).child(line))
+        }
+    }
+
+    #[gpui::test]
+    fn live_data_can_do_anything(cx: &mut TestAppContext) {
+        cx.update(crate::init);
+        let (stage, cx) = cx.add_window_view(|_, _| Stage(vec![1., 2., 3.], 200.));
+        cx.simulate_resize(size(px(3000.), px(100.)));
+        let wave = |count: usize| (0..count).map(|i| (i % 7) as f64).collect();
+        let data = [
+            wave(30),
+            wave(20_000),
+            wave(1),
+            vec![],
+            vec![f64::NAN; 9],
+            vec![-5.; 9],
+            vec![f64::MIN, 0., f64::MAX, f64::INFINITY, 1.],
+            wave(2),
+        ];
+        for width in [200., 0., 40., 3000.] {
+            for values in data.clone() {
+                stage.update(cx, |stage, cx| {
+                    *stage = Stage(values, width);
+                    cx.notify();
+                });
+                for x in [20., 60., 150.] {
+                    cx.executor()
+                        .advance_clock(std::time::Duration::from_millis(16));
+                    cx.update(|window, cx| window.simulate_next_frame(cx));
+                    cx.simulate_mouse_move(point(px(x), px(16.)), None, Modifiers::none());
+                }
+            }
+        }
     }
 }

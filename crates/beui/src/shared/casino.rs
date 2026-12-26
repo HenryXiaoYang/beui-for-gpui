@@ -4,6 +4,8 @@
 pub(crate) mod eyebrow;
 pub(crate) mod history;
 pub(crate) mod sounds;
+#[cfg(test)]
+pub(crate) mod testing;
 pub(crate) mod ticket;
 
 pub(crate) use eyebrow::{Eyebrow, RoundState};
@@ -17,6 +19,8 @@ use crate::{
     prelude::*,
     tooltip::Tooltip,
 };
+use gpui::{Entity, Task};
+use std::{pin::Pin, task::Poll};
 
 /// Presses this soon after a round starts or ends, in seconds, are the same press repeated.
 pub(crate) const PRESS_GUARD: f64 = 0.4;
@@ -145,35 +149,29 @@ pub(crate) fn fill(template: &str, values: &[(&str, &str)]) -> SharedString {
         .into()
 }
 
-/// Tells assistive technology what has just happened.
-pub(crate) fn announcement(message: SharedString) -> impl IntoElement {
-    div()
-        .id("announcement")
-        .absolute()
-        .size_0()
-        .role(gpui::Role::Status)
-        .aria_label(message)
-}
-
-/// The game's main button. While it can't act it is dimmed and doesn't respond, but keeps the focus.
-pub(crate) fn main_action(
-    button: Button,
-    blocked: bool,
-    window: &mut Window,
+/// Calls `then` with the answer to `request`: at once if it is there already, or else when it comes,
+/// unless the game has gone by then. Hold on to the task that waits for it. If that is dropped, so
+/// is the request.
+pub(crate) fn answered<S: 'static, T: Unpin + 'static>(
+    mut request: Task<gpui::Result<T>>,
+    state: &Entity<S>,
     cx: &mut App,
-) -> gpui::Stateful<gpui::Div> {
-    let theme = *cx.theme();
-    let pointer = pointer("action-pointer", window, cx);
-    let fill = if pointer.hovered && !blocked {
-        alpha(theme.primary, 0.9)
-    } else {
-        theme.primary
-    };
-    let fill = animated("action-fill", fill, Transition::CSS, window, cx);
-    let button = button.press_scale(if blocked { 1. } else { 0.96 }).bg(fill);
-    pointer
-        .track(div().id("action-hover"))
-        .child(effect(button).opacity(if blocked { 0.6 } else { 1. }))
+    then: impl FnOnce(Entity<S>, gpui::Result<T>, &mut App) + 'static,
+) -> Option<Task<()>> {
+    let mut once = std::task::Context::from_waker(std::task::Waker::noop());
+    if let Poll::Ready(answer) = Pin::new(&mut request).poll(&mut once) {
+        then(state.clone(), answer, cx);
+        return None;
+    }
+    let state = state.downgrade();
+    Some(cx.spawn(async move |cx| {
+        let answer = request.await;
+        cx.update(|cx| {
+            if let Some(state) = state.upgrade() {
+                then(state, answer, cx);
+            }
+        });
+    }))
 }
 
 /// Which way the speaker of a sound button faces.

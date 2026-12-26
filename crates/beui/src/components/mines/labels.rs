@@ -38,6 +38,7 @@ labels! {
     cash_out: "Cash out {multiplier}",
     play_again: "Play again",
     sound: "Sound",
+    announce_start_failed: "The round couldn't start. Try again.",
     round_started: "Round started with {mines}.",
     gem_found: "Gem. {multiplier}.",
     mine_found: "Mine. The round is over.",

@@ -314,6 +314,7 @@ impl Tile<'_> {
             .bg(fill)
             .role(Role::Button)
             .aria_label(self.label(content))
+            .aria_disabled(!interactive)
             .when(ringed, |this| {
                 this.child(box_shadow(px(12.), [ring(2., theme.ring)]).border(1.))
             })

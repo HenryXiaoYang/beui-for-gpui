@@ -56,7 +56,16 @@ pub fn story(_: &mut Window, _: &mut App) -> AnyElement {
             preview("sand", palette::AMBER_100, "E"),
         ])
         .on_click(|_, _| {});
-    div()
+    let archive = ProjectFolder::new("archive", "Archived material from the first exhibition")
+        .description("Nobody has touched it for years")
+        .previews([ProjectFolderPreview::new("sheet", |_, _| {
+            div().size_full().bg(palette::SKY_200)
+        })])
+        .item_label("sheet")
+        .h_48()
+        .w(px(208.))
+        .disabled(true);
+    let preview = div()
         .flex()
         .min_h(px(320.))
         .w_full()
@@ -64,6 +73,13 @@ pub fn story(_: &mut Window, _: &mut App) -> AnyElement {
         .justify_center()
         .px_6()
         .py_10()
-        .child(folder)
+        .child(folder);
+    div()
+        .size_full()
+        .flex()
+        .items_center()
+        .justify_center()
+        .child(preview)
+        .child(div().absolute().top_4().left_4().child(archive))
         .into_any_element()
 }

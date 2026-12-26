@@ -7,26 +7,10 @@ use crate::{
     shared::xy::fill,
     vector::{Placement, SvgPath, drawing},
 };
-use gpui::{Role, relative};
+use gpui::{Role, accesskit::Live, relative};
 
-/// [`SPRING_PANEL`] as `motion` plays it for CSS strings such as `"scaleX(..)"`: from rest, also
-/// when it interrupts another trip. By then it has settled to a thousandth.
-pub(super) const SPRING: Transition = match SPRING_PANEL {
-    Transition::Spring {
-        stiffness,
-        damping,
-        mass,
-        delay,
-        ..
-    } => Transition::Spring {
-        stiffness,
-        damping,
-        mass,
-        delay,
-        cutoff: Some(0.55),
-    },
-    tween => tween,
-};
+/// [`SPRING_PANEL`] as `motion` plays it for CSS strings such as `"scaleX(..)"`.
+pub(super) const SPRING: Transition = SPRING_PANEL.from_rest();
 
 /// The orders' colors, as text.
 pub(super) fn ink(side: BookSide, cx: &App) -> Hsla {
@@ -166,7 +150,7 @@ impl RenderOnce for OrderBookSpread {
                     .relative()
                     .top(px(-3.))
                     .text_color(theme.muted_foreground)
-                    .child(text(spread).tabular()),
+                    .child(text(spread).id("spread").tabular()),
             );
         root.style().refine(&self.style);
         root
@@ -185,9 +169,12 @@ impl RenderOnce for OrderBookBalance {
         let model = Model::of_part();
         let labels = &model.labels;
         let balance = model.book.balance();
-        let share = |name: &SharedString, share: Option<f64>| match share {
-            Some(share) => text(format!("{name} {}%", to_fixed(share * 100., 1))).tabular(),
-            None => text(format!("{name} –")),
+        let share = |id: &'static str, name: &SharedString, share: Option<f64>| match share {
+            Some(share) => {
+                let share = format!("{name} {}%", to_fixed(share * 100., 1));
+                text(share).id(id).tabular()
+            }
+            None => text(format!("{name} –")).id(id),
         };
         let spring = if motion::reduced_motion(cx) {
             Transition::NONE
@@ -216,21 +203,21 @@ impl RenderOnce for OrderBookBalance {
                 small(div())
                     .flex()
                     .justify_between()
-                    .child(
-                        div()
-                            .text_color(ink(BookSide::Bid, cx))
-                            .child(share(&labels.bids, balance)),
-                    )
+                    .child(div().text_color(ink(BookSide::Bid, cx)).child(share(
+                        "bids",
+                        &labels.bids,
+                        balance,
+                    )))
                     .child(
                         div()
                             .text_color(theme.muted_foreground)
-                            .child(text(labels.visible_depth.clone())),
+                            .child(text(labels.visible_depth.clone()).id("depth")),
                     )
-                    .child(
-                        div()
-                            .text_color(ink(BookSide::Ask, cx))
-                            .child(share(&labels.asks, balance.map(|share| 1. - share))),
-                    ),
+                    .child(div().text_color(ink(BookSide::Ask, cx)).child(share(
+                        "asks",
+                        &labels.asks,
+                        balance.map(|share| 1. - share),
+                    ))),
             )
             .child(bar.w_full().h(px(BAR)));
         root.style().refine(&self.style);
@@ -292,6 +279,7 @@ impl RenderOnce for OrderBookDepthSummary {
         let mut root = div()
             .id("depth-summary")
             .role(Role::Status)
+            .aria(|node| node.set_live(Live::Polite))
             .flex()
             .min_h_10()
             .flex_wrap()
@@ -304,21 +292,22 @@ impl RenderOnce for OrderBookDepthSummary {
             .px_4()
             .py_2()
             .text_color(theme.muted_foreground);
-        root = match (model.summary(), self.readout) {
-            (None, _) => {
-                let hint = || {
-                    text(model.labels.depth_placeholder.clone())
-                        .tabular()
-                        .into_any_element()
+        root = match (model.summary(), self.placeholder, self.readout) {
+            (None, placeholder, _) => {
+                let hint = &model.labels.depth_placeholder;
+                let root = match &placeholder {
+                    Some(_) => root,
+                    None => root.aria_label(hint.clone()),
                 };
+                let hint = || text(hint.clone()).tabular().into_any_element();
                 root.child(
                     div()
                         .font_family(crate::font::SANS)
-                        .child(self.placeholder.unwrap_or_else(hint)),
+                        .child(placeholder.unwrap_or_else(hint)),
                 )
             }
-            (Some(summary), Some(readout)) => root.child(readout(&summary)),
-            (Some(summary), None) => {
+            (Some(summary), _, Some(readout)) => root.child(readout(&summary)),
+            (Some(summary), _, None) => {
                 let with = |value: SharedString, symbol: &SharedString| {
                     if symbol.is_empty() {
                         value.to_string()
@@ -329,15 +318,18 @@ impl RenderOnce for OrderBookDepthSummary {
                 let average = (model.format_price)(summary.average_price);
                 let size = with((model.format_size)(summary.size), &model.base_symbol);
                 let quote = with((model.format_price)(summary.quote), &model.quote_symbol);
+                let name = &model.labels.average;
+                let spoken = format!("{name} {average}, {size} · {quote}");
                 let average = [
-                    span(format!("{} ", model.labels.average)),
+                    span(format!("{name} ")),
                     span(average).color(theme.foreground),
                 ];
                 let depth = [
                     span(size).color(theme.foreground),
                     span(format!(" · {quote}")),
                 ];
-                root.child(rich_text(average).tabular())
+                root.aria_label(spoken)
+                    .child(rich_text(average).tabular())
                     .child(rich_text(depth).tabular())
             }
         };

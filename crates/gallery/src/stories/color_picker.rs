@@ -66,13 +66,53 @@ pub fn story(window: &mut Window, cx: &mut App) -> AnyElement {
                         .children(presets),
                 )
         });
+    let inline = ColorPicker::new("inline")
+        .default_value("#e5b63c")
+        .alpha(false)
+        .child(ColorPickerArea::new)
+        .child(ColorPickerHue::new)
+        .child(ColorPickerAlpha::new)
+        .child(ColorPickerHexInput::new)
+        .child(|picker| {
+            ColorPickerPresets::new(picker)
+                .child(ColorPickerPreset::new(picker, "#3478f6"))
+                .child(ColorPickerPreset::new(picker, "#65a65a"))
+        });
+    let disabled = ColorPicker::new("disabled")
+        .default_value("#169d8380")
+        .disabled(true)
+        .child(ColorPickerAlpha::new)
+        .child(|picker| {
+            div()
+                .flex()
+                .gap_1p5()
+                .child(ColorPickerChannels::new(picker))
+                .child(ColorPickerSwatch::new(picker))
+        })
+        .child(|picker| {
+            ColorPickerPresets::new(picker).child(ColorPickerPreset::new(picker, "#3478f6"))
+        });
     div()
         .flex()
-        .w_full()
-        .min_h(px(460.))
-        .justify_center()
-        .pt_2()
-        .child(picker)
+        .items_center()
+        .child(
+            div()
+                .flex()
+                .w(px(480.))
+                .min_h(px(460.))
+                .justify_center()
+                .pt_2()
+                .child(picker),
+        )
+        .child(
+            div()
+                .flex()
+                .flex_col()
+                .w(px(320.))
+                .gap_6()
+                .child(inline)
+                .child(disabled),
+        )
         .into_any_element()
 }
 

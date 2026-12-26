@@ -298,8 +298,8 @@ impl RenderOnce for AnimatedBadge {
                 .medium()
                 .type_px(metrics.text.0, metrics.text.1)
                 .text_color(color)
-                .role(gpui::Role::Status)
-                .aria_label(self.label)
+                .role(gpui::Role::Label)
+                .aria_value(self.label)
                 .child(div().w(px(natural)))
                 .child(morph.cover());
             root.style().refine(&self.style);
@@ -546,5 +546,11 @@ mod tests {
         redraw(cx);
         frames(cx, 2);
         assert_eq!(frames(cx, 10), 0, "moves in spite of the setting");
+    }
+
+    #[gpui::test]
+    fn a_screen_reader_reads_the_badge(cx: &mut TestAppContext) {
+        let tree = crate::aria::testing::read(cx, || AnimatedBadge::new("badge").label("Synced"));
+        assert_eq!(tree, "Label =\"Synced\"\n");
     }
 }

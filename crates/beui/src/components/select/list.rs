@@ -1,8 +1,11 @@
 //! What a select chooses from, and how the keyboard and the pointer do it.
 
 use crate::{
+    interaction::BoundsTracker,
     prelude::*,
-    shared::menu::{Highlight, Near, Typeahead, give_back, item_row, stand_in, typed},
+    shared::menu::{
+        Highlight, Near, Typeahead, VIEWPORT_PADDING, give_back, item_row, stand_in, typed,
+    },
 };
 use gpui::{
     Bounds, ClickEvent, Div, Entity, FocusHandle, KeyDownEvent, Role, ScrollHandle, Stateful,
@@ -183,6 +186,8 @@ pub(super) struct State {
 
 /// The height of an option that shows one line of text.
 const ROW: f32 = 32.;
+/// Around the options.
+const PADDING: Pixels = px(8.);
 
 /// An option that can be chosen.
 struct Target {
@@ -198,8 +203,8 @@ pub(super) struct Control {
     state: Entity<State>,
     pub(super) open: bool,
     pub(super) value: Option<SharedString>,
-    /// The list is as high as there is room for.
-    grows: bool,
+    /// The button's place, if the list is as high as there is room for.
+    grows: Option<BoundsTracker>,
     open_controlled: bool,
     value_controlled: bool,
     sound: bool,
@@ -231,7 +236,7 @@ impl Common {
         open: Option<bool>,
         default_open: bool,
         on_open_change: Option<OnOpenChange>,
-        grows: bool,
+        grows: Option<BoundsTracker>,
         window: &mut Window,
         cx: &mut App,
     ) -> Control {
@@ -323,17 +328,21 @@ impl Control {
             state.in_view = Some(value);
             std::mem::replace(&mut state.unopened, false)
         });
-        // beUI scrolls before the panel has its height the first time it opens. The option ends up
-        // at the top then, and not in the middle.
-        let flat = first && self.grows;
+        // The first time it opens, beUI scrolls before it knows how high the list wants to be, and so
+        // while it is still below the button, however little room there is.
+        let below = self.grows.clone().filter(|_| first);
         let state = self.state.clone();
         window.defer(cx, move |window, cx| {
             let Some(option) = scroll.bounds_for_item(index) else {
                 return;
             };
             let top = option.top() - scroll.bounds().top();
+            let room = below.and_then(|button| button.get(cx)).map(|button| {
+                let edges = VIEWPORT_PADDING + px(super::GAP + 2.);
+                (window.viewport_size().height - button.bottom() - edges).max(PADDING * 2.)
+            });
             let moved =
-                guessed != Some(top) && bring_into_view(&scroll, option, rise, flat, window);
+                guessed != Some(top) && bring_into_view(&scroll, option, rise, room, window);
             state.update(cx, |state, _| {
                 // Rows between here and there may turn out higher than they were thought to be.
                 state.guessed = (moved && state.near.is_long()).then_some(top);
@@ -569,18 +578,18 @@ impl Control {
 }
 
 /// Scrolls as a browser does for what takes the focus: to the middle if none of the option can be
-/// seen, and just far enough if part of it can. A list that is `flat` has only its padding so far.
-/// Says whether it had to.
+/// seen, and just far enough if part of it can. The list counts as no higher than `room`. Says
+/// whether it had to.
 fn bring_into_view(
     scroll: &ScrollHandle,
     option: Bounds<Pixels>,
     shift: Pixels,
-    flat: bool,
+    room: Option<Pixels>,
     window: &mut Window,
 ) -> bool {
     let (mut view, mut offset) = (scroll.bounds(), scroll.offset());
-    if flat {
-        view.size.height = px(16.);
+    if let Some(room) = room {
+        view.size.height = view.size.height.min(room);
     }
     let (top, bottom) = (
         option.top() + offset.y + shift,

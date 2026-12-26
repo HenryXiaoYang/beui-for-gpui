@@ -37,6 +37,8 @@ struct Log {
     items: Vec<String>,
     active: Vec<SharedString>,
     errors: Vec<String>,
+    /// How many icons.
+    drawn: usize,
 }
 
 impl Global for Log {}
@@ -244,6 +246,173 @@ fn what_the_app_refuses_is_undone(cx: &mut TestAppContext) {
     keys(cx, "f2 n enter");
     let last = log(cx, |log| log.items[2..].to_vec());
     assert_eq!(last, ["a(n c) d e(f)", "a(b c) d e(f)"]);
+}
+
+struct Kept(Vec<SidebarResource>);
+
+impl Global for Kept {}
+
+/// An app that keeps the tree, takes over what it is told, and refuses moves after a while.
+fn kept(sidebar: AiSidebar, cx: &App) -> AiSidebar {
+    sidebar
+        .items(cx.global::<Kept>().0.clone())
+        .icon(|_, _, cx| {
+            cx.global_mut::<Log>().drawn += 1;
+            div()
+        })
+        .on_items_change(|items, _, cx| {
+            cx.global_mut::<Log>().items.push(written(items));
+            cx.global_mut::<Kept>().0 = items.to_vec();
+            cx.refresh_windows();
+        })
+        .on_move(|_, _, cx| {
+            cx.spawn(async move |cx| {
+                let wait = Duration::from_secs(3);
+                cx.background_executor().timer(wait).await;
+                Err(std::io::Error::other("offline").into())
+            })
+        })
+}
+
+/// In a box of 300px that scrolls.
+struct Scrolled(ScrollHandle);
+
+impl Render for Scrolled {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let sidebar = AiSidebar::new("tree").track_scroll(&self.0);
+        let page = div().size_full().child(
+            div()
+                .id("scroll")
+                .w(px(240.))
+                .h(px(300.))
+                .overflow_y_scroll()
+                .track_scroll(&self.0)
+                .child(kept(sidebar, cx)),
+        );
+        crate::interaction::browser_focus(page, window, cx)
+    }
+}
+
+fn scrolled(
+    items: Vec<SidebarResource>,
+    cx: &mut TestAppContext,
+) -> (ScrollHandle, &mut VisualTestContext) {
+    cx.update(|cx| {
+        crate::init(cx);
+        cx.set_global(Log::default());
+        cx.set_global(Kept(items));
+    });
+    let scroll = ScrollHandle::new();
+    let handle = scroll.clone();
+    let (_, cx) = cx.add_window_view(|_, _| Scrolled(handle));
+    cx.simulate_resize(size(px(640.), px(480.)));
+    cx.update(|window, _| window.activate_window());
+    frames(cx, 3);
+    (scroll, cx)
+}
+
+#[gpui::test]
+fn what_the_app_changed_since_a_refused_move_stays(cx: &mut TestAppContext) {
+    let (_, cx) = scrolled(items(), cx);
+    keys(cx, "tab down alt-shift-up");
+    assert_eq!(last(cx), "d a(b c) e(f)");
+    // A resource comes in from elsewhere, and one is given a name.
+    cx.update(|window, cx| {
+        let tree = &mut cx.global_mut::<Kept>().0;
+        tree.push(SidebarResource::file("new", "new"));
+        window.refresh();
+    });
+    frames(cx, 1);
+    keys(cx, "end f2 n enter");
+    frames(cx, 200);
+    assert_eq!(last(cx), "a(b c) d e(f) n");
+}
+
+#[gpui::test]
+fn of_five_thousand_resources_only_those_in_view_are_drawn(cx: &mut TestAppContext) {
+    let file = |at: usize| SidebarResource::file(at.to_string(), at.to_string());
+    let (scroll, cx) = scrolled((0..5000).map(file).collect(), cx);
+    let drawn = cx.update(|window, cx| {
+        cx.global_mut::<Log>().drawn = 0;
+        window.refresh();
+        window.draw(cx).clear(cx);
+        cx.global::<Log>().drawn
+    });
+    assert!((8..=30).contains(&drawn), "{drawn} rows were built");
+    keys(cx, "tab end");
+    assert_eq!(scroll.offset().y, -scroll.max_offset().y);
+    keys(cx, "up f2 x enter");
+    assert!(last(cx).ends_with(" 4997 x 4999"));
+    keys(cx, "home");
+    assert_eq!(scroll.offset().y, px(0.));
+}
+
+#[gpui::test]
+fn a_drag_at_the_edge_scrolls(cx: &mut TestAppContext) {
+    let file = |at: usize| SidebarResource::file(at.to_string(), at.to_string());
+    let (scroll, cx) = scrolled((0..30).map(file).collect(), cx);
+    let at = |y: f32| point(px(60.), px(y));
+    cx.simulate_mouse_move(at(18.), None, Modifiers::default());
+    cx.simulate_mouse_down(at(18.), MouseButton::Left, Modifiers::default());
+    for y in [30., 100., 200., 295.] {
+        cx.simulate_mouse_move(at(y), MouseButton::Left, Modifiers::default());
+        frames(cx, 1);
+    }
+    frames(cx, 6);
+    assert_eq!(scroll.offset().y, px(0.), "it waits a while");
+    frames(cx, 400);
+    assert_eq!(scroll.offset().y, -scroll.max_offset().y);
+    // Without another move of the pointer it drops where the list has come to.
+    cx.simulate_mouse_up(at(295.), MouseButton::Left, Modifiers::default());
+    frames(cx, 4);
+    assert!(last(cx).ends_with(" 29 0"), "{}", last(cx));
+}
+
+#[cfg(feature = "animated-sidebar")]
+fn folds_and_remembers(
+    folds: crate::animated_sidebar::SidebarCollapsible,
+    cx: &mut TestAppContext,
+) {
+    use crate::animated_sidebar::*;
+    struct Page(SidebarCollapsible);
+    impl Render for Page {
+        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            let tree = AiSidebar::new("tree").default_items(items());
+            let tree = tree.on_active_change(|id, _, cx| {
+                cx.global_mut::<Log>().active.push(id.clone());
+            });
+            let content = AnimatedSidebarContent::new().child(tree);
+            let sidebar = AnimatedSidebar::new().collapsible(self.0);
+            AnimatedSidebarProvider::new("app").child(sidebar.child(content))
+        }
+    }
+    cx.update(|cx| {
+        crate::init(cx);
+        cx.set_global(Log::default());
+    });
+    let (_, cx) = cx.add_window_view(|_, _| Page(folds));
+    cx.simulate_resize(size(px(900.), px(480.)));
+    frames(cx, 60);
+    // Opens `a`. Its first file is the second row.
+    click(cx, 26.);
+    click(cx, 64.);
+    assert_eq!(log(cx, |log| log.active.clone()), ["b"]);
+    cx.simulate_keystrokes("cmd-b");
+    frames(cx, 60);
+    click(cx, 64.);
+    assert_eq!(log(cx, |log| log.active.len()), 1);
+    cx.simulate_keystrokes("cmd-b");
+    frames(cx, 60);
+    click(cx, 64.);
+    assert_eq!(log(cx, |log| log.active.clone()), ["b", "b"]);
+}
+
+#[cfg(feature = "animated-sidebar")]
+#[gpui::test]
+fn it_hides_in_a_sidebar_that_is_folded_and_remembers(cx: &mut TestAppContext) {
+    use crate::animated_sidebar::SidebarCollapsible;
+    folds_and_remembers(SidebarCollapsible::Icon, cx);
+    folds_and_remembers(SidebarCollapsible::Offcanvas, cx);
 }
 
 #[gpui::test]

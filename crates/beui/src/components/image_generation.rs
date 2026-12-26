@@ -247,6 +247,7 @@ impl RenderOnce for ImageGeneration {
                 .status_text
                 .clone()
                 .unwrap_or(self.labels.status(self.status).clone());
+            let active = self.status.active();
             let label = match (&self.label, &self.prompt) {
                 (Some(label), _) => label.clone(),
                 (None, Some(prompt)) => self.labels.described(&status_text, prompt).into(),
@@ -296,7 +297,7 @@ impl RenderOnce for ImageGeneration {
                     .mt_0p5()
                     .type_xs()
                     .text_color(theme.muted_foreground)
-                    .child(text(quoted).truncate())
+                    .child(text(quoted).truncate().id("prompt"))
             });
             let words = says.is_some() || quoted.is_some();
             let retry = self
@@ -312,7 +313,16 @@ impl RenderOnce for ImageGeneration {
                     this.child(div().mt_3().children(says).children(quoted))
                 })
                 .children(retry);
-            let mut root = div().id(id).w_full().child(column);
+            let mut root = div()
+                .id(id)
+                .role(Role::Group)
+                .aria(move |node| {
+                    if active {
+                        node.set_busy();
+                    }
+                })
+                .w_full()
+                .child(column);
             root.style().refine(&self.style);
             root
         })
@@ -390,7 +400,12 @@ impl ImageGeneration {
             let y = animated_from((id, "y"), from, to, change, window, cx);
             let line = div()
                 .when(!open, |this| this.absolute().left_0().top_0())
-                .child(text(line.key).nowrap());
+                .min_w_0()
+                .child(if open {
+                    text(line.key).id("says").live()
+                } else {
+                    text(line.key)
+                });
             effect(line)
                 .opacity(shown)
                 .transform(Transform::new().translate(0., y))
@@ -409,8 +424,8 @@ impl ImageGeneration {
             } else {
                 theme.foreground
             })
-            .child(icon)
-            .child(div().relative().children(lines))
+            .child(div().flex_none().child(icon))
+            .child(div().relative().min_w_0().children(lines))
     }
 }
 
@@ -496,5 +511,36 @@ mod tests {
         let labels = ImageGenerationLabels::default();
         let said = labels.described("Image ready", "a {status} light, {prompt}");
         assert_eq!(said, "Image ready: a {status} light, {prompt}");
+    }
+
+    use crate::shared::agent::stage::{change, frames, stage};
+
+    #[derive(Clone)]
+    struct Status(ImageGenerationStatus);
+
+    impl gpui::Global for Status {}
+
+    #[gpui::test]
+    fn what_it_says_is_read_and_two_get_along(cx: &mut gpui::TestAppContext) {
+        let draw = |status: &Status, _: &mut Window, _: &mut App| {
+            let one = |id: &'static str| {
+                let one = ImageGeneration::new(id).prompt("a hill").status(status.0);
+                one.on_retry(|_, _| ())
+            };
+            div().child(one("a")).child(one("b")).into_any_element()
+        };
+        let cx = stage(Status(ImageGenerationStatus::Generating), draw, cx);
+        cx.simulate_accessibility_activation();
+        for (status, words) in [
+            (ImageGenerationStatus::Refining, "Refining details"),
+            (ImageGenerationStatus::Error, "Try again"),
+            (ImageGenerationStatus::Complete, "Image ready: a hill"),
+        ] {
+            cx.update(|_, cx| change(cx, |shown: &mut Status| shown.0 = status));
+            // Also while the last status is on its way out.
+            frames(cx, 2);
+            let tree = cx.update(|window, _| window.debug_a11y_tree_json());
+            assert!(tree.unwrap().contains(words), "{words}");
+        }
     }
 }

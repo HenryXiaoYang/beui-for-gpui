@@ -68,6 +68,26 @@
     { "shot": "reopened" },
     { "click": [100, 300] },
     { "wait": 1200 },
-    { "shot": "closed-beside" }
+    { "shot": "closed-beside" },
+    { "key": "Shift+Tab" },
+    { "wait": 32 },
+    { "shot": "thumbnail-focused" },
+    { "key": "Enter" },
+    { "wait": 1000 },
+    { "key": "Tab" },
+    { "wait": 32 },
+    { "shot": "zoom-focused" },
+    { "key": "Tab" },
+    { "key": "Tab" },
+    { "key": "Enter" },
+    { "wait": 600 },
+    { "shot": "last-by-key" },
+    { "key": "Escape" },
+    { "wait": 1200 },
+    { "click": [50, 36] },
+    { "wait": 48 },
+    { "shot": "missing-48ms" },
+    { "wait": 600 },
+    { "shot": "missing" }
   ]
 }

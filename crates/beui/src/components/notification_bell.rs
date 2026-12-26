@@ -232,6 +232,7 @@ impl RenderOnce for NotificationBell {
                 .bg(background)
                 .text_color(theme.foreground)
                 .role(gpui::Role::Button)
+                .aria_disabled(self.disabled)
                 .aria_label(label)
                 .when(ringed, |this| {
                     let ring = ring(2., alpha(theme.ring, 0.5));
@@ -548,5 +549,11 @@ mod tests {
         click(cx, 20.);
         click(cx, 20.);
         assert_eq!(heard.get(), 1);
+    }
+
+    #[gpui::test]
+    fn a_screen_reader_knows_a_disabled_bell(cx: &mut TestAppContext) {
+        let tree = crate::aria::testing::read(cx, || NotificationBell::new("bell").disabled(true));
+        assert_eq!(tree, "Button \"Notifications\" disabled\n");
     }
 }

@@ -88,7 +88,7 @@ pub fn story(_: &mut Window, cx: &mut App) -> AnyElement {
                 .child(list.group().items(rows))
                 .child(list.undo_button())
         });
-    div()
+    let preview = div()
         .w_full()
         .max_w(px(448.))
         .child(
@@ -102,7 +102,27 @@ pub fn story(_: &mut Window, cx: &mut App) -> AnyElement {
                 .child(heading)
                 .child(count),
         )
-        .child(list)
+        .child(list);
+    // Disabled, and put together by the list itself.
+    let locked = SortableList::new("locked", |id: &&str| *id, |_| "Locked")
+        .default_items(["locked"])
+        .render_item(|_, _, _, _| div().type_sm().child(text("Locked")))
+        .show_undo(false)
+        .disabled(true);
+    div()
+        .size_full()
+        .flex()
+        .items_center()
+        .justify_center()
+        .child(preview)
+        .child(
+            div()
+                .absolute()
+                .bottom_2()
+                .left_4()
+                .w(px(240.))
+                .child(locked),
+        )
         .into_any_element()
 }
 

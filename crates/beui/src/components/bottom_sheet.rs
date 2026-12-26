@@ -156,8 +156,6 @@ impl Styled for BottomSheet {
 /// One clean deceleration, for the sheet and the scrim alike.
 const SLIDE: Transition = Transition::tween(0.5, Ease::DRAWER);
 const FADE: Transition = Transition::tween(0.18, Ease::DRAWER);
-/// What `motion` brings a dragged element back inside its bounds with.
-const REBOUND: Transition = Transition::spring(200., 40., 1.);
 /// A press becomes a drag after this many pixels.
 const DRAG_START: f64 = 3.;
 
@@ -250,7 +248,7 @@ impl RenderOnce for BottomSheet {
                 // closed, so that closing without going down still ends the rebound.
                 let (target, transition) = match held {
                     Some(y) => ([0., y, 0.], Transition::NONE),
-                    None if open && rebounds => ([0., 0., 0.], REBOUND),
+                    None if open && rebounds => ([0., 0., 0.], motion::SPRING_REBOUND),
                     None if open => ([0., 0., 0.], transition),
                     None if reduce => ([0., 0., 1.], transition),
                     None if panel.is_some() => ([1., 0., 1.], transition),

@@ -6,14 +6,15 @@ use crate::{
     prelude::*,
     sounds,
     tooltip::Tooltip,
-    vector::{Placement, Stroke, SvgPath, drawing},
+    vector::dashed_border,
 };
 use deck::{DEPTH_OFFSET, Deck, Pose, Setup};
 use gpui::{CursorStyle, Entity, Role};
-use std::rc::Rc;
+use std::{collections::HashSet, rc::Rc};
 
 mod deck;
-mod physics;
+#[cfg(test)]
+mod tests;
 
 /// Which way a card was swiped.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -293,8 +294,10 @@ impl Actions {
     }
 
     fn remaining(&self, decisions: &[SwipeDecision]) -> impl Iterator<Item = &SwipeCard> {
-        let decided = |card: &&SwipeCard| decisions.iter().any(|made| made.id == card.id);
-        self.cards.iter().filter(move |card| !decided(card))
+        let decided: HashSet<_> = decisions.iter().map(|made| &made.id).collect();
+        self.cards
+            .iter()
+            .filter(move |card| !decided.contains(&card.id))
     }
 
     fn label(&self, id: &SharedString) -> Option<&SharedString> {
@@ -462,7 +465,7 @@ impl RenderOnce for SwipeDeck {
                     div()
                         .cover()
                         .rounded_2xl()
-                        .child(dashes(16., theme.border))
+                        .child(dashed_border(16., theme.border))
                         .flex()
                         .items_center()
                         .justify_center()
@@ -712,48 +715,9 @@ impl DeckButton {
             Tooltip::new(id)
                 .label(label)
                 .side(crate::overlay::Side::Bottom)
+                // A button that a press on it disables closes its label.
+                .disabled(!enabled)
                 .child(button)
         })
     }
-}
-
-/// A 1px dashed border inside its parent. The dashes are the ones Chrome draws: three long, with
-/// gaps near two that make them fit.
-fn dashes(radius: f32, color: Hsla) -> impl IntoElement {
-    const DASH: f32 = 3.;
-    const GAP: f32 = 2.;
-    drawing(move |bounds, window, _| {
-        let (w, h) = (
-            f32::from(bounds.size.width) - 1.,
-            f32::from(bounds.size.height) - 1.,
-        );
-        let r = (radius - 0.5).min(w / 2.).min(h / 2.);
-        if r < 0. {
-            return;
-        }
-        let (right, bottom) = (0.5 + w, 0.5 + h);
-        let outline = SvgPath::builder()
-            .move_to(0.5 + r, 0.5)
-            .line_to(right - r, 0.5)
-            .arc_to(r, r, false, true, [right, 0.5 + r])
-            .line_to(right, bottom - r)
-            .arc_to(r, r, false, true, [right - r, bottom])
-            .line_to(0.5 + r, bottom)
-            .arc_to(r, r, false, true, [0.5, bottom - r])
-            .line_to(0.5, 0.5 + r)
-            .arc_to(r, r, false, true, [0.5 + r, 0.5])
-            .build();
-        let length = outline.length();
-        let fewest = (length / (DASH + GAP)).floor().max(1.);
-        let gap = |count: f32| (length - count * DASH) / count;
-        let (wide, narrow) = (gap(fewest), gap(fewest + 1.));
-        let gap = if narrow <= 0. || (wide - GAP).abs() < (narrow - GAP).abs() {
-            wide
-        } else {
-            narrow
-        };
-        let stroke = Stroke::new(1.).dash(DASH, gap, 0.);
-        outline.stroke(stroke, Placement::at(bounds.origin, 1.), color, window);
-    })
-    .cover()
 }

@@ -3,7 +3,7 @@
 use super::{Body, Level, Menu, Part, Placement, Request, VIEWPORT_PADDING, place};
 use crate::{
     Effect, Transform,
-    interaction::BoundsTracker,
+    interaction::{BoundsTracker, move_focus},
     overlay::{Align, Overlay, Side, overlay},
     prelude::*,
 };
@@ -154,7 +154,7 @@ pub(crate) fn mounted(open: bool, window: &mut Window, cx: &mut App) -> (Entity<
 /// be on screen already.
 pub(crate) fn focus_first(panel: &FocusHandle, window: &mut Window, cx: &mut App) {
     panel.focus(window, cx);
-    window.focus_next(cx);
+    move_focus(false, window, cx);
     // Tab goes through the panel right after the panel itself.
     if !panel.contains_focused(window, cx) {
         panel.focus(window, cx);

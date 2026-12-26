@@ -139,22 +139,9 @@ impl Trip {
             let progress = Ease::OUT.at(t / duration);
             return std::array::from_fn(|i| self.from[i] + (self.to[i] - self.from[i]) * progress);
         }
-        let Transition::Spring {
-            stiffness,
-            damping,
-            mass,
-            ..
-        } = SPRING_SWAP
-        else {
-            return self.to;
-        };
-        let decay = damping / (2. * mass);
-        let angular = (stiffness / mass - decay * decay).sqrt();
-        let (sin, cos) = (angular * t).sin_cos();
         std::array::from_fn(|i| {
             let away = self.from[i] - self.to[i];
-            let push = (self.velocity[i] + decay * away) / angular;
-            self.to[i] + (-decay * t).exp() * (away * cos + push * sin)
+            self.to[i] + motion::spring_at(SPRING_SWAP, away, self.velocity[i], t).0
         })
     }
 }

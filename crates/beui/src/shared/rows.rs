@@ -6,7 +6,7 @@ use std::{collections::HashMap, panic::Location};
 
 /// Where the rows of a list are drawn.
 #[derive(Default)]
-pub(super) struct Rows {
+pub(crate) struct Rows {
     root: Option<Bounds<Pixels>>,
     /// The component is as wide as its rows, rather than as wide as there is room.
     hugs: bool,
@@ -25,7 +25,6 @@ struct Row {
 
 impl Rows {
     /// For a component that is as wide as its rows, as an avatar group is.
-    #[allow(dead_code)]
     pub fn hugging() -> Self {
         Self {
             hugs: true,
@@ -89,7 +88,7 @@ impl Rows {
 }
 
 /// Shows a box that the layout puts at `from` in the place and size of `to`.
-pub(super) fn between(from: [f32; 4], to: [f32; 4]) -> Shift {
+pub(crate) fn between(from: [f32; 4], to: [f32; 4]) -> Shift {
     if from[2] <= 0. || from[3] <= 0. {
         return Shift::default();
     }
@@ -102,7 +101,7 @@ pub(super) fn between(from: [f32; 4], to: [f32; 4]) -> Shift {
 
 /// A move, and a scale around the middle.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub(super) struct Shift {
+pub(crate) struct Shift {
     by: [f32; 2],
     scale: [f32; 2],
 }
@@ -136,14 +135,14 @@ impl Shift {
     }
 }
 
-pub(super) fn edges(bounds: Bounds<Pixels>) -> [f32; 4] {
+pub(crate) fn edges(bounds: Bounds<Pixels>) -> [f32; 4] {
     let Bounds { origin, size } = bounds;
     [origin.x, origin.y, size.width, size.height].map(f32::from)
 }
 
 /// A row that glides from where it was to where the layout puts it, and is squeezed into the size
 /// it had, all at once with `own`.
-pub(super) struct Gliding {
+pub(crate) struct Gliding {
     child: Option<Effect>,
     rows: Option<Entity<Rows>>,
     key: SharedString,
@@ -156,7 +155,7 @@ pub(super) struct Gliding {
 }
 
 /// `rows` is `None` to stand still.
-pub(super) fn gliding(
+pub(crate) fn gliding(
     child: Effect,
     rows: Option<Entity<Rows>>,
     key: &SharedString,

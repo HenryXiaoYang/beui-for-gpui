@@ -9,9 +9,9 @@ use super::{LineChartVariant, Model};
 use crate::{
     prelude::*,
     shared::xy::{
-        Axis, Inspector, LAST, PathPoint, Reactions, Snap, Way, XYCurve, XYSeries, animated_points,
-        area_path, backdrop, fill, label_stride, line_path, measured, paint_grid, placed, resized,
-        spring, tick_labels, ticks,
+        Area, Axis, Inspector, LAST, PathPoint, Reactions, Snap, Way, XYCurve, XYSeries,
+        animated_points, backdrop, fill, label_stride, line_path, measured, paint_grid, paint_line,
+        placed, resized, spring, tick_labels, ticks,
     },
     text_animation::TextShimmer,
     vector::{Placement, Stroke, SvgPath, drawing},
@@ -129,7 +129,7 @@ impl RenderOnce for LineChartPlot {
                     .justify_center()
                     .type_sm()
                     .text_color(cx.theme().muted_foreground)
-                    .child(text(model.labels.chart.no_data.clone())),
+                    .child(text(model.labels.chart.no_data.clone()).id("no-data")),
             )
         } else {
             let height = f32::from(self.height);
@@ -395,22 +395,12 @@ impl Frame {
         } else {
             0.28
         };
-        let filled = model.variant == LineChartVariant::Area;
+        let area = (model.variant == LineChartVariant::Area).then_some(Area { baseline, strength });
         let line = drawing(move |bounds, window, _| {
-            if opacity == 0. {
-                return;
+            if opacity > 0. {
+                let at = Placement::at(bounds.origin + point(px(0.), px(BLEED)), 1.);
+                paint_line(&points, curve, stroke_width, color, area, at, window);
             }
-            let at = Placement::at(bounds.origin + point(px(0.), px(BLEED)), 1.);
-            if filled {
-                let fill = linear_gradient(
-                    180.,
-                    linear_color_stop(color.opacity(strength), 0.),
-                    linear_color_stop(color.opacity(0.), 1.),
-                );
-                area_path(&points, baseline, curve).fill(at, fill, window);
-            }
-            let line = line_path(&points, curve);
-            line.stroke(Stroke::round(stroke_width), at, color, window);
         });
         effect(line.cover()).opacity(opacity)
     }
@@ -716,7 +706,8 @@ fn rolling(
         10.
     };
     let swap = if still { APPEAR } else { motion::SPRING_SWAP };
-    let present = motion::presence_list("labels", &[label], swap, swap, window, cx);
+    let fade = swap.from_rest();
+    let present = motion::presence_list("labels", &[label], fade, fade, window, cx);
     let labels = present.into_iter().map(|label| {
         let (open, initial) = (label.presence.open, label.initial);
         window.with_id(label.key.clone(), |window| {

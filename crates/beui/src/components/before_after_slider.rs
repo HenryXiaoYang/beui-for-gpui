@@ -282,8 +282,8 @@ impl RenderOnce for BeforeAfterSlider {
                 }
                 (
                     current,
-                    state.divider.at,
-                    state.divider.bend,
+                    state.divider.at.get(),
+                    state.divider.bend.get(),
                     state.scale,
                     state.grab.is_some(),
                     state.focus.clone(),
@@ -421,6 +421,7 @@ impl RenderOnce for BeforeAfterSlider {
                 .aria_max_numeric_value(100.)
                 .aria_numeric_value(f64::from(current.round()))
                 .aria_value((self.value_text)(current.round() as i32))
+                .when(disabled, |this| this.aria(|node| node.set_disabled()))
                 .track_focus(&focus.clone().tab_index(0).tab_stop(!disabled))
                 .child(box_shadow(px(HANDLE_RADIUS), edge))
                 .child(chevron(lucide::CHEVRON_LEFT, -split).mr(px(-4.)))
@@ -494,7 +495,7 @@ impl RenderOnce for BeforeAfterSlider {
                             let now = motion::now(cx);
                             let grabbed = state.update(cx, |state, cx| {
                                 state.stop_hint(now);
-                                let away = x - state.divider.at / 100. * width;
+                                let away = x - state.divider.at.get() / 100. * width;
                                 let grabbed = away.abs() <= HANDLE_RADIUS;
                                 state.grab = Some(if grabbed { away } else { 0. });
                                 cx.notify();

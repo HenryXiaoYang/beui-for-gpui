@@ -427,7 +427,7 @@ impl VoiceNote {
                     .rounded_full()
                     .bg(alpha(palette::ROSE_500, pulse)),
             )
-            .child(text(clock(length)).tabular().nowrap());
+            .child(text(clock(length)).tabular().nowrap().id("clock"));
         let (bars, slide) = {
             let note = note.read(cx);
             let slide = if reduce {

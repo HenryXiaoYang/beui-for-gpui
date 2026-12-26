@@ -31,7 +31,11 @@ use std::{cell::Cell, rc::Rc};
 /// ```
 /// # use beui::{popover::Popover, prelude::*};
 /// Popover::new("profile")
-///     .trigger(|popover, _, _| popover.attach(div().id("open")).child(text("Edit profile")))
+///     .aria_label("Profile")
+///     .trigger(|popover, _, _| {
+///         let button = popover.attach(div().id("open"));
+///         button.aria_label("Edit profile").child(text("Edit profile"))
+///     })
 ///     .w_72()
 ///     .content(|popover, _, _| {
 ///         let popover = popover.clone();
@@ -155,6 +159,7 @@ impl RenderOnce for Popover {
                     .id("content")
                     .relative()
                     .role(Role::Dialog)
+                    .when_some(root.label.take(), |this, label| this.aria_label(label))
                     .track_focus(&handle.panel(cx))
                     .max_w(px(320.).min(window.viewport_size().width * 0.92))
                     .p_4()

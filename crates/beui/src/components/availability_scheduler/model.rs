@@ -3,7 +3,8 @@
 use jiff::civil::{Time, Weekday, time};
 use std::ops::{Index, IndexMut};
 
-/// Hours of one day, from `start` until `end`.
+/// Hours of one day, from `start` until `end`. The last minute there is to end at is 23:59, which
+/// stands for midnight.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct TimeRange {
     pub start: Time,
@@ -19,6 +20,9 @@ impl TimeRange {
 }
 
 /// The hours of a day. They are kept while it is not `enabled`, for when it is again.
+///
+/// The `ranges` are as they were entered: in any order, and they may overlap. Use
+/// [`hours`](Self::hours) to find out when someone is available.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct DayAvailability {
     pub enabled: bool,
@@ -37,6 +41,22 @@ impl DayAvailability {
     /// A day without hours.
     pub fn closed() -> Self {
         Self::default()
+    }
+
+    /// The times this comes down to: in order, with ranges that overlap or touch as one. None while
+    /// the day is not `enabled`.
+    pub fn hours(&self) -> Vec<TimeRange> {
+        let ranges = self.ranges.iter().copied().filter(|_| self.enabled);
+        let mut ranges: Vec<_> = ranges.filter(|range| range.start < range.end).collect();
+        ranges.sort_by_key(|range| range.start);
+        ranges.dedup_by(|next, last| {
+            let one = next.start <= last.end;
+            if one {
+                last.end = last.end.max(next.end);
+            }
+            one
+        });
+        ranges
     }
 
     pub(super) fn set_enabled(&mut self, enabled: bool) {
@@ -291,6 +311,24 @@ mod tests {
         day.remove(0);
         day.add();
         assert_eq!(day.ranges, [range((9, 0), (10, 0))]);
+    }
+
+    #[test]
+    fn hours_that_overlap_or_touch_are_one() {
+        let mut day = DayAvailability::open([
+            range((13, 0), (17, 0)),
+            range((9, 0), (12, 0)),
+            range((10, 0), (11, 0)),
+            range((12, 0), (12, 30)),
+            range((22, 0), (0, 0)),
+            range((16, 0), (18, 0)),
+        ]);
+        assert_eq!(
+            day.hours(),
+            [range((9, 0), (12, 30)), range((13, 0), (18, 0))]
+        );
+        day.set_enabled(false);
+        assert!(day.hours().is_empty());
     }
 
     #[test]

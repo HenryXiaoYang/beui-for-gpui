@@ -1,8 +1,8 @@
 //! The cabin in its stage, and the seats as something to press.
 
-use super::{cabin::*, camera::Camera, seat::*, *};
+use super::{cabin::*, camera::Camera, plane::*, seat::*, *};
 use crate::vector::{Placement, SvgPath, drawing};
-use gpui::Div;
+use gpui::{Div, Size};
 
 /// The cabin settling into its tilt on entry: a heavy, unhurried, critically damped glide, slower
 /// than any UI spring because it moves the whole scene.
@@ -56,14 +56,11 @@ impl Map {
             }
             state.seen
         });
-        let settled = Camera::new(width, self.cabin.size, tilt);
         // The cabin settles from a steeper angle while its seats stand up.
         let steep = if seen.is_some() { tilt } else { tilt + STEEPER };
         let steep = follow("tilt", steep, CABIN_SETTLE, window, cx);
-        let camera = Camera {
-            tilt: if reduce { tilt } else { steep },
-            ..settled
-        };
+        let now_tilted = if reduce { tilt } else { steep };
+        let camera = Camera::new(width, self.cabin.size, tilt, now_tilted);
         let span = self.cabin.rows.len() as f64 * 0.045 + 0.7;
         let intro = !reduce && seen.is_some_and(|since| now - since < span);
         let rows: Vec<Vec<View>> = self
@@ -80,24 +77,54 @@ impl Map {
         let mut art = self
             .state
             .update(cx, |state, _| std::mem::take(&mut state.art));
+        let room = self.state.read(cx).room;
+        let room = room.unwrap_or(window.viewport_size());
+        let room = room.map(|side| f32::from(side) - 2. * REACH);
+        // Between the columns.
+        let seams = self.cabin.columns.iter().map(|(x, _)| x - GAP / 2.);
+        let seams: Vec<f32> = seams.collect();
         let mut stage = div()
             .relative()
             .flex_none()
             .w(px(camera.stage[0]))
             .h(px(camera.stage[1]))
             .child(view.probe())
-            .child(self.ground(&camera, &theme))
-            .child(self.hull(&camera, &theme))
-            .child(self.letters(&camera, &theme));
+            .child(self.measure_room());
+        let place = |stage, plane: Plane| plane.place(&camera, room.width, &seams, stage);
+        stage = place(stage, self.ground(room, &theme));
+        stage = stage.child(self.hull(&camera, &theme));
+        stage = place(stage, self.letters(&theme));
+        // Rows share one plane as far as there is room for it.
+        let mut floor: Option<Plane> = None;
         for (row, seats) in self.cabin.rows.iter().zip(&rows) {
-            stage = stage.child(self.floor(&camera, row, seats, &mut art, cx));
+            let items = self.floor(&camera, row, seats, &mut art, cx);
+            let end = row.y + row.pitch + SEAT_D;
+            match &mut floor {
+                Some(floor) if end - floor.rect[1] <= room.height => {
+                    floor.rect[3] = end - floor.rect[1];
+                    floor.items.extend(items);
+                }
+                _ => {
+                    let rect = [0., row.y, self.cabin.size[0], end - row.y];
+                    if let Some(full) = floor.replace(Plane::floor(rect, items)) {
+                        stage = place(stage, full);
+                    }
+                }
+            }
+        }
+        if let Some(floor) = floor {
+            stage = place(stage, floor);
         }
         for (row, seats) in self.cabin.rows.iter().zip(&rows) {
             // Backs that lean alike share a plane.
             for seats in seats.chunk_by(|a, b| a.angle == b.angle) {
-                stage = stage.child(backs(&camera, seats, &mut art, cx));
+                stage = place(stage, backs(seats, &mut art, cx));
             }
-            stage = stage.children(self.rests_in_front(&camera, row, seats, &mut art, cx));
+            let front = self.rests_in_front(&camera, seats, &mut art, cx);
+            if !front.is_empty() {
+                let rect = [0., row.y, self.cabin.size[0], row.pitch + SEAT_D];
+                stage = place(stage, Plane::floor(rect, front));
+            }
         }
         self.state.update(cx, |state, _| state.art = art);
         stage.child(self.buttons(&camera, &rows, cx))
@@ -175,19 +202,47 @@ impl Map {
         })
     }
 
+    /// Finds out how much shows at once of what the map is in.
+    fn measure_room(&self) -> impl IntoElement + use<> {
+        let state = self.state.clone();
+        gpui::canvas(
+            move |_, window, cx| {
+                let room = Some(window.content_mask().bounds.size);
+                state.update(cx, |state, _| {
+                    if state.room != room {
+                        state.room = room;
+                        window.request_animation_frame();
+                    }
+                });
+            },
+            |_, _, _, _| {},
+        )
+        .absolute()
+    }
+
     /// The shadow on the ground far below.
-    fn ground(&self, camera: &Camera, theme: &crate::Theme) -> Div {
-        // Drawn at half its size, because it is blurred anyway and has to fit in the window.
-        let [w, h] = self.cabin.size.map(|side| side / 2.);
-        let (w, h) = (w - 24., h - 96.);
-        let local = Transform::new()
-            .translate_3d(24., 96., -70.)
-            .scale_xy(2., 2.);
+    fn ground(&self, room: Size<f32>, theme: &crate::Theme) -> Plane {
+        let [w, h] = self.cabin.size;
+        let (w, h) = ((w - 48.).max(0.), (h - 192.).max(0.));
+        // Drawn at half its size or less, because it is blurred anyway and has to fit in the room.
+        let by = (w / room.width.max(32.))
+            .max(h / room.height.max(32.))
+            .ceil()
+            .max(2.);
+        let (w, h) = (w / by, h / by);
         let shape = div()
             .size_full()
             .rounded(px(w.min(h) / 2.))
             .bg(alpha(theme.foreground, 0.15));
-        camera.place([0., 0., w, h], local, effect(shape).blur(5.))
+        let rect = [0., 0., w, h];
+        Plane {
+            rect,
+            local: Transform::new()
+                .translate_3d(24., 96., -70.)
+                .scale_xy(by, by),
+            blur: 10. / by,
+            items: vec![Item::Element(rect, shape.into_any_element())],
+        }
     }
 
     /// The cabin floor, rounded at both ends, with a carpet down the aisle.
@@ -254,88 +309,78 @@ impl Map {
         )
     }
 
-    fn letters(&self, camera: &Camera, theme: &crate::Theme) -> Div {
-        let height = LETTERS - 4.;
+    fn letters(&self, theme: &crate::Theme) -> Plane {
+        let (top, height) = (Cabin::top(), LETTERS - 4.);
         let letters = self.cabin.columns.iter().map(|(x, letter)| {
-            sign(letter.clone(), theme)
-                .left(px(*x))
-                .top_0()
-                .w(px(SEAT_W))
-                .h(px(height))
+            let letter = sign(letter.clone(), theme).into_any_element();
+            Item::Element([*x, top, SEAT_W, height], letter)
         });
-        let letters = div().size_full().children(letters);
-        let rect = [0., Cabin::top(), self.cabin.size[0], height];
-        camera.place(rect, Transform::new(), letters)
+        let rect = [0., top, self.cabin.size[0], height];
+        Plane::floor(rect, letters.collect())
     }
 
     /// What lies on the floor in a row, and the armrests just above it.
-    fn floor(&self, camera: &Camera, row: &Row, seats: &[View], art: &mut Art, cx: &App) -> Div {
-        let theme = cx.theme();
-        let width = self.cabin.size[0];
-        let mut floor = div().relative().size_full();
-        if row.exit {
-            for x in [11., width - 17.] {
-                floor = floor.child(
-                    div()
-                        .absolute()
-                        .left(px(x))
-                        .top(px(row.pitch + 4.))
-                        .w(px(6.))
-                        .h(px(SEAT_D - 8.))
-                        .rounded_full()
-                        .bg(alpha(theme.success, 0.8))
-                        .child(box_shadow(
-                            px(3.),
-                            [shadow(0., 0., 10., 0., alpha(theme.success, 0.6))],
-                        )),
-                );
-            }
-        }
-        if let Some(x) = self.cabin.aisle {
-            // Half a pixel down, where Chrome rounds the line to.
-            let number = sign(row.number.to_string().into(), theme)
-                .left(px(x))
-                .top(px(row.pitch + 0.5))
-                .w(px(AISLE_W))
-                .h(px(SEAT_D));
-            floor = floor.child(number);
-        }
-        for view in seats {
-            floor = floor.children(art.cushion(view.seat.x, row.pitch, view.fabric, cx));
-            if let Some(t) = view.ring {
-                let scale = 0.7 + 1.2 * t;
-                let (w, h) = (SEAT_W * scale, SEAT_D * scale);
-                floor = floor.child(
-                    div()
-                        .absolute()
-                        .left(px(view.seat.x + (SEAT_W - w) / 2.))
-                        .top(px(row.pitch + (SEAT_D - h) / 2.))
-                        .w(px(w))
-                        .h(px(h))
-                        .rounded(px(10. * scale))
-                        .border(px(2. * scale))
-                        .border_color(alpha(theme.primary, 0.9 * (1. - t))),
-                );
-            }
-        }
-        for view in seats {
-            for [left, top, bottom] in armrests(camera, row, view) {
-                floor = floor.child(art.armrest(left, top, bottom, true, cx));
-            }
-        }
-        let rect = [0., row.y, width, row.pitch + SEAT_D];
-        camera.place(rect, Transform::new(), floor)
-    }
-
-    /// While a seatback rises, the part of it that is still lower than the armrests is behind them.
-    fn rests_in_front(
+    fn floor(
         &self,
         camera: &Camera,
         row: &Row,
         seats: &[View],
         art: &mut Art,
         cx: &App,
-    ) -> Option<Div> {
+    ) -> Vec<Item> {
+        let theme = cx.theme();
+        let top = row.y + row.pitch;
+        let mut items = Vec::new();
+        if row.exit {
+            let glow = [shadow(0., 0., 10., 0., alpha(theme.success, 0.6))];
+            for x in [11., self.cabin.size[0] - 17.] {
+                let mark = div()
+                    .size_full()
+                    .rounded_full()
+                    .bg(alpha(theme.success, 0.8))
+                    .child(box_shadow(px(3.), glow));
+                let rect = [x, top + 4., 6., SEAT_D - 8.];
+                items.push(Item::Element(rect, mark.into_any_element()));
+            }
+        }
+        if let Some(x) = self.cabin.aisle {
+            let number = sign(row.number.to_string().into(), theme);
+            // Half a pixel down, where Chrome rounds the line to.
+            let rect = [x, top + 0.5, AISLE_W, SEAT_D];
+            items.push(Item::Element(rect, number.into_any_element()));
+        }
+        for view in seats {
+            let cushion = art.cushion(view.seat.x, top, view.fabric, cx);
+            items.extend(cushion.into_iter().flatten());
+            if let Some(t) = view.ring {
+                let scale = 0.7 + 1.2 * t;
+                let (w, h) = (SEAT_W * scale, SEAT_D * scale);
+                let ring = div()
+                    .size_full()
+                    .rounded(px(10. * scale))
+                    .border(px(2. * scale))
+                    .border_color(alpha(theme.primary, 0.9 * (1. - t)));
+                let (x, y) = (view.seat.x + (SEAT_W - w) / 2., top + (SEAT_D - h) / 2.);
+                items.push(Item::Element([x, y, w, h], ring.into_any_element()));
+            }
+        }
+        for view in seats {
+            for [left, top, bottom] in armrests(camera, view) {
+                let rest = art.armrest(left, top, bottom, cx);
+                items.extend(rest.into_iter().flatten());
+            }
+        }
+        items
+    }
+
+    /// While a seatback rises, the part of it that is still lower than the armrests is behind them.
+    fn rests_in_front(
+        &self,
+        camera: &Camera,
+        seats: &[View],
+        art: &mut Art,
+        cx: &App,
+    ) -> Vec<Item> {
         let mut front = Vec::new();
         for view in seats {
             let rise = -view.angle.to_radians();
@@ -344,26 +389,14 @@ impl Map {
                 continue;
             }
             let [_, from] = camera.below([view.seat.x, view.y + from.max(0.), ARMREST]);
-            let from = from - row.y;
-            for [left, top, bottom] in armrests(camera, row, view) {
-                front.push(
-                    div()
-                        .absolute()
-                        .left(px(left))
-                        .top(px(from))
-                        .w(px(6.))
-                        .h(px(bottom - from))
-                        .overflow_hidden()
-                        .child(art.armrest(0., top - from, bottom - from, false, cx)),
-                );
+            for [left, top, bottom] in armrests(camera, view) {
+                let [_, rest] = art.armrest(left, top, bottom, cx);
+                if let Some(Item::Picture([x, _, w, _], whole, image)) = rest {
+                    front.push(Item::Picture([x, from, w, bottom - from], whole, image));
+                }
             }
         }
-        if front.is_empty() {
-            return None;
-        }
-        let front = div().relative().size_full().children(front);
-        let rect = [0., row.y, self.cabin.size[0], row.pitch + SEAT_D];
-        Some(camera.place(rect, Transform::new(), front))
+        front
     }
 
     fn focus(&self, seat: &SharedString, cx: &mut App) -> FocusHandle {
@@ -375,20 +408,19 @@ impl Map {
     }
 }
 
-/// Where the camera sees a seat's armrests on the floor: the left edge, top and bottom, from the
-/// start of the row.
-fn armrests(camera: &Camera, row: &Row, view: &View) -> [[f32; 3]; 2] {
+/// Where the camera sees a seat's armrests on the floor: the left edge, top and bottom.
+fn armrests(camera: &Camera, view: &View) -> [[f32; 3]; 2] {
     [view.seat.x, view.seat.x + SEAT_W - 6.].map(|x| {
         let below = |y| camera.below([x, view.y + y, ARMREST]);
         let ([left, top], [_, bottom]) = (below(6.), below(SEAT_D - 1.));
-        [left, top - row.y, bottom - row.y]
+        [left, top, bottom]
     })
 }
 
 /// Small print on the floor.
 fn sign(content: SharedString, theme: &crate::Theme) -> Div {
     div()
-        .absolute()
+        .size_full()
         .flex()
         .items_center()
         .justify_center()
@@ -400,31 +432,21 @@ fn sign(content: SharedString, theme: &crate::Theme) -> Div {
 
 /// Seatbacks that stand side by side at the rear edge of their cushions, with the heads behind
 /// them.
-fn backs(camera: &Camera, seats: &[View], art: &mut Art, cx: &App) -> Div {
+fn backs(seats: &[View], art: &mut Art, cx: &App) -> Plane {
     let theme = *cx.theme();
+    let reduce = motion::reduced_motion(cx);
     let (first, last) = (&seats[0], &seats[seats.len() - 1]);
-    let left = first.seat.x + 1.;
     let bottom = first.bottom();
-    let mut row = div().relative().size_full();
+    let top = bottom - BACK_H - PEEK;
+    let mut items = Vec::new();
+    let mut glows = false;
     for view in seats {
+        let left = view.seat.x + 1.;
         let mine = view.taken == Taken::Mine;
-        let mut back = div()
-            .absolute()
-            .left(px(view.seat.x + 1. - left))
-            .top_0()
-            .w(px(BACK_W))
-            .h(px(BACK_H + PEEK));
         if view.taken == Taken::Sold {
-            let stranger = art.stranger(&view.seat.id, cx);
-            back = back.child(
-                div()
-                    .absolute()
-                    .left(px((BACK_W - HEAD - 6.) / 2.))
-                    .top_0()
-                    .children(stranger),
-            );
+            let at = [left + (BACK_W - HEAD - 6.) / 2., top];
+            items.extend(art.stranger(at, &view.seat.id, cx));
         }
-        let reduce = motion::reduced_motion(cx);
         for (holder, up) in &view.heads {
             let (color, ink) = if mine {
                 (theme.background, theme.primary)
@@ -438,7 +460,7 @@ fn backs(camera: &Camera, seats: &[View], art: &mut Art, cx: &App) -> Div {
             };
             let head = div()
                 .relative()
-                .size(px(HEAD))
+                .size_full()
                 .rounded_full()
                 .bg(color)
                 .when(mine, |this| {
@@ -451,20 +473,10 @@ fn backs(camera: &Camera, seats: &[View], art: &mut Art, cx: &App) -> Div {
                 .font_weight(gpui::FontWeight::BOLD)
                 .text_color(ink)
                 .child(text(holder.clone()));
-            back = back.child(
-                div()
-                    .absolute()
-                    .left(px((BACK_W - HEAD) / 2.))
-                    .top(px(drop))
-                    .child(effect(head).opacity(opacity)),
-            );
+            let rect = [left + (BACK_W - HEAD) / 2., top + drop, HEAD, HEAD];
+            let head = effect(head).opacity(opacity).into_any_element();
+            items.push(Item::Element(rect, head));
         }
-        let corners = gpui::Corners {
-            top_left: px(14.),
-            top_right: px(14.),
-            bottom_right: px(4.),
-            bottom_left: px(4.),
-        };
         let mut around = Vec::new();
         if view.ringed {
             around.push(ring(2., theme.background));
@@ -474,39 +486,42 @@ fn backs(camera: &Camera, seats: &[View], art: &mut Art, cx: &App) -> Div {
             let color = alpha(theme.primary, 0.5 * view.glow);
             around.push(shadow(0., 0., 20. * view.glow, 0., color));
         }
-        let premium = view.seat.kind == SeatType::Premium;
-        let shell = div()
-            .absolute()
-            .bottom_0()
-            .left_0()
-            .w(px(BACK_W))
-            .h(px(BACK_H))
-            .child(box_shadow(corners, around))
-            .children(art.shell(view.fabric, premium, mine, cx));
-        row = row.child(back.child(shell));
-    }
-    let width = last.seat.x - first.seat.x + BACK_W;
-    let height = BACK_H + PEEK;
-    let rect = [left, bottom - height, width, height];
-    // Rings and glows end at the floor, which hides what is below it.
-    const AROUND: f32 = 40.;
-    let above = div()
-        .absolute()
-        .top(px(-AROUND))
-        .left(px(-AROUND))
-        .w(px(width + 2. * AROUND))
-        .h(px(height + AROUND))
-        .overflow_hidden()
-        .child(
-            div()
+        if !around.is_empty() {
+            glows = true;
+            let corners = gpui::Corners {
+                top_left: px(14.),
+                top_right: px(14.),
+                bottom_right: px(4.),
+                bottom_left: px(4.),
+            };
+            // Rings and glows end at the floor, which hides what is below it.
+            let shell = div()
                 .absolute()
-                .top(px(AROUND))
+                .bottom_0()
                 .left(px(AROUND))
-                .w(px(width))
-                .h(px(height))
-                .child(row),
-        );
-    camera.place(rect, Camera::standing(bottom, first.angle), above)
+                .w(px(BACK_W))
+                .h(px(BACK_H))
+                .child(box_shadow(corners, around));
+            let above = div().relative().size_full().overflow_hidden().child(shell);
+            let (w, h) = (BACK_W + 2. * AROUND, BACK_H + AROUND);
+            let rect = [left - AROUND, bottom - h, w, h];
+            items.push(Item::Element(rect, above.into_any_element()));
+        }
+        let premium = view.seat.kind == SeatType::Premium;
+        let at = [left, bottom - BACK_H];
+        items.extend(art.shell(at, view.fabric, premium, mine, cx));
+    }
+    /// How far rings and glows reach.
+    const AROUND: f32 = 40.;
+    let around = if glows { AROUND } else { 0. };
+    let left = first.seat.x + 1. - around;
+    let right = last.seat.x + 1. + BACK_W + around;
+    Plane {
+        rect: [left, top - around, right - left, bottom - top + around],
+        local: Camera::standing(bottom, first.angle),
+        blur: 0.,
+        items,
+    }
 }
 
 impl Map {
@@ -546,7 +561,6 @@ impl Map {
         view: &View,
         cx: &mut App,
     ) -> impl IntoElement + use<> {
-        let theme = *cx.theme();
         let seat = view.seat;
         let place = [seat.x, view.y, SEAT_W, SEAT_D];
         let floor = camera.cover(Camera::corners(place));
@@ -589,13 +603,42 @@ impl Map {
                 .map_or_else(SharedString::default, |holder| holder.name.clone()),
         };
         let labels = &self.labels;
-        let name = labels.seat.replace("{seat}", &seat.id);
-        let about = format!(
-            "{} · {}",
-            labels.position(seat.position),
-            labels.kind(seat.kind)
-        );
-        let tip = div()
+        let tip = Tip {
+            seat: labels.seat.clone(),
+            id: seat.id.clone(),
+            note,
+            position: labels.position(seat.position).clone(),
+            kind: labels.kind(seat.kind).clone(),
+        };
+        div().absolute().left(middle - half).top(all.top()).child(
+            Tooltip::new(SharedString::from(format!("{}-tip", seat.id)))
+                .content(tip)
+                .side_offset(px(14.) - (floor.top() - all.top()))
+                .arrow()
+                .rounded_xl()
+                .px_3()
+                .py_2()
+                .child(button),
+        )
+    }
+}
+
+/// What a seat's tooltip says. Only put together when it shows.
+#[derive(IntoElement)]
+struct Tip {
+    seat: SharedString,
+    id: SharedString,
+    note: SharedString,
+    position: SharedString,
+    kind: SharedString,
+}
+
+impl RenderOnce for Tip {
+    fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
+        let muted = cx.theme().muted_foreground;
+        let name = self.seat.replace("{seat}", &self.id);
+        let about = format!("{} · {}", self.position, self.kind);
+        div()
             .flex()
             .flex_col()
             .gap_0p5()
@@ -608,25 +651,15 @@ impl Map {
                     .child(div().semibold().child(text(name).nowrap()))
                     .child(
                         div()
-                            .text_color(theme.muted_foreground)
-                            .child(text(note).nowrap().tabular()),
+                            .text_color(muted)
+                            .child(text(self.note).nowrap().tabular()),
                     ),
             )
             .child(
                 div()
                     .font_weight(gpui::FontWeight::NORMAL)
-                    .text_color(theme.muted_foreground)
+                    .text_color(muted)
                     .child(text(about).nowrap()),
-            );
-        div().absolute().left(middle - half).top(all.top()).child(
-            Tooltip::new(SharedString::from(format!("{}-tip", seat.id)))
-                .content(tip)
-                .side_offset(px(14.) - (floor.top() - all.top()))
-                .arrow()
-                .rounded_xl()
-                .px_3()
-                .py_2()
-                .child(button),
-        )
+            )
     }
 }

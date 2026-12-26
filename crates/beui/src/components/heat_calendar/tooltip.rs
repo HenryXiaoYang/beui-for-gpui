@@ -1,6 +1,6 @@
 //! What the tooltip says.
 
-use super::{GAP, HeatCalendarCell, MONTH_ROW, Model, long_date};
+use super::{GAP, HeatCalendarCell, HeatCalendarDateStyle, MONTH_ROW, Model};
 use crate::{
     number::NumberTicker,
     prelude::*,
@@ -102,9 +102,7 @@ impl RenderOnce for HeatCalendarTooltip {
                 px(MONTH_ROW + GAP / 2. + cell.day as f32 * pitch),
             );
             let anchor = Bounds::new(bounds.origin + corner, size(px(pitch), px(pitch)));
-            let clearing = model.clone();
-            let clear = move |window: &mut Window, cx: &mut App| clearing.select(None, window, cx);
-            let mut tooltip = cell_tooltip(id, &model.state, tip, anchor, content, clear, cx);
+            let mut tooltip = cell_tooltip(id, &model.state, tip, anchor, content, cx);
             tooltip.style().refine(&self.style);
             Some(tooltip)
         });
@@ -118,7 +116,10 @@ fn default_content(model: &Model, data: HeatCalendarTooltipData, cx: &App) -> An
     let (value, when) = if range {
         (data.total, model.range(data.start_date, data.end_date))
     } else {
-        (data.count, long_date(data.date).into())
+        (
+            data.count,
+            (model.format_date)(data.date, HeatCalendarDateStyle::Long),
+        )
     };
     let days = data.days.to_string();
     div()

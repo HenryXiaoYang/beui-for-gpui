@@ -47,6 +47,7 @@ pub(crate) fn nice_domain(values: &[f64], options: DomainOptions) -> XYDomain {
         count,
         fixed,
     } = options;
+    let fixed = fixed.filter(|(low, high)| (high - low).is_finite());
     let (mut min, mut max) = fixed.unwrap_or_else(|| {
         if values.is_empty() {
             (0., 1.)
@@ -168,7 +169,9 @@ mod tests {
                 fixed: Some(fixed),
                 ..Default::default()
             };
-            assert!(nice_domain(&[], options).ticks.len() < 100);
+            let domain = nice_domain(&[], options);
+            assert!(domain.ticks.len() < 100);
+            assert!((domain.max - domain.min).is_finite());
         }
     }
 

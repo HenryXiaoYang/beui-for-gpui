@@ -11,11 +11,12 @@ use crate::{
     tooltip::Tooltip,
 };
 use game::{Ball, Board, Plan, State};
-use gpui::{Entity, Role};
+use gpui::{Entity, Role, Task};
 use paint::Picture;
 use std::{collections::HashMap, rc::Rc};
 
 type OnLand = Rc<dyn Fn(usize, &PlinkoValue, &mut Window, &mut App)>;
+type GetSlot = Rc<dyn Fn(&mut Window, &mut App) -> Task<gpui::Result<usize>>>;
 type OnToggle = Rc<dyn Fn(bool, &mut Window, &mut App)>;
 
 /// What a slot of a [`Plinko`] board says.
@@ -77,6 +78,8 @@ pub struct PlinkoLabels {
     pub sound: SharedString,
     /// Announced for each ball, with `{ball}`, `{slot}` and `{value}`.
     pub landed: SharedString,
+    /// Announced when [`Plinko::get_slot`] fails.
+    pub failed: SharedString,
 }
 
 impl Default for PlinkoLabels {
@@ -87,12 +90,14 @@ impl Default for PlinkoLabels {
             peg_flash: "Peg flash".into(),
             sound: "Sound".into(),
             landed: "Ball {ball} landed in slot {slot}: {value}".into(),
+            failed: "The ball couldn't drop. Try again.".into(),
         }
     }
 }
 
-/// A Plinko board: balls drop through rows of pegs, bounce left or right off each one by chance and
-/// land in a slot. Pegs flash when hit and the slot pulses on landing.
+/// A Plinko board: balls drop through rows of pegs, bounce left or right off each one and land in a
+/// slot. Pegs flash when hit and the slot pulses on landing. Chance decides where a ball goes,
+/// unless the app does with [`get_slot`](Self::get_slot).
 ///
 /// Optional sound clicks on every peg and lands with a thunk that brightens toward the rarer edge
 /// slots. With reduced motion a ball lands at once.
@@ -108,6 +113,7 @@ pub struct Plinko {
     id: ElementId,
     rows: usize,
     slots: Option<Vec<PlinkoValue>>,
+    get_slot: Option<GetSlot>,
     on_land: Option<OnLand>,
     max_balls: usize,
     peg_flash: Option<bool>,
@@ -126,6 +132,7 @@ impl Plinko {
             id: id.into(),
             rows: 12,
             slots: None,
+            get_slot: None,
             on_land: None,
             max_balls: 12,
             peg_flash: None,
@@ -152,7 +159,19 @@ impl Plinko {
         self
     }
 
-    /// Called with the slot, from 0, and its value when a ball lands.
+    /// Decides the slot of each ball, counted from 0, once as it is dropped: a server's answer, or
+    /// `Task::ready(Ok(3))`. The ball enters when the answer comes, and counts as in flight until
+    /// then. An error drops none.
+    pub fn get_slot(
+        mut self,
+        slot: impl Fn(&mut Window, &mut App) -> Task<gpui::Result<usize>> + 'static,
+    ) -> Self {
+        self.get_slot = Some(Rc::new(slot));
+        self
+    }
+
+    /// Called with the slot, from 0, and its value when a ball lands. Balls in flight when the board
+    /// changes its size or goes away never do.
     pub fn on_land(
         mut self,
         handler: impl Fn(usize, &PlinkoValue, &mut Window, &mut App) + 'static,
@@ -288,6 +307,8 @@ impl RenderOnce for Plinko {
             let state = window.use_keyed_state("state", cx, |_, _| State {
                 board,
                 balls: Vec::new(),
+                waiting: HashMap::new(),
+                dropped: 0,
                 pegs: HashMap::new(),
                 slots: HashMap::new(),
                 last_slot: None,
@@ -303,6 +324,7 @@ impl RenderOnce for Plinko {
                     if state.board != board {
                         state.board = board;
                         state.balls.clear();
+                        state.waiting.clear();
                         state.pegs.clear();
                         state.slots.clear();
                         state.last_slot = None;
@@ -332,12 +354,7 @@ impl RenderOnce for Plinko {
                             .collect(),
                         last_slot: state.last_slot,
                     };
-                    let full = state
-                        .balls
-                        .iter()
-                        .filter(|ball| ball.landed.is_none())
-                        .count()
-                        >= self.max_balls;
+                    let full = state.in_flight() >= self.max_balls;
                     (
                         picture,
                         events,
@@ -362,34 +379,50 @@ impl RenderOnce for Plinko {
                 }
             }
 
+            let throw = Throw {
+                board,
+                values: values.clone(),
+                on_land: self.on_land,
+                landed: labels.landed,
+                sound,
+            };
             let drop = {
-                let (state, values, on_land) = (state.clone(), values.clone(), self.on_land);
-                let (landed, max) = (labels.landed.clone(), self.max_balls);
+                let (state, get_slot, max) = (state.clone(), self.get_slot, self.max_balls);
+                let failed = labels.failed;
                 move |_: &gpui::ClickEvent, window: &mut Window, cx: &mut App| {
-                    let flying = |ball: &&Ball| ball.landed.is_none();
-                    if state.read(cx).balls.iter().filter(flying).count() >= max {
+                    if state.read(cx).in_flight() >= max {
                         return;
                     }
-                    let plan = Plan::new(board, || crate::env::random(cx) < 0.5);
-                    if !reduce {
-                        return state.update(cx, |state, cx| {
-                            state.balls.push(Ball::new(plan));
-                            cx.notify();
+                    let Some(get_slot) = &get_slot else {
+                        let plan = Plan::new(board, || crate::env::random(cx) < 0.5);
+                        return throw.start(&state, plan, window, cx);
+                    };
+                    let request = get_slot(window, cx);
+                    let (throw, failed, here) = (throw.clone(), failed.clone(), state.downgrade());
+                    let ball = state.read(cx).dropped;
+                    let waiting = window.spawn(cx, async move |cx| {
+                        let slot = request.await;
+                        // Neither the window nor the board has to be there any more.
+                        let _ = cx.update(|window, cx| {
+                            let Some(state) = here.upgrade() else { return };
+                            let waiting = state.update(cx, |state, cx| {
+                                cx.notify();
+                                if slot.is_err() {
+                                    state.announcement = failed;
+                                }
+                                state.waiting.remove(&ball)
+                            });
+                            if let (Some(_), Ok(slot)) = (waiting, slot) {
+                                let plan = Plan::to(board, slot, || crate::env::random(cx));
+                                throw.start(&state, plan, window, cx);
+                            }
                         });
-                    }
-                    let now = motion::now(cx);
-                    let (slot, value) = (plan.slot, &values[plan.slot]);
+                    });
                     state.update(cx, |state, cx| {
-                        state.slots.insert(slot, now);
-                        state.land(slot, value, &landed);
+                        state.dropped += 1;
+                        state.waiting.insert(ball, waiting);
                         cx.notify();
                     });
-                    if sound {
-                        tick::play(landing_rate(slot, board.rows), cx);
-                    }
-                    if let Some(on_land) = &on_land {
-                        on_land(slot, value, window, cx);
-                    }
                 }
             };
             let drop = Button::new("drop")
@@ -402,7 +435,7 @@ impl RenderOnce for Plinko {
                 label,
                 icons,
             };
-            root.child(announcement_of(announcement))
+            root.child(crate::aria::announcement("announcement", announcement))
                 .child(picture.draw())
                 .child(
                     div()
@@ -456,6 +489,41 @@ impl RenderOnce for Plinko {
     }
 }
 
+/// Everything a ball needs besides its way.
+#[derive(Clone)]
+struct Throw {
+    board: Board,
+    values: Rc<[PlinkoValue]>,
+    on_land: Option<OnLand>,
+    landed: SharedString,
+    sound: bool,
+}
+
+impl Throw {
+    /// Lets a ball fall. With reduced motion it lands at once.
+    fn start(&self, state: &Entity<State>, plan: Plan, window: &mut Window, cx: &mut App) {
+        if !motion::reduced_motion(cx) {
+            return state.update(cx, |state, cx| {
+                state.balls.push(Ball::new(plan));
+                cx.notify();
+            });
+        }
+        let now = motion::now(cx);
+        let (slot, value) = (plan.slot, &self.values[plan.slot]);
+        state.update(cx, |state, cx| {
+            state.slots.insert(slot, now);
+            state.land(slot, value, &self.landed);
+            cx.notify();
+        });
+        if self.sound {
+            tick::play(landing_rate(slot, self.board.rows), cx);
+        }
+        if let Some(on_land) = &self.on_land {
+            on_land(slot, value, window, cx);
+        }
+    }
+}
+
 fn set(state: &Entity<State>, change: impl FnOnce(&mut State), cx: &mut App) {
     state.update(cx, |state, cx| {
         change(state);
@@ -467,16 +535,6 @@ fn set(state: &Entity<State>, change: impl FnOnce(&mut State), cx: &mut App) {
 fn landing_rate(slot: usize, rows: usize) -> f32 {
     let half = rows as f32 / 2.;
     LANDING_RATE + LANDING_SPREAD * (slot as f32 - half).abs() / half
-}
-
-/// Tells assistive technology where the last ball landed.
-fn announcement_of(message: SharedString) -> impl IntoElement {
-    div()
-        .id("announcement")
-        .absolute()
-        .size_0()
-        .role(Role::Status)
-        .aria_label(message)
 }
 
 /// An icon button that shows and toggles one setting.
@@ -526,18 +584,10 @@ impl Toggle {
     }
 }
 
+// The other games' parts aren't there when only this one is.
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn slots_are_readable_numbers() {
-        assert_eq!(
-            plinko_slots(12, 1., 100.),
-            [100., 50., 20., 10., 5., 2., 1., 2., 5., 10., 20., 50., 100.]
-        );
-        assert_eq!(plinko_slots(0, 0., 0.), [0.01, 0.01]);
-        assert_eq!(PlinkoValue::from(0.5).to_string(), "0.5");
-        assert_eq!(PlinkoValue::from(100).to_string(), "100");
-    }
-}
+#[allow(clippy::duplicate_mod)]
+#[path = "../shared/casino/testing.rs"]
+mod testing;
+#[cfg(test)]
+mod tests;

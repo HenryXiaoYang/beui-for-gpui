@@ -42,7 +42,7 @@ const PREPARE: f32 = 0.032;
 /// ```
 /// # use beui::{context_menu::*, prelude::*};
 /// ContextMenu::new("file-menu")
-///     .trigger(|trigger, _, _| trigger.attach(div().id("file")).child(text("notes.txt")))
+///     .trigger(|trigger, _, _| trigger.attach(div().id("file")).child(text("notes.txt").id("label")))
 ///     .entry(MenuItem::new("open").icon(lucide::EYE).label("Open"))
 ///     .entry(MenuItem::new("trash").tone(MenuTone::Destructive).label("Move to trash"));
 /// ```

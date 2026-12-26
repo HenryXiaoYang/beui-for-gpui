@@ -198,49 +198,21 @@ pub(super) fn amount_input(
         })
         .collect();
 
-    // The field's own text is hidden. Of its caret, which has the same color, a slit is left, and
-    // the selection is drawn here, as the field has none that is grey.
-    let (focused, selection) = {
-        let input = state.read(cx);
-        (input.is_focused(window), input.selection())
-    };
-    let x = |at: usize| -> f32 {
-        let before = amount.get(..at).unwrap_or(amount);
-        natural.iter().take(before.chars().count()).sum()
-    };
-    let (from, to) = (x(selection.start), x(selection.end));
-    let input = div().size_full().flex().items_center().child(
-        field(state)
-            .placeholder_color(gpui::transparent_black())
-            .aria_label(label.clone())
-            .text_color(theme.foreground),
-    );
-    let input = if focused && selection.is_empty() {
-        let slit = div()
-            .absolute()
-            .left(px(from.min(width - 1.) - 0.5))
-            .w(px(2.))
-            .h_full()
-            .bg(gpui::black());
-        effect(input).mask(div().relative().size_full().child(slit))
-    } else {
-        effect(input).opacity(0.)
-    };
-    let selected = (focused && !selection.is_empty()).then(|| {
-        div()
-            .absolute()
-            .left(px(from))
-            .w(px(to - from))
-            .h_full()
-            .bg(alpha(theme.foreground, 0.1))
-    });
-
     // Chromium doesn't make an input lower than its font.
     let height = if ratio == 1. {
         (em * 1.21).round()
     } else {
         line
     };
+    // The digits above stand in for the field's own text.
+    let input = field(state)
+        .placeholder_color(gpui::transparent_black())
+        .caret_color(theme.foreground)
+        .selection_color(alpha(theme.foreground, 0.1))
+        .aria_label(label.clone())
+        .text_color(gpui::transparent_black())
+        // As high as what is selected.
+        .line_height(px(height));
     let digits = Arc::new(vec![("tnum".to_owned(), 1)]);
     div()
         .flex()
@@ -265,7 +237,6 @@ pub(super) fn amount_input(
                 .min_w_0()
                 .w(px(width))
                 .h(px(height))
-                .children(selected)
                 .child(input)
                 .child(
                     effect(

@@ -218,3 +218,11 @@ fn arrows_spread_out_and_start_at_the_padding_when_crowded() {
     let right = 276. - arrow_offset(4, 276.) - CHEVRON[0];
     assert!((arrow_offset(0, 276.) - right).abs() < 1e-3);
 }
+
+#[gpui::test]
+fn a_screen_reader_knows_a_disabled_button(cx: &mut TestAppContext) {
+    let tree = crate::aria::testing::read(cx, || {
+        ExpandingArrowButton::new("go").label("Go").disabled(true)
+    });
+    assert_eq!(tree, "Button \"Go\" disabled\n");
+}

@@ -212,6 +212,7 @@ impl RenderOnce for LikeButton {
                 .text_color(color)
                 .bg(background)
                 .role(gpui::Role::Button)
+                .aria_disabled(self.disabled)
                 .aria_label(self.aria_label)
                 .aria_toggled(liked.into())
                 .when(ringed, |this| {
@@ -447,5 +448,11 @@ mod tests {
         assert_eq!(heard.get(), 2);
         frames(cx, 100);
         assert_eq!(frames(cx, 10), 0, "never comes to rest");
+    }
+
+    #[gpui::test]
+    fn a_screen_reader_knows_a_disabled_button(cx: &mut TestAppContext) {
+        let tree = crate::aria::testing::read(cx, || LikeButton::new("like").disabled(true));
+        assert_eq!(tree, "Button \"Like\" disabled off\n");
     }
 }

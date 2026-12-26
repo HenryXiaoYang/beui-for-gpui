@@ -4,7 +4,7 @@ use super::{labels::DateStyle, parts::part, state::DateRangePickerHandle};
 use crate::{interaction::focus_visible, prelude::*};
 use gpui::{
     BorderStyle, Bounds, CursorStyle, Element, Entity, GlobalElementId, InspectorElementId,
-    LayoutId, Refineable as _, Role, quad,
+    LayoutId, Refineable as _, Role, accesskit::HasPopup, quad,
 };
 use std::{cell::Cell, panic::Location, rc::Rc};
 
@@ -38,7 +38,7 @@ impl DateRangePickerTrigger {
         self
     }
 
-    /// Dims it. To keep it from opening too, disable the picker.
+    /// Dims it and keeps it from opening the calendar. Disable the picker to stop its dates too.
     pub fn disabled(mut self, disabled: bool) -> Self {
         self.disabled = disabled;
         self
@@ -119,6 +119,21 @@ impl RenderOnce for DateRangePickerTrigger {
                 .role(Role::Button)
                 .aria_label(name)
                 .aria_expanded(picker.is_open())
+                .aria(move |node| {
+                    node.set_has_popup(HasPopup::Dialog);
+                    if disabled {
+                        node.set_disabled();
+                    }
+                })
+                .when(self.disabled, |this| {
+                    // The popover around it would open.
+                    this.on_click(|_, _, cx| cx.stop_propagation())
+                        .on_key_down(|event, _, cx| {
+                            if matches!(event.keystroke.key.as_str(), "enter" | "space") {
+                                cx.stop_propagation();
+                            }
+                        })
+                })
                 .track_focus(&focus.tab_index(0).tab_stop(!disabled))
                 .when(!disabled, |this| this.cursor(CursorStyle::PointingHand));
             button.style().refine(&self.style);
@@ -219,7 +234,12 @@ impl Glide {
         cx: &mut App,
     ) -> Bounds<Pixels> {
         let to = [home.origin.x, home.origin.y, home.size.width].map(f32::from);
-        self.state.update(cx, |state, _| state.moved(to));
+        self.state.update(cx, |state, _| {
+            if state.moved(to) && reduce {
+                // It is there at once, and so is the panel.
+                state.held = [0.; 2];
+            }
+        });
         let State { trips, from, .. } = *self.state.read(cx);
         let start = if trips == 0 { 1. } else { 0. };
         let transition = if reduce {

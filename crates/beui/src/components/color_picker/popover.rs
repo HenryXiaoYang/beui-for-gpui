@@ -11,7 +11,7 @@ use crate::{
     prelude::*,
     vector::{Placement, Stroke, SvgPath, drawing},
 };
-use gpui::{Bounds, CursorStyle, Role};
+use gpui::{Bounds, CursorStyle, Role, accesskit::HasPopup};
 
 /// How long the chip takes to become the area, and back.
 pub(super) const MORPH_SECONDS: f32 = 0.5;
@@ -40,17 +40,6 @@ pub(super) fn grown_box(chip: Bounds<Pixels>, area: Bounds<Pixels>, grown: f32) 
             mix(chip.size.height, area.size.height).max(px(0.)),
         ),
     )
-}
-
-/// How visible the area still is as it goes back into the chip, and the chip that takes over:
-/// `motion`'s crossfade.
-pub(super) fn leaving(gone: f32) -> f32 {
-    1. - ((gone - 0.5) / 0.45).clamp(0., 1.)
-}
-
-fn arriving(gone: f32) -> f32 {
-    let left = 1. - (gone / 0.5).clamp(0., 1.);
-    (1. - left * left).sqrt()
 }
 
 /// Opens the panel. Shows the color and, unless it is given children, its hex.
@@ -138,7 +127,16 @@ impl RenderOnce for ColorPickerTrigger {
                 .text_color(theme.foreground)
                 .role(Role::Button)
                 .aria_label(self.aria_label.unwrap_or_else(|| context.hex()))
-                .aria_expanded(picker.open);
+                .aria_expanded(picker.open)
+                .aria({
+                    let disabled = picker.disabled;
+                    move |node| {
+                        node.set_has_popup(HasPopup::Dialog);
+                        if disabled {
+                            node.set_disabled();
+                        }
+                    }
+                });
             button.style().refine(&self.style);
             let mut button = button
                 .when(ringed, |this| {
@@ -178,7 +176,7 @@ fn chip(context: &ColorPickerContext, cx: &App) -> AnyElement {
     };
     let morph = picker.morph;
     let mut surface = Surface::new(Fill::Chip, color, CHIP / 2.);
-    surface.opacity = arriving(gone);
+    surface.opacity = motion::crossfade(gone).0;
     drawing(move |bounds, window, _| {
         let to = grown_box(bounds, area, morph);
         surface.scale = [to.size.width, to.size.height].map(|side| f32::from(side) / CHIP);
@@ -470,12 +468,5 @@ mod tests {
         assert_eq!(at(20., Align::End), 8.);
         assert_eq!(at(272., Align::End), 104.);
         assert_eq!(at(200., Align::End), 32.);
-    }
-
-    #[test]
-    fn the_chip_shows_before_the_area_goes() {
-        assert_eq!((arriving(0.), leaving(0.)), (0., 1.));
-        assert_eq!((arriving(0.5), leaving(0.5)), (1., 1.));
-        assert_eq!((arriving(1.), leaving(1.)), (1., 0.));
     }
 }

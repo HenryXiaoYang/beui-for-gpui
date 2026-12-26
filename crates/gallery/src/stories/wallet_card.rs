@@ -24,7 +24,13 @@ pub fn story(window: &mut Window, cx: &mut App) -> AnyElement {
             "0x9F8e7D6c5B4a3E2d1C0b9A8f7E6d5C4b3A2e1F0d",
         ),
     ];
-    let accounts = accounts.map(|(id, name, address)| WalletAccount::new(id, name, address));
+    let accounts = accounts.map(|(id, name, address)| {
+        // beUI's own. The card draws a picture itself when it gets none.
+        let picture = format!("https://api.dicebear.com/9.x/glass/svg?seed={id}");
+        let muted = cx.theme().muted;
+        WalletAccount::new(id, name, address)
+            .avatar(move || gpui::img(picture.clone()).size_7().rounded_full().bg(muted))
+    });
     let card = WalletCard::new("wallet", *balance.read(cx))
         .accounts(accounts)
         .default_change(124.5)

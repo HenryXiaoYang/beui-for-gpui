@@ -215,7 +215,8 @@ fn prompt(
     placeholder: &'static str,
 ) -> PromptInput {
     let (submit, stop) = (chat.clone(), chat.clone());
-    PromptInput::new(field)
+    PromptInput::new("prompt")
+        .field(field)
         .labels(PromptInputLabels {
             placeholder: placeholder.into(),
             ..PromptInputLabels::default()

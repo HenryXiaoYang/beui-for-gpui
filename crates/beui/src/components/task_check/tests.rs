@@ -168,3 +168,10 @@ fn the_pen_draws_beuis_paths() {
         }
     }
 }
+
+#[gpui::test]
+fn a_screen_reader_knows_a_disabled_task(cx: &mut TestAppContext) {
+    let tree =
+        crate::aria::testing::read(cx, || TaskCheck::new("task").label("Write").disabled(true));
+    assert_eq!(tree, "CheckBox \"Write\" disabled off\n");
+}

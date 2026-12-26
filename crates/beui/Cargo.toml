@@ -20,6 +20,7 @@ unicode-segmentation = "1"
 [dev-dependencies]
 beui-enhance = { workspace = true, features = ["test-support"] }
 gpui = { workspace = true, features = ["test-support"] }
+serde_json.workspace = true
 
 [features]
 default = ["all", "audio"]

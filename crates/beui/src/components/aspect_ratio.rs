@@ -282,14 +282,16 @@ impl RenderOnce for AspectRatio {
                     |[x, y, width, height]: [f32; 4]| [x - at[0], y - at[1], width, height];
                 let image = image.map(|image| {
                     let mut picture_element = gpui::img(image.source)
-                        .id("picture")
+                        .id("image")
                         .size_full()
-                        .object_fit(ObjectFit::Fill)
+                        .object_fit(ObjectFit::Fill);
+                    picture_element.style().refine(&image.style);
+                    // GPUI ignores the role of an `img`.
+                    stretched(picture_element, covered, inside(picture))
+                        .id("picture")
                         .when(!image.alt.is_empty(), |this| {
                             this.role(Role::Image).aria_label(image.alt)
-                        });
-                    picture_element.style().refine(&image.style);
-                    stretched(picture_element, covered, inside(picture))
+                        })
                 });
                 let content = (!children.is_empty()).then(|| {
                     let layer = div().relative().size_full().children(children);

@@ -346,14 +346,21 @@ impl RenderOnce for DownloadButton {
                 press: if phase == Phase::Idle { 0.96 } else { 1. },
                 gap: false,
             };
-            self.pill.show(pointer, shape, press, window, cx, |button| {
-                button
-                    .w(px(width))
-                    .aria_label(name)
-                    .child(div().cover().child(inside))
-                    .children(bar)
-                    .child(pill::announcement(said))
-            })
+            self.pill.busy(phase == Phase::Downloading).show(
+                pointer,
+                shape,
+                press,
+                window,
+                cx,
+                |button| {
+                    button
+                        .w(px(width))
+                        .aria_label(name)
+                        .child(div().cover().child(inside))
+                        .children(bar)
+                        .child(pill::announcement(said))
+                },
+            )
         })
     }
 }

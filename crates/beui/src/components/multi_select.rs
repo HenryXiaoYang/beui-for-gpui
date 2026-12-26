@@ -176,26 +176,20 @@ impl RenderOnce for MultiSelect {
             };
             let chips = chips.render(window, cx);
             let input = div()
-                .id("input")
                 .flex()
                 .flex_1()
                 .min_w_20()
                 .items_center()
                 .gap_1p5()
-                .role(gpui::Role::EditableComboBox)
-                .aria_label(props.label.clone())
-                .aria_expanded(open)
                 .when(search_icon, |this| {
                     this.child(lucide::SEARCH.size_3p5().text_color(theme.muted_foreground))
                 })
                 .child(
-                    div()
-                        .flex()
-                        .flex_1()
-                        .h_7()
-                        .min_w_12()
-                        .items_center()
-                        .child(field(&text_field)),
+                    div().flex().flex_1().h_7().min_w_12().items_center().child(
+                        field(&text_field)
+                            .aria_label(props.label.clone())
+                            .combobox(open),
+                    ),
                 );
             let trigger = div()
                 .id("trigger")

@@ -46,20 +46,25 @@ pub struct PredictionMarketOutcome {
     id: SharedString,
     label: SharedString,
     price: f64,
+    negative: bool,
 }
 
 impl PredictionMarketOutcome {
     /// `price` is from 0 to 1 dollar. One labelled "No" or "Down" is red.
     pub fn new(id: impl Into<SharedString>, label: impl Into<SharedString>, price: f64) -> Self {
+        let label = label.into();
         Self {
             id: id.into(),
-            label: label.into(),
+            negative: ["no", "down"].contains(&&*label.to_lowercase()),
+            label,
             price,
         }
     }
 
-    fn negative(&self) -> bool {
-        ["no", "down"].contains(&&*self.label.to_lowercase())
+    /// Whether it is red, for labels in other languages.
+    pub fn negative(mut self, negative: bool) -> Self {
+        self.negative = negative;
+        self
     }
 }
 
@@ -123,7 +128,7 @@ impl Default for PredictionMarketLabels {
 
 type OnChange = Rc<dyn Fn(&PredictionMarketOrder, &mut Window, &mut App)>;
 type OnTrade = Rc<dyn Fn(&PredictionMarketOrder, &PredictionMarketQuote, &mut Window, &mut App)>;
-type OnSignIn = Rc<dyn Fn(&mut Window, &mut App)>;
+type OnPress = Rc<dyn Fn(&mut Window, &mut App)>;
 
 /// A ticket for buying and selling shares in an outcome. It works out the payout, and says why an
 /// order can't be placed.
@@ -151,9 +156,10 @@ pub struct PredictionMarket {
     default_value: PredictionMarketOrder,
     on_change: Option<OnChange>,
     on_trade: Option<OnTrade>,
-    on_sign_in: Option<OnSignIn>,
+    on_sign_in: Option<OnPress>,
     authenticated: bool,
     order_type: Option<SharedString>,
+    on_order_type: Option<OnPress>,
     balance: f64,
     positions: Vec<(SharedString, f64)>,
     quick_amounts: Vec<f64>,
@@ -174,6 +180,7 @@ impl PredictionMarket {
             on_sign_in: None,
             authenticated: true,
             order_type: None,
+            on_order_type: None,
             balance: 500.,
             positions: vec![("up".into(), 24.), ("down".into(), 16.)],
             quick_amounts: vec![10., 50., 100., 500.],
@@ -237,6 +244,12 @@ impl PredictionMarket {
     /// The text beside the tabs. "Market" by default.
     pub fn order_type_label(mut self, label: impl Into<SharedString>) -> Self {
         self.order_type = Some(label.into());
+        self
+    }
+
+    /// Called when the text beside the tabs is pressed, such as to offer other types of orders.
+    pub fn on_order_type(mut self, handler: impl Fn(&mut Window, &mut App) + 'static) -> Self {
+        self.on_order_type = Some(Rc::new(handler));
         self
     }
 
@@ -308,7 +321,13 @@ impl State {
                 let amount = quote::sanitize(field.read(cx).text());
                 field.update(cx, |field, cx| {
                     if field.text() != amount {
+                        // A comma that became a point leaves the caret where it is.
+                        let caret =
+                            (amount.len() == field.text().len()).then(|| field.selection().end);
                         field.set_text(amount.clone(), cx);
+                        if let Some(caret) = caret {
+                            field.move_to(caret, cx);
+                        }
                     }
                 });
                 // The handler may do anything, also with this ticket.
@@ -434,7 +453,15 @@ impl RenderOnce for PredictionMarket {
             let buying = order.mode == PredictionMarketMode::Buy;
 
             let order_type = self.order_type.unwrap_or(labels.order_type.clone());
-            let header = header(order.mode, order_type, placing, &state, &labels, window, cx);
+            let header = header(
+                order.mode,
+                (order_type, self.on_order_type),
+                placing,
+                &state,
+                &labels,
+                window,
+                cx,
+            );
             let pills = outcome_tabs(&outcomes, &outcome.id, &state, cx);
 
             let label = if buying {
@@ -573,7 +600,7 @@ impl RenderOnce for PredictionMarket {
 
 fn header(
     mode: PredictionMarketMode,
-    order_type: SharedString,
+    (order_type, on_order_type): (SharedString, Option<OnPress>),
     placing: bool,
     state: &Entity<State>,
     labels: &PredictionMarketLabels,
@@ -615,7 +642,8 @@ fn header(
         });
     let opacity = if placing { 0.5 } else { 1. };
     let opacity = animated("order-type-opacity", opacity, Transition::CSS, window, cx);
-    let (order_type_button, ring) = plain_button("order-type", placing, window, cx);
+    let (order_type_button, ring) =
+        plain_button("order-type", order_type.clone(), placing, window, cx);
     let order_type = order_type_button
         .mb_3()
         .gap_2()
@@ -624,7 +652,10 @@ fn header(
         .text_color(theme.foreground)
         .child(text(order_type).nowrap())
         .child(lucide::CHEVRON_DOWN.size_5())
-        .when(ring, |this| this.child(browser_ring(px(0.), 0.)));
+        .when(ring, |this| this.child(browser_ring(px(0.), 0.)))
+        .when_some(on_order_type.filter(|_| !placing), |this, on_press| {
+            this.on_click(move |_, window, cx| on_press(window, cx))
+        });
     div()
         .border_b_1()
         .border_color(alpha(theme.border, 0.8))
@@ -644,6 +675,7 @@ fn header(
 /// A button that has no look, and whether to put a focus ring around it.
 fn plain_button(
     id: impl Into<ElementId>,
+    label: impl Into<SharedString>,
     disabled: bool,
     window: &mut Window,
     cx: &mut App,
@@ -662,8 +694,13 @@ fn plain_button(
         .flex_none()
         .items_center()
         .role(Role::Button)
-        .when(!disabled, |this| {
-            this.track_focus(&focus.tab_stop(true)).cursor_pointer()
+        .aria_label(label)
+        .map(|this| {
+            if disabled {
+                this.aria(|node| node.set_disabled())
+            } else {
+                this.track_focus(&focus.tab_stop(true)).cursor_pointer()
+            }
         });
     (button, ring)
 }
@@ -678,7 +715,7 @@ fn outcome_tabs(
     let state = state.clone();
     let tabs = outcomes.iter().map(|outcome| {
         let chosen = outcome.id == *selected;
-        let (color, pill) = match (outcome.negative(), chosen) {
+        let (color, pill) = match (outcome.negative, chosen) {
             (true, true) => (palette::RED_300.into(), palette::RED_500),
             (true, false) => {
                 let faded = if theme.dark { 0.5 } else { 0.55 };
@@ -688,7 +725,7 @@ fn outcome_tabs(
             (false, true) => (palette::EMERALD_400.into(), palette::EMERALD_500),
             (false, false) => (theme.muted_foreground, palette::EMERALD_500),
         };
-        let tint = match (outcome.negative(), theme.dark) {
+        let tint = match (outcome.negative, theme.dark) {
             (true, true) => 0.15,
             (true, false) => 0.1,
             (false, _) => 0.2,
@@ -697,6 +734,10 @@ fn outcome_tabs(
         Tab::new(outcome.id.clone(), label)
             .indicator_color(alpha(pill, tint))
             .text_color(color)
+            // beUI wants this color too, but its tabs cover the label with the color for solid
+            // pills, which can't be read here.
+            .selected_color(color)
+            .press_scale(0.99)
             .h(px(56.))
             .w_full()
             .p_0()
@@ -721,7 +762,7 @@ fn chip(
     cx: &mut App,
 ) -> Stateful<gpui::Div> {
     let theme = *cx.theme();
-    let (button, ring) = plain_button(id.clone(), disabled, window, cx);
+    let (button, ring) = plain_button(id.clone(), label.clone(), disabled, window, cx);
     let scale = window.with_id(id.clone(), |window| {
         let pointer = pointer("pointer", window, cx);
         let pressed = pointer.pressed && pointer.hovered && !disabled;
@@ -740,10 +781,9 @@ fn chip(
         .type_sm()
         .medium()
         .text_color(theme.foreground)
-        .child(text(label.clone()).nowrap());
+        .child(text(label).nowrap());
     pointer
         .track(button)
-        .aria_label(label)
         .child(
             effect(face)
                 .transform(Transform::new().scale(scale))
@@ -812,7 +852,7 @@ fn payout(
                         .type_xl()
                         .medium()
                         .text_color(theme.foreground)
-                        .child(text(title.clone()))
+                        .child(text(title.clone()).id("payout-label"))
                         .child(lucide::BANKNOTE.size_5().text_color(palette::EMERALD_500)),
                 )
                 .child(
@@ -820,7 +860,7 @@ fn payout(
                         .type_sm()
                         .medium()
                         .text_color(theme.muted_foreground)
-                        .child(text(price)),
+                        .child(text(price).id("price")),
                 ),
         )
         .child(

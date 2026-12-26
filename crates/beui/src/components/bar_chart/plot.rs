@@ -101,7 +101,7 @@ impl RenderOnce for BarChartPlot {
                     .justify_center()
                     .type_sm()
                     .text_color(cx.theme().muted_foreground)
-                    .child(text(model.labels.chart.no_data.clone())),
+                    .child(text(model.labels.chart.no_data.clone()).id("no-data")),
             )
         } else {
             let (label_width, grid) = (self.label_width, self.grid);
@@ -515,8 +515,8 @@ impl Frame {
             .collect()
     }
 
-    /// Adds the bars of some categories to `paths`, one for all that look the same. The round ends are apart, because
-    /// they overlap the bodies, which shows in a bar that has stepped back.
+    /// Adds the bars of some categories to `paths`, one for all that look the same. The round ends
+    /// are apart, because they overlap the bodies, which shows in a bar that has stepped back.
     fn draw(
         &self,
         bars: &Bars,

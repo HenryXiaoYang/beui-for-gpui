@@ -18,41 +18,44 @@ pub(super) struct Camera {
     /// How much the cabin shrinks to fit a narrow stage.
     pub fit: f32,
     /// Degrees the floor tips away.
-    pub tilt: f32,
+    tilt: f32,
+    /// From the flat cabin, whose origin is its top left corner, to the stage.
+    matrix: Transform,
 }
 
 impl Camera {
-    /// `tilt` is where the cabin comes to rest, which decides how high the stage is: a floor of
-    /// length h tipped by θ spans h·cosθ·p / (p + h·sinθ) on screen.
-    pub fn new(width: f32, cabin: [f32; 2], tilt: f32) -> Self {
+    /// `rest` is the tilt that the cabin comes to rest at, which decides how high the stage is: a
+    /// floor of length h tipped by θ spans h·cosθ·p / (p + h·sinθ) on screen.
+    pub fn new(width: f32, cabin: [f32; 2], rest: f32, tilt: f32) -> Self {
         let fit = ((width - 16.) / cabin[0]).clamp(0.01, 1.);
         let length = cabin[1].round();
-        let (sin, cos) = tilt.to_radians().sin_cos();
+        let (sin, cos) = rest.to_radians().sin_cos();
         // Fitting shrinks the cabin across the screen but not in depth.
         let height = length * fit * cos * PERSPECTIVE / (PERSPECTIVE + length * sin);
+        let stage = [width, height.max(0.).ceil() + 36.];
+        let matrix = Transform::new()
+            .translate(width / 2., stage[1])
+            .perspective(PERSPECTIVE)
+            .translate(0., -FOOT)
+            .scale_xy(fit, fit)
+            .rotate_x(tilt)
+            .translate(-cabin[0] / 2., -cabin[1]);
         Self {
-            stage: [width, height.max(0.).ceil() + 36.],
+            stage,
             cabin,
             fit,
             tilt,
+            matrix,
         }
     }
 
-    /// From the flat cabin, whose origin is its top left corner, to the stage.
-    fn matrix(&self) -> Transform {
-        let ([width, height], [w, h]) = (self.stage, self.cabin);
-        Transform::new()
-            .translate(width / 2., height)
-            .perspective(PERSPECTIVE)
-            .translate(0., -FOOT)
-            .scale_xy(self.fit, self.fit)
-            .rotate_x(self.tilt)
-            .translate(-w / 2., -h)
+    pub fn matrix(&self) -> Transform {
+        self.matrix
     }
 
     /// Where a point above the floor is on the stage.
     pub fn project(&self, [x, y, z]: [f32; 3]) -> [f32; 2] {
-        let at = self.matrix().translate_3d(0., 0., z).apply(x, y);
+        let at = self.matrix.translate_3d(0., 0., z).apply(x, y);
         at.map_or([0., 0.], |(x, y)| [x, y])
     }
 
@@ -69,42 +72,7 @@ impl Camera {
 
     /// The box around `corners` on the stage.
     pub fn cover(&self, corners: impl IntoIterator<Item = [f32; 3]>) -> Bounds<Pixels> {
-        let start = [f32::MAX, f32::MAX, f32::MIN, f32::MIN];
-        let [left, top, right, bottom] = corners.into_iter().fold(start, |all, corner| {
-            let [x, y] = self.project(corner);
-            [all[0].min(x), all[1].min(y), all[2].max(x), all[3].max(y)]
-        });
-        Bounds::from_corners(point(px(left), px(top)), point(px(right), px(bottom)))
-    }
-
-    /// Draws `child` into a part of the cabin, `[x, y, width, height]` laid out flat, that `local`
-    /// lifts off the floor.
-    pub fn place(
-        &self,
-        [x, y, w, h]: [f32; 4],
-        local: Transform,
-        child: impl IntoElement,
-    ) -> gpui::Div {
-        let matrix = self.matrix().then(local);
-        let (middle_x, middle_y) = matrix.apply(x + w / 2., y + h / 2.).unwrap_or_default();
-        // An effect loses what lies outside the window before it moves it, so the element is where
-        // it will be seen.
-        let (left, top) = ((middle_x - w / 2.).round(), (middle_y - h / 2.).round());
-        let transform = Transform::new()
-            .translate(-left, -top)
-            .then(matrix)
-            .translate(x, y);
-        div()
-            .absolute()
-            .left(px(left))
-            .top(px(top))
-            .w(px(w))
-            .h(px(h))
-            .child(
-                effect(div().relative().size_full().child(child))
-                    .origin(0., 0.)
-                    .transform(transform),
-            )
+        around(corners.into_iter().map(|corner| self.project(corner)))
     }
 
     /// Stands something up on its bottom edge at `y`, by `degrees` like CSS `rotateX`.
@@ -128,16 +96,22 @@ impl Camera {
     }
 }
 
+/// The upright box around some points.
+pub(super) fn around(points: impl IntoIterator<Item = [f32; 2]>) -> Bounds<Pixels> {
+    let start = [f32::MAX, f32::MAX, f32::MIN, f32::MIN];
+    let [left, top, right, bottom] = points.into_iter().fold(start, |all, [x, y]| {
+        [all[0].min(x), all[1].min(y), all[2].max(x), all[3].max(y)]
+    });
+    Bounds::from_corners(point(px(left), px(top)), point(px(right), px(bottom)))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    const CAMERA: Camera = Camera {
-        stage: [600., 606.],
-        cabin: [476., 974.],
-        fit: 0.8,
-        tilt: 42.,
-    };
+    fn camera() -> Camera {
+        Camera::new(400., [476., 974.], 42., 42.)
+    }
 
     fn near(a: [f32; 2], b: [f32; 2]) -> bool {
         (a[0] - b[0]).abs() < 0.02 && (a[1] - b[1]).abs() < 0.02
@@ -145,20 +119,21 @@ mod tests {
 
     #[test]
     fn the_stage_is_as_high_as_the_cabin_looks() {
-        let camera = Camera::new(600., [476., 974.], 42.);
+        let camera = Camera::new(600., [476., 974.], 42., 42.);
         assert_eq!(camera.fit, 1.);
         assert_eq!(camera.stage[1], 606.);
         let top = camera.project([238., 0., 0.])[1];
         assert!((16. ..=26.).contains(&top), "{top}");
         assert_eq!(camera.project([238., 974., 0.]), [300., 590.]);
-        assert_eq!(Camera::new(300., [476., 974.], 0.).fit, 284. / 476.);
+        assert_eq!(Camera::new(300., [476., 974.], 0., 0.).fit, 284. / 476.);
     }
 
     #[test]
     fn a_point_covers_the_floor_below_it() {
+        let camera = camera();
         for at in [[40., 100., 10.], [400., 900., 30.], [238., 500., 0.]] {
-            let [x, y] = CAMERA.below(at);
-            assert!(near(CAMERA.project([x, y, 0.]), CAMERA.project(at)));
+            let [x, y] = camera.below(at);
+            assert!(near(camera.project([x, y, 0.]), camera.project(at)));
         }
     }
 
@@ -166,11 +141,11 @@ mod tests {
     fn what_stands_rises_towards_the_viewer() {
         let [top, _] = Camera::tops([100., 500., 56.], 65., -90.);
         assert!((top[1] - 500.).abs() < 1e-3 && (top[2] - 65.).abs() < 1e-3);
-        let (x, y) = CAMERA
+        let (x, y) = camera()
             .matrix()
             .then(Camera::standing(500., -90.))
             .apply(100., 435.)
             .unwrap();
-        assert!(near([x, y], CAMERA.project(top)));
+        assert!(near([x, y], camera().project(top)));
     }
 }

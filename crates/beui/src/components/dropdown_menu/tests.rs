@@ -285,3 +285,34 @@ fn a_disabled_trigger_does_nothing(cx: &mut TestAppContext) {
     click(cx, 50., 20.);
     assert_eq!(lines(cx), "");
 }
+
+#[gpui::test]
+fn a_screen_reader_knows_what_an_item_does(cx: &mut TestAppContext) {
+    let tree = crate::aria::testing::read(cx, || {
+        DropdownMenu::new("file")
+            .default_open(true)
+            .trigger(|trigger, _, _| trigger.attach(div().id("open")).aria_label("File"))
+            .entry(MenuLabel::new("Recent"))
+            .entry(
+                MenuItem::new("new")
+                    .label("New")
+                    .shortcut("N")
+                    .disabled(true),
+            )
+            .entry(
+                MenuSub::new("share")
+                    .label("Share")
+                    .entry(MenuItem::new("mail").label("Email")),
+            )
+    });
+    assert!(
+        tree.contains(r#"Button "File" opens menu expanded"#),
+        "{tree}"
+    );
+    assert!(tree.contains(r#"Label ="Recent""#), "{tree}");
+    assert!(tree.contains(r#"MenuItem "New" N disabled"#), "{tree}");
+    assert!(
+        tree.contains(r#"MenuItem "Share" opens menu collapsed"#),
+        "{tree}"
+    );
+}

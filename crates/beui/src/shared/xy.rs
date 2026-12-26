@@ -5,7 +5,6 @@ mod axis;
 mod cells;
 mod context;
 mod data_table;
-mod glide;
 mod inspection;
 mod inspector;
 mod labels;
@@ -25,17 +24,16 @@ pub(crate) use axis::{Axis, Tick, paint_grid, spring, tick_labels, ticks};
 #[cfg(any(feature = "heat-calendar", feature = "returns-calendar"))]
 pub(crate) use cells::{
     Cells, Fills, Part, Tip, appeared, cell_outline, cell_tooltip, focus_handles, follow_focus,
-    over,
+    outline_fade, over,
 };
 pub(crate) use context::{context, provide};
 pub(crate) use data_table::data_table;
-pub(crate) use glide::glide;
 pub(crate) use inspection::{Inspection, OnActiveChange, use_inspection};
 pub(crate) use inspector::{Inspector, LAST, Reactions, Snap};
 pub use labels::XYChartLabels;
 pub(crate) use legend::{legend, on_focus_change};
 pub use model::XYSeries;
-pub(crate) use model::{Series, SeriesInput, use_series};
+pub(crate) use model::{Series, SeriesInput, drawable, use_series};
 pub use path::XYCurve;
 pub(crate) use path::{Area, PathPoint, line_path, paint_line};
 pub(crate) use points::{Plan, Way, animated_points, resized};
@@ -47,4 +45,4 @@ pub(crate) use template::{Format, fill};
 pub(crate) use tooltip_content::TooltipContent;
 #[cfg(any(feature = "bar-chart", feature = "line-chart"))]
 pub use tooltip_content::XYTooltipRow;
-pub(crate) use width::{Placed, in_view, measured, placed, sm};
+pub(crate) use width::{Placed, in_view, measured, placed, scroll_to, sm};

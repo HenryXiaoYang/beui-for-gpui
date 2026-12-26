@@ -5,36 +5,34 @@ use crate::{
     Transform,
     interaction::focus_visible,
     prelude::*,
-    shared::xy::{fill, on_focus_change},
+    shared::xy::{fill, on_focus_change, scroll_to},
     tooltip::Tooltip,
     vector::{Placement, Stroke, SvgPath, drawing},
 };
-use gpui::{CursorStyle, Point, Role};
+use gpui::{Bounds, CursorStyle, Point, Role, ScrollHandle};
 use std::{rc::Rc, time::Duration};
 
 /// How large it is to the pointer. What shows of it is smaller.
 pub(super) const SIZE: f32 = 28.;
 const RADIUS: f32 = 10.;
 const BORDER: f32 = 1.5;
+/// How everything of a series appears, and steps back for another one.
+pub(super) const FADE: Transition = Transition::tween(0.18, Ease::OUT);
 /// [`motion::SPRING_PRESS`] for what beUI moves with a CSS string, which always starts from rest.
-const PRESS: Transition = Transition::Spring {
-    stiffness: 500.,
-    damping: 30.,
-    mass: 0.6,
-    delay: 0.,
-    cutoff: Some(0.6),
-};
+const PRESS: Transition = motion::SPRING_PRESS.from_rest();
 
 /// The dot of a series in one period, which has a rank then, at `origin` in the window. It is drawn
-/// exactly there, where GPUI would move it to device pixels.
+/// exactly there, where GPUI would move it to device pixels. While the plot is scrolled so that it
+/// can't be seen, it is only there for the keyboard and assistive technology.
 pub(super) fn dot(
     model: &Rc<Model>,
     (series, period): (usize, usize),
     rank: u32,
     origin: Point<Pixels>,
+    scroll: &ScrollHandle,
     window: &mut Window,
     cx: &mut App,
-) -> impl IntoElement + use<> {
+) -> AnyElement {
     let theme = *cx.theme();
     let row = &model.data.rows[series];
     let (id, color) = (row.id.clone(), row.color);
@@ -43,21 +41,51 @@ pub(super) fn dot(
         .use_keyed_state("focus", cx, |_, cx| cx.focus_handle().tab_stop(true))
         .read(cx)
         .clone();
+    let view = scroll.bounds();
+    let visible = origin.x < view.right() && origin.x + px(SIZE) > view.left();
+    let keyboard = window.last_input_was_keyboard();
     {
-        let (model, id) = (model.clone(), id.clone());
+        let (model, id, scroll) = (model.clone(), id.clone(), scroll.clone());
         on_focus_change(&focus, window, cx, move |focused, cx| {
+            if focused && keyboard {
+                scroll_to(&scroll, Bounds::new(origin, size(px(SIZE), px(SIZE))));
+            }
             model.focus(focused.then_some(id), cx);
         });
     }
+    let spoken = fill(
+        &model.labels.point,
+        &[
+            ("name", &row.name),
+            ("period", &model.data.periods[period]),
+            ("rank", &rank.to_string()),
+        ],
+    );
+    let (keys, toggle) = (model.clone(), model.clone());
+    let toggled = id.clone();
+    let button = div()
+        .id("button")
+        .size(px(SIZE))
+        .role(Role::Button)
+        .aria_label(spoken)
+        .aria_toggled(model.is_pinned(&id).into())
+        .track_focus(&focus)
+        .on_key_down(move |event, window, cx| keys.on_key(event, window, cx))
+        .on_click(move |_, window, cx| toggle.toggle(&toggled, window, cx));
+    // Scrolling to it doesn't let it appear again.
+    let there = window.use_keyed_state("there", cx, |_, _| still || !visible);
+    if !visible {
+        return button.into_any_element();
+    }
+    let there = *there.read(cx);
+
     let ringed = focus_visible("ring", &focus, window, cx);
     let pointer = pointer("pointer", window, cx);
 
-    let from = |hidden: f32, rest: f32| if still { rest } else { hidden };
+    let from = |hidden: f32, rest: f32| if there { rest } else { hidden };
     let scale = if pointer.hovered && !still { 1.12 } else { 1. };
     let scale = animated_from("scale", from(0.85, scale), scale, PRESS, window, cx);
-    let opacity = if model.is_dimmed(&id) { 0.22 } else { 1. };
-    let fade = Transition::tween(0.18, Ease::OUT);
-    let opacity = animated_from("opacity", from(0., opacity), opacity, fade, window, cx);
+    let opacity = animated_from("opacity", from(0., 1.), 1., FADE, window, cx);
     let glow = if model.is_highlighted(&id) { 0.12 } else { 0. };
     let glow = animated("glow", glow, Transition::tween(0.15, Ease::OUT), window, cx);
     let wait = period.min(8) as f32 * 0.025 + series.min(4) as f32 * 0.015;
@@ -101,26 +129,10 @@ pub(super) fn dot(
         .text_color(color)
         .child(disc.cover())
         .child(text(rank.to_string()));
-    let spoken = fill(
-        &model.labels.point,
-        &[
-            ("name", &row.name),
-            ("period", &model.data.periods[period]),
-            ("rank", &rank.to_string()),
-        ],
-    );
-    let (keys, toggle) = (model.clone(), model.clone());
     let button = pointer
-        .track(div().id("button"))
-        .role(Role::Button)
-        .aria_label(spoken)
-        .aria_toggled(model.is_pinned(&id).into())
-        .track_focus(&focus)
+        .track(button)
         .cursor(CursorStyle::PointingHand)
-        .on_key_down(move |event, window, cx| keys.on_key(event, window, cx))
-        .on_click(move |_, window, cx| toggle.toggle(&id, window, cx))
         .relative()
-        .size(px(SIZE))
         .rounded_full()
         .when(ringed, |this| {
             let ring = div().absolute().inset(px(-4.)).rounded_full();
@@ -128,16 +140,10 @@ pub(super) fn dot(
         })
         .child(halo.cover())
         .child(effect(face).transform(Transform::new().scale(arrived)));
-    let let_go = model.clone();
     Tooltip::new("tip")
-        // An open tooltip keeps Escape to itself, where in beUI the dot hears of it too. Nothing
-        // else closes it from the keyboard while the dot has focus.
-        .on_open_change(move |open, window, cx| {
-            if !open && focus.is_focused(window) && window.last_input_was_keyboard() {
-                let_go.release(window, cx);
-            }
-        })
         .delay(Duration::from_millis(60))
+        // The focus was here before the dot could be seen.
+        .default_open(keyboard && focus.is_focused(window))
         .min_w(px(156.))
         .content(content(model, (series, period), rank, cx))
         .child(
@@ -145,6 +151,7 @@ pub(super) fn dot(
                 .opacity(opacity)
                 .transform(Transform::new().scale(scale)),
         )
+        .into_any_element()
 }
 
 fn content(

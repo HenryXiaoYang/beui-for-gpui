@@ -1,6 +1,7 @@
 use super::*;
-use crate::shared::agent::stage::{change, click, frames, press, stage};
-use std::cell::RefCell;
+use crate::aria::testing;
+use crate::shared::agent::stage::{Blank, change, click, frames, press, stage};
+use std::{cell::RefCell, collections::HashSet};
 
 #[derive(Clone)]
 struct Page {
@@ -113,4 +114,151 @@ fn rows_come_and_go_at_any_time(cx: &mut gpui::TestAppContext) {
     }
     frames(cx, 60);
     assert_eq!(height(cx), rows(2));
+}
+
+#[derive(Clone)]
+struct Run {
+    status: AgentActivityStatus,
+    steps: usize,
+    /// The rows drawn since it was last cleared.
+    drawn: Rc<RefCell<HashSet<usize>>>,
+}
+
+impl gpui::Global for Run {}
+
+fn run(run: &Run, window: &mut Window, _: &mut App) -> AnyElement {
+    window.request_animation_frame();
+    let steps = (0..run.steps).map(|nth| {
+        let drawn = run.drawn.clone();
+        let step = AgentActivityTrace::new(format!("{nth}"), "run", "A step");
+        step.icon(move |_, _| {
+            drawn.borrow_mut().insert(nth);
+            div()
+        })
+    });
+    let activity = AgentActivity::new("activity")
+        .status(run.status)
+        .collapse_on_complete(false)
+        .items(steps);
+    div().w(px(300.)).child(activity).into_any_element()
+}
+
+#[gpui::test]
+fn of_a_long_run_only_rows_near_the_view_are_drawn(cx: &mut gpui::TestAppContext) {
+    let start = Run {
+        status: Status::Working,
+        steps: 500,
+        drawn: Rc::default(),
+    };
+    let drawn = start.drawn.clone();
+    let cx = stage(start, run, cx);
+    frames(cx, 200);
+    let seen = |cx: &mut gpui::VisualTestContext| {
+        drawn.borrow_mut().clear();
+        frames(cx, 1);
+        let drawn = drawn.borrow();
+        (
+            drawn.len(),
+            drawn.iter().min().copied(),
+            drawn.iter().max().copied(),
+        )
+    };
+    let (count, _, last) = seen(cx);
+    assert!(count < 30, "{count} rows");
+    assert_eq!(last, Some(499));
+    // The newest row still shows as it comes in.
+    cx.update(|_, cx| change(cx, |run: &mut Run| run.steps = 501));
+    assert_eq!(seen(cx).2, Some(500));
+    // Afterwards it starts at the top, and the reader scrolls through all of it.
+    cx.update(|_, cx| change(cx, |run: &mut Run| run.status = Status::Complete));
+    frames(cx, 100);
+    let (count, first, _) = seen(cx);
+    assert!(count < 40, "{count} rows");
+    assert_eq!(first, Some(0));
+    for _ in 0..100 {
+        cx.simulate_event(gpui::ScrollEvent {
+            position: point(px(50.), px(100.)),
+            delta: gpui::ScrollDelta::Pixels(point(px(0.), px(-300.))),
+            ..Default::default()
+        });
+        frames(cx, 1);
+    }
+    let (count, _, last) = seen(cx);
+    assert!(count < 40, "{count} rows");
+    assert_eq!(last, Some(500));
+}
+
+fn links(_: &Blank, _: &mut Window, _: &mut App) -> AnyElement {
+    let result = |url: &'static str| AgentSearchResult::new("same", "A page").url(url);
+    let search = AgentActivitySearch::new("search", "pages");
+    let search = search.results([result("file:///etc/passwd"), result("https://beui.dev")]);
+    let activity = AgentActivity::new("activity").item(search);
+    div().w(px(300.)).child(activity).into_any_element()
+}
+
+#[gpui::test]
+fn only_web_pages_open_and_ids_may_repeat(cx: &mut gpui::TestAppContext) {
+    let cx = stage(Blank, links, cx);
+    frames(cx, 60);
+    // The header, padding, the query, and the first result.
+    click(cx, 50., 28. + 8. + 30. + 14.);
+    assert_eq!(cx.opened_url(), None);
+    click(cx, 50., 28. + 8. + 30. + 30. + 14.);
+    assert_eq!(cx.opened_url().as_deref(), Some("https://beui.dev"));
+}
+
+#[gpui::test]
+fn a_screen_reader_finds_what_is_seen(cx: &mut gpui::TestAppContext) {
+    let draw = |page: &Page, _: &mut Window, _: &mut App| {
+        let result = AgentSearchResult::new("page", "A page").domain("beui.dev");
+        let link = AgentSearchResult::new("link", "A link").url("https://beui.dev");
+        let edit = AgentActivityTool::new("edit", "edit", "plan.ts");
+        AgentActivity::new("activity")
+            .status(page.status)
+            .collapse_on_complete(false)
+            .item(AgentActivityStep::new("step", "A step").meta("2s"))
+            .item(AgentActivityText::new("text", "Some words"))
+            .item(
+                AgentActivitySearch::new("search", "pages")
+                    .results([result, link])
+                    .more_count(3),
+            )
+            .item(edit.additions(4).deletions(2))
+            .item(AgentActivityTrace::new("trace", "run", "Ran").detail("a command"))
+            .into_any_element()
+    };
+    let cx = stage(Page::default(), draw, cx);
+    let expected = r#"
+Region "Working through it…"
+  List busy
+    ListItem
+      Label ="A step"
+      Label ="2s"
+    ListItem
+      Label ="Some words"
+    ListItem
+      Label ="pages"
+      ListItem
+        Label ="A page"
+        Label ="beui.dev"
+      ListItem
+        Link "A link"
+      ListItem
+        Label ="+3 more"
+    ListItem
+      Label ="Edit"
+      Label ="plan.ts"
+      Label ="+4"
+      Label ="−2"
+    ListItem
+      Label ="Ran"
+      Label ="a command"
+"#;
+    let tree = testing::tree(cx);
+    assert!(tree.starts_with("Label =\"Working through it…\""), "{tree}");
+    assert!(tree.ends_with(expected), "{tree}");
+    set(cx, |page| page.status = Status::Complete);
+    let tree = testing::tree(cx);
+    let header = "Button \"Completed 5 steps\" expanded\nRegion \"Completed 5 steps\"\n";
+    assert!(tree.starts_with(header), "{tree}");
 }

@@ -10,7 +10,7 @@ use crate::{
     format::to_fixed,
     interaction::{DragPhase, draggable, focus_visible},
     prelude::*,
-    shared::xy::{RangeInput, fill as fill_text, glide, in_view, placed},
+    shared::xy::{RangeInput, fill as fill_text, in_view, placed},
     tooltip::Tooltip,
     vector::drawing,
 };
@@ -548,7 +548,7 @@ impl View {
         Some(placed(card, move |card, plot, window, cx| {
             let x = clamp_label(center, offset_width(card), plot.width.into());
             let spring = motion::SPRING_GLIDE;
-            let [x, y] = glide("card-at", [x, top], jump, spring, window, cx);
+            let [x, y] = motion::follow_or_jump("card-at", [x, top], jump, spring, window, cx);
             point(px(x), px(y))
         }))
     }

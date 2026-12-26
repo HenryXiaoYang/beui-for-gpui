@@ -439,6 +439,7 @@ fn reveal_button(
             .text_color(color)
             .role(Role::Button)
             .aria_label(label.clone())
+            .aria_disabled(disabled)
             .child(icon);
         if disabled {
             return button;
@@ -541,12 +542,7 @@ struct Note {
 impl Note {
     fn show(self, build: impl FnOnce(crate::text::Text) -> gpui::Div) -> impl IntoElement {
         let note = build(text(self.message.clone()));
-        let note = note
-            .id(self.id)
-            .role(Role::Alert)
-            .aria_label(self.message)
-            // The role alone has nothing read out.
-            .aria(|node| node.set_live(Live::Assertive));
+        let note = note.id(self.id).announce(self.message, Live::Assertive);
         effect(note)
             .opacity(self.shown)
             .blur(self.blur)

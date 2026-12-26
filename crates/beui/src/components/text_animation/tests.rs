@@ -1,4 +1,5 @@
 use super::*;
+use crate::interaction::in_view;
 use gpui::{Context, Render, TestAppContext, VisualTestContext};
 use std::time::Duration;
 
@@ -40,8 +41,8 @@ fn in_view_needs_two_fifths_and_can_forget(cx: &mut TestAppContext) {
             let mut now = [false; 2];
             let boxes = [true, false].map(|once| {
                 window.with_id(("box", once as usize), |window| {
-                    let view = InView::new(once, window, cx);
-                    now[usize::from(!once)] = view.get(cx);
+                    let view = in_view("in-view", VISIBLE, window, cx).once(once);
+                    now[usize::from(!once)] = view.seen(cx);
                     let place = div().absolute().top(px(top.get())).size(px(100.));
                     place.child(view.probe())
                 })
@@ -131,4 +132,10 @@ fn nothing_is_drawn_while_nothing_moves(cx: &mut TestAppContext) {
     frames(cx, 130);
     assert_eq!(asked(cx, 60), 0, "the first word has arrived");
     assert!(asked(cx, 200) > 0, "the second one comes");
+}
+
+#[gpui::test]
+fn a_screen_reader_reads_the_text(cx: &mut TestAppContext) {
+    let tree = crate::aria::testing::read(cx, || TextReveal::new("title", "Hello there"));
+    assert!(tree.contains(r#"Label ="Hello there""#), "{tree}");
 }

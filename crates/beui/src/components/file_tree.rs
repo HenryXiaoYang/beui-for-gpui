@@ -870,6 +870,8 @@ fn folder_icon(open: bool, window: &mut Window, cx: &mut App) -> AnyElement {
         window.with_id(id, |window| {
             let target = f32::from(u8::from(shown));
             let progress = animated("shown", target, motion::SPRING_SWAP, window, cx);
+            let fade = motion::SPRING_SWAP.from_rest();
+            let opacity = animated("opacity", target, fade, window, cx);
             let mounted = shown || progress != 0.;
             // It comes in leaning one way and leaves leaning the other.
             let (angle, turn) = match (shown, mounted) {
@@ -880,7 +882,7 @@ fn folder_icon(open: bool, window: &mut Window, cx: &mut App) -> AnyElement {
             let angle = animated("angle", angle, turn, window, cx);
             mounted.then(|| {
                 effect(div().cover().child(icon.size_4()))
-                    .opacity(progress.clamp(0., 1.))
+                    .opacity(opacity.clamp(0., 1.))
                     .transform(
                         crate::Transform::new()
                             .scale(0.75 + 0.25 * progress)

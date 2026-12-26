@@ -1,18 +1,19 @@
 //! Clap button.
 
+pub use crate::shared::pill::ButtonHandle;
+
 use crate::{
     Transform,
-    format::NumberFormat,
-    interaction::focus_visible,
+    interaction::{BoundsTracker, focus_visible},
     number::DigitSwap,
     prelude::*,
+    shared::pill::Action,
     vector::{Placement, Stroke, SvgPath, drawing},
 };
 use gpui::{ClickEvent, CursorStyle, Entity, FocusHandle, MouseButton, Task, relative};
-use std::{cell::RefCell, rc::Rc, time::Duration};
+use std::{rc::Rc, time::Duration};
 
 type OnChange = Rc<dyn Fn(u64, &mut Window, &mut App)>;
-type Action = Rc<dyn Fn(&mut Window, &mut App)>;
 
 /// A clap button with a count. Each tap smacks the hands together, fans out a small burst of lines
 /// and kicks a +N bubble with this streak's claps, while the total rolls up. Holding it claps at a
@@ -40,7 +41,7 @@ pub struct ClapButton {
     sound: bool,
     disabled: bool,
     focus: Option<FocusHandle>,
-    handle: Option<ClapButtonHandle>,
+    handle: Option<ButtonHandle>,
     style: StyleRefinement,
 }
 
@@ -64,21 +65,6 @@ impl Default for ClapButtonLabels {
             label_max: "Clap, {count} claps, limit reached".into(),
             streak: "+{count}".into(),
             max: "{max} max".into(),
-        }
-    }
-}
-
-/// Presses a [`ClapButton`] from code. Keep it with your state and give it to
-/// [`ClapButton::handle`].
-#[derive(Clone, Default)]
-pub struct ClapButtonHandle(Rc<RefCell<Option<Action>>>);
-
-impl ClapButtonHandle {
-    /// Claps once, as a press does.
-    pub fn press(&self, window: &mut Window, cx: &mut App) {
-        let action = self.0.borrow().clone();
-        if let Some(action) = action {
-            action(window, cx);
         }
     }
 }
@@ -173,7 +159,7 @@ impl ClapButton {
     }
 
     /// Lets code press the button.
-    pub fn handle(mut self, handle: &ClapButtonHandle) -> Self {
+    pub fn handle(mut self, handle: &ButtonHandle) -> Self {
         self.handle = Some(handle.clone());
         self
     }
@@ -335,8 +321,8 @@ fn clap(state: &Entity<State>, window: &mut Window, cx: &mut App) {
     }
 }
 
-/// Claps again and again until the task is dropped.
-fn hold(state: &Entity<State>, window: &mut Window, cx: &mut App) {
+/// Claps again and again until the task is dropped or the pointer leaves `button`.
+fn hold(state: &Entity<State>, button: BoundsTracker, window: &mut Window, cx: &mut App) {
     let weak = state.downgrade();
     let task = window.spawn(cx, async move |cx| {
         let mut wait = HOLD_DELAY;
@@ -345,6 +331,9 @@ fn hold(state: &Entity<State>, window: &mut Window, cx: &mut App) {
             wait = HOLD_RATE;
             let clapped = cx.update(|window, cx| {
                 let state = weak.upgrade()?;
+                if !button.get(cx)?.contains(&window.mouse_position()) {
+                    return None;
+                }
                 state.update(cx, |state, _| state.held = true);
                 clap(&state, window, cx);
                 Some(())
@@ -404,14 +393,10 @@ impl RenderOnce for ClapButton {
                 let moves = (state.act, state.clapped, state.kicked);
                 (count, claps, state.bubble, moves)
             });
+            let pressed = state.clone();
+            let press: Action = Rc::new(move |window, cx| clap(&pressed, window, cx));
             if let Some(handle) = &self.handle {
-                let state = state.downgrade();
-                let press: Action = Rc::new(move |window, cx| {
-                    if let Some(state) = state.upgrade() {
-                        clap(&state, window, cx);
-                    }
-                });
-                *handle.0.borrow_mut() = (!self.disabled).then_some(press);
+                handle.set((!self.disabled).then(|| press.clone()));
             }
             let focus = self.focus.unwrap_or_else(|| {
                 window
@@ -465,13 +450,14 @@ impl RenderOnce for ClapButton {
             let bubble = self.labels.bubble(bubble);
             let bubble = speech(bubble, since(kicked_at), reduce, window, cx);
 
-            let total = NumberFormat::new().format(count as f64);
+            let total = SharedString::from(count.to_string());
             let label = if claps >= self.max_claps {
                 &self.labels.label_max
             } else {
                 &self.labels.label
             };
-            let ringed = focus_visible("ringed", &focus, window, cx);
+            let ringed = focus_visible("ringed", &focus, window, cx) && !self.disabled;
+            let bounds = bounds_tracker("bounds", window, cx);
             let mut button = div()
                 .id(id)
                 .relative()
@@ -491,20 +477,22 @@ impl RenderOnce for ClapButton {
                 .bg(background)
                 .role(gpui::Role::Button)
                 .aria_label(label.replace("{count}", &total))
+                .when(self.disabled, |this| this.aria(|node| node.set_disabled()))
                 .when(ringed, |this| {
                     let rings = [ring(2., theme.background), ring(4., theme.ring)];
                     this.child(box_shadow(px(18.), rings).border(1.))
                 })
+                .child(bounds.probe())
                 .child(hands)
-                .child(DigitSwap::new("count", total));
+                .child(DigitSwap::new("count", total))
+                .track_focus(&focus.tab_stop(!self.disabled));
+            button = pointer.track(button);
             if !self.disabled {
                 let (down, up) = (state.clone(), state.clone());
-                button = pointer
-                    .track(button)
-                    .track_focus(&focus.tab_stop(true))
+                button = button
                     .cursor(CursorStyle::PointingHand)
                     .on_mouse_down(MouseButton::Left, move |_, window, cx| {
-                        hold(&down, window, cx)
+                        hold(&down, bounds.clone(), window, cx)
                     })
                     .on_mouse_up(MouseButton::Left, move |_, _, cx| {
                         up.update(cx, |state, _| state.hold = None)
@@ -512,7 +500,7 @@ impl RenderOnce for ClapButton {
                     .on_click(move |event, window, cx| {
                         let held = state.update(cx, |state, _| std::mem::take(&mut state.held));
                         if !held || matches!(event, ClickEvent::Keyboard(_)) {
-                            clap(&state, window, cx);
+                            press(window, cx);
                         }
                     });
             }
@@ -532,10 +520,9 @@ impl RenderOnce for ClapButton {
 
 impl ClapButtonLabels {
     fn bubble(&self, bubble: Option<Bubble>) -> Option<String> {
-        let number = |value: u64| NumberFormat::new().format(value as f64);
         bubble.map(|bubble| match bubble {
-            Bubble::Streak(claps) => self.streak.replace("{count}", &number(claps)),
-            Bubble::Max(max) => self.max.replace("{max}", &number(max)),
+            Bubble::Streak(claps) => self.streak.replace("{count}", &claps.to_string()),
+            Bubble::Max(max) => self.max.replace("{max}", &max.to_string()),
         })
     }
 }
@@ -743,6 +730,73 @@ fn rays(progress: f32, centre: gpui::Point<Pixels>, color: Hsla, window: &mut Wi
 #[cfg(test)]
 mod tests {
     use super::*;
+    use gpui::{Modifiers, TestAppContext, VisualTestContext};
+    use std::cell::RefCell;
+
+    type Log<T> = Rc<RefCell<Vec<T>>>;
+
+    struct Stage(Box<dyn Fn() -> AnyElement>);
+
+    impl gpui::Render for Stage {
+        fn render(&mut self, _: &mut Window, _: &mut gpui::Context<Self>) -> impl IntoElement {
+            div().size_full().pt(px(100.)).child((self.0)())
+        }
+    }
+
+    fn open(
+        draw: impl Fn() -> AnyElement + 'static,
+        cx: &mut TestAppContext,
+    ) -> &mut VisualTestContext {
+        cx.update(crate::init);
+        let (_, cx) = cx.add_window_view(|_, _| Stage(Box::new(draw)));
+        cx.update(|window, _| window.activate_window());
+        frames(cx, 2);
+        cx
+    }
+
+    /// Returns in how many of the frames something waited for the next one.
+    fn frames(cx: &mut VisualTestContext, count: usize) -> usize {
+        let mut busy = 0;
+        for _ in 0..count {
+            cx.executor().advance_clock(Duration::from_millis(16));
+            busy += usize::from(cx.update(|window, cx| window.simulate_next_frame(cx)) > 0);
+            cx.run_until_parked();
+        }
+        busy
+    }
+
+    #[gpui::test]
+    fn holding_claps_until_the_pointer_leaves(cx: &mut TestAppContext) {
+        let heard: Log<u64> = Rc::default();
+        let log = heard.clone();
+        let draw = move || {
+            let log = log.clone();
+            ClapButton::new("clap")
+                .max_claps(9)
+                .on_claps_change(move |claps, _, _| log.borrow_mut().push(claps))
+                .into_any_element()
+        };
+        let cx = open(draw, cx);
+        let (inside, outside) = (point(px(20.), px(118.)), point(px(20.), px(20.)));
+        let (left, none) = (MouseButton::Left, Modifiers::default());
+        cx.simulate_mouse_move(inside, None, none);
+        cx.simulate_mouse_down(inside, left, none);
+        // 380ms, and then every 120ms.
+        frames(cx, 40);
+        assert_eq!(*heard.borrow(), [1, 2, 3]);
+        cx.simulate_mouse_move(outside, left, none);
+        frames(cx, 40);
+        assert_eq!(*heard.borrow(), [1, 2, 3]);
+        cx.simulate_mouse_up(outside, left, none);
+        cx.simulate_click(inside, none);
+        assert_eq!(heard.take(), [1, 2, 3, 4]);
+        cx.simulate_mouse_down(inside, left, none);
+        frames(cx, 120);
+        cx.simulate_mouse_up(inside, left, none);
+        assert_eq!(*heard.borrow(), [5, 6, 7, 8, 9]);
+        frames(cx, 100);
+        assert_eq!(frames(cx, 10), 0, "it rests");
+    }
 
     #[test]
     fn a_shake_takes_over_from_a_clap_where_it_is() {
@@ -769,7 +823,7 @@ mod tests {
     }
 
     #[test]
-    fn labels_group_their_numbers() {
+    fn the_bubble_says_what_it_counts() {
         let labels = ClapButtonLabels::default();
         assert_eq!(
             labels.bubble(Some(Bubble::Streak(3))).as_deref(),
@@ -777,8 +831,28 @@ mod tests {
         );
         assert_eq!(
             labels.bubble(Some(Bubble::Max(1200))).as_deref(),
-            Some("1,200 max")
+            Some("1200 max")
         );
         assert_eq!(labels.bubble(None), None);
+    }
+
+    #[gpui::test]
+    fn a_handle_lets_go_of_one_that_is_gone(cx: &mut TestAppContext) {
+        let handle = ButtonHandle::default();
+        let gone = Rc::new(std::cell::Cell::new(false));
+        let (own, off) = (handle.clone(), gone.clone());
+        let draw = move || {
+            let button = ClapButton::new("button").handle(&own);
+            div()
+                .children((!off.get()).then_some(button))
+                .into_any_element()
+        };
+        let cx = open(draw, cx);
+        assert!(handle.is_ready());
+        gone.set(true);
+        cx.update(|window, _| window.refresh());
+        cx.run_until_parked();
+        frames(cx, 2);
+        assert!(!handle.is_ready());
     }
 }

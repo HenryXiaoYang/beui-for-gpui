@@ -1,6 +1,5 @@
 //! The path to the page one is on.
 
-mod movement;
 mod overflow;
 
 use crate::{
@@ -8,10 +7,10 @@ use crate::{
     interaction::focus_visible,
     modal::inert,
     motion::{Present, presence_list},
+    movement::{Places, placed},
     prelude::*,
 };
-use gpui::{CursorStyle, FocusHandle, Role};
-use movement::{Places, placed};
+use gpui::{CursorStyle, FocusHandle, Role, accesskit::AriaCurrent};
 use std::rc::Rc;
 
 type OnClick = Rc<dyn Fn(&mut Window, &mut App)>;
@@ -238,9 +237,9 @@ impl RenderOnce for Breadcrumb {
                                 None => lucide::CHEVRON_RIGHT.size_3p5().into_any_element(),
                             });
                             let content = match slot {
-                                Slot::Item(item) => {
-                                    item.element(false, None, window, cx).into_any_element()
-                                }
+                                Slot::Item(item) => item
+                                    .element(presence.open, false, None, window, cx)
+                                    .into_any_element(),
                                 Slot::Hidden(items) => {
                                     let label = self.labels.show_hidden.clone();
                                     overflow::button(items, label, presence.open, window, cx)
@@ -268,7 +267,8 @@ impl RenderOnce for Breadcrumb {
                             let step = effect(inert(step, !presence.open))
                                 .transform(Transform::new().translate(0., y))
                                 .opacity(progress);
-                            placed(step, &places, key, presence.open, reduce)
+                            let step = div().max_w_full().min_w_0().child(step);
+                            placed(step, &places, key, presence.open)
                         })
                     },
                 )
@@ -298,9 +298,11 @@ impl RenderOnce for Breadcrumb {
 }
 
 impl BreadcrumbItem {
-    /// The step, in the panel of those left out or in the path. `then` follows a click on it.
+    /// The step, in the panel of those left out or in the path. `then` follows a click on it. One
+    /// that isn't `present` leaves the app's focus handle to the step that comes in its place.
     fn element(
         &self,
+        present: bool,
         in_panel: bool,
         then: Option<OnClick>,
         window: &mut Window,
@@ -309,7 +311,8 @@ impl BreadcrumbItem {
         let theme = *cx.theme();
         window.with_id("step", |window| {
             let own = window.use_keyed_state("focus", cx, |_, cx| cx.focus_handle());
-            let focus = self.focus.clone().unwrap_or_else(|| own.read(cx).clone());
+            let focus = self.focus.clone().filter(|_| present);
+            let focus = focus.unwrap_or_else(|| own.read(cx).clone());
             let ringed = focus_visible("ring", &focus, window, cx);
             let pointer = pointer("pointer", window, cx);
             let link = self.on_click.is_some();
@@ -359,6 +362,13 @@ impl BreadcrumbItem {
                 })
                 .children(self.icon.map(Icon::size_3p5))
                 .child(div().min_w_0().child(label));
+            if !link {
+                let label = self.label.clone();
+                step = step.role(Role::Label).aria(move |node| {
+                    node.set_value(label.as_ref());
+                    node.set_aria_current(AriaCurrent::Page);
+                });
+            }
             if let Some(on_click) = self.on_click.clone() {
                 step = step
                     .role(Role::Link)

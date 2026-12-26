@@ -48,6 +48,7 @@ pub struct Pill {
     pub id: ElementId,
     pub sound: bool,
     pub disabled: bool,
+    busy: bool,
     pub focus: Option<FocusHandle>,
     pub style: StyleRefinement,
 }
@@ -156,9 +157,16 @@ impl Pill {
             id: id.into(),
             sound: false,
             disabled: false,
+            busy: false,
             focus: None,
             style: StyleRefinement::default(),
         }
+    }
+
+    /// Has assistive technology say that it is at work.
+    pub fn busy(mut self, busy: bool) -> Self {
+        self.busy = busy;
+        self
     }
 
     pub fn hovered(&self, pointer: &PointerTracker) -> bool {
@@ -209,6 +217,14 @@ impl Pill {
             .medium()
             .text_color(color)
             .role(Role::Button)
+            .aria(move |node| {
+                if self.disabled {
+                    node.set_disabled();
+                }
+                if self.busy {
+                    node.set_busy();
+                }
+            })
             .when(ringed, |this| {
                 let rings = if shape.gap {
                     vec![ring(2., theme.background), ring(4., theme.ring)]
@@ -241,12 +257,7 @@ pub fn word(word: SharedString) -> Div {
 
 /// Has assistive technology say what has just happened. Nothing of it is seen.
 pub fn announcement(message: SharedString) -> Div {
-    div()
-        .absolute()
-        .size(px(1.))
-        .overflow_hidden()
-        .opacity(0.)
-        .child(text(message).id("announcement").live())
+    crate::aria::announcement("announcement", message)
 }
 
 /// An icon that takes turns with others in the same place.

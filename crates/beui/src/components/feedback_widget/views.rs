@@ -148,6 +148,7 @@ fn form(
         .child(
             field(&input)
                 .aria_label(labels.title.clone())
+                .keep_caret_in_view(&scroll)
                 .placeholder_color(alpha(theme.muted_foreground, 0.6))
                 // A press below the text is in the field too.
                 .min_h(px(line.1 * ROWS)),

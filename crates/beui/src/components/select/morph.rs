@@ -181,7 +181,7 @@ impl RenderOnce for MorphSelect {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let common = self.common;
         window.with_id(common.id.clone(), |window| {
-            let control = common.control(None, false, None, false, window, cx);
+            let control = common.control(None, false, None, None, window, cx);
             let open = control.open;
             let anchor = bounds_tracker("trigger", window, cx);
             let bounds = bounds_tracker("panel", window, cx);

@@ -302,7 +302,7 @@ impl RenderOnce for ActionSwapText {
             .py(room)
             .max_w_full()
             .when_some(label, |this, label| {
-                this.role(Role::Label).aria_label(label)
+                this.role(Role::Label).aria_value(label)
             });
         root.style().refine(&self.style);
         window.with_id(self.id, |window| {

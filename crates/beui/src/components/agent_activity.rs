@@ -19,9 +19,10 @@ use crate::{
     loading_states::ThinkingShimmer,
     motion::SPRING_SWAP,
     prelude::*,
-    shared::agent::{Disclosure, Openness, Toggle, scroller},
+    shared::agent::{Disclosure, Openness, Toggle, provide, scroller},
+    text::LIVE,
 };
-use gpui::Role;
+use gpui::{Role, accesskit::Live};
 use std::{cell::Cell, rc::Rc};
 use stream::Stream;
 
@@ -41,6 +42,9 @@ type RenderStatus = Box<dyn FnOnce(SharedString, f32, &mut Window, &mut App) -> 
 ///
 /// While the agent works, the newest rows glide in at the bottom. Then the activity folds into a
 /// row that sums it up and opens it again.
+///
+/// A run that is stopped is [`Complete`](AgentActivityStatus::Complete) too: say so with
+/// [`summary`](Self::summary), and give its active step another status, or its mark goes on pulsing.
 ///
 /// ```
 /// # use beui::agent_activity::*;
@@ -209,10 +213,20 @@ impl RenderOnce for AgentActivity {
             let working = self.status == Status::Working;
             let expanded = working || toggle.open;
             let kind = labels::kind_of(&self.items).unwrap_or(self.kind);
-            let header = if working {
-                self.working_header(kind, window, cx).into_any_element()
+            let label = if working {
+                let label = self.active_label.clone();
+                label.unwrap_or_else(|| self.labels.active(kind))
             } else {
-                self.completed_header(kind, &toggle, window, cx)
+                self.summary.clone().unwrap_or_else(|| {
+                    let summary = self.labels.summary(kind, &self.items, self.duration);
+                    summary.into()
+                })
+            };
+            let header = if working {
+                self.working_header(label.clone(), window, cx)
+                    .into_any_element()
+            } else {
+                self.completed_header(label.clone(), kind, &toggle, window, cx)
                     .into_any_element()
             };
             // Folded rows are not drawn, and don't come in again when they are unfolded.
@@ -226,7 +240,7 @@ impl RenderOnce for AgentActivity {
             root.style().refine(&self.style);
             root.child(header).child(
                 Disclosure::new("content", expanded)
-                    .region(self.labels.active(kind))
+                    .region(label)
                     .child(content),
             )
         })
@@ -236,41 +250,34 @@ impl RenderOnce for AgentActivity {
 impl AgentActivity {
     fn working_header(
         &mut self,
-        kind: AgentActivityKind,
+        label: SharedString,
         window: &mut Window,
         cx: &mut App,
     ) -> impl IntoElement + use<> {
-        let label = self.active_label.clone();
-        let label = label.unwrap_or_else(|| self.labels.active(kind));
         let content = match self.render_working.take() {
-            Some(render) => render(label.clone(), self.duration, window, cx),
+            Some(render) => render(label, self.duration, window, cx),
             None => ThinkingShimmer::new("shimmer")
-                .text(label.clone())
+                .text(label)
                 .into_any_element(),
         };
-        div()
-            .id("status")
-            .role(Role::Status)
-            .aria_label(label)
+        let row = div()
             .flex()
             .h_7()
             .items_center()
             .text_color(cx.theme().muted_foreground)
-            .child(content)
+            .child(content);
+        provide(&LIVE, Some(Live::Polite), row)
     }
 
     fn completed_header(
         &mut self,
+        summary: SharedString,
         kind: AgentActivityKind,
         toggle: &Toggle,
         window: &mut Window,
         cx: &mut App,
     ) -> impl IntoElement + use<> {
         let theme = *cx.theme();
-        let summary = self.summary.clone().unwrap_or_else(|| {
-            let summary = self.labels.summary(kind, &self.items, self.duration);
-            summary.into()
-        });
         let content = match self.render_completed.take() {
             Some(render) => render(summary.clone(), self.duration, window, cx),
             None => {
@@ -344,21 +351,31 @@ impl AgentActivity {
         cx: &mut App,
     ) -> impl IntoElement + use<> {
         let items = self.items.drain(..);
-        let items: Vec<_> = items.map(|item| (item.id().clone(), item)).collect();
+        let items = items.map(|item| (item.id().clone(), item));
         let labels = self.labels.clone();
         let rows = rows::stack(
             "rows",
-            &items,
+            items,
             still,
             true,
             window,
             cx,
+            rows::says,
             |item, still, window, cx| rows::row(item, &labels, still, window, cx),
         );
         let capped = window.use_keyed_state("capped", cx, |_, _| Rc::<Cell<bool>>::default());
         let capped = capped.read(cx).clone();
         let stream = Stream {
-            rows: rows.id("list").role(Role::List).py_2().into_any_element(),
+            rows: rows
+                .id("list")
+                .role(Role::List)
+                .aria(move |node| {
+                    if working {
+                        node.set_busy();
+                    }
+                })
+                .py_2()
+                .into_any_element(),
             working,
             max_height: self.max_height,
             capped: capped.clone(),

@@ -9,11 +9,13 @@ use super::{
 use crate::{
     number::NumberTicker,
     prelude::*,
-    shared::xy::{data_table, fill, measured, placed},
+    shared::xy::{data_table, fill, measured, on_focus_change, placed, scroll_to},
     tooltip::Tooltip,
     vector::{Placement, Stroke, SvgPath, drawing},
 };
-use gpui::{Bounds, Entity, FocusHandle, HoverListenerMode, LineJoin, MouseButton, Role};
+use gpui::{
+    Bounds, Entity, FocusHandle, HoverListenerMode, LineJoin, MouseButton, Role, ScrollHandle,
+};
 use std::rc::Rc;
 
 /// Space on the right for the prices.
@@ -52,6 +54,7 @@ struct State {
     /// The cell that the keyboard goes on from.
     cursor: Option<Key>,
     focus: FocusHandle,
+    scroll: ScrollHandle,
     focused: bool,
     /// Whether the focus ring shows. Every cell counts as an element of its own here: a press on
     /// another one hides the ring.
@@ -113,7 +116,7 @@ impl RenderOnce for LiquidityHeatmapPlot {
                 .text_center()
                 .type_sm()
                 .text_color(theme.muted_foreground)
-                .child(text(model.labels.empty.clone()));
+                .child(text(model.labels.empty.clone()).id("empty"));
             root.style().refine(&self.style);
             return root.into_any_element();
         }
@@ -123,6 +126,7 @@ impl RenderOnce for LiquidityHeatmapPlot {
             active: None,
             cursor: None,
             focus: cx.focus_handle().tab_stop(true),
+            scroll: ScrollHandle::new(),
             focused: false,
             ringed: false,
             pointed: None,
@@ -148,7 +152,11 @@ impl RenderOnce for LiquidityHeatmapPlot {
         let times = (data.columns.iter().enumerate())
             .filter(|(index, _)| index % every == 0 || index + 1 == columns)
             .map(|(_, column)| text(column.label.clone()).nowrap());
-        let mut scroller = div().id("scroll").w_full().overflow_x_scroll();
+        let mut scroller = div()
+            .id("scroll")
+            .w_full()
+            .overflow_x_scroll()
+            .track_scroll(&state.read(cx).scroll);
         scroller.style().restrict_scroll_to_axis = Some(true);
         scroller.style().refine(&self.style);
         scroller
@@ -266,7 +274,13 @@ fn plot(
     };
 
     let row_height = bounds.size.height / layout.rows as f32;
-    let prices = data.prices.iter().enumerate().map(|(row, price)| {
+    let seen = window.content_mask().bounds;
+    let beside = |(row, _): &(usize, &f64)| {
+        let top = bounds.top() + row_height * *row as f32;
+        top <= seen.bottom() && top + row_height >= seen.top()
+    };
+    let prices = (data.prices.iter().enumerate()).filter(beside);
+    let prices = prices.map(|(row, price)| {
         let price = text((model.format_price)(*price)).tabular().nowrap();
         let label = div()
             .w(px(64.))
@@ -281,6 +295,16 @@ fn plot(
         })
     });
 
+    let scroll = state.read(cx).scroll.clone();
+    if window.last_input_was_keyboard() {
+        let (state, scroll) = (state.clone(), scroll.clone());
+        on_focus_change(&focus, window, cx, move |focused, cx| {
+            if focused {
+                scroll_to(&scroll, cell_bounds(cursor));
+                state.update(cx, |_, cx| cx.notify());
+            }
+        });
+    }
     // Assistive technology follows the focus from cell to cell.
     let [x, y] = layout.origin(cursor);
     let target = div()
@@ -304,10 +328,12 @@ fn plot(
                     let data = state.model.data.clone();
                     let key = event.keystroke.key.as_str();
                     if key == "escape" {
-                        if state.active.take().is_none() {
-                            return;
-                        }
-                    } else if let Some(next) = step(state.cursor(), key, &data) {
+                        state.active = None;
+                        cx.notify();
+                        return;
+                    }
+                    if let Some(next) = step(state.cursor(), key, &data) {
+                        scroll_to(&scroll, cell_bounds(next));
                         state.cursor = Some(data.key(next));
                         state.active = state.cursor.clone();
                     } else {

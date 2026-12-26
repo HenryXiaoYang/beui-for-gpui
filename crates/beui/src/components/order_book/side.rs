@@ -239,7 +239,7 @@ impl RenderOnce for OrderBookSide {
                 .py_6()
                 .text_center()
                 .text_color(theme.muted_foreground)
-                .child(text(none.clone()))
+                .child(text(none.clone()).id("none"))
         } else {
             let build = move |bounds: Bounds<Pixels>, window: &mut Window, cx: &mut App| {
                 draw(&rows, bounds, still, window, cx)

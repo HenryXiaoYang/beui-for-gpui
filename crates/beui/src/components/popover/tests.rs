@@ -370,3 +370,19 @@ fn a_tall_panel_stays_in_the_window_and_scrolls(cx: &mut TestAppContext) {
     click(cx, 50., 480. - 12. - 1. - 20.);
     assert_eq!(lines(cx), "open 39");
 }
+
+#[gpui::test]
+fn a_screen_reader_knows_what_it_opens(cx: &mut TestAppContext) {
+    let tree = crate::aria::testing::read(cx, || {
+        Popover::new("profile")
+            .aria_label("Profile")
+            .default_open(true)
+            .trigger(|popover, _, _| popover.attach(div().id("open")).aria_label("Edit"))
+            .content(|_, _, _| div())
+    });
+    assert!(
+        tree.contains(r#"Button "Edit" opens dialog expanded"#),
+        "{tree}"
+    );
+    assert!(tree.contains(r#"Dialog "Profile""#), "{tree}");
+}

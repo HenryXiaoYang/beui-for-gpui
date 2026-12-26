@@ -7,12 +7,12 @@ use super::{
 };
 use crate::{
     action_swap::{ActionSwapIcon, SwapContent},
-    modal::inert,
+    modal::{inert, trap_focus},
     overlay::overlay,
     palette,
     prelude::*,
 };
-use gpui::{ClipboardItem, Role, Task};
+use gpui::{ClipboardItem, Role, Task, accesskit::HasPopup};
 use std::time::Duration;
 
 /// How long after opening the rows take the pointer, so that the panel doesn't light one up as it
@@ -21,6 +21,9 @@ const ARMED: f32 = 0.28;
 const COPIED: Duration = Duration::from_millis(1400);
 /// The height of the button, and of the row that it becomes in the panel.
 const HEAD: f32 = 40.;
+/// The two buttons on the right with the gap between them, which a long name leaves free. In beUI it
+/// goes over them.
+const ICONS: f32 = 68.;
 
 /// What goes over the card.
 pub(super) struct Layers {
@@ -48,6 +51,7 @@ pub(super) fn switcher(
     window.with_id("accounts", |window| {
         let state = window.use_keyed_state("open", cx, |_, _| false);
         let open = *state.read(cx);
+        let trap = trap_focus(open, window, cx);
         let set_open = move |open: bool, cx: &mut App| {
             state.update(cx, |state, cx| {
                 *state = open;
@@ -74,9 +78,6 @@ pub(super) fn switcher(
             cx,
         );
 
-        let hover = pointer("hover", window, cx);
-        let lit = if hover.hovered && !open { 0.6 } else { 0. };
-        let lit = animated("lit", alpha(theme.muted, lit), Transition::CSS, window, cx);
         let button_shown = surface.button > 0. || !open;
         let name = |account: Option<&WalletAccount>, shown: bool| {
             let name = account.map(|account| account.name.clone());
@@ -87,7 +88,7 @@ pub(super) fn switcher(
                 .when(!shown, |this| this.invisible())
         };
         // Stretched or not, both halves are laid out alike.
-        let head = |account: Option<&WalletAccount>, stretched: bool, cx: &App| {
+        let head = |account: Option<&WalletAccount>, stretched: bool| {
             div()
                 .flex()
                 .h(px(HEAD))
@@ -95,39 +96,46 @@ pub(super) fn switcher(
                 .gap_2()
                 .px_2()
                 .children(account.map(|account| {
-                    let picture = div().flex_none().child(account.picture(cx));
+                    let picture = div().flex_none().child(account.picture());
                     picture.when(!stretched, |this| this.invisible())
                 }))
         };
         let chevron = lucide::CHEVRON_DOWN
             .size_4()
             .text_color(theme.muted_foreground);
+        let label = account.map_or(&labels.select_account, |account| &account.name);
+        // Also while it isn't shown, so that focus can come back to it.
+        let hit = plain("button", label.clone(), window, cx);
         let button = button_shown.then(|| {
+            // In here, as nothing tells it that the pointer has left while there is no button.
+            let hover = pointer("hover", window, cx);
+            let lit = if hover.hovered && !open { 0.6 } else { 0. };
+            let lit = animated("lit", alpha(theme.muted, lit), Transition::CSS, window, cx);
             let open_it = set_open.clone();
             let face = Face {
                 rect: button_rect,
                 opacity: surface.button,
                 background: lit,
                 border: None,
-                stretched: head(account, true, cx).into_any_element(),
-                apart: head(account, false, cx)
+                stretched: head(account, true).into_any_element(),
+                apart: head(account, false)
                     .child(name(account, true))
                     .child(chevron)
                     .into_any_element(),
                 leaving: open,
             };
-            let label = account.map_or(&labels.select_account, |account| &account.name);
-            let hit = plain("button", label.clone(), window, cx)
+            let hit = hit
                 .aria_expanded(false)
+                .aria(|node| node.set_has_popup(HasPopup::Listbox))
                 .absolute()
                 .left(px(left))
                 .top(px(PADDING))
                 .h(px(HEAD))
-                .max_w(px(card - 2. * PADDING))
+                .max_w(px(card - 2. * PADDING - ICONS))
                 .child(button_bounds.probe())
                 // Gives it its size, which the drawing over it takes.
                 .child(
-                    head(account, false, cx)
+                    head(account, false)
                         .child(name(account, false))
                         .child(div().flex_none().size_4()),
                 )
@@ -173,18 +181,11 @@ pub(super) fn switcher(
                 })
                 .collect();
             let label = account.map_or(&labels.select_account, |account| &account.name);
-            let focus = window.use_keyed_state("head-focus", cx, |_, cx| cx.focus_handle());
-            let focus = focus.read(cx).clone();
             let close = set_open.clone();
-            let head_button = div()
-                .id("head")
-                .role(Role::Button)
-                .aria_label(label.clone())
+            let head_button = plain("head", label.clone(), window, cx)
                 .aria_expanded(true)
-                .track_focus(&focus.clone().tab_stop(true))
-                .cursor_pointer()
                 .on_click(move |_, _, cx| close(false, cx))
-                .child(head(account, true, cx).h(px(HEAD)));
+                .child(head(account, true).h(px(HEAD)));
             let list = div()
                 .id("list")
                 .max_h(px(256.))
@@ -193,6 +194,7 @@ pub(super) fn switcher(
                 .child(inert(div().children(rows), !armed));
             let content = div()
                 .id("panel")
+                .track_focus(&trap)
                 .role(Role::ListBox)
                 .occlude()
                 .relative()
@@ -202,7 +204,7 @@ pub(super) fn switcher(
                 .child(head_button)
                 .child(list);
             let apart = div().p(px(1.)).child(
-                head(account, false, cx)
+                head(account, false)
                     .child(name(account, true).flex_1())
                     .child(chevron_turned(turn, cx)),
             );
@@ -218,7 +220,6 @@ pub(super) fn switcher(
             let layer = open.then(|| {
                 overlay("layer", gpui::Empty)
                     .panel(&panel_bounds)
-                    .focus(&focus)
                     .on_dismiss(move |_, _, cx| set_open(false, cx))
             });
             let panel = inert(face.draw(&surface), !open);
@@ -279,7 +280,7 @@ fn row(
                 .gap_2p5()
                 .px_2()
                 .py_2()
-                .child(div().flex_none().child(account.picture(cx)))
+                .child(div().flex_none().child(account.picture()))
                 .child(
                     div()
                         .flex()

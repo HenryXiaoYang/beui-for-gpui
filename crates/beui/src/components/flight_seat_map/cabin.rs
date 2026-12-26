@@ -7,7 +7,7 @@ use gpui::SharedString;
 pub(super) const SEAT_W: f32 = 58.;
 pub(super) const SEAT_D: f32 = 52.;
 pub(super) const AISLE_W: f32 = 42.;
-const GAP: f32 = 4.;
+pub(super) const GAP: f32 = 4.;
 /// Floor margin between the seats and the cabin's edge, whose border is a pixel wide.
 pub(super) const PAD: f32 = 30.;
 const BORDER: f32 = 1.;

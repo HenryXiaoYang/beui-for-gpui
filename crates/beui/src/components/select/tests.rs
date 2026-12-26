@@ -203,13 +203,21 @@ fn a_long_list_scrolls_to_the_chosen_option(cx: &mut TestAppContext) {
             .default_value("30")
             .on_change(picked)
     }
-    let cx = stage(|_| long().into_any_element(), cx);
+    // Above a button 60px from the end of the window. In beUI the list has no room under the
+    // button the first time it opens, and the option ends up at its top. Then it is in the middle.
+    let cx = stage(|_| div().pt(px(420.)).child(long()).into_any_element(), cx);
     keys(cx, "tab enter");
     frames(cx, 2);
-    // It is at the top of the list, which is 48px down, the first time and then in the middle.
-    click(cx, 50., 57. + 16.);
+    click(cx, 50., 9. + 16.);
     assert_eq!(lines(cx), "30");
     keys(cx, "enter home escape enter");
+    frames(cx, 2);
+    click(cx, 50., (8. + 412.) / 2.);
+    assert_eq!(lines(cx), "30");
+
+    // Under the button there is room, 48px down.
+    let cx = stage(|_| long().into_any_element(), cx);
+    keys(cx, "tab enter");
     frames(cx, 2);
     click(cx, 50., (48. + 472.) / 2.);
     assert_eq!(lines(cx), "30");

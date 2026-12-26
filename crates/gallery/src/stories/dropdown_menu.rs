@@ -100,6 +100,7 @@ fn options(trigger: &MenuTrigger, window: &mut Window, cx: &mut App) -> impl Int
     let ringed = focus_visible("ring", &trigger.focus_handle, window, cx);
     let button = div()
         .id("options")
+        .aria_label("Options")
         .relative()
         .flex()
         .h_10()

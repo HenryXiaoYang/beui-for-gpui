@@ -8,11 +8,14 @@ use crate::{
     motion::{SPRING_LAYOUT, SPRING_LAYOUT_FROM_REST, SPRING_SWAP},
     palette,
     prelude::*,
-    shared::agent::{Openness, ResizeFrame, scroller},
+    shared::agent::{Openness, ResizeFrame, scroller, use_lasting_state},
     vector::{Placement, Stroke, SvgPath, drawing},
 };
-use gpui::Role;
-use std::rc::Rc;
+use gpui::{Role, accesskit::Live};
+use std::{
+    collections::{HashMap, HashSet},
+    rc::Rc,
+};
 
 const CHECK: &str = "M7.5 12.25 10.5 15.25 16.75 8.75";
 const CROSS: &str = "M8.5 8.5 15.5 15.5M15.5 8.5 8.5 15.5";
@@ -363,7 +366,7 @@ impl RenderOnce for TodoList {
 /// Whether to keep the last task in view: from the first time on, and after unfolding from the
 /// next time that the number of tasks changes.
 fn follows(count: usize, open: bool, window: &mut Window, cx: &mut App) -> bool {
-    let seen = window.use_keyed_state("seen-count", cx, |_, _| (None, false));
+    let seen = use_lasting_state("seen-count", window, cx, |_, _| (None, false));
     seen.update(cx, |(seen, follows), _| {
         *follows = open && (*follows || *seen != Some(count));
         *seen = Some(count);
@@ -449,6 +452,10 @@ fn status_icon(
     let draw = tween(0.2, cx);
     let cross = animated("cross", is(TodoItemStatus::Cancelled), draw, window, cx);
     drawing(move |bounds, window, _| {
+        // Most tasks of a long plan are out of sight.
+        if !bounds.intersects(&window.content_mask().bounds) {
+            return;
+        }
         let at = Placement::fit(bounds, 24., 24.);
         let circle = SvgPath::parse(CIRCLE);
         circle.fill(at, alpha(color, fill), window);
@@ -491,7 +498,7 @@ fn tasks(
                 .py_2()
                 .type_sm()
                 .text_color(cx.theme().muted_foreground)
-                .child(text(labels.empty.clone()))
+                .child(text(labels.empty.clone()).id("empty"))
                 .into_any_element()
         } else {
             rows(items, labels, window, cx)
@@ -519,17 +526,17 @@ fn rows(
     let keys: Vec<_> = items.iter().map(|item| item.id.clone()).collect();
     let present = motion::presence_list("rows", &keys, fade, fade, window, cx);
     // The last of each task and its place, for the ones that are gone.
-    let known = window.use_keyed_state("known", cx, |_, _| Vec::<(TodoItem, usize)>::new());
+    let known = window.use_keyed_state("known", cx, |_, _| HashMap::new());
     let known = known.update(cx, |known, _| {
-        known.retain(|(item, _)| {
-            !keys.contains(&item.id) && present.iter().any(|row| row.key == item.id)
-        });
-        known.extend(items.into_iter().enumerate().map(|(i, item)| (item, i)));
+        let items = items.into_iter().enumerate();
+        known.extend(items.map(|(i, item)| (item.id.clone(), (item, i))));
+        let shown: HashSet<_> = present.iter().map(|row| &row.key).collect();
+        known.retain(|id, _| shown.contains(id));
         known.clone()
     });
     let mut rows = Vec::with_capacity(present.len());
     for row in present {
-        let Some((item, place)) = known.iter().find(|(item, _)| item.id == row.key) else {
+        let Some((item, place)) = known.get(&row.key) else {
             continue;
         };
         let open = row.presence.open;
@@ -586,6 +593,7 @@ fn task(
         .id("task")
         .role(Role::ListItem)
         .aria_label(format!("{}: {}", labels.status(item.status), item.title))
+        .aria(|node| node.set_live(Live::Polite))
         .flex()
         .h(px(ROW))
         .items_center()
@@ -688,5 +696,37 @@ mod tests {
         cx.update(|_, cx| change(cx, |plan: &mut Plan| plan.total = 20));
         let (height, _) = state(cx);
         assert_eq!(height, Some(folded + 248.), "it scrolls from here on");
+    }
+
+    #[gpui::test]
+    fn tasks_are_read_and_two_lists_get_along(cx: &mut gpui::TestAppContext) {
+        let draw = |plan: &Plan, window: &mut Window, cx: &mut App| {
+            let first = page(plan, window, cx);
+            let empty = TodoList::new("other");
+            let same = TodoList::new("third").items([TodoItem::new("0", "Task 0")]);
+            div()
+                .children([first, empty.into_any_element(), same.into_any_element()])
+                .into_any_element()
+        };
+        let plan = Plan {
+            done: 1,
+            total: 4,
+            ..Plan::default()
+        };
+        let cx = stage(plan, draw, cx);
+        cx.simulate_accessibility_activation();
+        cx.update(|_, cx| change(cx, |plan: &mut Plan| (plan.done, plan.total) = (2, 3)));
+        // One task is on its way out.
+        frames(cx, 3);
+        let tree = cx
+            .update(|window, _| window.debug_a11y_tree_json())
+            .unwrap();
+        for words in [
+            "Completed: Task 1",
+            "2 of 3 tasks completed",
+            "No tasks yet",
+        ] {
+            assert!(tree.contains(words), "{words}");
+        }
     }
 }

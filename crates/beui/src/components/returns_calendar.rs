@@ -88,7 +88,8 @@ pub struct ReturnsCalendar {
 }
 
 impl ReturnsCalendar {
-    /// `years` from the top, each with its returns in percent from January. Missing ones are 0.
+    /// `years` from the top, each with its returns in percent from January. Missing ones and what
+    /// isn't a finite number are 0.
     pub fn new(id: impl Into<ElementId>, years: impl IntoIterator<Item = (i32, Vec<f64>)>) -> Self {
         Self {
             id: id.into(),

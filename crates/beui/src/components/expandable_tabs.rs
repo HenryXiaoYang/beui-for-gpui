@@ -165,7 +165,7 @@ fn natural_size(mut element: AnyElement, window: &mut Window, cx: &mut App) -> [
 impl RenderOnce for ExpandableTabs {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let id = self.id.clone();
-        window.with_id(id, |window| self.render_in_scope(window, cx))
+        crate::scope::scoped(id, window, |window| self.render_in_scope(window, cx))
     }
 }
 

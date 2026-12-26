@@ -1,7 +1,7 @@
 use beui::{
     center_morph_modal::CenterMorphModal, interaction::focus_visible, prelude::*, text::tracking,
 };
-use gpui::{Div, Role, Stateful};
+use gpui::{Div, Role, Stateful, accesskit::HasPopup};
 
 const LINK: &str = "https://pro.beui.dev/?utm_source=beui&utm_medium=component_preview&utm_campaign=center_morph_modal";
 const DESCRIPTION: &str = "Go beyond individual components with premium animated sections and complete Next.js templates.";
@@ -15,7 +15,9 @@ pub fn story(_: &mut Window, _: &mut App) -> AnyElement {
             pill("open", window, cx, |this| {
                 this.h_10()
                     .role(Role::Button)
+                    .aria_label("Open modal")
                     .aria_expanded(modal.is_open())
+                    .aria(|node| node.set_has_popup(HasPopup::Dialog))
                     .child(text("Open modal").nowrap())
                     .on_click(move |_, window, cx| modal.toggle(window, cx))
             })
@@ -129,6 +131,7 @@ fn content(window: &mut Window, cx: &mut App) -> impl IntoElement + use<> {
                 .w_full()
                 .gap_2()
                 .role(Role::Link)
+                .aria_label("Explore beUI Pro")
                 .child(text("Explore beUI Pro").nowrap())
                 .child(lucide::ARROW_UP_RIGHT.size_4())
                 .on_click(|_, _, cx| cx.open_url(LINK))

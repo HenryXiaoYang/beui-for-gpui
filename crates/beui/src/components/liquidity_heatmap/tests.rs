@@ -202,3 +202,22 @@ fn keys_and_data_move_the_tooltip(cx: &mut TestAppContext) {
         assert_eq!(active(cx), None);
     }
 }
+
+#[gpui::test]
+fn the_keyboard_scrolls_to_hidden_cells(cx: &mut TestAppContext) {
+    cx.update(crate::init);
+    let all: Vec<_> = (1..=100)
+        .map(|id| snapshot(id, &[(10., 1.)], None))
+        .collect();
+    let (_, cx) = cx.add_window_view(|_, _| Stage(all.into()));
+    cx.simulate_resize(size(px(640.), px(400.)));
+    cx.update(|window, _| window.activate_window());
+    frames(cx, 2);
+    // The tooltip is over its cell, and not at the edge of the window.
+    for (keys, cell, at) in [("tab end", "100 at 10", 514.), ("home", "1 at 10", 40.)] {
+        cx.simulate_keystrokes(keys);
+        frames(cx, 4);
+        let x = f32::from(cx.debug_bounds(cell).expect(cell).center().x);
+        assert!((x - at).abs() < 30., "{cell}: {x}");
+    }
+}

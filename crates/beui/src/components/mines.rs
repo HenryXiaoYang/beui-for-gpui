@@ -20,19 +20,20 @@ use crate::{
     vector::{Placement, Stroke, SvgPath, drawing},
 };
 use game::{Game, Phase};
-use gpui::{Entity, FocusHandle, KeyDownEvent, Role};
+use gpui::{Context, Entity, FocusHandle, KeyDownEvent, Role, Task};
 use std::rc::Rc;
 
 type OnMinesChange = Rc<dyn Fn(usize, &mut Window, &mut App)>;
 type OnReveal = Rc<dyn Fn(usize, MinesTile, f64, &mut Window, &mut App)>;
 type OnCashOut = Rc<dyn Fn(f64, usize, &mut Window, &mut App)>;
 type OnSoundChange = Rc<dyn Fn(bool, &mut Window, &mut App)>;
+type GetMines = Rc<dyn Fn(usize, &mut Window, &mut App) -> Task<gpui::Result<Vec<usize>>>>;
 
 /// A mines board: pick tiles to find gems, each of which raises the multiplier, and cash out
 /// before you hit a mine. The end of a round reveals every tile.
 ///
-/// It places the mines itself, by chance, as each round starts. Arrow keys, Home and End move
-/// between the tiles.
+/// It places the mines itself, by chance, as each round starts, unless the app does with
+/// [`get_mines`](Self::get_mines). Arrow keys, Home and End move between the tiles.
 ///
 /// ```
 /// # use beui::{mines::Mines, prelude::*};
@@ -47,6 +48,7 @@ pub struct Mines {
     mines: Option<usize>,
     default_mines: usize,
     on_mines_change: Option<OnMinesChange>,
+    get_mines: Option<GetMines>,
     handlers: Handlers,
     sound: Option<bool>,
     default_sound: bool,
@@ -71,6 +73,7 @@ impl Mines {
             mines: None,
             default_mines: 3,
             on_mines_change: None,
+            get_mines: None,
             handlers: Handlers::default(),
             sound: None,
             default_sound: false,
@@ -106,6 +109,21 @@ impl Mines {
         handler: impl Fn(usize, &mut Window, &mut App) + 'static,
     ) -> Self {
         self.on_mines_change = Some(Rc::new(handler));
+        self
+    }
+
+    /// Decides where the mines are, once as each round starts: a server's answer, or
+    /// `Task::ready(Ok(vec![3, 7, 12]))`. It gets how many the player chose. Tiles count from 0, row
+    /// by row, and the payout follows the mines that are really there.
+    ///
+    /// The main button is busy until the answer comes, for as long as that takes, and an error
+    /// cancels the round. Where stakes are real the server has to check every pick that
+    /// [`on_reveal`](Self::on_reveal) tells of itself, since the app knows the mines from the start.
+    pub fn get_mines(
+        mut self,
+        mines: impl Fn(usize, &mut Window, &mut App) -> Task<gpui::Result<Vec<usize>>> + 'static,
+    ) -> Self {
+        self.get_mines = Some(Rc::new(mines));
         self
     }
 
@@ -172,6 +190,8 @@ impl Styled for Mines {
 
 struct State {
     game: Game,
+    /// The mines of the next round, on their way.
+    pending: Option<Task<()>>,
     /// Counts the boards, for the ids of what moves on one.
     serial: usize,
     /// When the round started, a tile was last picked and the round ended.
@@ -199,6 +219,7 @@ impl State {
     fn new(size: usize, mines: usize, sound: bool, cx: &App) -> Self {
         Self {
             game: Game::new(size),
+            pending: None,
             serial: 0,
             started: None,
             ended: None,
@@ -218,9 +239,26 @@ impl State {
         }
     }
 
+    /// Starts a round, or says that it couldn't.
+    fn start(&mut self, mines: Vec<usize>, labels: &MinesLabels, cx: &mut Context<Self>) {
+        cx.notify();
+        let mut game = Game::new(self.game.size);
+        if !game.start(mines) {
+            self.announcement = labels.announce_start_failed.clone();
+            return;
+        }
+        let now = motion::now(cx);
+        let mines = labels.mine_count(game.mine_count());
+        self.reset(now);
+        self.game = game;
+        self.started = Some(now);
+        self.announcement = casino::fill(&labels.round_started, &[("mines", &mines)]);
+    }
+
     /// Clears the board. Its icons fade away.
     fn reset(&mut self, now: f64) {
         self.game = Game::new(self.game.size);
+        self.pending = None;
         self.serial += 1;
         self.leaving = std::mem::take(&mut self.icons);
         self.left = now;
@@ -236,6 +274,7 @@ impl State {
 struct Round {
     state: Entity<State>,
     handlers: Handlers,
+    get_mines: Option<GetMines>,
     labels: Rc<MinesLabels>,
     sound: bool,
     /// Mines of the next round.
@@ -243,23 +282,32 @@ struct Round {
 }
 
 impl Round {
-    fn start(&self, cx: &mut App) {
+    fn start(&self, window: &mut Window, cx: &mut App) {
+        if self.state.read(cx).pending.is_some() {
+            return;
+        }
+        if let Some(get_mines) = &self.get_mines {
+            let request = get_mines(self.mines, window, cx);
+            let labels = self.labels.clone();
+            let pending = casino::answered(request, &self.state, cx, move |state, mines, cx| {
+                state.update(cx, |state, cx| {
+                    state.pending = None;
+                    state.start(mines.unwrap_or_default(), &labels, cx);
+                });
+            });
+            return self.state.update(cx, |state, cx| {
+                state.pending = pending;
+                cx.notify();
+            });
+        }
         let tiles = self.state.read(cx).game.tiles();
         let mut order: Vec<usize> = (0..tiles).collect();
         for i in (1..tiles).rev() {
             let j = (crate::env::random(cx) * (i + 1) as f32) as usize;
             order.swap(i, j.min(i));
         }
-        let now = motion::now(cx);
-        let mines = self.labels.mine_count(self.mines);
-        let message = casino::fill(&self.labels.round_started, &[("mines", &mines)]);
-        self.state.update(cx, |state, cx| {
-            state.reset(now);
-            state.game.start(&order[..self.mines]);
-            state.started = Some(now);
-            state.announcement = message;
-            cx.notify();
-        });
+        order.truncate(self.mines);
+        (self.state).update(cx, |state, cx| state.start(order, &self.labels, cx));
     }
 
     fn pick(&self, tile: usize, window: &mut Window, cx: &mut App) {
@@ -376,16 +424,18 @@ impl RenderOnce for Mines {
             let round = Round {
                 state: state.clone(),
                 handlers: self.handlers,
+                get_mines: self.get_mines,
                 labels: labels.clone(),
                 sound,
                 mines: chosen,
             };
             tell(&state, self.show_result, window, cx);
 
-            let (game, main, section, announcement, result_open) = {
+            let (game, starting, main, section, announcement, result_open) = {
                 let state = state.read(cx);
                 (
                     state.game.clone(),
+                    state.pending.is_some(),
                     state.main.clone(),
                     state.section.clone(),
                     state.announcement.clone(),
@@ -408,7 +458,7 @@ impl RenderOnce for Mines {
                     .value(chosen as f64)
                     .min(1.)
                     .max(most as f64)
-                    .disabled(game.phase == Phase::Playing)
+                    .disabled(starting || game.phase == Phase::Playing)
                     .format_value_text(move |mines| names.mine_count(mines as usize))
                     .aria_label(labels.mine_count.clone())
                     .render_value(move |mines, _, _| {
@@ -476,7 +526,7 @@ impl RenderOnce for Mines {
                 .when(!game.is_over(), |this| {
                     this.child(odds_ring(safe as f32, window, cx))
                 })
-                .child(text(caption).tabular().nowrap());
+                .child(text(caption).tabular().nowrap().id("odds"));
             let header = div()
                 .flex()
                 .flex_wrap()
@@ -497,9 +547,15 @@ impl RenderOnce for Mines {
                         .child(caption),
                 );
 
-            let result = result::element(&round, &game, result_open, window, cx);
+            let panel = bounds_tracker("panel", window, cx);
+            // The ticket is 16px from its sides, and drops its map when it is under 240px wide.
+            let map = panel
+                .get(cx)
+                .is_none_or(|panel| panel.size.width >= px(272.));
+            let result = result::element(&round, &game, result_open, map, window, cx);
             let panel = div()
                 .relative()
+                .child(panel.probe())
                 .rounded_3xl()
                 .bg(alpha(theme.muted, 0.4))
                 .p_3()
@@ -519,6 +575,7 @@ impl RenderOnce for Mines {
                 .flex_1()
                 .press_scale(0.96)
                 .aria_disabled(playing && gems == 0)
+                .busy(starting)
                 .track_focus(&main)
                 .label(action)
                 .on_click({
@@ -527,7 +584,7 @@ impl RenderOnce for Mines {
                         if round.state.read(cx).game.phase == Phase::Playing {
                             round.cash_out(window, cx);
                         } else {
-                            round.start(cx);
+                            round.start(window, cx);
                         }
                     }
                 });
@@ -556,7 +613,7 @@ impl RenderOnce for Mines {
                         round.close_result(window, cx);
                     }
                 })
-                .child(casino::announcement(announcement))
+                .child(crate::aria::announcement("announcement", announcement))
                 .child(header)
                 .child(panel)
                 .child(
@@ -689,3 +746,6 @@ fn sound_button(
             .child(ActionSwapIcon::new("icon", value, icon).cascade().size_4()),
     )
 }
+
+#[cfg(test)]
+mod tests;

@@ -56,7 +56,7 @@ pub(super) fn draw(
     };
     y -= thicker.round() as i32;
     let share = 1. / (255 * SCALE * SCALE) as f32;
-    for (along, mask) in &glyphs {
+    for (along, mask) in glyphs {
         let mask = thicken(mask, thicker);
         let left = (x + along).round() as i32 + mask.origin[0];
         let top = y + mask.origin[1];
@@ -82,24 +82,27 @@ fn emoji_mask(font: FontId, glyph: GlyphId, size: Pixels) -> Option<GlyphMask> {
     })
 }
 
-/// The glyph with `by` pixels more on every side, up to 2.
-fn thicken(mask: &GlyphMask, by: f32) -> GlyphMask {
-    const MOST: usize = 2;
-    let [width, height] = mask.size.map(|side| side + MOST * 2);
+/// The glyph with `by` pixels more on every side.
+fn thicken(mask: GlyphMask, by: f32) -> GlyphMask {
+    if by <= 0. {
+        return mask;
+    }
+    let most = by.ceil() as usize;
+    let [width, height] = mask.size.map(|side| side + most * 2);
     let mut coverage = vec![0; width * height];
     for (index, &cover) in mask.coverage.iter().enumerate().filter(|(_, c)| **c > 0) {
-        let (x, y) = (index % mask.size[0] + MOST, index / mask.size[0] + MOST);
-        for dy in 0..=MOST * 2 {
-            for dx in 0..=MOST * 2 {
-                let away = dx.abs_diff(MOST).max(dy.abs_diff(MOST)) as f32;
+        let (x, y) = (index % mask.size[0] + most, index / mask.size[0] + most);
+        for dy in 0..=most * 2 {
+            for dx in 0..=most * 2 {
+                let away = dx.abs_diff(most).max(dy.abs_diff(most)) as f32;
                 let share = (by - away + 1.).clamp(0., 1.);
-                let near = &mut coverage[(y + dy - MOST) * width + x + dx - MOST];
+                let near = &mut coverage[(y + dy - most) * width + x + dx - most];
                 *near = (*near).max((f32::from(cover) * share) as u8);
             }
         }
     }
     GlyphMask {
-        origin: mask.origin.map(|at| at - MOST as i32),
+        origin: mask.origin.map(|at| at - most as i32),
         size: [width, height],
         coverage,
     }
@@ -167,16 +170,10 @@ mod tests {
             size: [1, 1],
             coverage: vec![200],
         };
-        let thick = thicken(&dot, 1.5);
+        let thick = thicken(dot, 1.5);
         assert_eq!((thick.origin, thick.size), ([-2, -2], [5, 5]));
         assert_eq!(thick.coverage[10..15], [100, 200, 200, 200, 100]);
-        assert_eq!(
-            thicken(&dot, 0.)
-                .coverage
-                .iter()
-                .filter(|c| **c > 0)
-                .count(),
-            1
-        );
+        let same = thicken(thick, 0.);
+        assert_eq!((same.origin, same.size), ([-2, -2], [5, 5]));
     }
 }

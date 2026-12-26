@@ -67,3 +67,23 @@ fn it_opens_for_a_run_and_folds_after_it(cx: &mut gpui::TestAppContext) {
     assert_eq!(height(cx), Some(142.));
     assert_eq!(*opened.borrow(), [false, true, false, true]);
 }
+
+#[gpui::test]
+fn a_screen_reader_finds_what_is_seen(cx: &mut gpui::TestAppContext) {
+    let start = Page {
+        status: Status::Running,
+        lines: 1,
+        collapse: true,
+        opened: Rc::default(),
+    };
+    let cx = stage(start, page, cx);
+    let expected = r#"Button "Running tests terminal.run Running" expanded
+  Label ="Running tests"
+  Label ="terminal.run"
+  Label ="Running"
+Region "Running tests"
+  Log busy polite
+    Code ="a line of output that is too long for one row"
+"#;
+    assert_eq!(crate::aria::testing::tree(cx), expected);
+}

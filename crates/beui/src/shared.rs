@@ -50,6 +50,8 @@ pub(crate) mod menu;
     feature = "send-button"
 ))]
 pub(crate) mod pill;
+#[cfg(any(feature = "avatar-group", feature = "file-upload"))]
+pub(crate) mod rows;
 #[cfg(any(feature = "loading-states", feature = "text-animation"))]
 pub(crate) mod shimmer;
 #[cfg(any(feature = "plinko", feature = "slide-game", feature = "wheel-picker"))]

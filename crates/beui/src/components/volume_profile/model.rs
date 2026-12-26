@@ -1,5 +1,6 @@
 //! beUI's `model.ts`.
 
+use crate::shared::xy::drawable;
 use gpui::SharedString;
 use std::collections::HashSet;
 
@@ -27,9 +28,7 @@ impl VolumeProfileBin {
 
     fn is_valid(&self) -> bool {
         let finite = [self.price_low, self.price_high, self.volume];
-        finite.iter().all(|value| value.is_finite())
-            && self.price_high > self.price_low
-            && self.volume >= 0.
+        finite.iter().all(drawable) && self.price_high > self.price_low && self.volume >= 0.
     }
 
     fn center(&self) -> f64 {

@@ -82,6 +82,8 @@ impl Default for CenterMorphModalLabels {
 ///         let modal = modal.clone();
 ///         div()
 ///             .id("open")
+///             .role(gpui::Role::Button)
+///             .aria_label("Rename")
 ///             .child(text("Rename"))
 ///             .on_click(move |_, window, cx| modal.toggle(window, cx))
 ///     })
@@ -90,6 +92,8 @@ impl Default for CenterMorphModalLabels {
 ///         div().p_8().child(
 ///             div()
 ///                 .id("done")
+///                 .role(gpui::Role::Button)
+///                 .aria_label("Done")
 ///                 .child(text("Done"))
 ///                 .on_click(move |_, window, cx| modal.close(window, cx)),
 ///         )

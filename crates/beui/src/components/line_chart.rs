@@ -93,8 +93,12 @@ pub struct LineChart {
 }
 
 impl LineChart {
-    /// The values of `series` go with `categories` by their order. For thousands of values, pass a
-    /// clone of one `Rc` rather than a new `Vec` on every render.
+    /// The values of `series` go with `categories` by their order. A category is known by its name,
+    /// so of two with the same one only the first is drawn: times need a date, and an offset where
+    /// clocks are set back.
+    ///
+    /// Each pixel shows the highest and the lowest of its values, so thousands are fine. Pass a
+    /// clone of one `Rc` then rather than a new `Vec` on every render.
     pub fn new<C: Into<SharedString>>(
         id: impl Into<ElementId>,
         series: impl Into<Rc<[LineChartSeries]>>,
@@ -362,6 +366,7 @@ impl RenderOnce for LineChart {
             .relative()
             .role(Role::Region)
             .aria_label(label)
+            .when(self.loading, |this| this.aria(|node| node.set_busy()))
             .w_full()
             .min_w_0()
             .flex()

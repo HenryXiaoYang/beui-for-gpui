@@ -129,13 +129,6 @@ fn row(page: usize, total: usize, siblings: usize, boundaries: usize) -> String 
 }
 
 #[test]
-fn pills_fade_into_one_another() {
-    assert_eq!(crossfade(0.), (1., 0.));
-    assert_eq!(crossfade(0.5), (1., 1.));
-    assert_eq!(crossfade(1.), (0., 1.));
-}
-
-#[test]
 fn gaps_become_ellipses_and_the_length_stays() {
     assert_eq!(row(1, 1, 1, 1), "1");
     assert_eq!(row(3, 7, 1, 1), "1 2 3 4 5 6 7");

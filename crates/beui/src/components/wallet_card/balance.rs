@@ -41,11 +41,14 @@ pub(super) fn change(
     });
     let latest = state.update(cx, |state, _| {
         let amount = balance - state.balance;
-        if amount != 0. && !amount.is_nan() {
+        // Sums of `f64`s differ by less than can be shown, which in beUI is a change of $0.00.
+        if amount.abs() >= 0.005 {
             let nth = state.latest.map_or(0, |change| change.nth) + 1;
             state.latest = Some(Change { nth, amount });
         }
-        state.balance = balance;
+        if amount.abs() >= 0.005 || state.balance.is_nan() {
+            state.balance = balance;
+        }
         state.latest
     });
     let row = div().mt_2().flex().h_7().items_center().justify_center();
@@ -99,7 +102,12 @@ pub(super) fn change(
         .medium()
         .text_color(color)
         .child(icon.size_3p5())
-        .child(text(format!("{sign}{prefix}{amount}")).tabular().nowrap());
+        .child(
+            text(format!("{sign}{prefix}{amount}"))
+                .id("change")
+                .tabular()
+                .nowrap(),
+        );
     let (y, scale) = if motion::reduced_motion(cx) {
         (0., 1.)
     } else {

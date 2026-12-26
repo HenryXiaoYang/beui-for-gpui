@@ -7,7 +7,7 @@ use crate::{
 };
 use gpui::{
     ClickEvent, Div, Entity, FocusHandle, FontWeight, HoverListenerMode, KeyDownEvent, Role,
-    Stateful, Task, TextAlign,
+    Stateful, Task, TextAlign, accesskit::HasPopup,
 };
 use std::{rc::Rc, time::Duration};
 
@@ -52,12 +52,14 @@ struct State {
 }
 
 impl PopoverHandle {
-    /// Makes `element` a button that takes focus and says whether the popover is open.
+    /// Makes `element` a button that takes focus and says whether the popover is open. Give it an
+    /// `aria_label`: assistive technology doesn't name it by the text in it.
     pub fn attach(&self, element: Stateful<Div>) -> Stateful<Div> {
         element
             .track_focus(&self.focus_handle)
             .role(Role::Button)
             .aria_expanded(self.open)
+            .aria(|node| node.set_has_popup(HasPopup::Dialog))
     }
 
     pub fn close(&self, window: &mut Window, cx: &mut App) {
@@ -139,6 +141,7 @@ pub(super) struct Root {
     pub(super) default_open: bool,
     pub(super) on_open_change: Option<OnOpenChange>,
     pub(super) disabled: bool,
+    pub(super) label: Option<SharedString>,
     pub(super) hover: bool,
     pub(super) trigger: Option<Content>,
     pub(super) content: Option<Content>,
@@ -193,6 +196,12 @@ macro_rules! forward {
                 self
             }
 
+            /// Names the panel for assistive technology.
+            pub fn aria_label(mut self, label: impl Into<SharedString>) -> Self {
+                self.root.label = Some(label.into());
+                self
+            }
+
             /// Stops the trigger from opening it.
             pub fn disabled(mut self, disabled: bool) -> Self {
                 self.root.disabled = disabled;
@@ -211,6 +220,7 @@ impl Root {
             default_open: false,
             on_open_change: None,
             disabled: false,
+            label: None,
             hover: false,
             trigger: None,
             content: None,
@@ -329,6 +339,9 @@ fn clicks(trigger: Stateful<Div>, handle: PopoverHandle) -> Stateful<Div> {
             let stroke = &event.keystroke;
             if matches!(stroke.key.as_str(), "enter" | "space") && !stroke.modifiers.modified() {
                 cx.stop_propagation();
+                if event.is_held {
+                    return;
+                }
                 let open = !keys.open;
                 keys.state.update(cx, |state, _| state.by_key = open);
                 keys.set_open(open, window, cx);

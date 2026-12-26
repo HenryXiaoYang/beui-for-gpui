@@ -6,10 +6,10 @@ mod rows;
 mod state;
 
 use crate::prelude::*;
-use gpui::{Entity, Role, ScrollHandle};
+use gpui::{Entity, Role, ScrollHandle, accesskit::Live};
 use list::List;
 use state::State;
-use std::rc::Rc;
+use std::{collections::HashMap, rc::Rc};
 
 pub use parts::{SortableListGroup, SortableListHandle, SortableListItem, SortableListUndo};
 pub use state::SortableMove;
@@ -297,14 +297,14 @@ impl<T: Clone + 'static> SortableList<T> {
         let controlled = self.items.is_some();
         let items = Rc::new(self.items.unwrap_or_else(|| kept.read(cx).clone()));
         let ids: Vec<_> = items.iter().map(|item| (self.item_id)(item)).collect();
-        let names = ids.iter().cloned();
-        let names = names.zip(items.iter().map(|item| (self.item_label)(item)));
-        let names = Rc::new(names.collect());
-        state.update(cx, |state, _| state.sync(ids.clone()));
+        let labels = items.iter().map(|item| (self.item_label)(item));
+        let known = ids.iter().cloned().zip(labels.enumerate());
+        let known: Rc<HashMap<_, _>> = Rc::new(known.collect());
+        state.update(cx, |state, _| state.sync(ids));
 
-        let (current, on_change) = (items.clone(), self.on_items_change);
+        let (current, places, on_change) = (items.clone(), known.clone(), self.on_items_change);
         let publish = move |next: &[SharedString], window: &mut Window, cx: &mut App| {
-            let item = |id| Some(current[ids.iter().position(|other| other == id)?].clone());
+            let item = |id| Some(current[places.get(id)?.0].clone());
             let next: Vec<T> = next.iter().filter_map(item).collect();
             if !controlled {
                 kept.update(cx, |kept, cx| {
@@ -318,7 +318,7 @@ impl<T: Clone + 'static> SortableList<T> {
         };
         let list = List {
             state: state.clone(),
-            names,
+            known,
             label: self.label.unwrap_or_else(|| self.labels.label.clone()),
             labels: Rc::new(self.labels),
             disabled: self.disabled,
@@ -359,7 +359,8 @@ impl<T: Clone + 'static> SortableList<T> {
                     .absolute()
                     .size(px(1.))
                     .role(Role::Status)
-                    .aria_label(announcement),
+                    .aria_label(announcement)
+                    .aria(|node| node.set_live(Live::Polite)),
             )
         })
     }

@@ -1,18 +1,20 @@
 //! Resend code button.
 
+pub use crate::shared::pill::ButtonHandle;
+
 use crate::{
     Transform,
     interaction::focus_visible,
     number::{DigitSwap, DigitSwapDirection},
     prelude::*,
+    shared::pill::{self, Action},
     text_morph::TextMorph,
     vector::{Placement, SvgPath, drawing},
 };
 use gpui::{CursorStyle, Entity, FocusHandle, Role, Task};
-use std::{cell::RefCell, rc::Rc, time::Duration};
+use std::{rc::Rc, time::Duration};
 
 type OnResend = Rc<dyn Fn(&mut Window, &mut App) -> Option<Task<gpui::Result<()>>>>;
-type Action = Rc<dyn Fn(&mut Window, &mut App)>;
 
 /// A resend code button that is its own timer. During the cooldown a tint charges across the pill
 /// while the seconds roll down. Fully charged it turns solid, its arrow spins a full turn and the
@@ -35,7 +37,7 @@ pub struct ResendButton {
     sound: bool,
     disabled: bool,
     focus: Option<FocusHandle>,
-    handle: Option<ResendButtonHandle>,
+    handle: Option<ButtonHandle>,
     style: StyleRefinement,
 }
 
@@ -63,21 +65,6 @@ impl Default for ResendButtonLabels {
             sent: "Code sent".into(),
             wait: "Available in {time}".into(),
             available: "You can resend the code now".into(),
-        }
-    }
-}
-
-/// Presses a [`ResendButton`] from code. Keep it with your state and give it to
-/// [`ResendButton::handle`].
-#[derive(Clone, Default)]
-pub struct ResendButtonHandle(Rc<RefCell<Option<Action>>>);
-
-impl ResendButtonHandle {
-    /// Sends the code again. Does nothing during the cooldown and while it sends.
-    pub fn press(&self, window: &mut Window, cx: &mut App) {
-        let action = self.0.borrow().clone();
-        if let Some(action) = action {
-            action(window, cx);
         }
     }
 }
@@ -149,7 +136,7 @@ impl ResendButton {
     }
 
     /// Lets code press the button.
-    pub fn handle(mut self, handle: &ResendButtonHandle) -> Self {
+    pub fn handle(mut self, handle: &ButtonHandle) -> Self {
         self.handle = Some(handle.clone());
         self
     }
@@ -369,14 +356,10 @@ impl RenderOnce for ResendButton {
             if starts {
                 cool(&state, window, cx);
             }
+            let press: Action = Rc::new(move |window, cx| resend(&state, window, cx));
             if let Some(handle) = &self.handle {
-                let state = state.downgrade();
-                let press: Action = Rc::new(move |window, cx| {
-                    if let Some(state) = state.upgrade() {
-                        resend(&state, window, cx);
-                    }
-                });
-                *handle.0.borrow_mut() = (!self.disabled).then_some(press);
+                let ready = phase == Phase::Ready && !self.disabled;
+                handle.set(ready.then(|| press.clone()));
             }
             let focus = self.focus.unwrap_or_else(|| {
                 window
@@ -432,7 +415,7 @@ impl RenderOnce for ResendButton {
                 cx,
             );
 
-            let ringed = focus_visible("ringed", &focus, window, cx);
+            let ringed = focus_visible("ringed", &focus, window, cx) && !self.disabled;
             // A child, because GPUI paints an element's own border over its children, and the charge
             // passes over this one.
             let outline = div().cover().rounded_full().border_1().border_color(border);
@@ -452,6 +435,18 @@ impl RenderOnce for ResendButton {
                 .bg(background)
                 .role(Role::Button)
                 .aria_label(self.labels.resend.clone())
+                .aria({
+                    let busy = phase == Phase::Sending;
+                    let off = !ready || self.disabled;
+                    move |node| {
+                        if off {
+                            node.set_disabled();
+                        }
+                        if busy {
+                            node.set_busy();
+                        }
+                    }
+                })
                 .when(cooling, |this| {
                     this.aria_description(self.labels.wait.replace("{time}", &time))
                 })
@@ -468,18 +463,18 @@ impl RenderOnce for ResendButton {
                         .flex_none()
                         .child(TextMorph::new("words", words).tabular().centered())
                         .children(countdown),
-                );
+                )
+                .track_focus(&focus.tab_stop(!self.disabled));
+            button = pointer.track(button);
             if !self.disabled {
                 let cursor = if cooling {
                     CursorStyle::OperationNotAllowed
                 } else {
                     CursorStyle::PointingHand
                 };
-                button = pointer
-                    .track(button)
-                    .track_focus(&focus.tab_stop(true))
+                button = button
                     .cursor(cursor)
-                    .on_click(move |_, window, cx| resend(&state, window, cx));
+                    .on_click(move |_, window, cx| press(window, cx));
             }
             button.style().refine(&self.style);
             let button = effect(button)
@@ -492,14 +487,7 @@ impl RenderOnce for ResendButton {
                 .flex_none()
                 .child(button)
                 // Speaks when the button wakes up and when a code is sent, never on each second.
-                .child(
-                    div()
-                        .id("announcement")
-                        .absolute()
-                        .size_0()
-                        .role(Role::Status)
-                        .aria_label(announcement),
-                )
+                .child(pill::announcement(announcement))
         })
     }
 }
@@ -596,7 +584,7 @@ fn icon(phase: Phase, reduce: bool, window: &mut Window, cx: &mut App) -> impl I
                 true => 1.,
             };
             let start = if item.initial { shown } else { 0. };
-            let fade = go(if popping { FADE } else { swap });
+            let fade = go(if popping { FADE } else { swap.from_rest() });
             let opacity = animated_from("opacity", start, shown, fade, window, cx);
             let hidden = if popping { 0.3 } else { 0.5 };
             let start = if item.initial { 1. } else { hidden };
@@ -692,6 +680,93 @@ fn countdown(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use gpui::{Modifiers, TestAppContext, VisualTestContext};
+    use std::cell::RefCell;
+
+    type Log<T> = Rc<RefCell<Vec<T>>>;
+
+    struct Stage(Box<dyn Fn() -> AnyElement>);
+
+    impl gpui::Render for Stage {
+        fn render(&mut self, _: &mut Window, _: &mut gpui::Context<Self>) -> impl IntoElement {
+            div().size_full().pt(px(100.)).child((self.0)())
+        }
+    }
+
+    fn open(
+        draw: impl Fn() -> AnyElement + 'static,
+        cx: &mut TestAppContext,
+    ) -> &mut VisualTestContext {
+        cx.update(crate::init);
+        let (_, cx) = cx.add_window_view(|_, _| Stage(Box::new(draw)));
+        cx.update(|window, _| window.activate_window());
+        frames(cx, 2);
+        cx
+    }
+
+    /// Returns in how many of the frames something waited for the next one.
+    fn frames(cx: &mut VisualTestContext, count: usize) -> usize {
+        let mut busy = 0;
+        for _ in 0..count {
+            cx.executor().advance_clock(Duration::from_millis(16));
+            busy += usize::from(cx.update(|window, cx| window.simulate_next_frame(cx)) > 0);
+            cx.run_until_parked();
+        }
+        busy
+    }
+
+    #[gpui::test]
+    fn it_cools_down_sends_and_recovers_from_a_failure(cx: &mut TestAppContext) {
+        let heard: Log<&'static str> = Rc::default();
+        let log = heard.clone();
+        let draw = move || {
+            let [sent, available] = [log.clone(), log.clone()];
+            ResendButton::new("resend")
+                .seconds(2)
+                .on_resend(move |_, cx| {
+                    let nth = sent.borrow().len();
+                    sent.borrow_mut().push("sent");
+                    let timer = cx.background_executor().timer(Duration::from_secs(1));
+                    Some(cx.background_spawn(async move {
+                        timer.await;
+                        gpui::Result::<()>::Ok(()).and_then(|()| {
+                            if nth == 1 {
+                                Err(std::fmt::Error.into())
+                            } else {
+                                Ok(())
+                            }
+                        })
+                    }))
+                })
+                .on_available(move |_, _| available.borrow_mut().push("available"))
+                .into_any_element()
+        };
+        let cx = open(draw, cx);
+        let click = |cx: &mut VisualTestContext| {
+            cx.simulate_click(point(px(40.), px(120.)), Modifiers::default());
+            cx.run_until_parked();
+        };
+        click(cx);
+        frames(cx, 70);
+        assert_eq!(heard.borrow().len(), 0);
+        frames(cx, 70);
+        assert_eq!(heard.take(), ["available"]);
+        // Twice, of which only the first counts.
+        heard.borrow_mut().push("");
+        click(cx);
+        click(cx);
+        // It failed, and can be pressed again at once.
+        frames(cx, 70);
+        click(cx);
+        assert_eq!(heard.take(), ["", "sent", "sent"]);
+        // Sent after a second, held for 1.2, and cooled for 2.
+        frames(cx, 260);
+        assert_eq!(heard.take(), [""; 0]);
+        frames(cx, 20);
+        assert_eq!(heard.take(), ["available"]);
+        frames(cx, 100);
+        assert_eq!(frames(cx, 10), 0, "it rests");
+    }
 
     #[test]
     fn time_is_minutes_and_seconds() {
@@ -709,5 +784,27 @@ mod tests {
         assert_eq!(seconds_left(5., 4.999), 1);
         assert_eq!(seconds_left(5., 5.), 0);
         assert_eq!(seconds_left(5., 9.), 0);
+    }
+
+    #[gpui::test]
+    fn a_handle_lets_go_of_one_that_is_gone(cx: &mut TestAppContext) {
+        let handle = ButtonHandle::default();
+        let gone = Rc::new(std::cell::Cell::new(false));
+        let (own, off) = (handle.clone(), gone.clone());
+        let draw = move || {
+            let button = ResendButton::new("button")
+                .start_on_mount(false)
+                .handle(&own);
+            div()
+                .children((!off.get()).then_some(button))
+                .into_any_element()
+        };
+        let cx = open(draw, cx);
+        assert!(handle.is_ready());
+        gone.set(true);
+        cx.update(|window, _| window.refresh());
+        cx.run_until_parked();
+        frames(cx, 2);
+        assert!(!handle.is_ready());
     }
 }

@@ -4,7 +4,7 @@
 use super::{
     Model,
     model::{LEFT, RIGHT, WIDTH, path, touches},
-    point::{self, dot},
+    point::{self, FADE, dot},
 };
 use crate::{
     interaction::focus_visible,
@@ -69,7 +69,7 @@ impl RenderOnce for BumpChartPlot {
                 .justify_center()
                 .type_sm()
                 .text_color(theme.muted_foreground)
-                .child(text(model.labels.empty.clone()));
+                .child(text(model.labels.empty.clone()).id("empty"));
             empty.style().refine(&self.style);
             return empty.into_any_element();
         }
@@ -100,9 +100,9 @@ impl RenderOnce for BumpChartPlot {
             })
         };
         let chart = {
-            let model = model.clone();
+            let (model, handle) = (model.clone(), handle.clone());
             measured("chart", move |bounds, window, cx| {
-                plot(&model, bounds, window, cx)
+                plot(&model, bounds, &handle, window, cx)
             })
             .min_w(px(width))
             .aspect_ratio(WIDTH / data.height)
@@ -149,6 +149,7 @@ impl RenderOnce for BumpChartPlot {
 fn plot(
     model: &Rc<Model>,
     bounds: Bounds<Pixels>,
+    scroll: &ScrollHandle,
     window: &mut Window,
     cx: &mut App,
 ) -> AnyElement {
@@ -189,18 +190,21 @@ fn plot(
             point(px(x) - size.width / 2., y)
         })
     });
+    // What the plot is scrolled to, with room for the width of a line.
+    let view = scroll.bounds();
+    let along = |x: Pixels, room: f32| (f32::from(x - bounds.left()) + room) / scale;
+    let seen = (along(view.left(), -8.), along(view.right(), 8.));
     let rows = points.iter().enumerate();
     let lines: Vec<_> = rows
         .map(|(index, points)| {
             window.with_id(("line", index), |window| {
-                line(model, index, points, scale, window, cx)
+                line(model, index, points, scale, seen, window, cx)
             })
         })
         .collect();
-    // shortcut: every dot is an element, because it is a button with a tooltip of its own; leave
-    // out those that are scrolled away if charts with hundreds of periods come up.
     let mut dots = Vec::new();
     for (series, (row, points)) in data.rows.iter().zip(&points).enumerate() {
+        let mut of_row = Vec::new();
         for (period, (rank, at)) in row.ranks.iter().zip(points).enumerate() {
             let (Some(rank), Some([x, y])) = (rank, at) else {
                 continue;
@@ -209,10 +213,12 @@ fn plot(
             let at = point(x * scale - point::SIZE / 2., y * scale - point::SIZE / 2.).map(px);
             let dot = window.with_id(id.clone(), |window| {
                 let origin = bounds.origin + at;
-                dot(model, (series, period), *rank, origin, window, cx)
+                dot(model, (series, period), *rank, origin, scroll, window, cx)
             });
-            dots.push(placed(div().id(id).child(dot), move |_, _, _, _| at));
+            of_row.push(placed(div().id(id).child(dot), move |_, _, _, _| at));
         }
+        let opacity = animated(row.id.clone(), dimming(model, &row.id), FADE, window, cx);
+        dots.push(effect(div().cover().children(of_row)).opacity(opacity));
     }
 
     let (hover, leave) = (model.clone(), model.clone());
@@ -297,30 +303,34 @@ fn baseline(family: &'static str, size: f32, window: &Window) -> Pixels {
     (px(size * 1.5) + ascent - descent) / 2.
 }
 
+/// How opaque a series is.
+fn dimming(model: &Model, id: &SharedString) -> f32 {
+    if model.is_dimmed(id) { 0.22 } else { 1. }
+}
+
 /// One series, which draws in from the middle, and its name.
 fn line(
     model: &Model,
     index: usize,
     points: &Points,
     scale: f32,
+    seen: (f32, f32),
     window: &mut Window,
     cx: &mut App,
 ) -> (AnyElement, Option<AnyElement>) {
     let row = &model.data.rows[index];
     let still = motion::reduced_motion(cx);
-    let fade = Transition::tween(0.18, Ease::OUT);
-    let opacity = if model.is_dimmed(&row.id) { 0.22 } else { 1. };
-    let opacity = animated_from("opacity", 0., opacity, fade, window, cx);
+    let opacity = animated_from("opacity", 0., dimming(model, &row.id), FADE, window, cx);
     let glow = if model.is_highlighted(&row.id) {
         0.16
     } else {
         0.
     };
-    let glow = animated("glow", glow, fade, window, cx);
+    let glow = animated("glow", glow, FADE, window, cx);
     let draw = Transition::tween(0.28, Ease::OUT).delay(index.min(4) as f32 * 0.025);
     let from = if still { 1. } else { 0. };
     let drawn = animated_from("drawn", from, 1., draw, window, cx);
-    let curve = path(points, scale);
+    let curve = path(points, scale, seen);
     let color = row.color;
     let line = drawing(move |bounds, window, _| {
         let mask = ContentMask {

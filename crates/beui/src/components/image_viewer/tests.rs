@@ -106,3 +106,43 @@ fn removing_the_open_image_closes_it(cx: &mut TestAppContext) {
         assert!(changes(cx).is_empty());
     }
 }
+
+fn enter(cx: &mut VisualTestContext) {
+    cx.simulate_keystrokes("enter");
+    cx.simulate_event(gpui::KeyUpEvent {
+        keystroke: gpui::Keystroke::parse("enter").expect("a key"),
+    });
+    frames(cx, 3);
+}
+
+#[gpui::test]
+fn focus_leaves_a_button_that_can_page_no_further(cx: &mut TestAppContext) {
+    let cx = stage(false, cx);
+    // Past the zoom and the previous button.
+    cx.simulate_keystrokes("tab tab tab");
+    enter(cx);
+    assert_eq!(changes(cx), [Some("c")]);
+    enter(cx);
+    assert_eq!(changes(cx), [None], "the close button has it now");
+}
+
+#[gpui::test]
+fn the_rows_around_the_image_do_not_close_it(cx: &mut TestAppContext) {
+    let cx = stage(false, cx);
+    let view = cx.update(|window, _| window.viewport_size().map(f32::from));
+    press(view.width / 2., 44., cx);
+    press(view.width / 2. + 100., view.height - 44., cx);
+    assert!(changes(cx).is_empty());
+    press(view.width / 2., 10., cx);
+    assert_eq!(changes(cx), [None], "outside the panel");
+}
+
+#[gpui::test]
+fn assistive_technology_hears_which_image_shows(cx: &mut TestAppContext) {
+    let cx = stage(false, cx);
+    cx.simulate_accessibility_activation();
+    cx.simulate_keystrokes("right");
+    frames(cx, 30);
+    let tree = cx.update(|window, _| window.debug_a11y_tree_json());
+    assert!(tree.expect("a tree").contains("3 / 3"));
+}

@@ -186,3 +186,10 @@ fn a_press_by_key_is_told_from_one_by_pointer(cx: &mut TestAppContext) {
     press(cx, 10., 10.);
     assert_eq!(lines(cx), "100 110");
 }
+
+#[gpui::test]
+fn a_screen_reader_knows_a_disabled_box(cx: &mut TestAppContext) {
+    let tree =
+        crate::aria::testing::read(cx, || Checkbox::new("terms").label("Terms").disabled(true));
+    assert_eq!(tree, "CheckBox \"Terms\" disabled off\n");
+}

@@ -45,7 +45,7 @@ impl RenderOnce for HeatCalendarLegend {
             .gap_3()
             .type_xs()
             .text_color(cx.theme().muted_foreground)
-            .child(text(model.range(model.days.start, model.days.end)))
+            .child(text(model.range(model.days.start, model.days.end)).id("range"))
             .child(
                 div()
                     .id("steps")

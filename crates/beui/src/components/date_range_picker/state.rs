@@ -6,9 +6,9 @@ use super::{
     trigger::Glide,
 };
 use crate::{popover::PopoverHandle, prelude::*};
-use gpui::{Entity, FocusHandle};
+use gpui::{Entity, FocusHandle, Task};
 use jiff::civil::Date;
-use std::rc::Rc;
+use std::{rc::Rc, time::Duration};
 
 pub(super) type OnChange = Rc<dyn Fn(Option<DateRange>, &mut Window, &mut App)>;
 pub(super) type OnOpenChange = Rc<dyn Fn(bool, &mut Window, &mut App)>;
@@ -35,6 +35,38 @@ pub(super) struct State {
     pub focus_choices: bool,
     pub announcement: SharedString,
     pub focus: Focus,
+}
+
+struct Today {
+    shown: Date,
+    _watch: Task<()>,
+}
+
+/// The date here. A calendar that stays on screen past midnight goes along.
+pub(super) fn today(window: &mut Window, cx: &mut App) -> Date {
+    let now = crate::env::now(cx).date();
+    let today = window.use_keyed_state("today", cx, |_, cx| Today {
+        shown: now,
+        // A single timer until midnight would come too late after the computer has slept, or been
+        // taken to another time zone.
+        _watch: cx.spawn(async move |this, cx| {
+            loop {
+                cx.background_executor()
+                    .timer(Duration::from_secs(60))
+                    .await;
+                let looked = this.update(cx, |today: &mut Today, cx| {
+                    if crate::env::now(cx).date() != today.shown {
+                        cx.notify();
+                    }
+                });
+                if looked.is_err() {
+                    break;
+                }
+            }
+        }),
+    });
+    today.update(cx, |today, _| today.shown = now);
+    now
 }
 
 #[derive(Clone)]

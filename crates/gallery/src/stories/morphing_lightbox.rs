@@ -14,7 +14,7 @@ fn image(
     LightboxImage::new(id, url, alt, 1600., 2000.).caption(caption)
 }
 
-pub fn story(_: &mut Window, cx: &mut App) -> AnyElement {
+pub fn story(window: &mut Window, cx: &mut App) -> AnyElement {
     let muted = cx.theme().muted_foreground;
     let images = [
         image(
@@ -48,7 +48,7 @@ pub fn story(_: &mut Window, cx: &mut App) -> AnyElement {
         .medium()
         .child(text("Look a little closer.").tracking(-0.025));
     let small = |content: &'static str| div().type_xs().text_color(muted).child(text(content));
-    div()
+    let preview = div()
         .w_full()
         .max_w(px(576.))
         .child(
@@ -62,6 +62,41 @@ pub fn story(_: &mut Window, cx: &mut App) -> AnyElement {
                 .child(small("3 photographs")),
         )
         .child(ImageViewer::new("viewer", images).label("Collected photographs"))
-        .child(small("Open a photograph. Swipe or use the arrows to explore.").mt_4())
+        .child(small("Open a photograph. Swipe or use the arrows to explore.").mt_4());
+    div()
+        .size_full()
+        .flex()
+        .items_center()
+        .justify_center()
+        .child(preview)
+        .child(missing(window, cx))
         .into_any_element()
+}
+
+/// An image that can't be loaded, in a viewer without thumbnails.
+fn missing(window: &mut Window, cx: &mut App) -> impl IntoElement {
+    let value = window.use_keyed_state("missing", cx, |_, _| None::<SharedString>);
+    let open = value.clone();
+    let trigger = div()
+        .id("missing-trigger")
+        .flex()
+        .h_10()
+        .items_center()
+        .rounded_full()
+        .bg(cx.theme().muted)
+        .px_5()
+        .type_sm()
+        .child(text("Missing"))
+        .on_click(move |_, _, cx| open.write(cx, Some("missing".into())));
+    let image = LightboxImage::new("missing", "/no/such/file.png", "Nothing", 4., 3.);
+    let viewer = ImageViewer::new("missing-viewer", [image])
+        .value(value.read(cx).clone())
+        .on_value_change(move |id, _, cx| value.write(cx, id.cloned()))
+        .gallery(|_, _, _| gpui::Empty.into_any_element());
+    div()
+        .absolute()
+        .top_4()
+        .left_4()
+        .child(trigger)
+        .child(viewer)
 }

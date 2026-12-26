@@ -442,6 +442,7 @@ impl Tabs {
                 .role(Role::Tab)
                 .aria_label(tab.label.clone())
                 .aria_selected(active)
+                .aria_disabled(tab.disabled)
                 .aria_position_in_set(index + 1)
                 .aria_size_of_set(self.tabs.len())
                 .track_focus(focus.handle(index))

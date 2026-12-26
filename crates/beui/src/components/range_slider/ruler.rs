@@ -12,6 +12,7 @@ use gpui::{CursorStyle, relative};
 const THRESHOLD: f64 = 3.;
 /// How much of a pull past an end the scale gives in to.
 const ELASTIC: f64 = 0.03;
+const SNAP: Transition = Transition::spring(500., 40., 0.6);
 
 /// A scale that scrolls under a fixed needle. A flick carries on and settles on the nearest tick.
 ///
@@ -210,7 +211,7 @@ impl Strip {
                 velocity,
                 since,
             } => {
-                let (x, speed) = spring([500., 40., 0.6], [from, to], velocity, now - since);
+                let (x, speed) = spring(SNAP, [from, to], velocity, now - since);
                 // The value's owner wanted another one than the scale was heading for.
                 if self.resting != to {
                     self.phase = Phase::Snap {

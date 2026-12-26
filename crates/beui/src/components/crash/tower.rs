@@ -11,7 +11,7 @@ use crate::{
     palette,
     prelude::*,
     shared::casino::{EXIT, fill, format_short, primary_text, swap},
-    vector::{Placement, Stroke, SvgPath, drawing},
+    vector::{Placement, Stroke, SvgPath, dash_gap, drawing},
 };
 use gpui::relative;
 
@@ -535,10 +535,8 @@ impl Mark {
         let label = format!("{}{}", if pinned { "↑ " } else { "" }, self.label);
         let y = -self.rise.min(ceiling);
         let dashes = drawing(move |bounds, window, _| {
-            // Like CSS's `border-dashed` of 1px, whose gaps stretch so that a dash ends each side.
             let width = f32::from(bounds.size.width);
-            let count = ((width + 2.) / 5.).round().max(2.);
-            let gap = (width - count * 3.) / (count - 1.);
+            let gap = dash_gap(width, [3., 2.], false);
             let at = Placement::at(bounds.origin, 1.);
             super::scene::line([0., 0.5], [width, 0.5]).stroke(
                 Stroke::new(1.).dash(3., gap, 0.),

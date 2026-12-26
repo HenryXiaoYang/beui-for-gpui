@@ -3,12 +3,12 @@
 use super::{
     AvailabilitySchedulerLabels, Day, Format, copy, fill, icon_button,
     model::{DayAvailability, Edge, TimeRange, choices, index},
-    movement::{Places, placed},
 };
 use crate::{
     Transform,
     modal::inert,
     motion::{Present, presence_list},
+    movement::{Places, placed},
     prelude::*,
     select::{Select, SelectItem},
     switch::Switch,
@@ -172,7 +172,9 @@ impl Row<'_> {
                     let here = [1., 0., 0.];
                     let from = if initial { here } else { away };
                     let to = if open { here } else { away };
-                    let [opacity, y, blur] = animated_from("shown", from, to, spring, window, cx);
+                    let y = animated_from("y", from[1], to[1], spring, window, cx);
+                    let fade = spring.from_rest();
+                    let [opacity, _, blur] = animated_from("shown", from, to, fade, window, cx);
                     let line = match key {
                         Line::Unavailable => div()
                             .type_sm()
@@ -193,7 +195,8 @@ impl Row<'_> {
                         .transform(Transform::new().translate(0., y))
                         .opacity(opacity)
                         .blur(blur);
-                    placed(line, &places, id, open, reduce)
+                    let line = div().id(id.clone()).max_w_full().min_w_0().child(line);
+                    placed(line, &places, id, open)
                 })
             })
             .collect();
@@ -220,7 +223,7 @@ impl Row<'_> {
     ) -> impl IntoElement + use<> {
         let theme = *cx.theme();
         let [start, end] = [Edge::Start, Edge::End].map(|edge| {
-            let field = self.field((self.day, key, edge), nth, range, cx);
+            let field = self.field((self.day, key, edge), nth, range, window, cx);
             div()
                 .flex_1()
                 .min_w_0()
@@ -258,13 +261,33 @@ impl Row<'_> {
             .child(tip)
     }
 
-    fn field(&self, id: Panel, nth: Option<usize>, range: TimeRange, cx: &App) -> Select {
+    fn field(
+        &self,
+        id: Panel,
+        nth: Option<usize>,
+        range: TimeRange,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> Select {
         let edge = id.2;
         let (time, name, key) = match edge {
             Edge::Start => (range.start, &self.labels.start, "start"),
             Edge::End => (range.end, &self.labels.end, "end"),
         };
-        let options = choices(self.slots, range, edge);
+        let open = nth.is_some() && *self.panel.read(cx) == Some(id);
+        // Until its list opens a field needs no other times than its own. With a short step and
+        // many ranges a week would have thousands of them.
+        let opened = SharedString::from(format!("{key}-opened"));
+        let opened = window.use_keyed_state(opened, cx, |_, _| false);
+        let opened = opened.update(cx, |opened, _| {
+            *opened |= open;
+            *opened
+        });
+        let options = if opened {
+            choices(self.slots, range, edge)
+        } else {
+            vec![time]
+        };
         let items = options
             .iter()
             .map(|time| SelectItem::new(value(*time)).label((self.format)(*time)));
@@ -275,7 +298,7 @@ impl Row<'_> {
             .tabular()
             .list_height(px(224.))
             .aria_label(format!("{name}: {}", (self.format)(time)))
-            .open(nth.is_some() && *self.panel.read(cx) == Some(id))
+            .open(open)
             .on_open_change(move |open, _, cx| {
                 panel.update(cx, |panel, cx| {
                     if open {

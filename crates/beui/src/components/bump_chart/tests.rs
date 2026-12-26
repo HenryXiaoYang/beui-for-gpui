@@ -84,3 +84,28 @@ fn dots_pin_their_series(cx: &mut TestAppContext) {
     }
     assert!(took().is_empty());
 }
+
+#[gpui::test]
+fn the_keyboard_scrolls_to_hidden_dots(cx: &mut TestAppContext) {
+    cx.update(crate::init);
+    let reported = Rc::new(RefCell::new(Vec::new()));
+    let log = reported.clone();
+    let (_, cx) = cx.add_window_view(|_, _| Stage {
+        ids: vec!["a", "z"],
+        periods: 40,
+        reported: log,
+    });
+    cx.simulate_resize(size(px(560.), px(500.)));
+    cx.update(|window, _| window.activate_window());
+    frames(cx, 40);
+    // The plot, and then the dots of "a". They are 50px apart, and the tenth is the first that is
+    // out of sight.
+    for _ in 0..11 {
+        cx.simulate_keystrokes("tab");
+        frames(cx, 2);
+    }
+    // It is in the middle now, where there was none before.
+    cx.simulate_click(point(px(280.), px(128.)), Modifiers::none());
+    frames(cx, 2);
+    assert_eq!(*reported.borrow(), ["a"]);
+}

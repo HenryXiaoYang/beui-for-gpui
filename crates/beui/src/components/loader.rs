@@ -214,9 +214,9 @@ impl RenderOnce for Loader {
                 .items_center()
                 .justify_center()
                 .text_color(color)
-                .role(gpui::Role::Status)
-                .aria_label(self.label)
-                .aria(|node| node.set_live(gpui::accesskit::Live::Polite));
+                .when(!self.label.is_empty(), |this| {
+                    this.announce(self.label, gpui::accesskit::Live::Polite)
+                });
             root.style().refine(&self.style);
             root.child(sight.cover()).child(content)
         })
@@ -798,5 +798,11 @@ mod tests {
             loader.word("").size(0.).speed(0.).into_any_element()
         });
         frames(cx, 10);
+    }
+
+    #[gpui::test]
+    fn a_screen_reader_hears_the_loader(cx: &mut TestAppContext) {
+        let tree = crate::aria::testing::read(cx, || Loader::new("loader").label("Saving"));
+        assert_eq!(tree, "Label =\"Saving\" polite\n");
     }
 }

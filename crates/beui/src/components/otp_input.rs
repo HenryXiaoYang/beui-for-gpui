@@ -14,6 +14,7 @@ use code::{Code, slot_at};
 use gpui::{
     Context, Entity, EntityInputHandler as _, KeyDownEvent, MouseButton, MouseDownEvent, Role,
     Subscription,
+    accesskit::{Invalid, Live},
 };
 use std::{rc::Rc, time::Duration};
 
@@ -496,6 +497,7 @@ impl RenderOnce for OtpInput {
                 OtpStatus::Error => (self.error_message, theme.destructive),
                 OtpStatus::Idle => (self.hint, theme.muted_foreground),
             };
+            let wrong = self.status == OtpStatus::Error;
             let slots = div()
                 .id("slots")
                 .relative()
@@ -508,7 +510,12 @@ impl RenderOnce for OtpInput {
                     div().cover().text_color(gpui::transparent_black()).child(
                         field(&input)
                             .aria_label(self.label.clone().unwrap_or(self.labels.label))
-                            .aria_description(message.clone().unwrap_or_default()),
+                            .aria_description(message.clone().unwrap_or_default())
+                            .aria(move |node| {
+                                if wrong {
+                                    node.set_invalid(Invalid::True);
+                                }
+                            }),
                     ),
                 )
                 .children(check.map(|check| {
@@ -571,22 +578,14 @@ impl RenderOnce for OtpInput {
                         .child(text(label))
                 }))
                 .child(slots)
-                .child(
-                    div()
-                        .id("announcement")
-                        .absolute()
-                        .size_0()
-                        .role(Role::Status)
-                        .aria_label(announcement),
-                )
+                .child(crate::aria::announcement("announcement", announcement))
                 .children(
                     message
                         .filter(|message| !message.is_empty())
                         .map(|message| {
                             div()
                                 .id("message")
-                                .role(Role::Status)
-                                .aria_label(message.clone())
+                                .announce(message.clone(), Live::Polite)
                                 .type_sm()
                                 .text_color(color)
                                 .child(text(message))

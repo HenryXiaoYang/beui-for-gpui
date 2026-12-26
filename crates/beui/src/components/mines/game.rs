@@ -58,10 +58,18 @@ impl Game {
         }
     }
 
-    pub fn start(&mut self, mines: &[usize]) {
-        self.mines = mines.to_vec();
+    /// Starts a round with `mines`, unless they leave nothing to find or to fear.
+    pub fn start(&mut self, mut mines: Vec<usize>) -> bool {
+        mines.sort_unstable();
+        mines.dedup();
+        mines.retain(|tile| *tile < self.tiles());
+        if mines.is_empty() || mines.len() == self.tiles() {
+            return false;
+        }
+        self.mines = mines;
         self.picked.clear();
         self.phase = Phase::Playing;
+        true
     }
 
     pub fn tiles(&self) -> usize {
@@ -160,7 +168,11 @@ mod tests {
     fn a_mine_ends_the_round() {
         let mut game = Game::new(2);
         assert_eq!(game.pick(0), None);
-        game.start(&[3]);
+        for unplayable in [vec![], vec![4], vec![0, 1, 2, 3, 3]] {
+            assert!(!game.start(unplayable));
+        }
+        assert!(game.start(vec![3, 9, 3]));
+        assert_eq!(game.mine_count(), 1);
         assert_eq!(game.cash_out(), None);
         assert_eq!(game.pick(0), Some(MinesTile::Gem));
         assert_eq!(game.pick(0), None);
@@ -175,7 +187,7 @@ mod tests {
     #[test]
     fn finding_every_gem_pays() {
         let mut game = Game::new(2);
-        game.start(&[1, 2]);
+        game.start(vec![1, 2]);
         game.pick(0);
         assert!(!game.is_cleared());
         game.pick(3);

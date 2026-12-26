@@ -1,13 +1,12 @@
 use super::{
-    coast::spring,
     glide,
     state::{Format, Options, slider, slider_options},
 };
-use crate::prelude::*;
+use crate::{motion::MotionValue, prelude::*};
 use gpui::relative;
 
 /// Loose enough that the bubble keeps leaning a beat after the pointer stops.
-const SPRING_TILT: [f64; 3] = [260., 22., 0.4];
+const SPRING_TILT: Transition = Transition::spring(260., 22., 0.4);
 /// The speed, in percent of the track per second, at which it leans the most.
 const FULL_TILT: f32 = 320.;
 
@@ -48,9 +47,7 @@ slider_options!(BubbleSlider);
 /// How far the bubble leans, from -1 to 1, against the direction the thumb moves in: a `useSpring`
 /// on the `useVelocity` of its place.
 struct Lean {
-    at: f64,
-    speed: f64,
-    to: f64,
+    at: MotionValue,
     since: f64,
     /// Where the thumb was, how fast, and where it was going.
     percent: f32,
@@ -65,9 +62,7 @@ struct Lean {
 impl Lean {
     fn new(percent: f32, now: f64) -> Self {
         Self {
-            at: 0.,
-            speed: 0.,
-            to: 0.,
+            at: MotionValue::new(0., now),
             since: now,
             percent,
             thumb_speed: 0.,
@@ -81,10 +76,6 @@ impl Lean {
     fn step(&mut self, percent: f32, goal: f32, dragging: bool, now: f64) -> (f32, bool) {
         if now > self.since {
             let passed = now - self.since;
-            (self.at, self.speed) = spring(SPRING_TILT, [self.at, self.to], self.speed, passed);
-            if self.speed.abs() <= 0.01 && (self.at - self.to).abs() <= 0.001 {
-                (self.at, self.speed) = (self.to, 0.);
-            }
             // `motion` counts no more than this, which a thumb that sets off has always waited.
             let longest = 0.03;
             let moved = self.thumb_speed != 0.;
@@ -99,12 +90,13 @@ impl Lean {
             if renders {
                 self.late = goal != self.goal && moved;
             }
-            self.to = f64::from(-(read / FULL_TILT).clamp(-1., 1.));
+            let to = -(read / FULL_TILT).clamp(-1., 1.);
+            self.at.follow(to, SPRING_TILT, now);
             (self.percent, self.thumb_speed, self.since) = (percent, thumb_speed, now);
             (self.goal, self.dragging) = (goal, dragging);
         }
-        let moves = self.at != self.to || self.to != 0. || self.thumb_speed != 0.;
-        (self.at as f32, moves)
+        let settled = !self.at.is_moving() && self.at.target() == Some(0.);
+        (self.at.get(), !settled || self.thumb_speed != 0.)
     }
 }
 

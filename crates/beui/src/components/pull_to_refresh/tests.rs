@@ -25,21 +25,15 @@ fn interpolation_stops_at_its_ends() {
 /// the loop had started over.
 #[test]
 fn springs_start_at_the_speed_of_what_they_follow() {
-    let mut orbit = Value::new(0.);
+    let mut orbit = MotionValue::new(0., 0.);
     orbit.set(359.997, 0.);
     orbit.set(0.0339, 0.016);
-    orbit.go(-35., motion::SPRING_SWAP, 0.016);
+    go(&mut orbit, -35., motion::SPRING_SWAP, 0.016);
     for (frame, expected) in [(1, -234.536), (4, -255.759), (8, -98.987)] {
-        assert!(orbit.step(0.016 * f64::from(frame + 1)));
-        assert!((orbit.now - expected).abs() < 0.1, "{}", orbit.now);
+        let at = orbit.step(0.016 * f64::from(frame + 1));
+        assert!((at - expected).abs() < 0.1, "{at}");
     }
-    assert!(!orbit.step(3.));
-    assert_eq!(orbit.now, -35.);
-
-    // At rest for a while.
-    orbit.set(0., 4.);
-    orbit.go(100., motion::SPRING_PANEL, 4.1);
-    assert_eq!(orbit.velocity(4.1), 0.);
+    assert_eq!((orbit.step(3.), orbit.is_moving()), (-35., false));
 }
 
 #[derive(Default)]

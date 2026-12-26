@@ -17,7 +17,7 @@ use crate::{
     },
     tooltip::Tooltip,
 };
-use gpui::{Role, ScrollHandle};
+use gpui::{Role, ScrollHandle, accesskit::Live};
 use std::{
     collections::{HashMap, HashSet},
     rc::Rc,
@@ -507,7 +507,7 @@ impl FileDiff {
             div()
                 .id(("line", index))
                 .role(Role::Label)
-                .aria_label(format!("{sign}{}", line.content))
+                .aria_value(format!("{sign}{}", line.content))
                 .relative()
                 .flex()
                 .flex_none()
@@ -546,6 +546,12 @@ impl FileDiff {
         };
         div()
             .id("viewport")
+            .when(streaming, |this| {
+                this.role(Role::Log).aria(|node| {
+                    node.set_busy();
+                    node.set_live(Live::Polite);
+                })
+            })
             .track_scroll(&scroll)
             .overflow_scroll()
             .max_h(px(self.max_height))

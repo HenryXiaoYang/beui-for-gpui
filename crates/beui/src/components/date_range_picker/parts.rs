@@ -45,6 +45,7 @@ pub(super) fn control(
             .bg(background)
             .text_color(color)
             .role(Role::Button)
+            .when(disabled, |this| this.aria(|node| node.set_disabled()))
             .when(ringed, |this| {
                 this.child(box_shadow(px(9999.), [ring(2., ring_color)]))
             })
@@ -52,6 +53,16 @@ pub(super) fn control(
             .when(!disabled, |this| this.cursor(CursorStyle::PointingHand));
         pointer.track(button)
     })
+}
+
+/// Read out when it changes, and not shown.
+pub(super) fn spoken(id: &'static str, says: SharedString) -> impl IntoElement {
+    div()
+        .absolute()
+        .size(px(1.))
+        .overflow_hidden()
+        .opacity(0.)
+        .child(text(says).id(id).live())
 }
 
 macro_rules! part {
@@ -126,16 +137,9 @@ impl RenderOnce for DateRangePickerCalendar {
         let theme = *cx.theme();
         let picker = &self.picker;
         let inner = &picker.picker;
-        let status = |id: &'static str, says: SharedString| {
-            div()
-                .id(id)
-                .absolute()
-                .size_0()
-                .role(Role::Status)
-                .aria_label(says)
-        };
         let month = picker.format(picker.month(), DateStyle::MonthYear);
-        let announcement = inner.state.read(cx).announcement.clone();
+        // The picker itself says what became of a single date, since its popover may close.
+        let announced = (!inner.rules.single).then(|| inner.state.read(cx).announcement.clone());
         let mut calendar = div()
             .id("calendar")
             .relative()
@@ -149,8 +153,8 @@ impl RenderOnce for DateRangePickerCalendar {
             .p_3p5()
             .role(Role::Group)
             .aria_label(picker.label())
-            .child(status("month", month))
-            .child(status("announcement", announcement));
+            .child(spoken("month", month))
+            .children(announced.map(|says| spoken("announcement", says)));
         calendar = if self.children.is_empty() {
             let summary = self.show_summary.unwrap_or(inner.show_summary);
             calendar
@@ -191,14 +195,22 @@ impl RenderOnce for DateRangePickerSummary {
                         .type_ratio(11.)
                         .medium()
                         .text_color(theme.muted_foreground)
-                        .child(text(name.to_uppercase()).tracking(tracking::WIDER)),
+                        .child(
+                            text(name.to_uppercase())
+                                .tracking(tracking::WIDER)
+                                .id(name.clone()),
+                        ),
                 )
                 .child(
                     div()
                         .type_sm()
                         .medium()
                         .when(muted, |this| this.text_color(theme.muted_foreground))
-                        .child(text(written).tabular()),
+                        .child(
+                            text(written)
+                                .tabular()
+                                .id(SharedString::from(format!("{name}-date"))),
+                        ),
                 )
         };
         let from = value.map(|value| value.from);
@@ -403,7 +415,9 @@ impl RenderOnce for DateRangePickerSelection {
         let mut selection = div()
             .type_xs()
             .text_color(cx.theme().muted_foreground)
-            .when(!picker.rules.single, |this| this.child(text(says)));
+            .when(!picker.rules.single, |this| {
+                this.child(text(says).id("date-range-selection"))
+            });
         selection.style().refine(&self.style);
         selection
     }

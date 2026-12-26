@@ -178,15 +178,6 @@ const CSS: Transition = Transition::css(0.15, Ease::OUT);
 /// The windows at which Tailwind's `sm:` classes apply.
 const SM: Pixels = px(640.);
 
-/// How `motion` fades the old and the new element of a `layoutId` into one another when the old
-/// one is still there, by how far the new one has come.
-fn crossfade(progress: f32) -> (f32, f32) {
-    let away = 1. - (progress / 0.5).clamp(0., 1.);
-    let new = (1. - away * away).sqrt();
-    let old = 1. - ((progress - 0.5) / 0.45).clamp(0., 1.);
-    (old, new)
-}
-
 /// What a slot keeps while its item leaves.
 #[derive(Clone, Copy, Default)]
 struct Kept {
@@ -426,7 +417,7 @@ impl RenderOnce for Pagination {
             });
             let start = if nth == 0 { 1. } else { 0. };
             let come = animated_from(("mark", nth), start, 1., spring, window, cx);
-            let (old, new) = crossfade(come);
+            let (new, old) = motion::crossfade(come);
             let left = present
                 .iter()
                 .any(|each| each.key == Item::Page(before) && !each.presence.open);

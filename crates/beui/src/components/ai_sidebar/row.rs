@@ -11,13 +11,13 @@ use crate::{
     tooltip::Tooltip,
 };
 use gpui::{
-    ClickEvent, Context, CursorStyle, DragMoveEvent, FocusHandle, MouseButton, Pixels, Render, Role,
+    ClickEvent, Context, CursorStyle, FocusHandle, MouseButton, Pixels, Point, Render, Role,
 };
 
 /// What is dragged: a row of the sidebar with this id.
 pub(super) struct Dragged {
     sidebar: gpui::EntityId,
-    id: SharedString,
+    pub(super) id: SharedString,
 }
 
 /// What follows the pointer.
@@ -50,6 +50,12 @@ impl Render for Ghost {
             );
         effect(row).opacity(0.7)
     }
+}
+
+/// The height of a row, and how far the next one is below it.
+pub(super) fn sizes(window: &Window) -> (Pixels, Pixels) {
+    let rem = window.rem_size();
+    (rem * 2.25, rem * 2.375)
 }
 
 fn indent(depth: usize) -> Pixels {
@@ -209,6 +215,7 @@ impl Row<'_> {
                         this.aria_selected(active)
                     }
                 })
+                .when(item.disabled, |this| this.aria(|node| node.set_disabled()))
                 .child(bounds.probe())
                 .when(inside, |this| {
                     this.child(box_shadow(px(12.), [ring(1., alpha(theme.primary, 0.45))]))
@@ -257,10 +264,9 @@ impl Row<'_> {
         let row = &tree.0.rows[at];
         let id = row.item.id.clone();
         let sidebar = tree.0.state.entity_id();
-        let (press, click, keys, over) = (tree.clone(), tree.clone(), tree.clone(), tree.clone());
-        let folder = row.item.can_contain() && !row.item.disabled;
+        let (press, click, keys) = (tree.clone(), tree.clone(), tree.clone());
+        let folder = row.item.can_contain();
         let pressed = id.clone();
-        let target = id.clone();
         let element = element
             .on_mouse_down(MouseButton::Left, move |_, window, cx| {
                 press.focus_row(&pressed, window, cx);
@@ -272,21 +278,6 @@ impl Row<'_> {
                 if focus.is_focused(window) && keys.key(at, &event.keystroke, window, cx) {
                     cx.stop_propagation();
                 }
-            })
-            .on_drag_move::<Dragged>(move |event: &DragMoveEvent<Dragged>, _, cx| {
-                let (at, area) = (event.event.position, event.bounds);
-                let dragged = event.drag(cx);
-                if dragged.sidebar != sidebar || !area.contains(&at) {
-                    return;
-                }
-                let source = find(&over.0.items, &dragged.id);
-                if source.is_none_or(|source| source.contains(&target)) {
-                    return over.refuse_drop(cx);
-                }
-                let part = (at.y - area.top()) / area.size.height;
-                let position = drop_position(part, folder);
-                let id = Some(target.clone());
-                over.set_drop(DropTarget { id, position }, cx);
             });
         if row.item.disabled {
             return element.cursor(CursorStyle::OperationNotAllowed);
@@ -386,6 +377,7 @@ impl Row<'_> {
         let popover = MorphPopover::new("menu")
             .side(Side::Bottom)
             .w(px(160.))
+            .aria_label(name.clone())
             .p_2()
             .open(open)
             .on_open_change(move |open, window, cx| tree.set_menu(&id, open, window, cx))
@@ -444,7 +436,7 @@ impl Row<'_> {
 }
 
 /// Where in a row, from 0 to 1, the pointer means which place. The middle of a folder is inside.
-pub(super) fn drop_position(part: f32, folder: bool) -> SidebarDropPosition {
+fn drop_position(part: f32, folder: bool) -> SidebarDropPosition {
     if folder && (0.25..=0.75).contains(&part) {
         SidebarDropPosition::Inside
     } else if part < 0.5 {
@@ -454,17 +446,97 @@ pub(super) fn drop_position(part: f32, folder: bool) -> SidebarDropPosition {
     }
 }
 
+/// How close to the edge of what scrolls a drag makes it scroll, as in Chrome, and after how long.
+const EDGE: f32 = 20.;
+const EDGE_DELAY: f64 = 0.2;
+
+/// How far to scroll in a frame of 16ms with a drag at `y` in a box from `top` to `bottom`.
+fn creep(y: f32, top: f32, bottom: f32) -> f32 {
+    if !(top..=bottom).contains(&y) {
+        0.
+    } else if y < top + EDGE {
+        y - top - EDGE
+    } else {
+        (y - bottom + EDGE).max(0.)
+    }
+}
+
 impl Tree {
-    pub(super) fn set_drop(&self, target: DropTarget, cx: &mut App) {
-        let state = self.0.state.read(cx);
-        if !state.drops || state.drop.as_ref() != Some(&target) {
-            self.update(cx, |state| (state.drop, state.drops) = (Some(target), true));
-        }
+    /// Finds out what the pointer `at` would drop `id` on, and says whether that has changed.
+    pub(super) fn aim(
+        &self,
+        id: &SharedString,
+        at: Point<Pixels>,
+        window: &Window,
+        cx: &mut App,
+    ) -> bool {
+        let Some(rows) = self.0.bounds.get(cx) else {
+            return false;
+        };
+        let (height, step) = sizes(window);
+        let nth = ((at.y - rows.top()) / step).max(0.);
+        let target = match self.0.rows.get(nth as usize) {
+            // Below the rows, where there is room while something is dragged.
+            None => DropTarget {
+                id: None,
+                position: SidebarDropPosition::After,
+            },
+            Some(row) => {
+                let source = find(&self.0.items, id);
+                if source.is_none_or(|source| source.contains(&row.item.id)) {
+                    // As in beUI the last target stays marked.
+                    self.0.state.update(cx, |state, _| state.drops = false);
+                    return false;
+                }
+                let part = nth.fract() * (step / height);
+                if part > 1. {
+                    return false;
+                }
+                DropTarget {
+                    id: Some(row.item.id.clone()),
+                    position: drop_position(part, row.item.can_contain() && !row.item.disabled),
+                }
+            }
+        };
+        self.0.state.update(cx, |state, _| {
+            let target = Some(target);
+            let changed = !state.drops || state.drop != target;
+            (state.drop, state.drops) = (target, true);
+            changed
+        })
     }
 
-    /// The pointer is on what is dragged itself. As in beUI the last target stays marked.
-    fn refuse_drop(&self, cx: &mut App) {
-        self.0.state.update(cx, |state, _| state.drops = false);
+    /// Scrolls while something is dragged near an edge. Call it on every render.
+    pub(super) fn scroll_at_edges(&self, window: &mut Window, cx: &mut App) {
+        let Some(scroll) = &self.0.scroll else {
+            return;
+        };
+        let (at, view) = (window.mouse_position(), scroll.bounds());
+        let [y, top, bottom] = [at.y, view.top(), view.bottom()].map(f32::from);
+        let inside = (view.left()..view.right()).contains(&at.x);
+        let by = if inside { creep(y, top, bottom) } else { 0. };
+        let now = motion::now(cx);
+        let state = self.0.state.read(cx);
+        let Some(id) = state.dragging.clone().filter(|_| by != 0.) else {
+            return self.0.state.update(cx, |state, _| state.edge = None);
+        };
+        let [since, last] = state.edge.unwrap_or([now; 2]);
+        self.0
+            .state
+            .update(cx, |state, _| state.edge = Some([since, now]));
+        if now - since > EDGE_DELAY {
+            // Other rows are below the pointer than in the last frame.
+            self.aim(&id, at, window, cx);
+            let mut offset = scroll.offset();
+            let frames = ((now - last) / 0.016).min(4.) as f32;
+            let to = (offset.y - px(by * frames)).clamp(-scroll.max_offset().y, px(0.));
+            if to == offset.y {
+                return;
+            }
+            offset.y = to;
+            scroll.set_offset(offset);
+        }
+        window.request_animation_frame();
     }
 
     /// Whether what is dragged is one of these resources.
@@ -590,4 +662,17 @@ fn entry(
             .child(div().min_w_0().child(text(label).truncate()));
         pointer.track(entry)
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn it_scrolls_faster_closer_to_the_edge() {
+        let creep = |y| creep(y, 100., 500.);
+        assert_eq!([creep(100.), creep(110.), creep(120.)], [-20., -10., 0.]);
+        assert_eq!([creep(300.), creep(485.), creep(500.)], [0., 5., 20.]);
+        assert_eq!([creep(99.), creep(501.)], [0., 0.]);
+    }
 }

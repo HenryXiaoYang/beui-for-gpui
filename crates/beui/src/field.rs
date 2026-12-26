@@ -1,18 +1,23 @@
 //! Editable text: what `<input>` and `<textarea>` are to beUI's own components.
 
-use crate::{
-    prelude::*,
-    text::{Line, Shaped, paint_line},
-};
+mod lines;
+#[cfg(any(feature = "input", feature = "prompt-input"))]
+mod watched;
+
+use crate::{prelude::*, text::paint_line};
 use beui_enhance::without_font_smoothing;
 use gpui::{
     Bounds, ClipboardItem, Context, CursorStyle, ElementInputHandler, Entity, EntityInputHandler,
     EventEmitter, FocusHandle, Focusable, GlobalElementId, Hitbox, HitboxBehavior,
     InspectorElementId, KeyDownEvent, LayoutId, MouseButton, MouseDownEvent, MouseMoveEvent,
-    MouseUpEvent, Point, Style, Subscription, TextAlign, UTF16Selection, fill, relative,
+    MouseUpEvent, Point, ScrollHandle, Style, Subscription, Task, TextAlign, UTF16Selection, fill,
+    relative,
 };
+use lines::{Lines, Row, Rows};
 use std::{cell::Cell, ops::Range, panic::Location, rc::Rc};
 use unicode_segmentation::UnicodeSegmentation as _;
+#[cfg(any(feature = "input", feature = "prompt-input"))]
+pub(crate) use watched::{OnText, Watched};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum FieldEvent {
@@ -43,6 +48,11 @@ pub struct Field {
     /// Byte offsets, always on grapheme boundaries. The caret is at `head`.
     anchor: usize,
     head: usize,
+    /// The caret stands at the end of the row before `head`, where a long word or a text without
+    /// spaces wraps, and not at the start of the next one.
+    upstream: bool,
+    /// Where Up and Down aim, across shorter rows.
+    column: Option<f32>,
     /// Text an input method is still composing.
     marked: Option<Range<usize>>,
     placeholder: SharedString,
@@ -51,24 +61,65 @@ pub struct Field {
     disabled: bool,
     max_length: Option<usize>,
     accepts: Option<fn(char) -> bool>,
-    undo: Vec<(String, usize, usize)>,
-    redo: Vec<(String, usize, usize)>,
-    /// Whether the last edit typed one character, which the next one may join as one undo step.
-    typing: bool,
-    selecting: bool,
+    undo: Vec<Edit>,
+    redo: Vec<Edit>,
+    /// What the last key did, which the next one may join as one undo step.
+    typing: Option<Typing>,
+    /// What the button was pressed on, while it is held.
+    pressed: Option<(Grain, Range<usize>)>,
     layout: Option<FieldLayout>,
+    /// The length of the text and the selection when the caret was last brought into view.
+    revealed: Option<(usize, Range<usize>)>,
     scroll: Point<Pixels>,
     /// The caret stays lit while it moves and blinks from then on.
     moved_at: f64,
+    /// Draws the field again when the caret comes or goes.
+    blink: Option<Task<()>>,
     _subscriptions: [Subscription; 2],
 }
 
+/// One step of undoing: `old` was replaced by `new` at a byte offset.
+struct Edit {
+    at: usize,
+    old: String,
+    new: String,
+    /// The anchor and the head before and after.
+    before: (usize, usize),
+    after: (usize, usize),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Typing {
+    Added,
+    Deleted,
+}
+
+/// What a press takes, and dragging extends by.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Grain {
+    Character,
+    Word,
+    /// All of the text in a field of one line.
+    Paragraph,
+}
+
 struct FieldLayout {
-    /// Whether lines stand in the middle, as under `text-center`.
+    /// Whether rows stand in the middle, as under `text-center`.
     centered: bool,
-    shaped: Shaped,
-    lines: Vec<Line>,
+    /// What the text was shaped for.
+    look: Look,
+    lines: Rc<Lines>,
+    rows: Rows,
     bounds: Bounds<Pixels>,
+}
+
+/// Everything beside the text that decides what it looks like.
+#[derive(Clone, PartialEq)]
+struct Look {
+    style: gpui::TextStyle,
+    rem: Pixels,
+    scale: f32,
+    tracking: f32,
 }
 
 thread_local! {
@@ -112,6 +163,8 @@ impl Field {
             text: String::new(),
             anchor: 0,
             head: 0,
+            upstream: false,
+            column: None,
             marked: None,
             placeholder: SharedString::default(),
             multiline: false,
@@ -121,11 +174,13 @@ impl Field {
             accepts: None,
             undo: Vec::new(),
             redo: Vec::new(),
-            typing: false,
-            selecting: false,
+            typing: None,
+            pressed: None,
             layout: None,
+            revealed: None,
             scroll: Point::default(),
             moved_at: 0.,
+            blink: None,
             _subscriptions: subscriptions,
         }
     }
@@ -136,7 +191,7 @@ impl Field {
     }
 
     pub fn with_text(mut self, text: impl Into<String>) -> Self {
-        self.text = text.into();
+        self.text = text.into().replace("\r\n", "\n");
         self.anchor = self.text.len();
         self.head = self.text.len();
         self
@@ -146,6 +201,14 @@ impl Field {
     pub fn multiline(mut self) -> Self {
         self.multiline = true;
         self
+    }
+
+    #[cfg(feature = "prompt-input")]
+    pub(crate) fn set_multiline(&mut self, cx: &mut Context<Self>) {
+        if !self.multiline {
+            self.multiline = true;
+            cx.notify();
+        }
     }
 
     /// Shows bullets, like a password input.
@@ -172,17 +235,15 @@ impl Field {
 
     /// Replaces the text without a [`FieldEvent::Change`], and puts the caret at its end.
     pub fn set_text(&mut self, text: impl Into<String>, cx: &mut Context<Self>) {
-        let text = text.into();
+        let text = text.into().replace("\r\n", "\n");
         if text == self.text {
             return;
         }
         self.text = text;
-        self.anchor = self.text.len();
-        self.head = self.anchor;
         self.marked = None;
         self.undo.clear();
         self.redo.clear();
-        cx.notify();
+        self.move_head(self.text.len(), false, cx);
     }
 
     pub fn set_placeholder(
@@ -225,9 +286,9 @@ impl Field {
         self.move_head(self.text.len(), true, cx);
     }
 
-    /// Puts the caret at byte `at`, which is moved back to a character's start.
+    /// Puts the caret at byte `at`, or before the character that is there.
     pub fn move_to(&mut self, at: usize, cx: &mut Context<Self>) {
-        self.move_head(self.text.floor_char_boundary(at), false, cx);
+        self.move_head(at, false, cx);
     }
 
     /// Replaces the selection, as typing does.
@@ -236,11 +297,14 @@ impl Field {
     }
 
     fn move_head(&mut self, to: usize, select: bool, cx: &mut Context<Self>) {
-        self.head = to.min(self.text.len());
+        // Rows are those of the last frame, and the text may have changed since.
+        self.head = self.text.floor_char_boundary(to);
         if !select {
             self.anchor = self.head;
         }
-        self.typing = false;
+        self.typing = None;
+        self.upstream = false;
+        self.column = None;
         self.moved_at = motion::now(cx);
         cx.notify();
     }
@@ -259,48 +323,107 @@ impl Field {
         text
     }
 
-    fn replace(&mut self, range: Range<usize>, text: &str, cx: &mut Context<Self>) {
+    /// Returns where the new text is, if there was anything to change.
+    fn replace(
+        &mut self,
+        range: Range<usize>,
+        text: &str,
+        cx: &mut Context<Self>,
+    ) -> Option<Range<usize>> {
         if self.disabled {
-            return;
+            return None;
         }
         let new = self.cleaned(text, &range);
         if new.is_empty() && (range.is_empty() || !text.is_empty()) {
-            return;
+            return None;
         }
-        let typed =
-            range.is_empty() && new.chars().count() == 1 && !new.contains(char::is_whitespace);
-        if !(typed && self.typing) {
-            self.undo.push((self.text.clone(), self.anchor, self.head));
-            if self.undo.len() > 200 {
-                self.undo.remove(0);
-            }
-        }
-        self.redo.clear();
+        // As in a browser, one step takes back everything that was typed, or deleted, in a row. What
+        // is typed right after deleting belongs to that.
+        let typed = new.graphemes(true).count() == 1;
+        let joins = typed && range.is_empty() && self.typing.is_some();
+        // What an input method writes is one step too, however often it changes its mind.
+        let composing = !range.is_empty() && self.marked.as_ref() == Some(&range);
+        let before = (self.anchor, self.head);
+        let old = self.text[range.clone()].to_owned();
         self.text.replace_range(range.clone(), &new);
         self.marked = None;
-        self.move_head(range.start + new.len(), false, cx);
-        self.typing = typed;
+        self.redo.clear();
+        let at = range.start;
+        let end = at + new.len();
+        match self.undo.last_mut() {
+            Some(edit) if joins || composing => {
+                edit.new
+                    .replace_range(at - edit.at..range.end - edit.at, &new);
+                edit.after = (end, end);
+            }
+            _ => {
+                if self.undo.len() == 200 {
+                    self.undo.remove(0);
+                }
+                self.undo.push(Edit {
+                    at,
+                    old,
+                    new,
+                    before,
+                    after: (end, end),
+                });
+            }
+        }
+        self.move_head(end, false, cx);
+        self.typing = typed.then_some(Typing::Added);
         cx.emit(FieldEvent::Change);
+        Some(at..end)
     }
 
-    fn time_travel(&mut self, back: bool, cx: &mut Context<Self>) {
-        let (from, to) = if back {
-            (&mut self.undo, &mut self.redo)
-        } else {
-            (&mut self.redo, &mut self.undo)
-        };
-        let Some((text, anchor, head)) = from.pop() else {
+    /// What the Backspace and Delete keys do to `range`.
+    fn delete(&mut self, range: Range<usize>, cx: &mut Context<Self>) {
+        let joins = self.typing == Some(Typing::Deleted);
+        self.marked = None;
+        if self.replace(range, "", cx).is_none() {
             return;
-        };
-        to.push((
-            std::mem::replace(&mut self.text, text),
-            self.anchor,
-            self.head,
-        ));
-        (self.anchor, self.head) = (anchor, head);
-        self.typing = false;
+        }
+        self.typing = Some(Typing::Deleted);
+        if joins
+            && let Some(edit) = self.undo.pop()
+            && let Some(step) = self.undo.last_mut()
+        {
+            if edit.at < step.at {
+                step.old.insert_str(0, &edit.old);
+            } else {
+                step.old.push_str(&edit.old);
+            }
+            step.at = edit.at;
+            step.after = edit.after;
+        }
+    }
+
+    fn undo(&mut self, cx: &mut Context<Self>) {
+        if let Some(edit) = self.undo.pop() {
+            self.swap(edit.at, &edit.new, &edit.old, edit.before, cx);
+            self.redo.push(edit);
+        }
+    }
+
+    fn redo(&mut self, cx: &mut Context<Self>) {
+        if let Some(edit) = self.redo.pop() {
+            self.swap(edit.at, &edit.old, &edit.new, edit.after, cx);
+            self.undo.push(edit);
+        }
+    }
+
+    fn swap(
+        &mut self,
+        at: usize,
+        from: &str,
+        to: &str,
+        (anchor, head): (usize, usize),
+        cx: &mut Context<Self>,
+    ) {
+        self.text.replace_range(at..at + from.len(), to);
+        self.marked = None;
+        self.anchor = anchor;
+        self.move_head(head, true, cx);
         cx.emit(FieldEvent::Change);
-        cx.notify();
     }
 
     fn before(&self, at: usize) -> usize {
@@ -337,20 +460,30 @@ impl Field {
             .map_or(self.text.len(), |(i, word)| at + i + word.len())
     }
 
-    /// The line `at` is on, and its first and last offsets.
-    fn line_of(&self, at: usize) -> (usize, usize, usize) {
-        let Some(layout) = &self.layout else {
-            return (0, 0, self.text.len());
+    /// Where the row of the caret starts and ends.
+    fn caret_row(&self) -> (usize, usize) {
+        let Some((layout, index)) = self.layout.as_ref().map(|it| (it, self.row(it))) else {
+            return (0, self.text.len());
         };
-        let index = layout.line_at(self.shown_offset(at));
-        let line = layout.lines[index];
-        let start = layout.offset(line.start);
-        let mut end = layout.offset(line.end);
-        // The space or line break a line wraps at belongs to it, but the caret stops before it.
-        if index + 1 < layout.lines.len() && end > start {
-            end = layout.shaped.clusters[line.end - 1].start;
-        }
-        (index, self.real_offset(start), self.real_offset(end))
+        let row = layout.rows[index];
+        (self.real_offset(row.start), self.real_offset(row.stop))
+    }
+
+    /// The index of that row.
+    fn row(&self, layout: &FieldLayout) -> usize {
+        layout.row_at(self.shown_offset(self.head), self.upstream)
+    }
+
+    /// Moves to `at`, which is in row `index`.
+    fn move_in_row(&mut self, at: usize, index: usize, select: bool, cx: &mut Context<Self>) {
+        self.move_head(at, select, cx);
+        let next = self.layout.as_ref().and_then(|it| it.rows.get(index + 1));
+        self.upstream = next.is_some_and(|next| next.start == self.shown_offset(at));
+    }
+
+    fn move_to_row_end(&mut self, select: bool, cx: &mut Context<Self>) {
+        let index = self.layout.as_ref().map_or(0, |layout| self.row(layout));
+        self.move_in_row(self.caret_row().1, index, select, cx);
     }
 
     /// Offsets in the shown text, which differs from the real one when it is masked.
@@ -374,59 +507,102 @@ impl Field {
     }
 
     fn vertical(&mut self, down: bool, select: bool, cx: &mut Context<Self>) {
-        let (index, ..) = self.line_of(self.head);
         let target = self.layout.as_ref().and_then(|layout| {
-            let next = if down {
-                index + 1
-            } else {
-                index.checked_sub(1)?
-            };
-            layout.lines.get(next)?;
-            let x = layout.x(index, self.shown_offset(self.head));
-            Some(self.real_offset(layout.index_at(next, x)))
+            let index = self.row(layout);
+            let next = index.checked_add_signed(if down { 1 } else { -1 })?;
+            layout.rows.get(next)?;
+            let here = || layout.x(index, self.shown_offset(self.head));
+            let x = self.column.unwrap_or_else(here);
+            Some((next, x, self.real_offset(layout.nearest(next, x))))
         });
-        let end = if down { self.text.len() } else { 0 };
-        self.move_head(target.unwrap_or(end), select, cx);
+        if let Some((row, x, at)) = target {
+            self.move_in_row(at, row, select, cx);
+            self.column = Some(x);
+        } else {
+            self.move_head(if down { self.text.len() } else { 0 }, select, cx);
+        }
     }
 
     /// What a press of the left button does: the caret goes to the pointer, two clicks take the word
-    /// and three take everything. The text listens by itself. This is for a box around it whose
-    /// padding belongs to the field too.
+    /// and three the paragraph, and dragging takes more of the same. The text listens by itself.
+    /// This is for a box around it whose padding belongs to the field too.
     pub fn press(&mut self, event: &MouseDownEvent, window: &mut Window, cx: &mut Context<Self>) {
         if self.disabled {
             return;
         }
         window.focus(&self.focus, cx);
-        let at = self.index_at(event.position);
-        match event.click_count {
-            1 => {
-                self.move_head(at, event.modifiers.shift, cx);
-                self.selecting = true;
-            }
-            2 => {
-                let words = self.text.split_word_bound_indices();
-                let word = words.map(|(i, word)| i..i + word.len());
-                let word = word
-                    .clone()
-                    .find(|word| word.contains(&at))
-                    .or_else(|| word.clone().next_back());
-                if let Some(word) = word {
-                    self.anchor = word.start;
-                    self.move_head(word.end, true, cx);
-                }
-            }
-            _ => self.select_all(cx),
+        let (at, row) = self.under(event.position);
+        let grain = match event.click_count {
+            0 | 1 => Grain::Character,
+            2 => Grain::Word,
+            _ => Grain::Paragraph,
+        };
+        if grain == Grain::Character {
+            self.move_in_row(at, row, event.modifiers.shift, cx);
+            self.pressed = Some((grain, self.anchor..self.anchor));
+        } else {
+            let taken = self.around(at, grain);
+            self.anchor = taken.start;
+            self.move_head(taken.end, true, cx);
+            self.pressed = Some((grain, taken));
         }
     }
 
-    fn index_at(&self, position: Point<Pixels>) -> usize {
+    /// Extends the selection to the pointer.
+    fn drag(&mut self, position: Point<Pixels>, cx: &mut Context<Self>) {
+        let Some((grain, first)) = self.pressed.clone() else {
+            return;
+        };
+        let (at, row) = self.under(position);
+        if grain == Grain::Character {
+            return self.move_in_row(at, row, true, cx);
+        }
+        let taken = self.around(at, grain);
+        if taken.start < first.start {
+            self.anchor = first.end;
+            self.move_head(taken.start, true, cx);
+        } else {
+            self.anchor = first.start;
+            self.move_head(taken.end.max(first.end), true, cx);
+        }
+    }
+
+    /// The word or paragraph at `at`.
+    fn around(&self, at: usize, grain: Grain) -> Range<usize> {
+        if self.masked || !self.multiline && grain == Grain::Paragraph {
+            return 0..self.text.len();
+        }
+        let start = self.text[..at].rfind('\n').map_or(0, |at| at + 1);
+        let end = self.text[at..]
+            .find('\n')
+            .map_or(self.text.len(), |to| at + to);
+        if grain == Grain::Paragraph {
+            // With its line break, as in a browser.
+            return start..(end + 1).min(self.text.len());
+        }
+        let words = self.text[start..end].split_word_bound_indices();
+        let mut words = words.map(|(i, word)| start + i..start + i + word.len());
+        // After the last word that one is taken.
+        let mut last = at..at;
+        words
+            .find(|word| {
+                last = word.clone();
+                word.contains(&at)
+            })
+            .unwrap_or(last)
+    }
+
+    /// The offset nearest to `position`, and its row.
+    fn under(&self, position: Point<Pixels>) -> (usize, usize) {
         let Some(layout) = &self.layout else {
-            return 0;
+            return (0, 0);
         };
         let local = position - layout.bounds.origin + self.scroll;
-        let line = (f32::from(local.y) / layout.shaped.line_height).max(0.) as usize;
-        let line = line.min(layout.lines.len() - 1);
-        self.real_offset(layout.index_at(line, f32::from(local.x)))
+        let row = (f32::from(local.y) / layout.lines.metrics().line_height).max(0.) as usize;
+        let row = row.min(layout.rows.len() - 1);
+        let at = self.real_offset(layout.nearest(row, f32::from(local.x)));
+        // The text may have changed since that was drawn.
+        (self.text.floor_char_boundary(at), row)
     }
 
     fn copy(&self, cx: &mut App) {
@@ -451,9 +627,28 @@ impl Field {
         };
         let select = keys.shift;
         let selection = self.selection();
-        match event.keystroke.key.as_str() {
+        let mut key = event.keystroke.key.as_str();
+        if self.marked.is_some() && key == "enter" {
+            // It confirms what an input method writes, and does nothing else.
+            return true;
+        }
+        if cfg!(target_os = "macos") && keys.control && !keys.platform && !keys.alt {
+            // Every text field of the system knows these.
+            key = match key {
+                "a" => "home",
+                "e" => "end",
+                "b" => "left",
+                "f" => "right",
+                "p" => "up",
+                "n" => "down",
+                "d" => "delete",
+                "h" => "backspace",
+                key => key,
+            };
+        }
+        match key {
             "left" | "right" if !select && !selection.is_empty() && !word && !jump => {
-                let left = event.keystroke.key == "left";
+                let left = key == "left";
                 self.move_head(
                     if left { selection.start } else { selection.end },
                     false,
@@ -462,40 +657,37 @@ impl Field {
             }
             "left" => {
                 let to = match (jump, word) {
-                    (true, _) => self.line_of(self.head).1,
+                    (true, _) => self.caret_row().0,
                     (_, true) => self.word_before(self.head),
                     _ => self.before(self.head),
                 };
                 self.move_head(to, select, cx);
             }
+            "right" if jump => self.move_to_row_end(select, cx),
             "right" => {
-                let to = match (jump, word) {
-                    (true, _) => self.line_of(self.head).2,
-                    (_, true) => self.word_after(self.head),
-                    _ => self.after(self.head),
+                let to = if word {
+                    self.word_after(self.head)
+                } else {
+                    self.after(self.head)
                 };
                 self.move_head(to, select, cx);
             }
             "up" | "down" if jump || (cfg!(target_os = "macos") && !self.multiline) => {
-                let end = if event.keystroke.key == "up" {
-                    0
-                } else {
-                    self.text.len()
-                };
+                let end = if key == "up" { 0 } else { self.text.len() };
                 self.move_head(end, select, cx);
             }
             "up" if self.multiline => self.vertical(false, select, cx),
             "down" if self.multiline => self.vertical(true, select, cx),
-            "home" => self.move_head(self.line_of(self.head).1, select, cx),
-            "end" => self.move_head(self.line_of(self.head).2, select, cx),
+            "home" => self.move_head(self.caret_row().0, select, cx),
+            "end" => self.move_to_row_end(select, cx),
             "backspace" => {
                 let start = match (selection.is_empty(), jump, word) {
                     (false, ..) => selection.start,
-                    (_, true, _) => self.line_of(self.head).1,
+                    (_, true, _) => self.caret_row().0,
                     (_, _, true) => self.word_before(self.head),
                     _ => self.before(self.head),
                 };
-                self.replace(start..selection.end, "", cx);
+                self.delete(start..selection.end, cx);
             }
             "delete" => {
                 let end = match (selection.is_empty(), word) {
@@ -503,7 +695,7 @@ impl Field {
                     (_, true) => self.word_after(self.head),
                     _ => self.after(self.head),
                 };
-                self.replace(selection.start..end, "", cx);
+                self.delete(selection.start..end, cx);
             }
             "enter" if self.multiline && !keys.platform && !keys.control => self.insert("\n", cx),
             "enter" if !self.multiline => cx.emit(FieldEvent::Submit),
@@ -520,11 +712,37 @@ impl Field {
                     self.insert(&text, cx);
                 }
             }
-            "z" if command => self.time_travel(!keys.shift, cx),
-            "y" if keys.control => self.time_travel(false, cx),
+            "z" if command && keys.shift => self.redo(cx),
+            "z" if command => self.undo(cx),
+            "y" if keys.control => self.redo(cx),
             _ => return false,
         }
         true
+    }
+
+    /// Scrolls to the caret if it has moved since the last time.
+    fn reveal_caret(&mut self, scroll: &ScrollHandle, window: &mut Window) {
+        let now = (self.text.len(), self.selection());
+        let Some(before) = self.revealed.replace(now.clone()) else {
+            return;
+        };
+        let Some(layout) = self.layout.as_ref().filter(|_| before != now) else {
+            return;
+        };
+        let metrics = layout.lines.metrics();
+        let tall = caret_height(metrics.font_size).round();
+        let row = self.row(layout) as f32;
+        let inside = row * metrics.line_height + (metrics.line_height - tall) / 2.;
+        let (view, mut offset) = (scroll.bounds(), scroll.offset());
+        let top = f32::from(layout.bounds.top() - view.top() - offset.y) + inside;
+        let scrolled = -f32::from(offset.y);
+        let typed = before.0 != now.0;
+        let shown = reveal(scrolled, view.size.height.into(), top, tall, typed);
+        if shown != scrolled {
+            offset.y = px(-shown);
+            scroll.set_offset(offset);
+            window.request_animation_frame();
+        }
     }
 
     fn byte_at_utf16(&self, at: usize) -> usize {
@@ -548,68 +766,51 @@ impl Field {
     }
 }
 
+/// How tall the caret is, as in Chrome.
+fn caret_height(font_size: Pixels) -> f32 {
+    f32::from(font_size) * 1.21
+}
+
+/// How far Chrome scrolls a `<textarea>` of `height`, from `scrolled`, for a caret that is `tall` and
+/// at `top`. One that moved out of sight without any typing goes to the middle.
+fn reveal(scrolled: f32, height: f32, top: f32, tall: f32, typed: bool) -> f32 {
+    let hidden = top + tall <= scrolled || top >= scrolled + height;
+    let shown = if hidden && !typed {
+        top + (tall - height) / 2.
+    } else {
+        scrolled.max(top + tall - height).min(top)
+    };
+    shown.max(0.)
+}
+
 const BULLET: &str = "•";
 
 impl FieldLayout {
-    /// The offset in the shown text where cluster `index` starts.
-    fn offset(&self, index: usize) -> usize {
-        let clusters = &self.shaped.clusters;
-        clusters
-            .get(index)
-            .map(|cluster| cluster.start)
-            .or_else(|| clusters.last().map(|cluster| cluster.end))
-            .unwrap_or(0)
+    /// The row `at` is on. Where the text wraps in the middle of a word that is the next one,
+    /// unless `upstream`.
+    fn row_at(&self, at: usize, upstream: bool) -> usize {
+        let before = |row: &Row| row.start < at || (row.start == at && !upstream);
+        self.rows.partition_point(before).max(1) - 1
     }
 
-    fn line_at(&self, at: usize) -> usize {
-        self.lines
-            .iter()
-            .rposition(|line| self.offset(line.start) <= at)
-            .unwrap_or(0)
-    }
-
-    /// The caret's position in line `index` before offset `at`.
-    /// How far line `index` is from the left.
+    /// How far row `index` is from the left.
     fn indent(&self, index: usize) -> f32 {
         if self.centered {
-            (f32::from(self.bounds.size.width) - self.lines[index].width).max(0.) / 2.
+            (f32::from(self.bounds.size.width) - self.rows[index].width).max(0.) / 2.
         } else {
             0.
         }
     }
 
-    /// Where the character at `at` starts.
+    /// Where the character at `at` starts in row `index`.
     fn x(&self, index: usize, at: usize) -> f32 {
-        self.indent(index) + self.advance(index, at)
+        self.indent(index) + self.lines.advance(&self.rows[index], at)
     }
 
-    fn advance(&self, index: usize, at: usize) -> f32 {
-        let line = self.lines[index];
-        let clusters = &self.shaped.clusters[line.start..line.end];
-        let Some(first) = clusters.first() else {
-            return 0.;
-        };
-        let x = match clusters.iter().find(|cluster| cluster.start >= at) {
-            Some(cluster) => cluster.x,
-            None => clusters[clusters.len() - 1].right,
-        };
-        x - first.x
-    }
-
-    /// The offset nearest to `x` in line `index`.
-    fn index_at(&self, index: usize, x: f32) -> usize {
-        let line = self.lines[index];
-        let x = x - self.indent(index);
-        let clusters = &self.shaped.clusters[line.start..line.end];
-        let left = clusters.first().map_or(0., |first| first.x);
-        let wrapped = index + 1 < self.lines.len();
-        for (i, cluster) in clusters.iter().enumerate() {
-            let last_of_wrapped = wrapped && i + 1 == clusters.len();
-            if last_of_wrapped || x < (cluster.x + cluster.right) / 2. - left {
-                return cluster.start;
-            }
-        }
-        self.offset(line.end)
+    /// The offset nearest to `x` in row `index`.
+    fn nearest(&self, index: usize, x: f32) -> usize {
+        self.lines
+            .nearest(&self.rows[index], x - self.indent(index))
     }
 }
 
@@ -672,9 +873,9 @@ impl EntityInputHandler for Field {
             .map(|range| self.range_from_utf16(range))
             .or(self.marked.clone())
             .unwrap_or(self.selection());
-        self.replace(range.clone(), text, cx);
-        let end = self.head;
-        self.marked = (end > range.start).then_some(range.start..end);
+        if let Some(written) = self.replace(range, text, cx) {
+            self.marked = (!written.is_empty()).then_some(written);
+        }
         if let (Some(selected), Some(marked)) = (selected, self.marked.clone()) {
             let start = self.to_utf16(0..marked.start).end;
             let selected = self.range_from_utf16(start + selected.start..start + selected.end);
@@ -690,9 +891,11 @@ impl EntityInputHandler for Field {
         _: &mut Context<Self>,
     ) -> Option<Bounds<Pixels>> {
         let layout = self.layout.as_ref()?;
-        let at = self.shown_offset(self.byte_at_utf16(range.start));
-        let line = layout.line_at(at);
-        let height = px(layout.shaped.line_height);
+        let at = self.byte_at_utf16(range.start);
+        let upstream = self.upstream && at == self.head;
+        let at = self.shown_offset(at);
+        let line = layout.row_at(at, upstream);
+        let height = px(layout.lines.metrics().line_height);
         let origin =
             bounds.origin - self.scroll + point(px(layout.x(line, at)), height * line as f32);
         Some(Bounds::new(origin, size(px(1.), height)))
@@ -704,7 +907,7 @@ impl EntityInputHandler for Field {
         _: &mut Window,
         _: &mut Context<Self>,
     ) -> Option<usize> {
-        let at = self.index_at(point);
+        let (at, _) = self.under(point);
         Some(self.to_utf16(0..at).end)
     }
 
@@ -719,22 +922,32 @@ pub fn field(state: &Entity<Field>) -> FieldElement {
     FieldElement {
         state: state.clone(),
         placeholder_color: None,
+        caret_color: None,
+        selection_color: None,
         tracking: 0.,
         snug: false,
+        scroll: None,
         label: None,
         description: None,
+        aria: None,
         style: StyleRefinement::default(),
     }
 }
+
+type Aria = Box<dyn FnOnce(&mut gpui::accesskit::Node)>;
 
 #[derive(IntoElement)]
 pub struct FieldElement {
     state: Entity<Field>,
     placeholder_color: Option<Hsla>,
+    caret_color: Option<Hsla>,
+    selection_color: Option<Hsla>,
     tracking: f32,
     snug: bool,
+    scroll: Option<ScrollHandle>,
     label: Option<SharedString>,
     description: Option<SharedString>,
+    aria: Option<Aria>,
     style: StyleRefinement,
 }
 
@@ -742,6 +955,18 @@ impl FieldElement {
     /// The muted foreground by default.
     pub fn placeholder_color(mut self, color: impl Into<Hsla>) -> Self {
         self.placeholder_color = Some(color.into());
+        self
+    }
+
+    /// CSS `caret-color`. That of the text by default.
+    pub fn caret_color(mut self, color: impl Into<Hsla>) -> Self {
+        self.caret_color = Some(color.into());
+        self
+    }
+
+    /// The background of the selected text: Tailwind's `selection:bg-*`.
+    pub fn selection_color(mut self, color: impl Into<Hsla>) -> Self {
+        self.selection_color = Some(color.into());
         self
     }
 
@@ -763,10 +988,38 @@ impl FieldElement {
         self
     }
 
+    /// Whatever else assistive technology should know, such as `node.set_invalid(Invalid::True)`. It
+    /// knows of a disabled field by itself. Only the last call counts.
+    pub fn aria(mut self, change: impl FnOnce(&mut gpui::accesskit::Node) + 'static) -> Self {
+        self.aria = Some(Box::new(change));
+        self
+    }
+
+    /// Makes it the text field of a list of suggestions, `role="combobox"`. The list has to say which
+    /// row is active with [`announcement`](crate::aria::announcement).
+    // Only some components use it.
+    #[cfg_attr(not(feature = "all"), allow(dead_code))]
+    pub(crate) fn combobox(self, open: bool) -> Self {
+        self.aria(move |node| {
+            node.set_role(gpui::Role::EditableComboBox);
+            node.set_expanded(open);
+            node.set_has_popup(gpui::accesskit::HasPopup::Listbox);
+        })
+    }
+
     /// For an `<input>` that is as high as its line, not counting padding. Chromium puts the text
     /// half a pixel higher there than in a taller one, such as with Tailwind's `h-9`.
     pub fn snug(mut self) -> Self {
         self.snug = true;
+        self
+    }
+
+    /// Scrolls to the caret when it moves, as a `<textarea>` does, for a field of several lines in an
+    /// element that has `overflow_y_scroll` and tracks `scroll`.
+    // shortcut: it shows a frame after the caret moved, because GPUI has laid the scrolling element
+    // out by the time the caret's place is known; scroll inside `Field` if that is ever visible.
+    pub fn keep_caret_in_view(mut self, scroll: &ScrollHandle) -> Self {
+        self.scroll = Some(scroll.clone());
         self
     }
 }
@@ -784,6 +1037,7 @@ impl RenderOnce for FieldElement {
             .unwrap_or(cx.theme().muted_foreground);
         let field = self.state.read(cx);
         let (focus, disabled, multiline) = (field.focus.clone(), field.disabled, field.multiline);
+        let (masked, aria) = (field.masked, self.aria);
         let placeholder = field.placeholder.clone();
         // What is typed into a password field is nobody's business.
         let value = (!field.masked).then(|| SharedString::from(field.text.clone()));
@@ -796,16 +1050,24 @@ impl RenderOnce for FieldElement {
             .track_focus(&focus.tab_index(0).tab_stop(!disabled))
             // What other GPUI text fields use, so that single-key shortcuts can tell someone types.
             .key_context("Input")
-            .role(if multiline {
-                gpui::Role::MultilineTextInput
-            } else {
-                gpui::Role::TextInput
+            .role(match (multiline, masked) {
+                (true, _) => gpui::Role::MultilineTextInput,
+                (_, true) => gpui::Role::PasswordInput,
+                _ => gpui::Role::TextInput,
             })
             .when_some(self.label, |this, label| this.aria_label(label))
             .when_some(self.description, |this, text| this.aria_description(text))
             .when_some(value, |this, value| this.aria_value(value))
             .when(!placeholder.is_empty(), |this| {
                 this.aria_placeholder(placeholder)
+            })
+            .aria(move |node| {
+                if disabled {
+                    node.set_disabled();
+                }
+                if let Some(aria) = aria {
+                    aria(node);
+                }
             })
             .on_key_down(move |event, _, cx| {
                 if state.update(cx, |field, cx| field.key_down(event, cx)) {
@@ -815,8 +1077,11 @@ impl RenderOnce for FieldElement {
             .child(FieldText {
                 state: self.state,
                 placeholder_color: color,
+                caret_color: self.caret_color,
+                selection_color: self.selection_color,
                 tracking: self.tracking,
                 snug: self.snug || multiline,
+                scroll: self.scroll,
             });
         root.style().refine(&self.style);
         root
@@ -826,11 +1091,15 @@ impl RenderOnce for FieldElement {
 struct FieldText {
     state: Entity<Field>,
     placeholder_color: Hsla,
+    caret_color: Option<Hsla>,
+    selection_color: Option<Hsla>,
     tracking: f32,
     snug: bool,
+    scroll: Option<ScrollHandle>,
 }
 
-type Measured = Rc<std::cell::RefCell<Option<(Shaped, Vec<Line>)>>>;
+/// The text and its rows at the width it was last measured with.
+type Measured = Rc<std::cell::RefCell<(Look, Rc<Lines>, Rows)>>;
 
 impl gpui::Element for FieldText {
     type RequestLayoutState = FieldMeasure;
@@ -852,43 +1121,45 @@ impl gpui::Element for FieldText {
         cx: &mut App,
     ) -> (LayoutId, FieldMeasure) {
         let field = self.state.read(cx);
-        let empty = field.text.is_empty();
-        let shown = match (empty, field.masked) {
-            (true, _) => field.placeholder.clone(),
-            (_, true) => BULLET.repeat(field.text.graphemes(true).count()).into(),
-            _ => field.text.clone().into(),
+        let bullets;
+        let shown = match (field.text.is_empty(), field.masked) {
+            (true, _) => field.placeholder.as_ref(),
+            (_, true) => {
+                bullets = BULLET.repeat(field.text.graphemes(true).count());
+                &bullets
+            }
+            _ => &field.text,
         };
-        let trailing_break = !empty && field.text.ends_with('\n');
+        let style = window.text_style();
+        let look = Look {
+            style: gpui::TextStyle {
+                color: Hsla::default(),
+                ..style.clone()
+            },
+            rem: window.rem_size(),
+            scale: window.scale_factor(),
+            tracking: self.tracking,
+        };
+        let old = field.layout.as_ref().filter(|old| old.look == look);
+        let old = old.map(|old| &old.lines);
+        let lines = match old {
+            Some(old) if old.text() == shown => old.clone(),
+            _ => Rc::new(Lines::new(shown, old.map(Rc::as_ref), |part| {
+                text(part.to_owned())
+                    .tracking(self.tracking)
+                    .shape(&style, window)
+            })),
+        };
+        let line_height = lines.metrics().line_height;
         let multiline = field.multiline;
-        // Only lines that wrap are broken, so this is for the multi-line kind.
-        let shaped = text(shown)
-            .tracking(self.tracking)
-            .break_words()
-            .shape(&window.text_style(), window);
-        let line_height = shaped.line_height;
-        let measured: Measured = Rc::new(std::cell::RefCell::new(None));
+        let rows = lines.wrap(None);
+        let measured = Rc::new(std::cell::RefCell::new((look, lines, rows)));
         let mut style = Style::default();
         style.size.width = relative(1.).into();
-        let wrap = move |shaped: &Shaped, width: Option<f32>| {
-            let mut lines = shaped.wrap(width, None);
-            if trailing_break {
-                let end = shaped.clusters.len();
-                lines.push(Line {
-                    start: end,
-                    end,
-                    width: 0.,
-                    ellipsis: false,
-                });
-            }
-            lines
-        };
         if !multiline {
             style.size.height = px(line_height).into();
-            let lines = wrap(&shaped, None);
-            *measured.borrow_mut() = Some((shaped, lines));
             return (window.request_layout(style, [], cx), FieldMeasure(measured));
         }
-        *measured.borrow_mut() = Some((shaped, Vec::new()));
         let id = window.request_measured_layout(style, {
             let measured = measured.clone();
             move |known, available, _, _| {
@@ -896,15 +1167,12 @@ impl gpui::Element for FieldText {
                     gpui::AvailableSpace::Definite(width) => Some(width),
                     _ => None,
                 });
-                let mut measured = measured.borrow_mut();
-                let Some((shaped, lines)) = measured.as_mut() else {
-                    return Default::default();
-                };
-                *lines = wrap(shaped, width.map(f32::from));
-                let widest = lines.iter().map(|line| line.width).fold(0., f32::max);
+                let (_, lines, rows) = &mut *measured.borrow_mut();
+                *rows = lines.wrap(width.map(f32::from));
+                let widest = || rows.iter().map(|row| row.width).fold(0., f32::max);
                 size(
-                    width.unwrap_or(px(widest)),
-                    px(line_height * lines.len() as f32),
+                    width.unwrap_or_else(|| px(widest())),
+                    px(line_height * rows.len() as f32),
                 )
             }
         });
@@ -921,15 +1189,14 @@ impl gpui::Element for FieldText {
         cx: &mut App,
     ) -> Hitbox {
         let hitbox = window.insert_hitbox(bounds, HitboxBehavior::Normal);
-        let Some((shaped, lines)) = measured.0.take() else {
-            return hitbox;
-        };
-        let centered = window.text_style().text_align == TextAlign::Center;
+        let (look, lines, rows) = measured.0.borrow().clone();
+        let centered = look.style.text_align == TextAlign::Center;
         self.state.update(cx, |field, _| {
             let layout = FieldLayout {
                 centered,
-                shaped,
+                look,
                 lines,
+                rows,
                 bounds,
             };
             // One line scrolls sideways to keep the caret in view.
@@ -940,12 +1207,15 @@ impl gpui::Element for FieldText {
                     px(layout.x(0, field.shown_offset(field.head)))
                 };
                 let visible = bounds.size.width;
-                let content = px(layout.lines[0].width);
+                let content = px(layout.rows[0].width);
                 let mut scroll = field.scroll.x.min(x).max(x - visible);
                 scroll = scroll.min((content - visible).max(px(0.))).max(px(0.));
                 field.scroll.x = scroll;
             }
             field.layout = Some(layout);
+            if let Some(scroll) = &self.scroll {
+                field.reveal_caret(scroll, window);
+            }
         });
         hitbox
     }
@@ -973,7 +1243,7 @@ impl gpui::Element for FieldText {
         self.listen(hitbox, window);
 
         let focused = focus.is_focused(window) && window.is_window_active();
-        let selection_color = alpha(cx.theme().accent, 0.3);
+        let selection_color = (self.selection_color).unwrap_or(alpha(cx.theme().accent, 0.3));
         let now = motion::now(cx);
         let field = self.state.read(cx);
         let Some(layout) = &field.layout else {
@@ -981,80 +1251,98 @@ impl gpui::Element for FieldText {
         };
         let empty = field.text.is_empty();
         let origin = bounds.origin - field.scroll;
-        let height = px(layout.shaped.line_height);
+        let metrics = layout.lines.metrics();
+        let height = px(metrics.line_height);
         let mut style = window.text_style();
-        let caret_color = style.color;
+        let caret_color = self.caret_color.unwrap_or(style.color);
         if empty {
             style.color = self.placeholder_color;
         }
+        let baseline = if self.snug {
+            metrics.baseline
+        } else {
+            metrics.input_baseline
+        };
 
-        let selection = field.selection();
-        let (from, to) = (
-            field.shown_offset(selection.start),
-            field.shown_offset(selection.end),
-        );
+        let shown =
+            |range: Range<usize>| field.shown_offset(range.start)..field.shown_offset(range.end);
+        let selection = shown(field.selection());
+        let marked = field.marked.clone().map(shown);
         window.with_content_mask(Some(gpui::ContentMask { bounds }), |window| {
-            for (i, line) in layout.lines.iter().enumerate() {
+            // Most of a long text is out of sight.
+            let seen = window.content_mask().bounds;
+            let first = ((seen.top() - origin.y) / height).max(0.) as usize;
+            let last = ((seen.bottom() - origin.y) / height).max(0.).ceil() as usize;
+            for (i, row) in layout.rows.iter().enumerate().take(last).skip(first) {
                 let top = origin + point(px(0.), height * i as f32);
-                let (start, end) = (layout.offset(line.start), layout.offset(line.end));
-                if focused && !empty && from < end && to > start {
-                    let left = layout.x(i, from.max(start));
-                    let right = layout.x(i, to.min(end));
-                    let area = Bounds::new(
-                        top + point(px(left), px(0.)),
-                        size(px(right - left), height),
-                    );
+                // From where to where part of the text is in this row.
+                let span = |part: &Range<usize>| {
+                    let inside = !empty && part.start < row.end && part.end > row.start;
+                    inside.then(|| {
+                        let left = layout.x(i, part.start.max(row.start));
+                        (px(left), px(layout.x(i, part.end.min(row.end)) - left))
+                    })
+                };
+                if let Some((left, width)) = span(&selection).filter(|_| focused) {
+                    let area = Bounds::new(top + point(left, px(0.)), size(width, height));
                     window.paint_quad(fill(area, selection_color));
                 }
-                let baseline = if self.snug {
-                    layout.shaped.baseline
-                } else {
-                    layout.shaped.input_baseline
-                };
-                let baseline = top + point(px(layout.indent(i)), px(baseline));
+                let left = top + point(px(layout.indent(i)), px(baseline));
                 without_font_smoothing(|| {
-                    paint_line(&layout.shaped, line, baseline, &style, window)
+                    for part in layout.lines.segments(row) {
+                        let (start, end) = part.span();
+                        let at = left + point(px(start), px(0.));
+                        if at.x < seen.right() && left.x + px(end) > seen.left() {
+                            paint_line(part.shaped, &part.line(), at, &style, window);
+                        }
+                    }
                 });
+                if let Some((left, width)) = marked.as_ref().and_then(span) {
+                    let line = gpui::UnderlineStyle {
+                        thickness: px(1.),
+                        color: Some(style.color),
+                        wavy: false,
+                    };
+                    let at = top + point(left, px(baseline + 2.));
+                    window.paint_underline(at, width, &line);
+                }
             }
         });
 
-        if !focused || !selection.is_empty() || field.disabled || !CARET_VISIBLE.get() {
-            return;
-        }
-        // Lit for half a second at a time, as in Chromium.
-        let since = (now - field.moved_at) as f32;
-        if since % 1. < 0.5 {
-            let at = field.shown_offset(field.head);
-            let (line, x) = if empty {
-                let middle = f32::from(bounds.size.width) / 2.;
-                (0, if layout.centered { middle } else { 0. })
-            } else {
-                let line = layout.line_at(at);
-                (line, layout.x(line, at))
-            };
-            let tall = f32::from(layout.shaped.font_size) * 1.21;
-            let inset = (f32::from(height) - tall) / 2.;
-            let caret = Bounds::new(
-                point(
-                    // At the end of text that fills the field it stands on its last pixel.
-                    (origin.x + px(x)).min(bounds.right() - px(1.)),
-                    origin.y + height * line as f32 + px(inset),
-                ),
-                size(px(1.), px(tall)),
-            );
-            window.paint_quad(fill(caret, caret_color));
-        }
-        let next = 0.5 - since % 0.5;
-        let state = self.state.downgrade();
-        let timer = cx
-            .background_executor()
-            .timer(std::time::Duration::from_secs_f32(next + 0.005));
-        window
-            .spawn(cx, async move |cx| {
+        let lit = focused && selection.is_empty() && !disabled && CARET_VISIBLE.get();
+        let mut blink = None;
+        if lit {
+            // Lit for half a second at a time, as in Chromium.
+            let since = (now - field.moved_at) as f32;
+            if since % 1. < 0.5 {
+                let (row, x) = if empty {
+                    let middle = f32::from(bounds.size.width) / 2.;
+                    (0, if layout.centered { middle } else { 0. })
+                } else {
+                    let row = field.row(layout);
+                    (row, layout.x(row, selection.end))
+                };
+                let tall = caret_height(metrics.font_size);
+                let inset = (f32::from(height) - tall) / 2.;
+                let caret = Bounds::new(
+                    point(
+                        // At the end of text that fills the field it stands on its last pixel.
+                        (origin.x + px(x)).min(bounds.right() - px(1.)),
+                        origin.y + height * row as f32 + px(inset),
+                    ),
+                    size(px(1.), px(tall)),
+                );
+                window.paint_quad(fill(caret, caret_color));
+            }
+            let next = std::time::Duration::from_secs_f32(0.505 - since % 0.5);
+            let timer = cx.background_executor().timer(next);
+            let state = self.state.downgrade();
+            blink = Some(window.spawn(cx, async move |cx| {
                 timer.await;
                 state.update(cx, |_, cx| cx.notify()).ok();
-            })
-            .detach();
+            }));
+        }
+        self.state.update(cx, |field, _| field.blink = blink);
     }
 }
 
@@ -1072,18 +1360,22 @@ impl FieldText {
         });
         let state = self.state.clone();
         window.on_mouse_event(move |event: &MouseMoveEvent, phase, _, cx| {
-            if phase.bubble() && state.read(cx).selecting {
-                state.update(cx, |field, cx| {
-                    let at = field.index_at(event.position);
-                    field.move_head(at, true, cx);
+            if phase.bubble() && state.read(cx).pressed.is_some() {
+                state.update(cx, |field, cx| match event.pressed_button {
+                    Some(MouseButton::Left) => field.drag(event.position, cx),
+                    // It was let go where the window doesn't hear of it.
+                    _ => field.pressed = None,
                 });
             }
         });
         let state = self.state.clone();
         window.on_mouse_event(move |_: &MouseUpEvent, _, _, cx| {
-            if state.read(cx).selecting {
-                state.update(cx, |field, _| field.selecting = false);
+            if state.read(cx).pressed.is_some() {
+                state.update(cx, |field, _| field.pressed = None);
             }
         });
     }
 }
+
+#[cfg(test)]
+mod tests;

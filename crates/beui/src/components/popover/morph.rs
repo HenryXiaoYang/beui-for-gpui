@@ -234,6 +234,7 @@ impl MorphPopover {
             .border_color(theme.border)
             .bg(theme.background)
             .role(Role::Dialog)
+            .when_some(self.root.label.take(), |this, label| this.aria_label(label))
             .track_focus(focus)
             .occlude()
             .child(content)

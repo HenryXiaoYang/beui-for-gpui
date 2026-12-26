@@ -282,7 +282,7 @@ impl RenderOnce for Toaster {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let position = self.options.position;
         let edge = |toast: &Toast| toast.position.unwrap_or(position);
-        window.with_id(self.id, |window| {
+        crate::scope::scoped(self.id, window, |window| {
             let key = self.name.clone().unwrap_or_default();
             let seat = window.use_keyed_state(key, cx, |window, cx| {
                 Seat::new(self.name.clone(), window, cx)
@@ -398,7 +398,7 @@ impl RenderOnce for AnimatedToastStack {
             placement,
             options,
         } = self;
-        window.with_id(id, |window| {
+        crate::scope::scoped(id, window, |window| {
             let state = window.use_keyed_state("state", cx, State::new);
             let has_toasts = !toasts.is_empty();
             let focus = state.read(cx).focus.clone();

@@ -106,8 +106,10 @@ pub struct BarChart {
 }
 
 impl BarChart {
-    /// The values of `series` go with `categories` by their order. Negative ones leave a gap. For thousands of values, pass a
-    /// clone of one `Rc` rather than a new `Vec` on every render.
+    /// The values of `series` go with `categories` by their order. Negative ones leave a gap. A
+    /// category is known by its name, so of two with the same one only the first is drawn.
+    ///
+    /// For thousands of values, pass a clone of one `Rc` rather than a new `Vec` on every render.
     pub fn new<C: Into<SharedString>>(
         id: impl Into<ElementId>,
         series: impl Into<Rc<[BarChartSeries]>>,

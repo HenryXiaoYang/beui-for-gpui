@@ -127,7 +127,10 @@ impl Returns {
         let (mut years, mut months) = (Vec::new(), Vec::new());
         for (year, returns) in rows {
             years.push(year);
-            months.extend((0..12).map(|month| returns.get(month).copied().unwrap_or(0.)));
+            months.extend((0..12).map(|month| {
+                let value = returns.get(month).copied();
+                value.filter(|value| value.is_finite()).unwrap_or(0.)
+            }));
         }
         Self { years, months }
     }

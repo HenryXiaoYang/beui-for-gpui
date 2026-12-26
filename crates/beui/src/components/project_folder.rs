@@ -10,8 +10,8 @@ use crate::{
     overlay::overlay,
     prelude::*,
 };
-use cards::{CARD, Fan, Pose, columns, crossfade, placed};
-use gpui::{Div, Entity, FocusHandle, Role, Stateful};
+use cards::{CARD, Fan, Pose, columns, placed};
+use gpui::{Div, Entity, FocusHandle, Role, Stateful, accesskit::HasPopup};
 use state::State;
 use std::rc::Rc;
 
@@ -302,7 +302,7 @@ const HEIGHT: f32 = 224.;
 impl RenderOnce for ProjectFolder {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let id = self.id.clone();
-        window.with_id(id, |window| self.folder(window, cx))
+        crate::scope::scoped(id, window, |window| self.folder(window, cx))
     }
 }
 
@@ -341,6 +341,9 @@ impl ProjectFolder {
                 }
             }
             let open = self.open.unwrap_or(state.open) || expanded;
+            state
+                .cards
+                .retain(|(id, _)| self.previews.iter().any(|preview| preview.id == *id));
             (open, expanded, state.show(expanded))
         });
 
@@ -439,6 +442,9 @@ impl ProjectFolder {
             .origin(0.5, 1.)
             .transform(tilt(15. * lid));
         let description = self.description.unwrap_or(self.labels.description);
+        let label = self
+            .aria_label
+            .unwrap_or_else(|| format!("{}, {}, {description}", self.title, scene.count).into());
         let front = div()
             .absolute()
             .left_0()
@@ -498,7 +504,13 @@ impl ProjectFolder {
             .font_family(font::SANS)
             .role(Role::Button)
             .aria_expanded(expanded)
-            .aria_label(self.aria_label.unwrap_or_else(|| self.title.clone()));
+            .aria_label(label)
+            .aria(move |node| {
+                node.set_has_popup(HasPopup::Dialog);
+                if disabled {
+                    node.set_disabled();
+                }
+            });
         button.style().refine(&self.style);
         let middle = button_bounds.get(cx).map(|bounds| bounds.center());
         let middle = middle.map(|middle| [middle.x, middle.y].map(f32::from));
@@ -583,7 +595,7 @@ impl Scene {
                         };
                         let pose = from.toward(place, progress);
                         return Pose {
-                            opacity: now.opacity * crossfade(progress).1,
+                            opacity: now.opacity * motion::crossfade(progress).1,
                             ..pose
                         };
                     }
@@ -660,6 +672,7 @@ impl Scene {
             .id("dialog")
             .track_focus(trap)
             .role(Role::Dialog)
+            .aria(|node| node.set_modal())
             .aria_label(self.title.clone())
             .absolute()
             .left_6()
@@ -720,7 +733,7 @@ impl Scene {
                 card.place = Some(own);
                 let pose = match card.from {
                     Some(from) if progress < 1. => Pose {
-                        opacity: crossfade(progress).0,
+                        opacity: motion::crossfade(progress).0,
                         ..from.toward(own, progress)
                     },
                     _ => own,
@@ -791,14 +804,14 @@ impl Scene {
                             .type_xl()
                             .medium()
                             .text_color(theme.foreground)
-                            .child(text(self.title.clone())),
+                            .child(text(self.title.clone()).id("title")),
                     )
                     .child(
                         div()
                             .mt_1()
                             .type_sm()
                             .text_color(theme.muted_foreground)
-                            .child(text(self.count.clone())),
+                            .child(text(self.count.clone()).id("count")),
                     ),
             )
             .child(button)

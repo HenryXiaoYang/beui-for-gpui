@@ -282,9 +282,9 @@ fn icon(shown: Face, window: &mut Window, cx: &mut App) -> impl IntoElement + us
     let mut slot = div().relative().flex_none().size_4();
     for face in pill::faces(shown == Face::Loading, EXIT, window, cx) {
         slot = slot.child(window.with_id(usize::from(face.key), |window| {
-            let opacity = face.travel("opacity", [0., 1., 0.], SPRING_SWAP, window, cx);
+            let spring = SPRING_SWAP.from_rest();
+            let opacity = face.travel("opacity", [0., 1., 0.], spring, window, cx);
             let scale = face.travel("scale", [0.6, 1., 0.6], SPRING_SWAP, window, cx);
-            let spring = pill::from_rest(SPRING_SWAP);
             let blur = face.travel("blur", [3., 0., 3.], spring, window, cx);
             let icon = if face.key {
                 spinner(window, cx).into_any_element()
@@ -333,7 +333,7 @@ fn mark(face: Face, window: &mut Window, cx: &mut App) -> impl IntoElement + use
         let spring = if still {
             Transition::NONE
         } else {
-            pill::from_rest(SPRING_SWAP)
+            SPRING_SWAP.from_rest()
         };
         let line = animated(("line", index), glyph[index], spring, window, cx);
         let draw = DRAW.delay(DRAW_DELAY + index as f32 * DRAW_STAGGER);

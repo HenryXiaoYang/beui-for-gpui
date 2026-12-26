@@ -6,7 +6,7 @@ use crate::{
     number::{DigitSwap, DigitSwapDirection},
     prelude::*,
 };
-use gpui::{CursorStyle, Entity, FocusHandle, Role};
+use gpui::{CursorStyle, Entity, FocusHandle, Role, accesskit::Live};
 use std::rc::Rc;
 
 type OnQuantityChange = Rc<dyn Fn(u32, &mut Window, &mut App)>;
@@ -137,13 +137,7 @@ impl Styled for AddToCart {
 const EXIT: Transition = Transition::tween(0.14, Ease::OUT);
 const FADE_IN: Transition = Transition::tween(0.12, Ease::OUT);
 /// [`motion::SPRING_SWAP`] as `motion` plays it for a CSS string such as `"blur(3px)"`: from rest.
-const SWAP_FROM_REST: Transition = Transition::Spring {
-    stiffness: 460.,
-    damping: 30.,
-    mass: 0.55,
-    delay: 0.,
-    cutoff: Some(1.),
-};
+const SWAP_FROM_REST: Transition = motion::SPRING_SWAP.from_rest();
 /// How far toward the centre the controls start.
 const SPREAD: f32 = 10.;
 const BLUR: f32 = 3.;
@@ -152,8 +146,6 @@ struct State {
     /// Its own quantity, when the caller doesn't keep it.
     own: u32,
     direction: DigitSwapDirection,
-    /// Whether a press is swapping the faces, so focus has to follow.
-    move_focus: bool,
     /// Whether the stepper showed in the last frame.
     seen: bool,
 }
@@ -177,21 +169,30 @@ struct Change {
 }
 
 impl Change {
-    fn to(&self, next: u32, window: &mut Window, cx: &mut App) {
+    fn step(&self, more: bool, window: &mut Window, cx: &mut App) {
+        // A press can come before the last one has been drawn.
+        let quantity = if self.controlled {
+            self.quantity
+        } else {
+            self.state.read(cx).own
+        };
+        let next = if more {
+            quantity.saturating_add(1)
+        } else {
+            quantity.saturating_sub(1)
+        };
         let next = next.min(self.max);
-        if next == self.quantity {
+        if next == quantity {
             return;
         }
-        let more = next > self.quantity;
         if self.sound {
-            match (self.quantity, next) {
+            match (quantity, next) {
                 (0, _) => crate::sounds::DROP.play(cx),
                 (_, 0) => crate::sounds::DELETE.play(cx),
                 _ => crate::sounds::TICK.play_with(1., if more { 1.1 } else { 0.9 }, cx),
             }
         }
         self.state.update(cx, |state, cx| {
-            state.move_focus |= (next > 0) != (self.quantity > 0);
             state.direction = if more {
                 DigitSwapDirection::Up
             } else {
@@ -217,7 +218,6 @@ impl RenderOnce for AddToCart {
             let state = window.use_keyed_state("state", cx, |_, _| State {
                 own: start,
                 direction: DigitSwapDirection::Up,
-                move_focus: false,
                 seen: start > 0,
             });
             let quantity = self.quantity.unwrap_or(state.read(cx).own);
@@ -233,12 +233,17 @@ impl RenderOnce for AddToCart {
                 decrease: focus("decrease-focus", window, cx),
                 increase: focus("increase-focus", window, cx),
             };
-            let (direction, follow) = state.update(cx, |state, _| {
-                let follow = state.seen != in_cart && std::mem::take(&mut state.move_focus);
-                state.seen = in_cart;
-                (state.direction, follow)
+            let (direction, swapped) = state.update(cx, |state, _| {
+                let swapped = std::mem::replace(&mut state.seen, in_cart) != in_cart;
+                (state.direction, swapped)
             });
-            if follow {
+            // Focus follows from the face that leaves to the one that comes.
+            let left = if in_cart {
+                handles.add.is_focused(window)
+            } else {
+                handles.decrease.is_focused(window) || handles.increase.is_focused(window)
+            };
+            if swapped && left {
                 let to = if in_cart {
                     &handles.increase
                 } else {
@@ -338,8 +343,10 @@ impl RenderOnce for AddToCart {
             if let Some(width) = width {
                 pill = pill.w(width);
             }
+            let radius = pill.style().corner_radii.top_left;
+            let radius = radius.map_or(px(0.), |radius| radius.to_pixels(window.rem_size()));
             effect(pill)
-                .rounded(px(20.))
+                .rounded(radius)
                 .clip()
                 .opacity(if self.disabled { 0.5 } else { 1. })
         })
@@ -375,7 +382,7 @@ impl Side {
             let go = |enter| if self.open { enter } else { EXIT };
             let there = if self.open { 1. } else { 0. };
             let start = if self.start_in { 1. } else { 0. };
-            let opacity = animated_from("opacity", start, there, go(fade), window, cx);
+            let opacity = animated_from("opacity", start, there, go(fade.from_rest()), window, cx);
             // In hundredths, for `motion`'s idea of when a spring rests.
             let (away, start) = (100. - there * 100., 100. - start * 100.);
             let swap = go(motion::SPRING_SWAP);
@@ -433,18 +440,22 @@ impl AddToCart {
             .px_5()
             .w(px(width))
             .role(Role::Button)
+            .aria_label(self.labels.add.clone())
+            .when(self.disabled, |this| this.aria(|node| node.set_disabled()))
             .when(ringed && side.open, |this| {
                 let ring = ring(2., alpha(side.ink, 0.6)).inset();
                 this.child(box_shadow(px(20.), [ring]))
             })
             .child(lucide::SHOPPING_BAG.size_4())
             .child(text(self.labels.add.clone()).nowrap());
+        if side.open {
+            button = button.track_focus(&handles.add.clone().tab_stop(!self.disabled));
+        }
         if side.open && !self.disabled {
             let change = change.clone();
             button = button
-                .track_focus(&handles.add.clone().tab_stop(true))
                 .cursor(CursorStyle::PointingHand)
-                .on_click(move |_, window, cx| change.to(1, window, cx));
+                .on_click(move |_, window, cx| change.step(true, window, cx));
         }
         effect(button)
             .transform(Transform::new().scale(1. - 0.08 * away))
@@ -471,6 +482,7 @@ impl AddToCart {
         let last = quantity <= 1;
         let decrease = StepButton {
             id: "decrease",
+            more: false,
             label: if last {
                 self.labels.remove.clone()
             } else {
@@ -481,16 +493,17 @@ impl AddToCart {
             focus: &handles.decrease,
         };
         let bin = side.bin_or_minus(last, window, cx);
-        let decrease = decrease.element(side, bin, change, quantity.saturating_sub(1), window, cx);
+        let decrease = decrease.element(side, bin, change, window, cx);
         let increase = StepButton {
             id: "increase",
+            more: true,
             label: self.labels.increase.clone(),
             offset: -SPREAD,
             enabled: !self.disabled && quantity < self.max,
             focus: &handles.increase,
         };
         let plus = lucide::PLUS.size_4().into_any_element();
-        let increase = increase.element(side, plus, change, quantity.saturating_add(1), window, cx);
+        let increase = increase.element(side, plus, change, window, cx);
         let (opacity, _, blur) = side.come_and_go("count", motion::SPRING_SWAP, window, cx);
         let label = self
             .labels
@@ -499,7 +512,10 @@ impl AddToCart {
         let count = div()
             .id("quantity")
             .role(Role::Status)
-            .aria_label(label)
+            .aria(move |node| {
+                node.set_value(label);
+                node.set_live(Live::Polite);
+            })
             .flex()
             .flex_none()
             .min_w_8()
@@ -553,6 +569,7 @@ impl Side {
 /// Minus or plus.
 struct StepButton<'a> {
     id: &'static str,
+    more: bool,
     label: SharedString,
     /// How far to the right it is when it is away.
     offset: f32,
@@ -566,13 +583,12 @@ impl StepButton<'_> {
         side: Side,
         icon: AnyElement,
         change: &Change,
-        next: u32,
         window: &mut Window,
         cx: &mut App,
     ) -> impl IntoElement + use<> {
         window.with_id(self.id, |window| {
             let (opacity, away, blur) = side.come_and_go("side", FADE_IN, window, cx);
-            let ringed = focus_visible("ringed", self.focus, window, cx);
+            let ringed = focus_visible("ringed", self.focus, window, cx) && self.enabled;
             let pointer = pointer("pointer", window, cx);
             let background = if pointer.hovered && self.enabled {
                 alpha(side.ink, 0.15)
@@ -592,23 +608,128 @@ impl StepButton<'_> {
                 .bg(background)
                 .role(Role::Button)
                 .aria_label(self.label)
+                .when(!self.enabled, |this| this.aria(|node| node.set_disabled()))
                 .when(ringed && side.open, |this| {
                     let ring = ring(2., alpha(side.ink, 0.6)).inset();
                     this.child(box_shadow(px(16.), [ring]))
                 })
                 .child(icon);
+            button = pointer.track(button);
+            if side.open {
+                button = button.track_focus(&self.focus.clone().tab_stop(self.enabled));
+            }
             if side.open && self.enabled {
-                let change = change.clone();
-                button = pointer
-                    .track(button)
-                    .track_focus(&self.focus.clone().tab_stop(true))
+                let (change, more) = (change.clone(), self.more);
+                button = button
                     .cursor(CursorStyle::PointingHand)
-                    .on_click(move |_, window, cx| change.to(next, window, cx));
+                    .on_click(move |_, window, cx| change.step(more, window, cx));
             }
             effect(button)
                 .transform(Transform::new().translate(self.offset * away, 0.))
                 .blur(blur)
                 .opacity(opacity)
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use gpui::{MouseButton, TestAppContext, VisualTestContext};
+    use std::{cell::RefCell, rc::Rc, time::Duration};
+
+    type Log<T> = Rc<RefCell<Vec<T>>>;
+
+    struct Stage(Box<dyn Fn() -> AnyElement>);
+
+    impl gpui::Render for Stage {
+        fn render(&mut self, _: &mut Window, _: &mut gpui::Context<Self>) -> impl IntoElement {
+            div().size_full().pt(px(100.)).child((self.0)())
+        }
+    }
+
+    fn open(
+        draw: impl Fn() -> AnyElement + 'static,
+        cx: &mut TestAppContext,
+    ) -> &mut VisualTestContext {
+        cx.update(crate::init);
+        let (_, cx) = cx.add_window_view(|_, _| Stage(Box::new(draw)));
+        cx.update(|window, _| window.activate_window());
+        frames(cx, 2);
+        cx
+    }
+
+    /// Returns in how many of the frames something waited for the next one.
+    fn frames(cx: &mut VisualTestContext, count: usize) -> usize {
+        let mut busy = 0;
+        for _ in 0..count {
+            cx.executor().advance_clock(Duration::from_millis(16));
+            busy += usize::from(cx.update(|window, cx| window.simulate_next_frame(cx)) > 0);
+            cx.run_until_parked();
+        }
+        busy
+    }
+
+    /// Presses twice before anything is drawn again.
+    fn double_click(cx: &mut VisualTestContext, x: f32) {
+        cx.update(|window, cx| {
+            let (button, position) = (MouseButton::Left, point(px(x), px(118.)));
+            for _ in 0..2 {
+                let down = gpui::MouseDownEvent {
+                    button,
+                    position,
+                    click_count: 1,
+                    ..Default::default()
+                };
+                window.dispatch_event(gpui::PlatformInput::MouseDown(down), cx);
+                let up = gpui::MouseUpEvent {
+                    button,
+                    position,
+                    click_count: 1,
+                    ..Default::default()
+                };
+                window.dispatch_event(gpui::PlatformInput::MouseUp(up), cx);
+            }
+        });
+        cx.run_until_parked();
+    }
+
+    fn press(key: &'static str, cx: &mut VisualTestContext) {
+        cx.simulate_keystrokes(key);
+        let keystroke = gpui::Keystroke::parse(key).unwrap();
+        cx.simulate_event(gpui::KeyUpEvent { keystroke });
+        frames(cx, 2);
+    }
+
+    #[gpui::test]
+    fn focus_goes_from_face_to_face(cx: &mut TestAppContext) {
+        let heard: Log<u32> = Rc::default();
+        let log = heard.clone();
+        let draw = move || {
+            let log = log.clone();
+            AddToCart::new("cart")
+                .max(3)
+                .on_quantity_change(move |quantity, _, _| log.borrow_mut().push(quantity))
+                .into_any_element()
+        };
+        let cx = open(draw, cx);
+        cx.update(|window, cx| window.focus_next(cx));
+        // At the most the plus is off, but Shift+Tab still finds the minus from there.
+        for _ in 0..4 {
+            press("enter", cx);
+        }
+        assert_eq!(heard.take(), [1, 2, 3]);
+        cx.update(|window, cx| window.focus_prev(cx));
+        for _ in 0..4 {
+            press("enter", cx);
+        }
+        assert_eq!(heard.take(), [2, 1, 0, 1]);
+        frames(cx, 100);
+        assert_eq!(frames(cx, 10), 0, "it rests");
+        // The plus, on the right.
+        let right = cx.update(|window, _| window.viewport_size().width);
+        assert!(right > px(200.));
+        double_click(cx, 92.);
+        assert_eq!(heard.take(), [2, 3]);
     }
 }

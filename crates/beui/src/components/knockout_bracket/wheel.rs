@@ -557,7 +557,22 @@ impl RenderOnce for KnockoutWheel {
                 .child(marks)
                 .children(anchors)
         });
-        root.child(stage)
+        // Every result for assistive technology, from the last round to the first.
+        let results = rounds.iter().enumerate().rev().map(|(at, round)| {
+            let games = round.matches.iter().map(|game| {
+                div()
+                    .id(game.id.clone())
+                    .role(Role::ListItem)
+                    .aria_label(self.labels.game(game))
+            });
+            div()
+                .id(("results", at))
+                .absolute()
+                .role(Role::List)
+                .aria_label(round.name.clone())
+                .children(games)
+        });
+        root.child(stage).children(results)
     }
 }
 

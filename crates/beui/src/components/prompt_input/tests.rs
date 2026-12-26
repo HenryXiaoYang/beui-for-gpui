@@ -13,28 +13,6 @@ fn a_slash_counts_at_the_start_of_a_word() {
     }
 }
 
-#[test]
-fn it_scrolls_as_chrome_does() {
-    let line = |number: usize| TOP + LINE * (number - 1) as f32 + 3.5;
-    // Measured in Chrome, which rounds down on screens without fractional pixels.
-    for (scrolled, number, typed, expected) in [
-        (0., 8, true, 2.5),
-        (2., 9, true, 26.5),
-        (410., 18, false, 410.),
-        (410.5, 17, false, 306.),
-        (306., 13, false, 297.5),
-        (57., 2, false, 0.),
-        (2., 9, false, 114.),
-        (297., 12, true, 273.5),
-    ] {
-        assert_eq!(
-            reveal(scrolled, 192., line(number), typed),
-            expected,
-            "{number}"
-        );
-    }
-}
-
 #[derive(Clone, Default)]
 struct Demo {
     field: Option<Entity<Field>>,
@@ -50,13 +28,13 @@ fn hear(cx: &mut App, what: impl Into<String>) {
 }
 
 fn page(demo: &Demo, window: &mut Window, cx: &mut App) -> AnyElement {
-    let field =
-        window.use_keyed_state("field", cx, |window, cx| Field::new(window, cx).multiline());
+    let field = window.use_keyed_state("field", cx, Field::new);
     if demo.field.is_none() {
         cx.global_mut::<Demo>().field = Some(field.clone());
         field.focus_handle(cx).focus(window, cx);
     }
-    let input = PromptInput::new(&field)
+    let input = PromptInput::new("prompt")
+        .field(&field)
         .models([
             PromptModel::new("a", "A model with a long name").icon(lucide::BOT),
             PromptModel::new("b", "B"),
@@ -144,6 +122,8 @@ fn enter_that_confirms_a_composed_word_does_not_send(cx: &mut TestAppContext) {
 #[gpui::test]
 fn commands_are_picked_by_key(cx: &mut TestAppContext) {
     let (field, cx) = start(cx);
+    // GPUI would panic if a screen reader found one id twice.
+    cx.simulate_accessibility_activation();
     cx.simulate_input("é /pla");
     frames(cx, 1);
     press(cx, "down tab");
@@ -176,4 +156,163 @@ fn files_are_pasted_as_attachments(cx: &mut TestAppContext) {
     cx.update(|_, cx| cx.write_to_clipboard(ClipboardItem::new_string("words".into())));
     press(cx, paste);
     assert_eq!(written(&field, cx), "words");
+}
+
+#[gpui::test]
+fn dropped_files_and_pasted_pictures_are_attachments(cx: &mut TestAppContext) {
+    let (field, cx) = start(cx);
+    let paths = ExternalPaths(["a.txt".into(), "b".into()].into_iter().collect());
+    let position = point(px(50.), px(230.));
+    cx.simulate_event(gpui::FileDropEvent::Entered { position, paths });
+    cx.simulate_event(gpui::FileDropEvent::Submit { position });
+    assert_eq!(heard(cx), ["2 attached"]);
+
+    let paste = if cfg!(target_os = "macos") {
+        "cmd-v"
+    } else {
+        "ctrl-v"
+    };
+    let picture =
+        || ClipboardEntry::Image(gpui::Image::from_bytes(gpui::ImageFormat::Png, vec![1]));
+    let entries = vec![picture()];
+    cx.update(|_, cx| cx.write_to_clipboard(ClipboardItem { entries }));
+    press(cx, paste);
+    assert_eq!(heard(cx), ["1 attached"]);
+    // What was copied from a spreadsheet also comes as a picture.
+    let mut entries = ClipboardItem::new_string("1\t2".into())
+        .into_entries()
+        .collect::<Vec<_>>();
+    entries.push(picture());
+    cx.update(|_, cx| cx.write_to_clipboard(ClipboardItem { entries }));
+    press(cx, paste);
+    assert!(heard(cx).is_empty());
+    assert_eq!(written(&field, cx), "1\t2");
+}
+
+#[gpui::test]
+fn it_takes_very_long_texts(cx: &mut TestAppContext) {
+    let (field, cx) = start(cx);
+    let words = "A long prompt, with /slashes\nand 👩‍👩‍👧 e\u{301}. ".repeat(2500);
+    let line = "0123456789".repeat(10_000);
+    for content in [words, line] {
+        cx.update(|_, cx| cx.write_to_clipboard(ClipboardItem::new_string(content.clone())));
+        press(
+            cx,
+            if cfg!(target_os = "macos") {
+                "cmd-v"
+            } else {
+                "ctrl-v"
+            },
+        );
+        cx.simulate_input("x");
+        press(cx, "backspace backspace");
+        press(
+            cx,
+            if cfg!(target_os = "macos") {
+                "cmd-z cmd-z cmd-z"
+            } else {
+                "ctrl-z ctrl-z ctrl-z"
+            },
+        );
+        assert_eq!(written(&field, cx).len(), 0);
+        press(
+            cx,
+            if cfg!(target_os = "macos") {
+                "cmd-shift-z"
+            } else {
+                "ctrl-shift-z"
+            },
+        );
+        assert!(written(&field, cx) == content);
+        press(cx, "enter");
+        assert!(heard(cx) == [format!("{}|a", content.trim())]);
+    }
+}
+
+#[gpui::test]
+fn the_app_may_change_the_text_at_any_time(cx: &mut TestAppContext) {
+    let (field, cx) = start(cx);
+    let set = |text: &str, cx: &mut VisualTestContext| {
+        cx.update(|_, cx| field.update(cx, |field, cx| field.set_text(text, cx)));
+        frames(cx, 1);
+    };
+    cx.simulate_input("/");
+    frames(cx, 20);
+    set("", cx);
+    press(cx, "enter");
+    assert!(
+        heard(cx).is_empty(),
+        "the list of commands is on its way out"
+    );
+    cx.update(|window, cx| {
+        field.update(cx, |field, cx| {
+            field.replace_and_mark_text_in_range(None, "ni", None, window, cx);
+        });
+    });
+    set("Summarize 日本", cx);
+    press(cx, "backspace enter");
+    assert_eq!(
+        heard(cx),
+        ["Summarize 日|a"],
+        "nothing is composed any more"
+    );
+}
+
+#[derive(Clone, Default)]
+struct Pair {
+    text: SharedString,
+    refuse: bool,
+    heard: Vec<String>,
+}
+
+impl gpui::Global for Pair {}
+
+fn pair(pair: &Pair, _: &mut Window, _: &mut App) -> AnyElement {
+    let note = |what: String, cx: &mut App| change(cx, |pair: &mut Pair| pair.heard.push(what));
+    let own = PromptInput::new("own")
+        .default_value("abc")
+        .on_change(move |text, _, cx| note(text.into(), cx))
+        .on_submit(move |prompt, _, _, cx| note(format!("own: {prompt}"), cx));
+    let controlled = PromptInput::new("controlled")
+        .value(pair.text.clone())
+        .on_change(|text, _, cx| {
+            let text = SharedString::from(text.to_uppercase());
+            change(cx, |pair: &mut Pair| {
+                if !pair.refuse {
+                    pair.text = text;
+                }
+            });
+        })
+        .on_submit(move |prompt, _, _, cx| note(format!("controlled: {prompt}"), cx));
+    let inputs = [own, controlled].map(|input| div().h(px(120.)).child(input));
+    div().w(px(300.)).children(inputs).into_any_element()
+}
+
+#[gpui::test]
+fn two_inputs_keep_to_themselves(cx: &mut TestAppContext) {
+    let cx = stage(Pair::default(), pair, cx);
+    cx.simulate_accessibility_activation();
+    let heard = |cx: &mut VisualTestContext| {
+        frames(cx, 1);
+        cx.update(|_, cx| std::mem::take(&mut cx.global_mut::<Pair>().heard))
+    };
+    frames(cx, 2);
+    crate::shared::agent::stage::click(cx, 100., 20.);
+    cx.simulate_input("d");
+    crate::shared::agent::stage::click(cx, 100., 140.);
+    cx.simulate_input("x");
+    frames(cx, 1);
+    cx.simulate_input("y");
+    assert_eq!(heard(cx), ["abcd"]);
+    press(cx, "enter");
+    assert_eq!(heard(cx), ["controlled: XY"]);
+    press(cx, "enter");
+    assert_eq!(heard(cx), ["controlled: XY"], "the app has to empty it");
+    cx.update(|_, cx| change(cx, |pair: &mut Pair| pair.refuse = true));
+    cx.simulate_input("z");
+    press(cx, "enter");
+    assert_eq!(heard(cx), ["controlled: XY"]);
+    crate::shared::agent::stage::click(cx, 100., 20.);
+    press(cx, "enter enter");
+    assert_eq!(heard(cx), ["own: abcd"]);
 }

@@ -50,8 +50,6 @@ struct Drift {
     /// The pointer in the window, while it is over the field.
     pointer: Option<Point<Pixels>>,
     seen: Option<f64>,
-    /// When it first showed. The drift starts from there.
-    since: Option<f64>,
 }
 
 impl Drift {
@@ -61,7 +59,6 @@ impl Drift {
         if self.size != size {
             (self.size, self.at) = (size, [0.; 2]);
         }
-        let drifted = now - *self.since.get_or_insert(now);
         if !reduce {
             let target = match self.pointer {
                 Some(pointer) => {
@@ -69,8 +66,8 @@ impl Drift {
                     [f32::from(from.x), f32::from(from.y)]
                 }
                 None => [
-                    (drifted / 1.7).sin() as f32 * size[0] * 0.12,
-                    (drifted / 2.1).cos() as f32 * size[1] * 0.1,
+                    (now / 1.7).sin() as f32 * size[0] * 0.12,
+                    (now / 2.1).cos() as f32 * size[1] * 0.1,
                 ],
             };
             let share: f32 = if self.pointer.is_some() { 0.16 } else { 0.045 };

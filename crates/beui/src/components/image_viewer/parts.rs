@@ -1,19 +1,11 @@
 //! The parts that a gallery and the open viewer are made of.
 
-use super::{Viewer, state::rect};
-use crate::{Transform, prelude::*};
-use gpui::{DefiniteLength, Div, FocusHandle, ObjectFit, Role, Stateful, relative, white};
-
-/// Whether `focus` shows a ring. As in Chrome, any key also brings it up on what a press focused.
-fn ringed(focus: &FocusHandle, window: &mut Window, cx: &mut App) -> bool {
-    let state = window.use_keyed_state("focus-visible", cx, |_, _| false);
-    let focused = focus.is_focused(window);
-    let by_keyboard = window.last_input_was_keyboard();
-    state.update(cx, |state, _| {
-        *state = focused && (*state || by_keyboard);
-        *state
-    })
-}
+use super::{LightboxImage, Viewer, state::rect};
+use crate::{Transform, interaction::focus_visible, prelude::*};
+use gpui::{
+    DefiniteLength, Div, FocusHandle, ObjectFit, Role, Stateful, accesskit::HasPopup, relative,
+    white,
+};
 
 fn focus_handle(window: &mut Window, cx: &mut App) -> FocusHandle {
     window
@@ -25,9 +17,15 @@ fn focus_handle(window: &mut Window, cx: &mut App) -> FocusHandle {
 impl Viewer {
     /// A button that shows an image and opens it.
     pub fn thumbnail(&self, id: impl Into<SharedString>) -> ImageViewerThumbnail {
+        let id = id.into();
+        self.thumbnail_of(self.images.iter().find(|image| image.id == id).cloned())
+    }
+
+    /// Nothing for an image that has been removed.
+    pub(super) fn thumbnail_of(&self, image: Option<LightboxImage>) -> ImageViewerThumbnail {
         ImageViewerThumbnail {
             viewer: self.clone(),
-            image: id.into(),
+            image,
             disabled: false,
             children: Vec::new(),
             style: StyleRefinement::default(),
@@ -42,7 +40,9 @@ impl Viewer {
             .counter
             .replace("{current}", &current.to_string())
             .replace("{total}", &self.images.len().to_string());
-        div().type_xs().child(text(label).tabular())
+        div()
+            .type_xs()
+            .child(text(label).id("counter").live().tabular())
     }
 
     /// The caption of the open image.
@@ -51,7 +51,10 @@ impl Viewer {
             Some(render) => render(image, window, cx),
             None => {
                 let caption = image.caption.as_ref().unwrap_or(&image.alt);
-                text(caption.clone()).into_any_element()
+                text(caption.clone())
+                    .id("caption")
+                    .live()
+                    .into_any_element()
             }
         });
         div().min_w_0().text_center().type_sm().children(content)
@@ -84,7 +87,7 @@ impl Viewer {
 #[derive(IntoElement)]
 pub struct ImageViewerThumbnail {
     viewer: Viewer,
-    image: SharedString,
+    image: Option<LightboxImage>,
     disabled: bool,
     children: Vec<AnyElement>,
     style: StyleRefinement,
@@ -112,29 +115,27 @@ impl Styled for ImageViewerThumbnail {
 impl RenderOnce for ImageViewerThumbnail {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let viewer = self.viewer;
-        let Some(picture) = viewer.images.iter().find(|i| i.id == self.image).cloned() else {
-            // An image that has been removed.
+        let Some(picture) = self.image else {
             return gpui::Empty.into_any_element();
         };
         let theme = *cx.theme();
         let reduce = motion::reduced_motion(cx);
-        let id = ElementId::Name(format!("thumbnail-{}", self.image).into());
+        let id = ElementId::Name(format!("thumbnail-{}", picture.id).into());
         window.with_id(id.clone(), |window| {
             let pointer = pointer("pointer", window, cx);
             let pressed = pointer.pressed && !reduce && !self.disabled;
             let scale = if pressed { 0.98 } else { 1. };
             let scale = animated("press", scale, motion::SPRING_PRESS, window, cx);
             let focus = focus_handle(window, cx);
-            let ringed = ringed(&focus, window, cx) && !self.disabled;
+            let ringed = focus_visible("focus-visible", &focus, window, cx) && !self.disabled;
             let place = bounds_tracker("place", window, cx);
             let bounds = place.get(cx);
             let away = viewer.state.update(cx, |state, _| {
-                state.thumbs.retain(|(id, ..)| *id != self.image);
                 if let Some(bounds) = bounds {
-                    let entry = (self.image.clone(), rect(bounds), scale);
-                    state.thumbs.push(entry);
+                    let entry = (rect(bounds), scale);
+                    state.thumbs.insert(picture.id.clone(), entry);
                 }
-                let is_origin = state.origin.as_ref() == Some(&self.image);
+                let is_origin = state.origin.as_ref() == Some(&picture.id);
                 let at = state.at.filter(|_| is_origin && !reduce)?;
                 Some((at, state.thumb_opacity))
             });
@@ -166,27 +167,40 @@ impl RenderOnce for ImageViewerThumbnail {
                         .child(text(alt.clone()))
                         .into_any_element()
                 });
-            let mut inner = div()
-                .relative()
-                .w_full()
-                .aspect_ratio(picture.ratio)
-                .child(place.probe());
-            if opacity > 0. {
-                inner = inner.child(effect(image).opacity(opacity));
-            }
+            let ratio = picture.ratio;
+            let inner = |image: gpui::Img| {
+                div()
+                    .relative()
+                    .w_full()
+                    .aspect_ratio(ratio)
+                    .child(place.probe())
+                    .when(opacity > 0., |this| {
+                        this.child(effect(image).opacity(opacity))
+                    })
+            };
             let label = viewer.labels.open.replace("{alt}", &picture.alt);
-            let radius = px(16.);
             let mut button = div()
                 .id(id)
                 .relative()
-                .rounded(radius)
+                .rounded(px(16.))
                 .bg(theme.muted)
                 .role(Role::Button)
                 .aria_label(label)
-                .aria_expanded(viewer.value.as_ref() == Some(&self.image));
+                .aria_expanded(viewer.value.as_ref() == Some(&picture.id))
+                .aria(move |node| {
+                    node.set_has_popup(HasPopup::Dialog);
+                    if self.disabled {
+                        node.set_disabled();
+                    }
+                });
             button.style().refine(&self.style);
+            let radius = button.style().corner_radii.top_left;
+            let radius = radius.map_or(px(0.), |radius| radius.to_pixels(window.rem_size()));
+            // At rest the picture has round corners itself, which spares each a layer.
+            let clips = away.is_some() || !self.children.is_empty();
+            let inner = inner(image.rounded(if clips { px(0.) } else { radius }));
             if !self.disabled {
-                let id = self.image;
+                let id = picture.id;
                 button = pointer
                     .track(button)
                     .track_focus(&focus)
@@ -202,7 +216,12 @@ impl RenderOnce for ImageViewerThumbnail {
                 .w_full()
                 .child(inner)
                 .children(self.children);
-            effect(button.child(effect(inside).rounded(radius).clip()))
+            let inside = if clips {
+                effect(inside).rounded(radius).clip().into_any_element()
+            } else {
+                inside.into_any_element()
+            };
+            effect(button.child(inside))
                 .transform(Transform::new().scale(scale))
                 .into_any_element()
         })
@@ -312,7 +331,7 @@ impl Round {
             };
             let background = animated("background", background, Transition::CSS, window, cx);
             let focus = focus_handle(window, cx);
-            let ringed = ringed(&focus, window, cx) && !self.disabled;
+            let ringed = focus_visible("focus-visible", &focus, window, cx) && !self.disabled;
             let mut button = pointer
                 .track(div().id(self.id))
                 .relative()
@@ -331,7 +350,9 @@ impl Round {
                 button = button.child(box_shadow(px(9999.), [ring(2., white())]));
             }
             let mut button = finish(button);
-            if !self.disabled {
+            if self.disabled {
+                button = button.aria(|node| node.set_disabled());
+            } else {
                 button = button.track_focus(&focus).cursor_pointer();
             }
             let button = crate::modal::inert(button, self.disabled);

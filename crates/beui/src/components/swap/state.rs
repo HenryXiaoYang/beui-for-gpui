@@ -1,11 +1,11 @@
 //! What a card remembers: the pair, the amount, and what is open.
 
-use super::{Token, amount};
+use super::{SwapOrder, Token, amount};
 use crate::{
     field::{Field, FieldEvent},
     prelude::*,
 };
-use gpui::{Context, Entity, FocusHandle, ScrollHandle, Subscription};
+use gpui::{Context, Entity, ScrollHandle, Subscription};
 
 /// How long a new quote takes.
 const QUOTING: f64 = 0.45;
@@ -39,9 +39,10 @@ pub(super) struct State {
     pub search: Entity<Field>,
     /// The network the picker shows, or all.
     pub chain: Option<SharedString>,
-    pub sheet: FocusHandle,
     pub sending: bool,
     pub address: Entity<Field>,
+    /// The order that the app knows of.
+    pub reported: Option<SwapOrder>,
     _subscriptions: [Subscription; 3],
 }
 
@@ -71,9 +72,9 @@ impl State {
             picker: None,
             search,
             chain: None,
-            sheet: cx.focus_handle(),
             sending: false,
             address,
+            reported: None,
             _subscriptions: subscriptions,
         }
     }
@@ -88,19 +89,25 @@ impl State {
         amount != 0. && now - self.quoted_at < QUOTING
     }
 
+    /// What the card says now, where the pair shown is `from` and `to`.
+    pub fn order(&self, from: &Token, to: &Token, cx: &App) -> SwapOrder {
+        let address = self.address.read(cx).text();
+        SwapOrder {
+            from: from.id.clone(),
+            to: to.id.clone(),
+            amount: self.amount.read(cx).text().to_owned().into(),
+            address: (self.sending && amount::is_address(address))
+                .then(|| address.to_owned().into()),
+        }
+    }
+
     pub fn flip(&mut self, from: SharedString, to: SharedString, cx: &mut Context<Self>) {
         self.turned += 180.;
         (self.from, self.to) = (to, from);
         cx.notify();
     }
 
-    pub fn open_picker(
-        &mut self,
-        side: Side,
-        selected: SharedString,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
+    pub fn open_picker(&mut self, side: Side, selected: SharedString, cx: &mut Context<Self>) {
         self.picking = true;
         self.picker = Some(Picker {
             side,
@@ -110,7 +117,6 @@ impl State {
             rows: ScrollHandle::new(),
         });
         self.search.update(cx, |search, cx| search.set_text("", cx));
-        focus_soon(&self.search, window, cx);
         cx.notify();
     }
 
@@ -157,7 +163,15 @@ fn clean(
         if *event == FieldEvent::Change {
             field.update(cx, |field, cx| {
                 let cleaned = clean(field.text());
-                field.set_text(cleaned, cx);
+                if cleaned != field.text() {
+                    // A comma that became a point leaves the caret where it is.
+                    let caret =
+                        (cleaned.len() == field.text().len()).then(|| field.selection().end);
+                    field.set_text(cleaned, cx);
+                    if let Some(caret) = caret {
+                        field.move_to(caret, cx);
+                    }
+                }
             });
         }
         cx.notify();

@@ -5,7 +5,10 @@ mod controls;
 #[cfg(test)]
 mod tests;
 
-use crate::{field::Field, field::field, prelude::*};
+use crate::{
+    field::{Field, OnText, Watched, field},
+    prelude::*,
+};
 use commands::Slash;
 use gpui::{ClipboardEntry, ExternalPaths, FocusHandle, Role, ScrollHandle};
 use gpui::{Entity, EntityInputHandler as _, Focusable as _, KeyDownEvent, MouseButton};
@@ -15,8 +18,6 @@ use std::{path::PathBuf, rc::Rc};
 const LINE: f32 = 24.;
 /// The space above the first line, which scrolls with the text.
 const TOP: f32 = 6.;
-/// The height of the caret, which is in the middle of its line.
-const CARET: f32 = 17.;
 
 type OnValue = Rc<dyn Fn(&SharedString, &mut Window, &mut App)>;
 type OnSubmit = Rc<dyn Fn(&str, Option<&SharedString>, &mut Window, &mut App)>;
@@ -201,31 +202,42 @@ impl Default for PromptInputLabels {
 /// Where a prompt to an agent is written. It grows with its text, sends on Enter and breaks the
 /// line on Shift+Enter, and can have a menu of things to add, one of models, and slash commands.
 ///
-/// The text lives in a [`Field`] with [`multiline`](Field::multiline), which the caller creates,
-/// reads and may change at any time. Sending empties it.
-///
 /// `Styled` applies to the box.
 ///
 /// ```
-/// # use beui::{field::Field, prelude::*, prompt_input::*};
-/// # struct Chat { prompt: gpui::Entity<Field>, answering: bool }
+/// # use beui::{prelude::*, prompt_input::*};
+/// # let answering = false;
+/// PromptInput::new("prompt")
+///     .actions([PromptAction::new("file", "Attach file").icon(lucide::PAPERCLIP)])
+///     .models([PromptModel::new("fast", "Fast"), PromptModel::new("smart", "Smart")])
+///     .loading(answering)
+///     .on_submit(|prompt, model, _, _| println!("{model:?}: {prompt}"))
+///     .on_stop(|_, _| println!("stop"));
+/// ```
+///
+/// It keeps its text itself and empties it when that is sent. To read or change the text at any
+/// time, or to focus the input from code, keep a [`Field`] and hand it over with
+/// [`field`](Self::field):
+///
+/// ```
+/// # use beui::{field::Field, prelude::*, prompt_input::PromptInput};
+/// # struct Chat { prompt: gpui::Entity<Field> }
 /// # impl Chat {
 /// fn new(window: &mut Window, cx: &mut gpui::Context<Self>) -> Self {
-///     Self { prompt: cx.new(|cx| Field::new(window, cx).multiline()), answering: false }
+///     Self { prompt: cx.new(|cx| Field::new(window, cx)) }
+/// }
+/// fn suggest(&self, prompt: &str, cx: &mut App) {
+///     self.prompt.update(cx, |field, cx| field.set_text(prompt, cx));
 /// }
 /// fn composer(&self) -> PromptInput {
-///     PromptInput::new(&self.prompt)
-///         .actions([PromptAction::new("file", "Attach file").icon(lucide::PAPERCLIP)])
-///         .models([PromptModel::new("fast", "Fast"), PromptModel::new("smart", "Smart")])
-///         .loading(self.answering)
-///         .on_submit(|prompt, model, _, _| println!("{model:?}: {prompt}"))
-///         .on_stop(|_, _| println!("stop"))
+///     PromptInput::new("prompt").field(&self.prompt)
 /// }
 /// # }
 /// ```
 #[derive(IntoElement)]
 pub struct PromptInput {
-    field: Entity<Field>,
+    id: ElementId,
+    text: Watched,
     models: Vec<PromptModel>,
     model: Option<SharedString>,
     default_model: Option<SharedString>,
@@ -247,11 +259,11 @@ pub struct PromptInput {
 }
 
 impl PromptInput {
-    /// `field` should be [`multiline`](Field::multiline). Its placeholder is taken from the
-    /// [`labels`](Self::labels).
-    pub fn new(field: &Entity<Field>) -> Self {
+    /// `id` is unique among its siblings.
+    pub fn new(id: impl Into<ElementId>) -> Self {
         Self {
-            field: field.clone(),
+            id: id.into(),
+            text: Watched::default(),
             models: Vec::new(),
             model: None,
             default_model: None,
@@ -271,6 +283,32 @@ impl PromptInput {
             disabled: false,
             style: StyleRefinement::default(),
         }
+    }
+
+    /// Shows and edits this field instead of one of its own. It becomes
+    /// [`multiline`](Field::multiline), and its placeholder is that of the [`labels`](Self::labels).
+    pub fn field(mut self, field: &Entity<Field>) -> Self {
+        self.text.field = Some(field.clone());
+        self
+    }
+
+    /// The text, for controlled use: it changes only when this does, also when it is sent.
+    pub fn value(mut self, value: impl Into<SharedString>) -> Self {
+        self.text.value = Some(value.into());
+        self
+    }
+
+    /// The text to start with when it isn't controlled. A [`field`](Self::field) has its own.
+    pub fn default_value(mut self, value: impl Into<SharedString>) -> Self {
+        self.text.default_value = value.into();
+        self
+    }
+
+    /// Called with the new text on every edit, but not when sending empties it.
+    pub fn on_change(mut self, handler: impl Fn(&str, &mut Window, &mut App) + 'static) -> Self {
+        let handler: OnText = Rc::new(handler);
+        self.text.on_change = Some(handler);
+        self
     }
 
     /// The choices of the model menu, which only shows when there are any.
@@ -331,7 +369,8 @@ impl PromptInput {
     }
 
     /// Called with the trimmed prompt and the selected model on Enter or the send button. The
-    /// field is empty by then; [`Field::set_text`] in the handler puts something else there.
+    /// text is empty by then, unless it is controlled. [`Field::set_text`] in the handler puts
+    /// something else there.
     pub fn on_submit(
         mut self,
         handler: impl Fn(&str, Option<&SharedString>, &mut Window, &mut App) + 'static,
@@ -410,6 +449,7 @@ struct Submit {
     model: Option<SharedString>,
     on_submit: Option<OnSubmit>,
     blocked: bool,
+    controlled: bool,
 }
 
 impl Submit {
@@ -418,7 +458,9 @@ impl Submit {
         if self.blocked || prompt.is_empty() {
             return;
         }
-        self.field.update(cx, |field, cx| field.set_text("", cx));
+        if !self.controlled {
+            self.field.update(cx, |field, cx| field.set_text("", cx));
+        }
         self.field.focus_handle(cx).focus(window, cx);
         if let Some(on_submit) = &self.on_submit {
             on_submit(&prompt, self.model.as_ref(), window, cx);
@@ -429,13 +471,16 @@ impl Submit {
 impl RenderOnce for PromptInput {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let theme = *cx.theme();
-        let id = ElementId::from(("prompt-input", self.field.entity_id()));
+        let id = self.id;
         let locked = self.disabled || self.loading;
-        self.field.update(cx, |field, cx| {
-            field.set_disabled(self.disabled, cx);
-            field.set_placeholder(self.labels.placeholder.clone(), cx);
-        });
         window.with_id(id.clone(), |window| {
+            let controlled = self.text.value.is_some();
+            let state = self.text.field(window, cx);
+            state.update(cx, |field, cx| {
+                field.set_multiline(cx);
+                field.set_disabled(self.disabled, cx);
+                field.set_placeholder(self.labels.placeholder.clone(), cx);
+            });
             let first = self.models.first().map(|model| model.value.clone());
             let own_model =
                 window.use_keyed_state("model", cx, |_, _| self.default_model.clone().or(first));
@@ -443,14 +488,15 @@ impl RenderOnce for PromptInput {
             let actions_open = window.use_keyed_state("actions-open", cx, |_, _| false);
             let models_open = window.use_keyed_state("models-open", cx, |_, _| false);
             let submit = Submit {
-                field: self.field.clone(),
+                field: state.clone(),
                 model: model.clone(),
                 on_submit: self.on_submit.clone(),
                 blocked: locked,
+                controlled,
             };
             let slash = Slash {
                 commands: self.commands.clone(),
-                field: self.field.clone(),
+                field: state.clone(),
                 state: window.use_keyed_state("slash", cx, |_, _| Default::default()),
                 on_command: self.on_command.clone(),
                 disabled: self.disabled,
@@ -469,7 +515,7 @@ impl RenderOnce for PromptInput {
 
             let commands = slash.list(self.labels.commands.clone(), window, cx);
             let prompt = prompt(
-                &self.field,
+                &state,
                 (self.min_rows, self.max_rows),
                 self.labels.label.clone(),
                 window,
@@ -510,7 +556,7 @@ impl RenderOnce for PromptInput {
                 .element(window, cx)
             });
             let send = controls::Send {
-                ready: !locked && !self.field.read(cx).text().trim().is_empty(),
+                ready: !locked && !state.read(cx).text().trim().is_empty(),
                 loading: self.loading,
                 submit,
                 on_stop: self.on_stop,
@@ -636,97 +682,36 @@ fn prompt(
     let scroll = window.use_keyed_state("scroll", cx, |_, _| ScrollHandle::new());
     let scroll = scroll.read(cx).clone();
     let clicked = state.clone();
-    div()
-        .relative()
-        .child(
-            div()
-                .id("prompt")
-                .min_h(px(LINE * min as f32))
-                .max_h(px(LINE * max.max(min) as f32))
-                .overflow_y_scroll()
-                .track_scroll(&scroll)
-                .cursor_text()
-                .on_mouse_down(MouseButton::Left, move |event, window, cx| {
-                    // The field itself is only as large as its text.
-                    if window.default_prevented() {
-                        return;
-                    }
-                    window.prevent_default();
-                    clicked.update(cx, |field, cx| field.press(event, window, cx));
-                })
-                .child(
-                    // beUI's height leaves the space above the text out.
-                    div()
-                        .mb(px(-TOP))
-                        .px_2()
-                        .pt(px(TOP))
-                        .type_px(14., LINE)
-                        .text_color(theme.foreground)
-                        .child(
-                            field(state)
-                                .aria_label(label)
-                                .placeholder_color(alpha(theme.muted_foreground, 0.55)),
-                        ),
-                ),
-        )
-        .child(keep_caret_in_view(state, scroll, window, cx))
-}
-
-/// Scrolls to the caret when it has moved.
-// shortcut: one frame after it moved, because `Field` has no vertical scrolling of its own.
-fn keep_caret_in_view(
-    field: &Entity<Field>,
-    scroll: ScrollHandle,
-    window: &mut Window,
-    cx: &mut App,
-) -> impl IntoElement + use<> {
-    let place = |field: &Field| (field.text().len(), field.selection());
-    let seen = window.use_keyed_state("caret", cx, |_, cx| place(field.read(cx)));
-    let field = field.clone();
-    gpui::canvas(
-        move |_, window, cx| {
-            let now = place(field.read(cx));
-            let before = seen.read(cx).clone();
-            if before == now {
-                return;
-            }
-            let typed = before.0 != now.0;
-            seen.update(cx, |seen, _| *seen = now);
-            let caret = field.update(cx, |field, cx| {
-                let selected = field.selected_text_range(true, window, cx)?;
-                let head = if selected.reversed {
-                    selected.range.start
-                } else {
-                    selected.range.end
-                };
-                field.bounds_for_range(head..head, Default::default(), window, cx)
-            });
-            let Some(caret) = caret else {
-                return;
-            };
-            let top = f32::from(caret.top()) + TOP + (LINE - CARET) / 2.;
-            let height = f32::from(scroll.bounds().size.height);
-            let mut offset = scroll.offset();
-            let shown = reveal(-f32::from(offset.y), height, top, typed);
-            if shown != -f32::from(offset.y) {
-                offset.y = px(-shown);
-                scroll.set_offset(offset);
-                window.request_animation_frame();
-            }
-        },
-        |_, _, _, _| {},
+    div().relative().child(
+        div()
+            .id("prompt")
+            .min_h(px(LINE * min as f32))
+            .max_h(px(LINE * max.max(min) as f32))
+            .overflow_y_scroll()
+            .track_scroll(&scroll)
+            .cursor_text()
+            .on_mouse_down(MouseButton::Left, move |event, window, cx| {
+                // The field itself is only as large as its text.
+                if window.default_prevented() {
+                    return;
+                }
+                window.prevent_default();
+                clicked.update(cx, |field, cx| field.press(event, window, cx));
+            })
+            .child(
+                // beUI's height leaves the space above the text out.
+                div()
+                    .mb(px(-TOP))
+                    .px_2()
+                    .pt(px(TOP))
+                    .type_px(14., LINE)
+                    .text_color(theme.foreground)
+                    .child(
+                        field(state)
+                            .aria_label(label)
+                            .keep_caret_in_view(&scroll)
+                            .placeholder_color(alpha(theme.muted_foreground, 0.55)),
+                    ),
+            ),
     )
-    .absolute()
-}
-
-/// How far Chrome scrolls a `<textarea>` of `height`, from `scrolled`, for a caret at `top`. A
-/// caret that moved out of sight without any typing goes to the middle.
-fn reveal(scrolled: f32, height: f32, top: f32, typed: bool) -> f32 {
-    let hidden = top + CARET <= scrolled || top >= scrolled + height;
-    let shown = if hidden && !typed {
-        top + (CARET - height) / 2.
-    } else {
-        scrolled.max(top + CARET - height).min(top)
-    };
-    shown.max(0.)
 }

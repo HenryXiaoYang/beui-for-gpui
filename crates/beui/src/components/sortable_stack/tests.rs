@@ -211,3 +211,16 @@ fn holding_a_row_at_the_edge_scrolls(cx: &mut TestAppContext) {
     let after: f32 = cx.update(|_, cx| cx.global::<Setup>().scroll.offset().y.into());
     assert_eq!(rested, after, "stops once it is dropped");
 }
+
+#[gpui::test]
+fn assistive_technology_hears_a_move(cx: &mut TestAppContext) {
+    let cx = stage(Setup::default(), cx);
+    cx.simulate_accessibility_activation();
+    cx.simulate_keystrokes("tab down");
+    frames(cx, 1);
+    let tree = cx.update(|window, _| window.debug_a11y_tree_json());
+    let tree = tree.expect("a tree");
+    for said in ["a moved to position 2 of 4.", "Reorder b"] {
+        assert!(tree.contains(said), "{said}");
+    }
+}

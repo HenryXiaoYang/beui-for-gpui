@@ -1,19 +1,14 @@
 //! Avatars, alone and in a group that fans apart under the pointer.
 
-// Shared through the file because this component's feature doesn't turn that one on.
-#[allow(clippy::duplicate_mod, dead_code)]
-#[path = "file_upload/rows.rs"]
-mod rows;
-
 use crate::{
     Transform,
     format::NumberFormat,
     interaction::focus_visible,
     prelude::*,
+    shared::rows::{Rows, Shift, gliding},
     tooltip::{Tooltip, TooltipProvider},
 };
 use gpui::{CursorStyle, Entity, ImageSource, ObjectFit, Role};
-use rows::{Rows, Shift, gliding};
 use std::{rc::Rc, time::Duration};
 
 /// Someone in an [`AvatarGroup`].

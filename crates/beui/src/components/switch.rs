@@ -13,13 +13,7 @@ type OnChange = Box<dyn Fn(&bool, &mut Window, &mut App)>;
 const THUMB: Transition = Transition::spring(800., 80., 4.);
 /// The same for the travel itself, which starts from a standstill also when it is interrupted, as
 /// layout animations do.
-const TRAVEL: Transition = Transition::Spring {
-    stiffness: 800.,
-    damping: 80.,
-    mass: 4.,
-    delay: 0.,
-    cutoff: Some(1.),
-};
+const TRAVEL: Transition = THUMB.from_rest();
 const SHAKE: [f32; 5] = [0., -2., 2., -1., 0.];
 
 /// A switch with a weighty thumb. Clicking its label toggles it too.

@@ -5,10 +5,13 @@ mod data;
 mod parts;
 mod picker;
 mod state;
+#[cfg(test)]
+mod tests;
 
 use crate::prelude::*;
 use parts::{Deal, action, destination, field_card, flip, header, quote_row};
 use state::{Side, State, pair};
+use std::rc::Rc;
 
 /// A network that tokens live on.
 #[derive(Clone, Debug, PartialEq)]
@@ -88,7 +91,8 @@ impl Token {
         self
     }
 
-    /// The price of one token in US dollars, for the value and the rate.
+    /// The price of one token in US dollars, for the value and the rate. A token without one is
+    /// swapped one to one, as in beUI.
     pub fn usd(mut self, price: f64) -> Self {
         self.usd = Some(price);
         self
@@ -179,12 +183,36 @@ impl Default for SwapLabels {
     }
 }
 
+/// What a [`MultiChainSwap`] is set to.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SwapOrder {
+    /// The id of the token to sell.
+    pub from: SharedString,
+    /// The id of the token to buy.
+    pub to: SharedString,
+    /// How much to sell, as typed: digits with at most one point.
+    pub amount: SharedString,
+    /// Where the bought tokens go, if somewhere else. Only an address that looks right gets here,
+    /// and the button says so.
+    pub address: Option<SharedString>,
+}
+
+type OnOrder = Rc<dyn Fn(&SwapOrder, &mut Window, &mut App)>;
+type OnPress = Rc<dyn Fn(&mut Window, &mut App)>;
+
+/// What the swap costs and how long it takes, as shown.
+struct Terms {
+    network_fee: SharedString,
+    slippage: SharedString,
+    eta: SharedString,
+}
+
 /// A card for swapping one token for another, on the same network or across two. Its token
 /// buttons open a picker inside the card.
 ///
-/// It is a demo of the interaction, as in beUI: the fee, the slippage and the time are fixed, the
-/// rate comes from the tokens' prices, and nothing is sent or reported. Amounts are `f64`s, as
-/// beUI's are numbers, so take them for display and never for a transaction.
+/// The rate comes from the tokens' prices. The fee, the slippage and the time are those of beUI's demo
+/// until you set them. All numbers shown are `f64`s, as beUI's are, so send the text of the
+/// [`SwapOrder`] to an exchange and not something computed from them.
 ///
 /// ```
 /// # use beui::{prelude::*, swap::{Chain, MultiChainSwap, Token}};
@@ -195,7 +223,11 @@ impl Default for SwapLabels {
 ///         Token::new("usdc", "USDC", "USD Coin", "eth").balance(4521.).usd(1.),
 ///     ])
 ///     .default_from("eth")
-///     .default_to("usdc");
+///     .default_to("usdc")
+///     .network_fee("$1.20")
+///     .slippage("0.10%")
+///     .eta("≈ 12s")
+///     .on_swap(|order, _, _| println!("{order:?}"));
 /// ```
 #[derive(IntoElement)]
 pub struct MultiChainSwap {
@@ -204,6 +236,10 @@ pub struct MultiChainSwap {
     tokens: Option<Vec<Token>>,
     from: SharedString,
     to: SharedString,
+    terms: Terms,
+    on_change: Option<OnOrder>,
+    on_swap: Option<OnOrder>,
+    on_settings: Option<OnPress>,
     labels: SwapLabels,
     style: StyleRefinement,
 }
@@ -216,6 +252,14 @@ impl MultiChainSwap {
             tokens: None,
             from: "eth-eth".into(),
             to: "sol-sol".into(),
+            terms: Terms {
+                network_fee: "$0.42".into(),
+                slippage: "0.50%".into(),
+                eta: "≈ 24s".into(),
+            },
+            on_change: None,
+            on_swap: None,
+            on_settings: None,
             labels: SwapLabels::default(),
             style: StyleRefinement::default(),
         }
@@ -244,6 +288,48 @@ impl MultiChainSwap {
     /// The id of the token to buy at first. "sol-sol" by default.
     pub fn default_to(mut self, id: impl Into<SharedString>) -> Self {
         self.to = id.into();
+        self
+    }
+
+    /// Already formatted. "$0.42" by default.
+    pub fn network_fee(mut self, fee: impl Into<SharedString>) -> Self {
+        self.terms.network_fee = fee.into();
+        self
+    }
+
+    /// Already formatted. "0.50%" by default.
+    pub fn slippage(mut self, slippage: impl Into<SharedString>) -> Self {
+        self.terms.slippage = slippage.into();
+        self
+    }
+
+    /// How long it takes, already formatted. "≈ 24s" by default.
+    pub fn eta(mut self, eta: impl Into<SharedString>) -> Self {
+        self.terms.eta = eta.into();
+        self
+    }
+
+    /// Called when the pair, the amount or the address has changed, such as to work out the fee.
+    pub fn on_change(
+        mut self,
+        handler: impl Fn(&SwapOrder, &mut Window, &mut App) + 'static,
+    ) -> Self {
+        self.on_change = Some(Rc::new(handler));
+        self
+    }
+
+    /// Called when the large button is pressed, which takes an amount that the balance covers.
+    pub fn on_swap(
+        mut self,
+        handler: impl Fn(&SwapOrder, &mut Window, &mut App) + 'static,
+    ) -> Self {
+        self.on_swap = Some(Rc::new(handler));
+        self
+    }
+
+    /// Called when the button with the gear is pressed.
+    pub fn on_settings(mut self, handler: impl Fn(&mut Window, &mut App) + 'static) -> Self {
+        self.on_settings = Some(Rc::new(handler));
         self
     }
 
@@ -301,6 +387,15 @@ impl RenderOnce for MultiChainSwap {
             if quoting {
                 window.request_animation_frame();
             }
+            let order = state.read(cx).order(from, to, cx);
+            let last = state.update(cx, |state, _| state.reported.replace(order.clone()));
+            if let Some(on_change) = self
+                .on_change
+                .filter(|_| last.is_some_and(|last| last != order))
+            {
+                let order = order.clone();
+                window.defer(cx, move |window, cx| on_change(&order, window, cx));
+            }
             let deal = Deal {
                 from,
                 to,
@@ -311,7 +406,7 @@ impl RenderOnce for MultiChainSwap {
             let from_card = field_card(Side::From, &deal, &known, &state, &labels, window, cx);
             let to_card = field_card(Side::To, &deal, &known, &state, &labels, window, cx);
             let [flip_button, flip_face] = flip(&deal, &state, &labels, window, cx);
-            root.child(header(&labels, window, cx))
+            root.child(header(self.on_settings, &labels, window, cx))
                 .child(
                     div()
                         .flex()
@@ -326,9 +421,9 @@ impl RenderOnce for MultiChainSwap {
                                 .child(to_card)
                                 .child(flip_face),
                         )
-                        .child(quote_row(&deal, &labels, window, cx))
+                        .child(quote_row(&deal, &self.terms, &labels, window, cx))
                         .child(destination(&state, &labels, window, cx))
-                        .child(action(&deal, &state, &labels, window, cx)),
+                        .child(action(&deal, order, self.on_swap, &labels, window, cx)),
                 )
                 .children(picker::picker(
                     &deal, &chains, &known, &state, &labels, window, cx,

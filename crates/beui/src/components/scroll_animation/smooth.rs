@@ -357,7 +357,7 @@ impl SmoothScrollHandle {
 /// # use beui::{prelude::*, scroll_animation::{ScrollTo, SmoothScroll, scroll_target}};
 /// # let (intro, pricing) = (div(), div());
 /// SmoothScroll::new("page")
-///     .child(ScrollTo::new("to-pricing").to("pricing").child(text("Pricing")))
+///     .child(ScrollTo::new("to-pricing").to("pricing").child(text("Pricing").id("label")))
 ///     .child(intro)
 ///     .child(scroll_target("pricing", pricing));
 /// ```

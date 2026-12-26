@@ -8,7 +8,7 @@ use std::time::Duration;
 ///
 /// ```
 /// # use beui::{prelude::*, scroll_animation::ScrollTo};
-/// ScrollTo::new("top").to(px(0.)).child(text("Back to top"));
+/// ScrollTo::new("top").to(px(0.)).child(text("Back to top").id("label"));
 /// ```
 #[derive(IntoElement)]
 pub struct ScrollTo {
@@ -75,7 +75,7 @@ impl ScrollTo {
         self
     }
 
-    /// Names a button that has no text, such as one with only an icon.
+    /// Names it for a screen reader. Text in it does that too if it has an id.
     pub fn aria_label(mut self, label: impl Into<SharedString>) -> Self {
         self.aria_label = Some(label.into());
         self

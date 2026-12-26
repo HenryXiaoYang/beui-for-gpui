@@ -4,27 +4,54 @@ use super::{
 };
 use crate::{
     Transform,
-    interaction::focus_visible,
+    interaction::{focus_visible, is_web_link, open_web_link},
     motion::SPRING_LAYOUT,
     palette,
     prelude::*,
     shared::agent::{Flow, Origin, gliding, icon_swap},
 };
-use gpui::Role;
-use std::{cell::Cell, rc::Rc};
+use gpui::{Role, Size, canvas};
+use std::{
+    cell::Cell,
+    collections::HashMap,
+    hash::{DefaultHasher, Hash as _, Hasher as _},
+    rc::Rc,
+};
+
+/// Rows this far out of view are drawn too.
+const MARGIN: Pixels = px(400.);
+/// Every entrance, and every change in a row, has ended after this many seconds.
+const SETTLED_AFTER: f64 = 1.;
+
+/// What is known of a row since it was last drawn.
+#[derive(Default)]
+struct Drawn {
+    /// How far it is from the top of the list.
+    top: Rc<Cell<f32>>,
+    size: Rc<Cell<Size<Pixels>>>,
+    in_view: Rc<Cell<bool>>,
+    /// What it said, and since when.
+    said: Option<u64>,
+    since: f64,
+}
 
 /// Rows that rise into place, leave upwards, and glide when others do.
 ///
 /// `still` rows were there before, so they don't rise as they are first drawn. Each row learns
 /// from `draw`'s last argument whether that holds for what is in it. With `pop`, a leaving row
 /// gives up its room at once.
-pub(super) fn stack<T: Clone + 'static>(
+///
+/// A row that `says` something and is far out of view is not drawn. It only keeps its room, for as
+/// long as it says the same.
+#[allow(clippy::too_many_arguments)]
+pub(super) fn stack<T: 'static>(
     id: &'static str,
-    items: &[(SharedString, T)],
+    items: impl IntoIterator<Item = (SharedString, T)>,
     still: bool,
     pop: bool,
     window: &mut Window,
     cx: &mut App,
+    says: impl Fn(&T) -> Option<u64>,
     draw: impl Fn(&T, bool, &mut Window, &mut App) -> AnyElement,
 ) -> gpui::Div {
     let reduce = motion::reduced_motion(cx);
@@ -33,30 +60,62 @@ pub(super) fn stack<T: Clone + 'static>(
     } else {
         (Transition::tween(0.18, Ease::OUT), SPRING_LAYOUT)
     };
+    let now = motion::now(cx);
     let origin = Origin::default();
-    let list = div().relative().flex().flex_col().gap_0p5();
-    let list = list.child(origin.probe());
     window.with_id(id, |window| {
-        let keys: Vec<_> = items.iter().map(|(key, _)| key.clone()).collect();
+        let width = window.use_keyed_state("width", cx, |_, _| Rc::<Cell<Pixels>>::default());
+        let width = width.read(cx).clone();
+        let list = div().relative().flex().flex_col().gap_0p5();
+        let list = list.child(origin.probe()).child(measure(width.clone()));
+        let mut known = HashMap::new();
+        let mut keys = Vec::new();
+        for (id, item) in items {
+            // Ids come from models, which repeat themselves.
+            let (mut key, mut nth) = (id.clone(), 1);
+            while known.contains_key(&key) {
+                nth += 1;
+                key = format!("{id} {nth}").into();
+            }
+            known.insert(key.clone(), item);
+            keys.push(key);
+        }
         let present = motion::presence_list("rows", &keys, fade, fade, window, cx);
         // Rows that leave are drawn as they were last.
-        let last = window.use_keyed_state("last", cx, |_, _| Vec::<(SharedString, T)>::new());
-        let before = last.read(cx).clone();
-        let mut shown = Vec::new();
-        let rows = present.into_iter().filter_map(|row| {
+        let last = window.use_keyed_state("last", cx, |_, _| HashMap::<SharedString, T>::new());
+        let mut last_items = last.update(cx, |last, _| std::mem::take(last));
+        let mut rows = Vec::with_capacity(present.len());
+        let mut shown = HashMap::with_capacity(present.len());
+        for row in present {
             let open = row.presence.open;
-            let known = if open { items } else { &before };
-            let (key, item) = known.iter().find(|(key, _)| *key == row.key)?;
-            shown.push((key.clone(), item.clone()));
+            let known = if open { &mut known } else { &mut last_items };
+            let Some(item) = known.remove(&row.key) else {
+                continue;
+            };
             let still = still && row.initial;
             let opacity = if still && open {
                 1.
             } else {
                 row.presence.progress
             };
-            Some(window.with_id(key.clone(), |window| {
-                let place = window.use_keyed_state("place", cx, |_, _| Rc::<Cell<f32>>::default());
-                let place = place.read(cx).clone();
+            let key = row.key;
+            rows.push(window.with_id(key.clone(), |window| {
+                let drawn = window.use_keyed_state("drawn", cx, |_, _| Drawn::default());
+                let says = says(&item).filter(|_| open);
+                let settled = drawn.update(cx, |drawn, _| {
+                    if says.is_none() || drawn.said != says {
+                        (drawn.said, drawn.since) = (says, now);
+                    }
+                    now - drawn.since > SETTLED_AFTER
+                });
+                let drawn = drawn.read(cx);
+                let (top, size) = (drawn.top.clone(), drawn.size.clone());
+                let in_view = drawn.in_view.clone();
+                if settled && !in_view.get() && size.get().width == width.get() {
+                    let room = div().h(size.get().height).child(look(size, in_view));
+                    return room.into_any_element();
+                }
+                // One that was away is drawn anew, but has made its entrance.
+                let still = still || settled;
                 let from = if reduce || still { 0. } else { 6. };
                 let to = if open || reduce { 0. } else { -3. };
                 let y = animated_from("y", from, to, rise, window, cx);
@@ -64,24 +123,68 @@ pub(super) fn stack<T: Clone + 'static>(
                     .id("item")
                     .relative()
                     .role(Role::ListItem)
-                    .child(draw(item, still, window, cx))
+                    .child(look(size, in_view))
+                    .child(draw(&item, still, window, cx))
                     .when(!open, |this| this.child(div().cover().occlude()));
-                let moved = effect(content)
+                let content = effect(content)
                     .opacity(opacity)
                     .transform(Transform::new().translate(0., y));
-                let row = gliding(key.clone(), &origin, &place, moved);
+                let row = gliding(key.clone(), &origin, &top, content);
                 if pop && !open {
-                    let out = div().absolute().left_0().w_full().top(px(place.get()));
+                    let out = div().absolute().left_0().w_full().top(px(top.get()));
                     out.child(row).into_any_element()
                 } else {
                     row.into_any_element()
                 }
-            }))
-        });
-        let rows: Vec<_> = rows.collect();
+            }));
+            shown.insert(key, item);
+        }
         last.update(cx, |last, _| *last = shown);
         list.children(rows)
     })
+}
+
+/// Notes how wide the list is.
+fn measure(width: Rc<Cell<Pixels>>) -> impl IntoElement {
+    let probe = canvas(
+        move |bounds, window, _| {
+            if width.replace(bounds.size.width) != bounds.size.width {
+                window.request_animation_frame();
+            }
+        },
+        |_, _, _, _| {},
+    );
+    probe.absolute().top_0().left_0().w_full().h_0()
+}
+
+/// Notes the size of a row, and whether it is in view or near it.
+fn look(size: Rc<Cell<Size<Pixels>>>, in_view: Rc<Cell<bool>>) -> impl IntoElement {
+    canvas(
+        move |bounds, window, _| {
+            size.set(bounds.size);
+            let near = window.content_mask().bounds.dilate(MARGIN);
+            let near = near.intersects(&bounds);
+            if !in_view.replace(near) && near {
+                window.request_animation_frame();
+            }
+        },
+        |_, _, _, _| {},
+    )
+    .cover()
+}
+
+/// What `item` says, if nothing in it can take focus.
+pub(super) fn says(item: &AgentActivityItem) -> Option<u64> {
+    let mut hasher = DefaultHasher::new();
+    match item {
+        AgentActivityItem::Step(item) => (&item.label, &item.meta).hash(&mut hasher),
+        AgentActivityItem::Text(item) if item.content.has_links() => return None,
+        AgentActivityItem::Text(item) => item.content.as_str().hash(&mut hasher),
+        AgentActivityItem::Search(_) => return None,
+        AgentActivityItem::Tool(item) => item.target.hash(&mut hasher),
+        AgentActivityItem::Trace(item) => (&item.label, &item.detail).hash(&mut hasher),
+    }
+    Some(hasher.finish())
 }
 
 pub(super) fn row(
@@ -130,7 +233,7 @@ fn pill(name: &SharedString, cx: &App) -> gpui::Div {
         .mono()
         .type_xs()
         .text_color(alpha(theme.muted_foreground, 0.7))
-        .child(text(name.clone()).truncate())
+        .child(text(name.clone()).truncate().id("name"))
 }
 
 fn step(item: &AgentActivityStep, window: &mut Window, cx: &mut App) -> AnyElement {
@@ -145,7 +248,9 @@ fn step(item: &AgentActivityStep, window: &mut Window, cx: &mut App) -> AnyEleme
         "active" => {
             let t = motion::elapsed("pulse", (), None, window, cx);
             let pulse = [0.35, 0.8, 0.35];
-            let pulse = motion::keyframes(&pulse, &[], Ease::CSS_IN_OUT, (t / 1.5).fract());
+            // Browsers ease a fade once from end to end.
+            let eased = Ease::CSS_IN_OUT.at((t / 1.5).fract());
+            let pulse = motion::keyframes(&pulse, &[], Ease::LINEAR, eased);
             div()
                 .flex()
                 .items_center()
@@ -185,13 +290,13 @@ fn step(item: &AgentActivityStep, window: &mut Window, cx: &mut App) -> AnyEleme
                 .min_w_0()
                 .flex_1()
                 .text_color(label)
-                .child(text(item.label.clone())),
+                .child(text(item.label.clone()).id("label")),
         )
         .children(item.meta.clone().map(|meta| {
             div()
                 .flex_none()
                 .text_color(alpha(theme.muted_foreground, 0.55))
-                .child(text(meta).nowrap())
+                .child(text(meta).nowrap().id("meta"))
         }))
         .into_any_element()
 }
@@ -205,28 +310,28 @@ fn search(
 ) -> AnyElement {
     let theme = *cx.theme();
     let results = item.results.iter();
-    let results: Vec<_> = results.map(|r| (r.id.clone(), r.clone())).collect();
     let results = stack(
         "results",
-        &results,
+        results.map(|r| (r.id.clone(), r.clone())),
         still,
         true,
         window,
         cx,
+        |_| None,
         |r, _, window, cx| result(r, window, cx),
     );
-    let more: &[_] = &[("more".into(), item.more)];
-    let more = if item.more > 0 { more } else { &[] };
-    let more = stack("more", more, still, false, window, cx, |count, _, _, cx| {
+    let more = (item.more > 0).then(|| ("more".into(), item.more));
+    let draw_more = |count: &usize, _: bool, _: &mut Window, cx: &mut App| {
         let more = labels.more_results.replace("{count}", &count.to_string());
         div()
             .py_1()
             .pl_8()
             .pr_1p5()
             .text_color(alpha(cx.theme().muted_foreground, 0.55))
-            .child(text(more))
+            .child(text(more).id("more"))
             .into_any_element()
-    });
+    };
+    let more = stack("more", more, still, false, window, cx, |_| None, draw_more);
     div()
         .flex()
         .flex_col()
@@ -243,7 +348,11 @@ fn search(
                         .flex_none()
                         .child(lucide::SEARCH.size_4().stroke_width(1.7)),
                 )
-                .child(div().min_w_0().child(text(item.query.clone()).truncate())),
+                .child(
+                    div()
+                        .min_w_0()
+                        .child(text(item.query.clone()).truncate().id("query")),
+                ),
         )
         // Between the parts, but only those there are.
         .when(!item.results.is_empty(), |this| this.child(div().h_0p5()))
@@ -259,6 +368,12 @@ fn result(item: &AgentSearchResult, window: &mut Window, cx: &mut App) -> AnyEle
         Some(draw) => draw(window, cx),
         // Lucide renamed Globe2 to Earth.
         None => lucide::EARTH.size_3().into_any_element(),
+    };
+    let url = item.url.clone().filter(|url| is_web_link(url));
+    // A link has a name of its own.
+    let words = |id: &'static str, words: &SharedString| {
+        let words = text(words.clone()).truncate();
+        if url.is_some() { words } else { words.id(id) }
     };
     let content = base()
         .relative()
@@ -279,15 +394,15 @@ fn result(item: &AgentSearchResult, window: &mut Window, cx: &mut App) -> AnyEle
                 .min_w_0()
                 .medium()
                 .text_color(alpha(theme.foreground, 0.9))
-                .child(text(item.title.clone()).truncate()),
+                .child(words("title", &item.title)),
         )
-        .children(item.domain.clone().map(|domain| {
+        .children(item.domain.as_ref().map(|domain| {
             div()
                 .min_w_0()
                 .text_color(alpha(theme.muted_foreground, 0.55))
-                .child(text(domain).truncate())
+                .child(words("domain", domain))
         }));
-    let Some(url) = item.url.clone() else {
+    let Some(url) = url else {
         return content.into_any_element();
     };
     let pointer = pointer("pointer", window, cx);
@@ -304,7 +419,7 @@ fn result(item: &AgentSearchResult, window: &mut Window, cx: &mut App) -> AnyEle
         .aria_label(item.title.clone())
         .bg(tint)
         .cursor_pointer()
-        .on_click(move |_, _, cx| cx.open_url(&url))
+        .on_click(move |_, _, cx| open_web_link(&url, cx))
         .when(ringed, |this| {
             this.child(box_shadow(px(6.), [ring(2., theme.ring)]))
         })
@@ -333,6 +448,7 @@ fn tool(item: &AgentActivityTool, labels: &AgentActivityLabels, cx: &mut App) ->
     ];
     let counts = counts.map(|(sign, count, color)| {
         let count = text(format!("{sign}{}", count?)).tabular().nowrap();
+        let count = count.id(sign);
         Some(div().text_color(color).child(count))
     });
     base()
@@ -351,7 +467,7 @@ fn tool(item: &AgentActivityTool, labels: &AgentActivityLabels, cx: &mut App) ->
                 .flex_none()
                 .medium()
                 .text_color(alpha(theme.foreground, 0.9))
-                .child(text(action).nowrap()),
+                .child(text(action).nowrap().id("action")),
         )
         .child(pill(&item.target, cx))
         .when(counts.iter().any(Option::is_some), |this| {
@@ -392,7 +508,7 @@ fn trace(item: &AgentActivityTrace, window: &mut Window, cx: &mut App) -> AnyEle
                 .flex_none()
                 .medium()
                 .text_color(alpha(theme.foreground, 0.9))
-                .child(text(item.label.clone()).nowrap()),
+                .child(text(item.label.clone()).nowrap().id("label")),
         )
         .children(item.detail.as_ref().map(|detail| pill(detail, cx)))
         .into_any_element()

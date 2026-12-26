@@ -6,8 +6,8 @@ use super::{
     panel::Look,
     state::State,
 };
-use crate::{prelude::*, shared::menu::item_row};
-use gpui::{Bounds, Entity, Point, ScrollHandle, fill};
+use crate::{aria::announcement, prelude::*, shared::menu::item_row};
+use gpui::{Bounds, Entity, Point, ScrollHandle, accesskit::Live, fill};
 use std::{cell::RefCell, collections::HashMap, ops::Range, rc::Rc};
 
 pub(super) const MAX_HEIGHT: f32 = 256.;
@@ -175,6 +175,13 @@ impl List {
             to
         });
 
+        let spoken = match at.map(|at| &shown.lines[at].1) {
+            Some(Line::Item(item)) => item.text().clone(),
+            _ => SharedString::default(),
+        };
+        let options = shown.lines.iter();
+        let options = options.filter(|(key, _)| matches!(key, Key::Item(_)));
+        let options: HashMap<_, _> = options.map(|(key, _)| key.clone()).zip(1..).collect();
         let active = active.zip(at.map(|at| tops[at]..tops[at + 1]));
         let is_active = |value: &SharedString| active.as_ref().is_some_and(|(at, _)| at == value);
         let view = in_view(&tops, top, height);
@@ -194,6 +201,7 @@ impl List {
                     Line::Item(item) => {
                         let row = Row {
                             state: &state,
+                            place: (options[&key], options.len()),
                             active: is_active(&item.value),
                             selected: values.contains(&item.value),
                             open,
@@ -209,7 +217,11 @@ impl List {
                             .type_ratio(11.)
                             .medium()
                             .text_color(theme.muted_foreground)
-                            .child(text(label.text.to_uppercase()).tracking(0.12));
+                            .child(
+                                text(label.text.to_uppercase())
+                                    .tracking(0.12)
+                                    .id(format!("{key:?}")),
+                            );
                         element.style().refine(&label.style);
                         element.into_any_element()
                     }
@@ -221,7 +233,7 @@ impl List {
                     Line::Pad => div().h(px(2.)).into_any_element(),
                     Line::Empty(message) => div()
                         .id("empty")
-                        .role(gpui::Role::Status)
+                        .announce(message.clone(), Live::Polite)
                         .px_3()
                         .py_8()
                         .text_center()
@@ -240,11 +252,17 @@ impl List {
                     .child(measure(key, layout.clone()))
             })
             .collect::<Vec<_>>();
-        let handle = state.read(cx).scroll.handle.clone();
-        div()
+        let (handle, multiple) = {
+            let state = state.read(cx);
+            (state.scroll.handle.clone(), state.rules.multiple)
+        };
+        let list = div()
             .id("list")
             .role(gpui::Role::ListBox)
             .aria_label(label)
+            .when(multiple, |this| {
+                this.aria(|node| node.set_multiselectable())
+            })
             .w_full()
             .max_h(px(max_height))
             .overflow_y_scroll()
@@ -264,7 +282,8 @@ impl List {
                     .children(before)
                     .children(rows)
                     .children(after),
-            )
+            );
+        div().child(list).child(announcement("active", spoken))
     }
 }
 
@@ -336,6 +355,8 @@ fn highlight(
 
 struct Row<'a> {
     state: &'a Entity<State>,
+    /// Which option it is, from one, and of how many.
+    place: (usize, usize),
     active: bool,
     selected: bool,
     open: bool,
@@ -378,7 +399,11 @@ impl Row<'_> {
                 .role(gpui::Role::ListBoxOption)
                 .aria_label(label)
                 .aria_selected(self.selected)
-                .when(item.disabled, |this| this.opacity(0.45))
+                .aria_position_in_set(self.place.0)
+                .aria_size_of_set(self.place.1)
+                .when(item.disabled, |this| {
+                    this.opacity(0.45).aria(|node| node.set_disabled())
+                })
                 .when(self.active, |this| {
                     let layout = layout.clone();
                     this.aria_active_descendant().child(

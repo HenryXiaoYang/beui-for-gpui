@@ -49,7 +49,7 @@ pub fn story(window: &mut Window, cx: &mut App) -> AnyElement {
         timer: None,
     });
     let faint = |label: &'static str| {
-        let label = text(label).tracking(tracking::WIDER).nowrap();
+        let label = text(label).id(label).tracking(tracking::WIDER).nowrap();
         div().type_ratio(11.).opacity(0.6).child(label)
     };
     let hang_up = |id, label, icon: Icon, color: Hsla| {
@@ -73,11 +73,12 @@ pub fn story(window: &mut Window, cx: &mut App) -> AnyElement {
     let call = DynamicIslandView::new("call")
         .gap_4()
         .child(
-            div()
-                .flex()
-                .flex_col()
-                .child(faint("INCOMING CALL"))
-                .child(div().type_sm().medium().child(text("Saurabh").nowrap())),
+            div().flex().flex_col().child(faint("INCOMING CALL")).child(
+                div()
+                    .type_sm()
+                    .medium()
+                    .child(text("Saurabh").id("caller").nowrap()),
+            ),
         )
         .child(
             div()
@@ -124,9 +125,14 @@ pub fn story(window: &mut Window, cx: &mut App) -> AnyElement {
                     div()
                         .type_px(12., 15.)
                         .medium()
-                        .child(text("Midnight City").nowrap()),
+                        .child(text("Midnight City").id("song").nowrap()),
                 )
-                .child(div().type_ratio(11.).opacity(0.6).child(text("M83"))),
+                .child(
+                    div()
+                        .type_ratio(11.)
+                        .opacity(0.6)
+                        .child(text("M83").id("band")),
+                ),
         )
         .child(EqBars);
     let button = |label: &'static str, view, variant| {
@@ -155,7 +161,7 @@ pub fn story(window: &mut Window, cx: &mut App) -> AnyElement {
                     DynamicIsland::new("shell")
                         .view(state.read(cx).view.clone())
                         .compact(div().size_1p5().rounded_full().bg(theme.success))
-                        .compact(text("9:41"))
+                        .compact(text("9:41").id("time"))
                         .child(call)
                         .child(timer)
                         .child(music),

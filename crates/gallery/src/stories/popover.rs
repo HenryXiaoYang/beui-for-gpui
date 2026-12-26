@@ -15,6 +15,7 @@ pub fn story(window: &mut Window, cx: &mut App) -> AnyElement {
         Field::new(window, cx).with_text("auto")
     });
     let edit = Popover::new("edit")
+        .aria_label("Dimensions")
         .align(Align::Start)
         .trigger(|popover, _, _| {
             Button::new("button")
@@ -51,6 +52,7 @@ pub fn story(window: &mut Window, cx: &mut App) -> AnyElement {
                 )
         });
     let hover = Popover::new("hover")
+        .aria_label("More context")
         .open_on_hover()
         .side(Side::Top)
         .trigger(|popover, _, _| {

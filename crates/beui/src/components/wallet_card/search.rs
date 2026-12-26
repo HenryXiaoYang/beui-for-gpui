@@ -8,12 +8,12 @@ use super::{
 };
 use crate::{
     field::{Field, FieldEvent, field},
-    modal::inert,
+    modal::{inert, trap_focus},
     overlay::overlay,
     prelude::*,
 };
 use gpui::{Context, Entity, Subscription};
-use std::rc::Rc;
+use std::{collections::HashSet, rc::Rc};
 
 /// How long after opening the rows take the pointer.
 const ARMED: f32 = 0.26;
@@ -70,11 +70,15 @@ impl State {
     }
 }
 
-/// Those of `recent` that have `query` in them.
+/// Those of `recent` that have `query` in them, each once.
 fn matching<'a>(recent: &'a [SharedString], query: &str) -> Vec<&'a SharedString> {
     let query = query.trim().to_lowercase();
-    let has = |term: &&SharedString| term.to_lowercase().contains(&query);
-    recent.iter().filter(has).collect()
+    let mut seen = HashSet::new();
+    recent
+        .iter()
+        .filter(|term| term.to_lowercase().contains(&query))
+        .filter(|term| seen.insert(SharedString::clone(term)))
+        .collect()
 }
 
 impl Search {
@@ -98,6 +102,7 @@ impl Search {
                 });
                 (state.open, state.field.clone())
             });
+            let trap = trap_focus(open, window, cx);
             let set_open = move |open: bool, cx: &mut App| {
                 state.update(cx, |state, cx| {
                     state.open = open;
@@ -129,6 +134,8 @@ impl Search {
                 window,
                 cx,
             );
+            // Also while it isn't shown, so that focus can come back to it.
+            let hit = plain("button", labels.search.clone(), window, cx);
             let button = (surface.button > 0. || !open).then(|| {
                 let hover = pointer("hover", window, cx);
                 let hovered = hover.hovered && !open;
@@ -156,7 +163,7 @@ impl Search {
                     leaving: open,
                 };
                 let open_it = set_open.clone();
-                let hit = plain("button", labels.search.clone(), window, cx)
+                let hit = hit
                     .absolute()
                     .left(px(button_rect[0]))
                     .top(px(button_rect[1]))
@@ -239,6 +246,7 @@ impl Search {
                 let rule = div().h(px(1.)).bg(alpha(theme.border, 0.4));
                 let content = div()
                     .id("panel")
+                    .track_focus(&trap)
                     .occlude()
                     .relative()
                     .size_full()
@@ -261,10 +269,8 @@ impl Search {
                     leaving: !open,
                 };
                 let layer = open.then(|| {
-                    let focus = gpui::Focusable::focus_handle(input.read(cx), cx);
                     overlay("layer", gpui::Empty)
                         .panel(&bounds)
-                        .focus(&focus)
                         .on_dismiss(move |_, _, cx| set_open(false, cx))
                 });
                 let panel = inert(face.draw(&surface), !open);
@@ -360,7 +366,8 @@ mod tests {
 
     #[test]
     fn filters_recent_searches() {
-        let recent = ["vitalik.eth", "Uniswap", "Send to Trading"].map(SharedString::from);
+        let recent =
+            ["vitalik.eth", "Uniswap", "Send to Trading", "Uniswap"].map(SharedString::from);
         let of = |query| matching(&recent, query).len();
         assert_eq!(of(""), 3);
         assert_eq!(of("  "), 3);

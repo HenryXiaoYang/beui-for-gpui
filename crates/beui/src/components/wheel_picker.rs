@@ -2,13 +2,14 @@
 
 use crate::{
     Transform,
-    interaction::{DragPhase, draggable},
+    interaction::{DragPhase, draggable, focus_visible},
     prelude::*,
     shader,
+    shadow::browser_ring,
     shared::tick,
 };
 use gpui::{CursorStyle, Entity, FocusHandle, Role, ScrollHandle, Toggled, relative};
-use std::rc::Rc;
+use std::{mem::take, rc::Rc};
 
 mod drum;
 
@@ -368,7 +369,7 @@ impl RenderOnce for WheelPicker {
             });
             let now = now(cx);
             let reduce = motion::reduced_motion(cx);
-            let (selected, scroll, grabbing) = state.update(cx, |wheel, _| {
+            let (selected, scroll, grabbing, chosen) = state.update(cx, |wheel, _| {
                 wheel.controlled = self.value.is_some();
                 wheel.sound = self.sound;
                 wheel.on_change = self.on_change.clone();
@@ -376,21 +377,32 @@ impl RenderOnce for WheelPicker {
                 let value = self.value.clone().or(wheel.own.clone());
                 let selected = index_of(&value);
                 let shown = (value, self.options.clone());
+                if self.disabled && matches!(wheel.drum.phase, Phase::Drag { .. }) {
+                    wheel.drum.release(self.item_height, now);
+                }
                 let grabbing = matches!(wheel.drum.phase, Phase::Drag { .. });
-                if wheel.shown != shown && !grabbing {
+                // The app catching up with what was reported must not stop a flick, and one that
+                // didn't take the new value gets its own back.
+                let caught_up = shown.0 == wheel.known && shown.1 == wheel.shown.1;
+                let refused = wheel.controlled && wheel.drum.phase == Phase::Rest;
+                if !grabbing && (wheel.shown != shown && !caught_up || refused) {
                     wheel.known = shown.0.clone();
-                    wheel.shown = shown;
                     if reduce {
                         wheel.drum.scroll = selected as f32;
                     } else if wheel.drum.scroll.round() != selected as f32 {
                         wheel.drum.glide(selected, 260., Curve::OutCubic, now);
                     }
                 }
-                (selected, wheel.drum.scroll, grabbing)
+                if !grabbing || caught_up {
+                    wheel.shown = shown;
+                }
+                let chosen = wheel.shown.0.is_some();
+                (selected, wheel.drum.scroll, grabbing, chosen)
             });
             wake(&state, window, cx);
             if reduce {
-                self.list(state, selected, window, cx).into_any_element()
+                self.list(state, chosen.then_some(selected), window, cx)
+                    .into_any_element()
             } else {
                 self.drum(state, selected, scroll, grabbing, window, cx)
                     .into_any_element()
@@ -400,19 +412,29 @@ impl RenderOnce for WheelPicker {
 }
 
 impl WheelPicker {
-    fn root(&self, height: f32, cx: &App) -> gpui::Stateful<gpui::Div> {
+    /// The element itself, and what is drawn in it. beUI fades both, and with them the focus ring.
+    fn root(&self, height: f32, cx: &App) -> (gpui::Stateful<gpui::Div>, gpui::Div) {
         let theme = cx.theme();
-        let mut root = div()
-            .id(self.id.clone())
+        let mut style = self.style.clone();
+        let look = StyleRefinement {
+            background: style.background.take(),
+            border_color: style.border_color.take(),
+            border_widths: take(&mut style.border_widths),
+            corner_radii: take(&mut style.corner_radii),
+            ..Default::default()
+        };
+        let mut face = div()
             .relative()
-            .h(px(height))
+            .size_full()
             .overflow_hidden()
             .rounded_2xl()
             .border_1()
             .border_color(theme.border)
             .bg(theme.card);
-        root.style().refine(&self.style);
-        root
+        face.style().refine(&look);
+        let mut root = div().id(self.id.clone()).relative().h(px(height));
+        root.style().refine(&style);
+        (root, face)
     }
 
     fn drum(
@@ -448,8 +470,9 @@ impl WheelPicker {
                 theme.foreground,
             ));
         let count = self.options.len();
-        let mut root = self
-            .root(geometry.height, cx)
+        let (root, mut face) = self.root(geometry.height, cx);
+        let radius = face.style().corner_radii.top_left;
+        let face = face
             .children(rows(
                 &self.options,
                 scroll,
@@ -458,8 +481,14 @@ impl WheelPicker {
                 item_height,
                 theme.muted_foreground,
             ))
-            .child(band)
+            .child(band);
+        let face = effect(face)
+            .mask(fade())
+            .opacity(if self.disabled { 0.5 } else { 1. });
+        let mut root = root
+            .child(face)
             .role(Role::SpinButton)
+            .when(self.disabled, |this| this.aria(|node| node.set_disabled()))
             .aria_min_numeric_value(1.)
             .aria_max_numeric_value(count as f64)
             .aria_numeric_value(selected as f64 + 1.)
@@ -469,13 +498,20 @@ impl WheelPicker {
             .when_some(self.aria_label.clone(), |this, label| {
                 this.aria_label(label)
             });
-        if !self.disabled && count > 0 {
-            let focus = self.focus.unwrap_or_else(|| {
-                window
-                    .use_keyed_state("focus", cx, |_, cx| cx.focus_handle())
-                    .read(cx)
-                    .clone()
-            });
+        let focus = self.focus.unwrap_or_else(|| {
+            window
+                .use_keyed_state("focus", cx, |_, cx| cx.focus_handle())
+                .read(cx)
+                .clone()
+        });
+        let live = !self.disabled && count > 0;
+        root = root.track_focus(&focus.clone().tab_index(0).tab_stop(live));
+        if live {
+            if focus_visible("ring", &focus, window, cx) {
+                let radius = radius.map_or(px(0.), |r| r.to_pixels(window.rem_size()));
+                let ring = ring(2., alpha(theme.foreground, 0.2));
+                root = root.child(box_shadow(radius, [ring]));
+            }
             let step = {
                 let state = state.clone();
                 Rc::new(move |rows: isize, window: &mut Window, cx: &mut App| {
@@ -486,7 +522,6 @@ impl WheelPicker {
             };
             let (up, down, scrolled) = (step.clone(), step.clone(), state.clone());
             root = root
-                .track_focus(&focus.tab_index(0).tab_stop(true))
                 .cursor(if grabbing {
                     CursorStyle::ClosedHand
                 } else {
@@ -534,16 +569,14 @@ impl WheelPicker {
                 wake(&state, window, cx);
             });
         }
-        effect(root)
-            .mask(fade())
-            .opacity(if self.disabled { 0.5 } else { 1. })
+        root
     }
 
     /// Without motion it is a plain list of buttons, the chosen one pressed.
     fn list(
         self,
         state: Entity<Wheel>,
-        selected: usize,
+        selected: Option<usize>,
         window: &mut Window,
         cx: &mut App,
     ) -> impl IntoElement {
@@ -555,15 +588,23 @@ impl WheelPicker {
             .read(cx)
             .clone();
         let padding = (height - item_height) / 2.;
-        let focuses: Vec<FocusHandle> = (0..self.options.len())
+        // Only rows in and around the view are there, and those that Tab reaches next.
+        let had_focus = state.read(cx).focused;
+        let top = (-f32::from(handle.offset().y) - padding) / item_height;
+        let view = height / item_height;
+        let drawn: Vec<(usize, FocusHandle)> = (0..self.options.len())
+            .filter(|&i| {
+                (top - view..top + 2. * view).contains(&(i as f32))
+                    || had_focus.is_some_and(|row| row.abs_diff(i) <= 1)
+            })
             .map(|i| {
-                window
-                    .use_keyed_state(("focus", i), cx, |_, cx| cx.focus_handle())
-                    .read(cx)
-                    .clone()
+                let focus = window.use_keyed_state(("focus", i), cx, |_, cx| cx.focus_handle());
+                (i, focus.read(cx).clone())
             })
             .collect();
-        let focused = focuses.iter().position(|focus| focus.is_focused(window));
+        let focused = drawn.iter().find(|(_, focus)| focus.is_focused(window));
+        let ringed = focused.is_some_and(|(_, focus)| focus_visible("ring", focus, window, cx));
+        let focused = focused.map(|(row, _)| *row);
         let (resting, focus_moved) = state.update(cx, |wheel, _| {
             let moved = std::mem::replace(&mut wheel.focused, focused) != focused;
             (wheel.drum.phase == Phase::Rest, moved)
@@ -587,28 +628,31 @@ impl WheelPicker {
             }
         }
         let scrolled = state.clone();
-        let ring: Hsla = rgb(if theme.dark { 0x99c8ff } else { 0x005fcc }).into();
-        let buttons = self.options.iter().enumerate().map(|(i, option)| {
-            let state = state.clone();
+        let count = self.options.len();
+        let buttons = drawn.iter().map(|(i, focus)| {
+            let (i, option, state) = (*i, &self.options[*i], state.clone());
             div()
                 .id(i)
+                .absolute()
+                .top(px(i as f32 * item_height))
                 .flex()
-                .flex_none()
                 .w_full()
                 .h(px(item_height))
                 .items_center()
                 .medium()
-                .text_color(if i == selected {
+                .text_color(if selected == Some(i) {
                     theme.foreground
                 } else {
                     theme.muted_foreground
                 })
                 .role(Role::Button)
                 .aria_label(option.label.clone())
-                .aria_toggled(Toggled::from(i == selected))
+                .aria_position_in_set(i + 1)
+                .aria_size_of_set(count)
+                .when(self.disabled, |this| this.aria(|node| node.set_disabled()))
+                .aria_toggled(Toggled::from(selected == Some(i)))
                 .when(!self.disabled, |this| {
-                    this.track_focus(&focuses[i].clone().tab_index(0).tab_stop(true))
-                        .focus_visible(|style| style.border_2().border_color(ring))
+                    this.track_focus(&focus.clone().tab_index(0).tab_stop(true))
                         .cursor(CursorStyle::PointingHand)
                         .on_click(move |_, window, cx| {
                             state.update(cx, |wheel, _| wheel.drum.scroll = i as f32);
@@ -621,6 +665,9 @@ impl WheelPicker {
                         .text_center()
                         .child(text(option.label.clone())),
                 )
+                .when(ringed && focused == Some(i), |this| {
+                    this.child(browser_ring(px(0.), 0.))
+                })
         });
         let list = div()
             .id("list")
@@ -629,8 +676,6 @@ impl WheelPicker {
                 this.aria_label(label)
             })
             .size_full()
-            .flex()
-            .flex_col()
             .py(px(padding))
             .overflow_y_scroll()
             .track_scroll(&handle)
@@ -640,7 +685,12 @@ impl WheelPicker {
                 scrolled.update(cx, |wheel, _| wheel.drum.phase = Phase::Scrolled(until));
                 wake(&scrolled, window, cx);
             })
-            .children(buttons);
+            .child(
+                div()
+                    .relative()
+                    .h(px(count as f32 * item_height))
+                    .children(buttons),
+            );
         let band = div()
             .absolute()
             .left_0()
@@ -651,17 +701,197 @@ impl WheelPicker {
             .border_y_1()
             .border_color(theme.border)
             .bg(alpha(theme.foreground, 0.04));
-        let root = self
-            .root(height, cx)
-            .child(effect(list).mask(fade()))
-            .child(band);
-        effect(root).opacity(if self.disabled { 0.5 } else { 1. })
+        let (root, face) = self.root(height, cx);
+        let face = face.child(effect(list).mask(fade())).child(band);
+        root.child(effect(face).opacity(if self.disabled { 0.5 } else { 1. }))
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use gpui::{
+        Context, Entity, Modifiers, MouseButton, Render, TestAppContext, VisualTestContext,
+    };
+    use std::time::Duration;
+
+    struct Stage {
+        rows: usize,
+        /// What the app passes in, if it controls the wheel.
+        value: Option<&'static str>,
+        takes: bool,
+        disabled: bool,
+        heard: Vec<SharedString>,
+    }
+
+    impl Render for Stage {
+        fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+            let stage = cx.weak_entity();
+            let options = (0..self.rows).map(|row| row.to_string());
+            let mut wheel = WheelPicker::new("wheel", options)
+                .disabled(self.disabled)
+                .on_change(move |value, _, cx| {
+                    let heard = |stage: &mut Stage, cx: &mut Context<Stage>| {
+                        stage.heard.push(value.clone());
+                        if stage.takes && stage.value.is_some() {
+                            stage.value = Some(value.to_string().leak());
+                        }
+                        cx.notify();
+                    };
+                    stage.update(cx, heard).unwrap();
+                });
+            wheel.value = self.value.map(Into::into);
+            div().size_full().child(wheel)
+        }
+    }
+
+    fn open<'a>(
+        rows: usize,
+        value: Option<&'static str>,
+        cx: &'a mut TestAppContext,
+    ) -> (Entity<Stage>, &'a mut VisualTestContext) {
+        cx.update(crate::init);
+        let (stage, cx) = cx.add_window_view(|_, _| Stage {
+            rows,
+            value,
+            takes: true,
+            disabled: false,
+            heard: Vec::new(),
+        });
+        cx.simulate_resize(size(px(200.), px(200.)));
+        frames(cx, 2);
+        (stage, cx)
+    }
+
+    /// Returns in how many of the frames something waited for the next one.
+    fn frames(cx: &mut VisualTestContext, count: usize) -> usize {
+        let mut busy = 0;
+        for _ in 0..count {
+            cx.executor().advance_clock(Duration::from_millis(16));
+            busy += usize::from(cx.update(|window, cx| window.simulate_next_frame(cx)) > 0);
+            cx.run_until_parked();
+        }
+        busy
+    }
+
+    fn drag(cx: &mut VisualTestContext, ys: &[f32]) {
+        let at = |y: f32| point(px(100.), px(y));
+        cx.simulate_mouse_down(at(ys[0]), MouseButton::Left, Modifiers::default());
+        for y in &ys[1..] {
+            frames(cx, 1);
+            cx.simulate_mouse_move(at(*y), MouseButton::Left, Modifiers::default());
+        }
+    }
+
+    fn release(cx: &mut VisualTestContext, y: f32) {
+        cx.simulate_mouse_up(
+            point(px(100.), px(y)),
+            MouseButton::Left,
+            Modifiers::default(),
+        );
+    }
+
+    fn heard(stage: &Entity<Stage>, cx: &mut VisualTestContext) -> Vec<SharedString> {
+        stage.update(cx, |stage, _| std::mem::take(&mut stage.heard))
+    }
+
+    #[gpui::test]
+    fn a_controlled_wheel_coasts_as_far_as_a_free_one(cx: &mut TestAppContext) {
+        let flick = [100., 70., 30., -30., -90.];
+        let mut rested = Vec::new();
+        for value in [None, Some("0")] {
+            let mut own = cx.clone();
+            let (stage, cx) = open(5000, value, &mut own);
+            drag(cx, &flick);
+            // The next frame can come before the release is drawn.
+            let executor = cx.executor();
+            cx.update(|window, cx| {
+                let up = gpui::MouseUpEvent {
+                    button: MouseButton::Left,
+                    position: point(px(100.), px(-90.)),
+                    ..Default::default()
+                };
+                window.dispatch_event(gpui::PlatformInput::MouseUp(up), cx);
+                executor.advance_clock(Duration::from_millis(16));
+                window.simulate_next_frame(cx);
+            });
+            frames(cx, 130);
+            assert_eq!(frames(cx, 10), 0, "it rests");
+            rested.push(heard(&stage, cx).pop());
+        }
+        assert_eq!(rested[0], rested[1]);
+        let row: usize = rested[0].as_ref().unwrap().parse().unwrap();
+        assert!(row > 10, "{row}");
+    }
+
+    #[gpui::test]
+    fn without_motion_tab_goes_through_every_row(cx: &mut TestAppContext) {
+        cx.update(|cx| cx.set_reduce_motion(true));
+        let (stage, cx) = open(1000, None, cx);
+        for _ in 0..200 {
+            cx.update(|window, cx| window.focus_next(cx));
+            frames(cx, 2);
+        }
+        cx.simulate_keystrokes("enter");
+        let keystroke = gpui::Keystroke::parse("enter").unwrap();
+        cx.simulate_event(gpui::KeyUpEvent { keystroke });
+        assert_eq!(heard(&stage, cx), ["199"]);
+        cx.simulate_event(gpui::ScrollEvent {
+            position: point(px(100.), px(60.)),
+            delta: gpui::ScrollDelta::Pixels(point(px(0.), px(9000.))),
+            ..Default::default()
+        });
+        frames(cx, 20);
+        cx.update(|window, cx| window.focus_prev(cx));
+        frames(cx, 2);
+        cx.simulate_click(point(px(100.), px(60.)), Modifiers::default());
+        assert_eq!(heard(&stage, cx), ["198"]);
+        assert_eq!(frames(cx, 10), 0, "it rests");
+    }
+
+    #[gpui::test]
+    fn an_app_that_keeps_its_value_gets_the_wheel_back(cx: &mut TestAppContext) {
+        let (stage, cx) = open(9, Some("4"), cx);
+        stage.update(cx, |stage, _| stage.takes = false);
+        for _ in 0..2 {
+            drag(cx, &[100., 80., 64.]);
+            release(cx, 64.);
+            frames(cx, 100);
+            assert_eq!(heard(&stage, cx).last().unwrap(), "6");
+        }
+        assert_eq!(frames(cx, 10), 0, "it rests");
+    }
+
+    #[gpui::test]
+    fn it_survives_losing_its_rows_and_being_disabled_in_a_drag(cx: &mut TestAppContext) {
+        let (stage, cx) = open(9, None, cx);
+        let change = |cx: &mut VisualTestContext, change: fn(&mut Stage)| {
+            stage.update(cx, |stage, cx| {
+                change(stage);
+                cx.notify();
+            });
+            frames(cx, 1);
+        };
+        drag(cx, &[100., 70., 20.]);
+        change(cx, |stage| stage.disabled = true);
+        cx.simulate_mouse_move(
+            point(px(100.), px(-90.)),
+            MouseButton::Left,
+            Modifiers::default(),
+        );
+        release(cx, -90.);
+        frames(cx, 130);
+        assert_eq!(frames(cx, 10), 0, "it rests");
+        change(cx, |stage| {
+            stage.disabled = false;
+            stage.rows = 0;
+        });
+        drag(cx, &[100., 70., 20.]);
+        change(cx, |stage| stage.rows = 1);
+        release(cx, 20.);
+        frames(cx, 130);
+        assert_eq!(frames(cx, 10), 0, "it rests");
+    }
 
     #[test]
     fn the_drum_is_as_tall_as_beuis() {

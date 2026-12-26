@@ -5,7 +5,7 @@ use crate::{
     number::{DigitSwap, DigitSwapDirection},
     prelude::*,
 };
-use gpui::{Role, relative};
+use gpui::{Role, accesskit::Live, relative};
 
 type Content =
     Box<dyn FnOnce(Option<&DonutPlacedSegment>, f64, &mut Window, &mut App) -> AnyElement>;
@@ -81,14 +81,14 @@ impl RenderOnce for DonutChartCenter {
                 text: self.total_label.unwrap_or(model.labels.total.clone()),
             },
         };
-        let mut root = div()
-            .id("center")
-            .role(Role::Status)
-            .relative()
-            .max_w(relative(0.56));
+        let mut root = div().id("center").relative().max_w(relative(0.56));
         root.style().refine(&self.style);
         if let Some(content) = self.content {
-            return root.child(content(segment, model.total, window, cx));
+            // What it says itself has to have an id.
+            return root
+                .role(Role::Status)
+                .aria(|node| node.set_live(Live::Polite))
+                .child(content(segment, model.total, window, cx));
         }
         let last = window.use_keyed_state("value", cx, |_, _| (value, DigitSwapDirection::Up));
         let direction = last.update(cx, |(last, direction), _| {
@@ -104,7 +104,7 @@ impl RenderOnce for DonutChartCenter {
         });
         let label = format!("{number}, {}", caption.text);
         let key = segment.map(|segment| segment.id.clone());
-        root.aria_label(label)
+        root.announce(label, Live::Polite)
             .child(
                 div().h_8().flex().items_center().justify_center().child(
                     DigitSwap::new("number", number)

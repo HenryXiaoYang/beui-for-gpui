@@ -9,6 +9,7 @@ pub use chips::{MorphingSearchChips, MorphingSearchChipsLabels, SearchSide};
 
 use crate::{
     Transform,
+    aria::announcement,
     field::{Field, field},
     modal::cycle_focus,
     overlay::overlay,
@@ -597,8 +598,6 @@ impl MorphingSearch {
             active
         });
 
-        // GPUI tells assistive technology about an active row only if focus is around it, and here
-        // the field has it.
         let spoken = match items.get(active) {
             Some(item) => item.title.clone(),
             None => self.empty_message.clone(),
@@ -673,13 +672,7 @@ impl MorphingSearch {
             // Before the field, which moves its caret with the same keys.
             .when(open, |this| this.occlude().capture_key_down(keys))
             .child(bounds.probe())
-            .child(
-                div()
-                    .absolute()
-                    .size(px(0.))
-                    .overflow_hidden()
-                    .child(text(spoken).id("active").live()),
-            )
+            .child(announcement("active", spoken))
             .child(self.header(open, &field_state, &query, cx))
             .child(
                 effect(results)
@@ -708,10 +701,6 @@ impl MorphingSearch {
         let theme = cx.theme();
         let focus = state.focus_handle(cx);
         let input = div()
-            .id("combobox")
-            .role(gpui::Role::EditableComboBox)
-            .aria_label(self.placeholder.clone())
-            .aria_expanded(true)
             .flex()
             .h_10()
             .min_w_0()
@@ -727,7 +716,11 @@ impl MorphingSearch {
                     window.prevent_default();
                     focus.focus(window, cx);
                 })
-                .child(field(state).aria_label(self.placeholder.clone()))
+                .child(
+                    field(state)
+                        .aria_label(self.placeholder.clone())
+                        .combobox(true),
+                )
         } else if query.is_empty() {
             // Plain text in place of a leaving field, which would still take focus.
             input

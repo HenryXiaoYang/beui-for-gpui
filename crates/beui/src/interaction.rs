@@ -1,8 +1,8 @@
 //! Pointer state that components animate from.
 
 use gpui::{
-    App, Axis, Div, ElementId, Entity, FocusHandle, InteractiveElement as _, KeyDownEvent,
-    MouseButton, Pixels, Point, Stateful, StatefulInteractiveElement as _, Window,
+    App, Axis, Bounds, Div, ElementId, Entity, FocusHandle, InteractiveElement as _, KeyDownEvent,
+    MouseButton, Pixels, Point, Stateful, StatefulInteractiveElement as _, Window, px,
 };
 use std::rc::Rc;
 
@@ -130,12 +130,12 @@ pub fn bounds_tracker(
 }
 
 #[derive(Clone)]
-pub struct BoundsTracker(Entity<Option<gpui::Bounds<Pixels>>>);
+pub struct BoundsTracker(Entity<Option<Bounds<Pixels>>>);
 
 impl BoundsTracker {
     /// In window coordinates. `None` until the element's first frame, after which the view
     /// renders again.
-    pub fn get(&self, cx: &App) -> Option<gpui::Bounds<Pixels>> {
+    pub fn get(&self, cx: &App) -> Option<Bounds<Pixels>> {
         *self.0.read(cx)
     }
 
@@ -163,21 +163,45 @@ impl BoundsTracker {
     }
 }
 
+/// Whether at least `amount` of `bounds`, from 0 to 1, can be seen. Ask while prepainting.
+pub(crate) fn shows(bounds: Bounds<Pixels>, amount: f32, margin: f32, window: &Window) -> bool {
+    let area = |size: gpui::Size<Pixels>| f32::from(size.width) * f32::from(size.height);
+    let view = window.content_mask().bounds.dilate(px(margin));
+    let shown = area(bounds.intersect(&view).size);
+    shown > 0. && shown >= amount * area(bounds.size)
+}
+
 /// Whether at least `amount` of an element, from 0 to 1, has been visible at some time: `useInView`
 /// with `once`. Put [`InView::probe`] in the element, which must be positioned (`relative()`).
 pub fn in_view(id: impl Into<ElementId>, amount: f32, window: &mut Window, cx: &mut App) -> InView {
     InView {
         seen: window.use_keyed_state(id, cx, |_, _| false),
         amount,
+        once: true,
+        margin: 0.,
     }
 }
 
 pub struct InView {
     seen: Entity<bool>,
     amount: f32,
+    once: bool,
+    margin: f32,
 }
 
 impl InView {
+    /// Whether it still counts as seen after it has left, as it does by default.
+    pub fn once(mut self, once: bool) -> Self {
+        self.once = once;
+        self
+    }
+
+    /// Takes what can be seen for this many pixels larger on every side.
+    pub fn margin(mut self, pixels: f32) -> Self {
+        self.margin = pixels;
+        self
+    }
+
     pub fn seen(&self, cx: &App) -> bool {
         *self.seen.read(cx)
     }
@@ -186,13 +210,13 @@ impl InView {
     pub fn probe(&self) -> impl gpui::IntoElement + use<> {
         use crate::style::TailwindExt as _;
         let (seen, amount) = (self.seen.clone(), self.amount);
+        let (once, margin) = (self.once, self.margin);
         gpui::canvas(
             move |bounds, window, cx| {
-                let area =
-                    |size: gpui::Size<Pixels>| f32::from(size.width) * f32::from(size.height);
-                let shown = area(bounds.intersect(&window.content_mask().bounds).size);
-                if !*seen.read(cx) && shown > 0. && shown >= amount * area(bounds.size) {
-                    seen.update(cx, |seen, _| *seen = true);
+                let before = *seen.read(cx);
+                let now = shows(bounds, amount, margin, window) || (once && before);
+                if now != before {
+                    seen.update(cx, |seen, _| *seen = now);
                     window.request_animation_frame();
                 }
             },
@@ -492,9 +516,38 @@ fn neighbor(enabled: &[bool], at: usize, forward: bool) -> Option<usize> {
         .find(|&next| enabled[next])
 }
 
+/// Moves focus as Tab does in a browser, or Shift+Tab when `back`: past what is covered or on its way
+/// out, where [`Window::focus_next`] stops. It stays where it is if there is nothing else.
+pub fn move_focus(back: bool, window: &mut Window, cx: &mut App) {
+    let start = window.focused(cx);
+    let mut lap = None;
+    loop {
+        if back {
+            window.focus_prev(cx);
+        } else {
+            window.focus_next(cx);
+        }
+        let now = window.focused(cx);
+        let inert = window
+            .context_stack()
+            .iter()
+            .any(|at| at.contains(crate::modal::INERT));
+        if !inert || now.is_none() {
+            return;
+        }
+        if now == lap {
+            return match start {
+                Some(start) => start.focus(window, cx),
+                None => window.blur(cx),
+            };
+        }
+        lap = lap.or(now);
+    }
+}
+
 /// Makes focus behave as in a browser, for the root of a window: Tab and Shift+Tab move it, and a
 /// press on something that can't take it drops it. Leave this out if the app handles those itself,
-/// as gpui-kit does.
+/// as gpui-kit does, and have Tab call [`move_focus`] there.
 pub fn browser_focus(root: Div, window: &mut Window, cx: &mut App) -> Div {
     // Keys only reach elements on the way to the focused one, so when nothing has focus the root
     // holds it.
@@ -508,11 +561,7 @@ pub fn browser_focus(root: Div, window: &mut Window, cx: &mut App) -> Div {
     root.track_focus(&resting).on_key_down(|event, window, cx| {
         let modifiers = event.keystroke.modifiers;
         if event.keystroke.key == "tab" && !modifiers.control && !modifiers.platform {
-            if modifiers.shift {
-                window.focus_prev(cx);
-            } else {
-                window.focus_next(cx);
-            }
+            move_focus(modifiers.shift, window, cx);
             cx.stop_propagation();
         }
     })

@@ -4,7 +4,6 @@ use crate::{
     interaction::focus_visible,
     prelude::*,
     shadow::{Shadow, browser_ring},
-    vector::{Placement, Stroke, SvgPath, drawing},
 };
 use gpui::{ClickEvent, CursorStyle, FocusHandle, Role};
 use std::collections::HashMap;
@@ -80,53 +79,6 @@ impl Stops {
 pub(super) fn offset_ring(cx: &App) -> [Shadow; 2] {
     let theme = cx.theme();
     [ring(2., theme.background), ring(4., theme.ring)]
-}
-
-/// A 1px dashed border for its parent, which must have a transparent one. The dashes are the ones
-/// Chrome draws: three long, with gaps near two that make them fit.
-pub(super) fn dashes(radius: f32, color: Hsla) -> impl IntoElement {
-    drawing(move |bounds, window, _| {
-        let (w, h) = (
-            f32::from(bounds.size.width) - 1.,
-            f32::from(bounds.size.height) - 1.,
-        );
-        let r = (radius - 0.5).min(w / 2.).min(h / 2.);
-        if r < 0. {
-            return;
-        }
-        let (right, bottom) = (0.5 + w, 0.5 + h);
-        let outline = SvgPath::builder()
-            .move_to(0.5 + r, 0.5)
-            .line_to(right - r, 0.5)
-            .arc_to(r, r, false, true, [right, 0.5 + r])
-            .line_to(right, bottom - r)
-            .arc_to(r, r, false, true, [right - r, bottom])
-            .line_to(0.5 + r, bottom)
-            .arc_to(r, r, false, true, [0.5, bottom - r])
-            .line_to(0.5, 0.5 + r)
-            .arc_to(r, r, false, true, [0.5 + r, 0.5])
-            .build();
-        let gap = dash_gap(outline.length());
-        let stroke = Stroke::new(1.).dash(DASH, gap, 0.);
-        outline.stroke(stroke, Placement::at(bounds.origin, 1.), color, window);
-    })
-    .absolute()
-    .inset(px(-1.))
-}
-
-const DASH: f32 = 3.;
-const GAP: f32 = 2.;
-
-/// The gap nearest to 2 with which whole dashes go round.
-fn dash_gap(length: f32) -> f32 {
-    let fewest = (length / (DASH + GAP)).floor().max(1.);
-    let gap = |count: f32| (length - count * DASH) / count;
-    let (wide, narrow) = (gap(fewest), gap(fewest + 1.));
-    if narrow <= 0. || (wide - GAP).abs() < (narrow - GAP).abs() {
-        wide
-    } else {
-        narrow
-    }
 }
 
 /// How a [`RoundButton`] gives way.
@@ -301,20 +253,5 @@ impl RenderOnce for RoundButton {
                 .when_some(self.on_click, |this, on_click| this.on_click(on_click));
             effect(pointer.track(button)).transform(crate::Transform::new().scale(scale))
         })
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn whole_dashes_go_round() {
-        for length in [62., 99.7, 1204.3] {
-            let gap = dash_gap(length);
-            let count = length / (DASH + gap);
-            assert!((count - count.round()).abs() < 1e-3, "{count} dashes");
-            assert!((gap - GAP).abs() < 1., "{gap}");
-        }
     }
 }

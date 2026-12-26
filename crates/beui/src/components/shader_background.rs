@@ -8,7 +8,7 @@ mod variants;
 pub use variants::*;
 
 use crate::prelude::*;
-use gpui::{Corners, Rgba};
+use gpui::{Bounds, Corners, Rgba};
 use std::sync::OnceLock;
 
 /// How a shader's box fits the element. Without a world size the two are the same, except that
@@ -23,7 +23,7 @@ pub enum ShaderFit {
 /// Fills its place with one of the shaders, such as a [`MeshGradient`], and moves it.
 ///
 /// It fills its parent unless it is given a size, and takes children, which go on top. With
-/// reduced motion it stands still.
+/// reduced motion it stands still, and out of sight too.
 ///
 /// ```
 /// # use beui::{prelude::*, shader_background::{MeshGradient, ShaderBackground}};
@@ -218,9 +218,16 @@ impl RenderOnce for ShaderBackground {
                 clock.time / 1000.
             })
         });
-        if speed != 0. {
-            window.request_animation_frame();
-        }
+        // Scrolled out of sight it stands still.
+        let clockwork = (speed != 0.).then(|| {
+            let turn = |bounds: Bounds<Pixels>, window: &mut Window, _: &mut App| {
+                let seen = bounds.intersect(&window.content_mask().bounds).size;
+                if seen.width > px(0.) && seen.height > px(0.) {
+                    window.request_animation_frame();
+                }
+            };
+            gpui::canvas(turn, |_, _, _, _| {}).cover()
+        });
 
         let radii = &self.style.corner_radii;
         let radii = [
@@ -249,7 +256,10 @@ impl RenderOnce for ShaderBackground {
                 .clip()
                 .into_any_element()
         });
-        background.child(canvas).children(self.children)
+        background
+            .children(clockwork)
+            .child(canvas)
+            .children(self.children)
     }
 }
 
@@ -364,6 +374,55 @@ fn noise_table() -> &'static str {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    struct Stage {
+        top: f32,
+        still: bool,
+    }
+
+    impl gpui::Render for Stage {
+        fn render(&mut self, _: &mut Window, _: &mut gpui::Context<Self>) -> impl IntoElement {
+            let background = if self.still {
+                ShaderBackground::new("background", DotGrid::new())
+            } else {
+                ShaderBackground::new("background", Warp::new())
+            };
+            let place = div().absolute().top(px(self.top)).size(px(100.));
+            div()
+                .size_full()
+                .overflow_hidden()
+                .child(place.child(background))
+        }
+    }
+
+    #[gpui::test]
+    fn it_only_draws_while_it_moves_and_shows(cx: &mut gpui::TestAppContext) {
+        cx.update(crate::init);
+        let (stage, cx) = cx.add_window_view(|_, _| Stage {
+            top: 0.,
+            still: false,
+        });
+        let mut busy = |top, still, reduced| {
+            stage.update(cx, |stage, cx| {
+                (stage.top, stage.still) = (top, still);
+                cx.set_reduce_motion(reduced);
+                cx.notify();
+            });
+            cx.run_until_parked();
+            let mut frames = 0;
+            for _ in 0..5 {
+                frames += usize::from(cx.update(|window, cx| window.simulate_next_frame(cx)) > 0);
+                cx.run_until_parked();
+            }
+            frames
+        };
+        assert_eq!(busy(0., false, false), 5);
+        assert!(busy(-100., false, false) <= 1);
+        assert_eq!(busy(-99., false, false), 5);
+        assert!(busy(0., true, false) <= 1);
+        assert_eq!(busy(0., true, false), 0);
+        assert_eq!(busy(0., false, true), 0);
+    }
 
     #[test]
     fn a_new_speed_continues_from_the_same_moment() {

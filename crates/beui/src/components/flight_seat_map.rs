@@ -20,6 +20,7 @@ use std::{
 mod cabin;
 mod camera;
 mod passengers;
+mod plane;
 mod scene;
 mod seat;
 
@@ -331,6 +332,8 @@ struct State {
     seen: Option<f64>,
     seats: HashMap<SharedString, FocusHandle>,
     art: Art,
+    /// How much shows at once of what the map is in.
+    room: Option<gpui::Size<Pixels>>,
 }
 
 /// What the parts of the map share.
