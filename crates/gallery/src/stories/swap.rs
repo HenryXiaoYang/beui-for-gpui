@@ -1,5 +1,11 @@
-use gpui::{AnyElement, App, Window};
+use beui::{prelude::*, swap::MultiChainSwap};
 
 pub fn story(_: &mut Window, _: &mut App) -> AnyElement {
-    crate::not_ported("blocks/swap")
+    div()
+        .flex()
+        .w_full()
+        .items_center()
+        .justify_center()
+        .child(MultiChainSwap::new("swap"))
+        .into_any_element()
 }

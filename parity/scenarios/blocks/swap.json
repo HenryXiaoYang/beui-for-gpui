@@ -1,0 +1,509 @@
+{
+ "size": [
+  500,
+  720
+ ],
+ "steps": [
+  {
+   "wait": 96
+  },
+  {
+   "shot": "quoting-96ms"
+  },
+  {
+   "wait": 400
+  },
+  {
+   "shot": "quoted-32ms"
+  },
+  {
+   "wait": 800
+  },
+  {
+   "shot": "rest"
+  },
+  {
+   "move": [
+    250,
+    265
+   ]
+  },
+  {
+   "wait": 800
+  },
+  {
+   "shot": "flip-hover"
+  },
+  {
+   "down": true
+  },
+  {
+   "wait": 48
+  },
+  {
+   "shot": "flip-press"
+  },
+  {
+   "up": true
+  },
+  {
+   "wait": 80
+  },
+  {
+   "shot": "flipped-80ms"
+  },
+  {
+   "wait": 1200
+  },
+  {
+   "shot": "flipped"
+  },
+  {
+   "click": [
+    150,
+    562
+   ]
+  },
+  {
+   "wait": 64
+  },
+  {
+   "shot": "address-64ms"
+  },
+  {
+   "wait": 600
+  },
+  {
+   "type": "vitalik.et"
+  },
+  {
+   "wait": 400
+  },
+  {
+   "shot": "address-wrong"
+  },
+  {
+   "type": "h"
+  },
+  {
+   "wait": 176
+  },
+  {
+   "shot": "address-check-in"
+  },
+  {
+   "wait": 600
+  },
+  {
+   "shot": "address-valid"
+  },
+  {
+   "click": [
+    150,
+    530
+   ]
+  },
+  {
+   "wait": 80
+  },
+  {
+   "shot": "address-closing-80ms"
+  },
+  {
+   "wait": 800
+  },
+  {
+   "click": [
+    80,
+    180
+   ]
+  },
+  {
+   "wait": 32
+  },
+  {
+   "key": "End"
+  },
+  {
+   "type": "00"
+  },
+  {
+   "wait": 800
+  },
+  {
+   "shot": "too-much"
+  },
+  {
+   "key": "Backspace"
+  },
+  {
+   "key": "Backspace"
+  },
+  {
+   "key": "Backspace"
+  },
+  {
+   "wait": 176
+  },
+  {
+   "shot": "nothing"
+  },
+  {
+   "click": [
+    377,
+    190
+   ]
+  },
+  {
+   "wait": 48
+  },
+  {
+   "shot": "picker-48ms"
+  },
+  {
+   "wait": 600
+  },
+  {
+   "shot": "picker"
+  },
+  {
+   "move": [
+    250,
+    400
+   ]
+  },
+  {
+   "wait": 200
+  },
+  {
+   "shot": "picker-row-hover"
+  },
+  {
+   "down": true
+  },
+  {
+   "wait": 32
+  },
+  {
+   "shot": "picker-row-press"
+  },
+  {
+   "move": [
+    140,
+    170
+   ]
+  },
+  {
+   "up": true
+  },
+  {
+   "wait": 200
+  },
+  {
+   "click": [
+    117,
+    192
+   ]
+  },
+  {
+   "wait": 80
+  },
+  {
+   "shot": "picker-chain-80ms"
+  },
+  {
+   "wait": 400
+  },
+  {
+   "shot": "picker-chain"
+  },
+  {
+   "click": [
+    200,
+    139
+   ]
+  },
+  {
+   "type": "usd"
+  },
+  {
+   "wait": 300
+  },
+  {
+   "shot": "picker-search"
+  },
+  {
+   "type": "zz"
+  },
+  {
+   "wait": 300
+  },
+  {
+   "shot": "picker-empty"
+  },
+  {
+   "key": "Escape"
+  },
+  {
+   "wait": 64
+  },
+  {
+   "shot": "picker-closing-64ms"
+  },
+  {
+   "wait": 600
+  },
+  {
+   "click": [
+    377,
+    340
+   ]
+  },
+  {
+   "wait": 600
+  },
+  {
+   "click": [
+    73,
+    192
+   ]
+  },
+  {
+   "wait": 300
+  },
+  {
+   "click": [
+    250,
+    614
+   ]
+  },
+  {
+   "wait": 80
+  },
+  {
+   "shot": "picked-80ms"
+  },
+  {
+   "wait": 900
+  },
+  {
+   "shot": "picked"
+  },
+  {
+   "click": [
+    405,
+    241
+   ]
+  },
+  {
+   "wait": 600
+  },
+  {
+   "shot": "max"
+  },
+  {
+   "key": "Tab"
+  },
+  {
+   "wait": 300
+  },
+  {
+   "shot": "focus-flip"
+  },
+  {
+   "key": "Tab"
+  },
+  {
+   "wait": 300
+  },
+  {
+   "shot": "focus-token"
+  },
+  {
+   "key": "Tab"
+  },
+  {
+   "wait": 300
+  },
+  {
+   "shot": "focus-send"
+  },
+  {
+   "key": "Tab"
+  },
+  {
+   "wait": 300
+  },
+  {
+   "shot": "focus-swap"
+  },
+  {
+   "key": "Shift+Tab"
+  },
+  {
+   "wait": 48
+  },
+  {
+   "key": "Shift+Tab"
+  },
+  {
+   "wait": 48
+  },
+  {
+   "key": "Shift+Tab"
+  },
+  {
+   "wait": 48
+  },
+  {
+   "key": "Shift+Tab"
+  },
+  {
+   "wait": 48
+  },
+  {
+   "key": "Shift+Tab"
+  },
+  {
+   "wait": 48
+  },
+  {
+   "key": "Shift+Tab"
+  },
+  {
+   "wait": 48
+  },
+  {
+   "key": "Shift+Tab"
+  },
+  {
+   "wait": 48
+  },
+  {
+   "shot": "focus-settings"
+  },
+  {
+   "key": "Tab"
+  },
+  {
+   "wait": 48
+  },
+  {
+   "key": "Tab"
+  },
+  {
+   "wait": 48
+  },
+  {
+   "key": "Enter"
+  },
+  {
+   "wait": 600
+  },
+  {
+   "key": "Shift+Tab"
+  },
+  {
+   "wait": 48
+  },
+  {
+   "shot": "focus-last-row"
+  },
+  {
+   "key": "Tab"
+  },
+  {
+   "wait": 48
+  },
+  {
+   "key": "Tab"
+  },
+  {
+   "wait": 48
+  },
+  {
+   "key": "Tab"
+  },
+  {
+   "wait": 48
+  },
+  {
+   "key": "Tab"
+  },
+  {
+   "wait": 48
+  },
+  {
+   "key": "Enter"
+  },
+  {
+   "wait": 300
+  },
+  {
+   "shot": "focus-chain"
+  },
+  {
+   "key": "Tab"
+  },
+  {
+   "wait": 48
+  },
+  {
+   "key": "Tab"
+  },
+  {
+   "wait": 48
+  },
+  {
+   "key": "Tab"
+  },
+  {
+   "wait": 48
+  },
+  {
+   "key": "Tab"
+  },
+  {
+   "wait": 48
+  },
+  {
+   "key": "Tab"
+  },
+  {
+   "wait": 48
+  },
+  {
+   "key": "Tab"
+  },
+  {
+   "wait": 48
+  },
+  {
+   "key": "Tab"
+  },
+  {
+   "wait": 48
+  },
+  {
+   "key": "Tab"
+  },
+  {
+   "wait": 48
+  },
+  {
+   "wait": 300
+  },
+  {
+   "shot": "focus-row"
+  },
+  {
+   "key": "Enter"
+  },
+  {
+   "wait": 600
+  },
+  {
+   "shot": "picked-by-key"
+  }
+ ]
+}
