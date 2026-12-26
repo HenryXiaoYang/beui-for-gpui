@@ -16,15 +16,23 @@ const base = process.env.PARITY_URL ?? "http://127.0.0.1:4173";
 // the End key does not move the caret in a text field.
 const launch = () => chromium.launch({ channel: "chrome", args: ["--hide-scrollbars", "--force-color-profile=srgb", "--force-device-scale-factor=2", "--disable-frame-rate-limit", "--disable-gpu-vsync", "--disable-features=ElasticOverscroll"] });
 // One browser each, which is quicker, and keeps each short: on some machines Chrome is ended from
-// outside after half a minute.
+// outside after half a minute. Then it is done again.
 await Promise.all(scenario.themes.map(async (theme) => {
-  const browser = await launch();
-  try {
-    await play(browser, theme);
-  } finally {
-    await browser.close();
+  for (let tries = 1; ; tries++) {
+    const browser = await launch();
+    try {
+      await play(browser, theme);
+      return;
+    } catch (error) {
+      if (tries === 3 || !/has been closed|crashed/.test(error.message)) throw error;
+      console.error(`[retry] ${theme}: ${error.message.split("\n")[0]}`);
+    } finally {
+      // Closing can hang, and what is left ends with this process.
+      await Promise.race([browser.close(), new Promise((done) => setTimeout(done, 3000))]);
+    }
   }
 }));
+process.exit();
 
 async function photo(url) {
   const folder = join(import.meta.dirname, "photos");
