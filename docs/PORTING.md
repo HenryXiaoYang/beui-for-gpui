@@ -46,7 +46,7 @@ The build turns on only your unit's feature and what it depends on, so another u
 - Port every prop that means something here. Skip `className` maps, refs, `asChild` and SSR props.
 - State lives in element state (`window.use_keyed_state` inside `window.with_id(id, ..)`), so a component works without the caller keeping anything. Where beUI is controllable, `.value(v)` makes it controlled, `.default_value(v)` seeds it, and `.on_change(|value, window, cx| ..)` reports in both cases.
 - Copy beUI's exact numbers for sizes, colors, durations, springs and delays, and its sound choices (`.sound()` is off by default).
-- Accessibility is part of the component: `role`, `aria_*`, keyboard operation, `focusable`, focus rings where beUI has them. With `motion::reduced_motion(cx)` do what beUI does there.
+- Accessibility is part of the component: `role`, `aria_*`, keyboard operation, `focusable`, focus rings where beUI has them. With `motion::reduced_motion(cx)` do what beUI does there. What GPUI has no `aria_*` method for goes through `.aria(|node| node.set_disabled())` (also `set_busy`, `set_invalid`, `set_required`, `set_live`). Text that stands on its own needs an id to be read at all: `text("..").id("description")`, and `.live()` has it announced when it changes. Labels inside a button, tab or row that has its own name need none.
 - `///` docs on every public item, short, about behaviour. One runnable example on the main type. No comments that narrate the code; only a why the code can't show.
 - No `unsafe`, no new dependencies, no `unwrap` on anything input can reach, no `todo!`, no silent omissions. Something you can't match is reported, not hidden.
 - Reuse other beUI components through `crate::<module>` where beUI does.

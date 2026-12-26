@@ -223,6 +223,8 @@ pub enum DragPhase {
     End,
 }
 
+/// How far the pointer has to go before `motion` takes it for a drag, in pixels.
+const THRESHOLD: f32 = 3.;
 /// How far back the speed of a drag is measured, in seconds.
 const SPAN: f64 = 0.1;
 /// The time between two frames, in seconds.
@@ -230,12 +232,16 @@ const FRAME: f64 = 0.016;
 
 struct DragState {
     start: Point<Pixels>,
-    /// Recent positions and their times, for the velocity.
+    /// Recent positions and their times, for the velocity. The press isn't one of them, so that
+    /// resting before setting off doesn't slow a flick down.
     trail: Vec<(f64, Point<Pixels>)>,
 }
 
 impl DragState {
     fn moved(&mut self, now: f64, position: Point<Pixels>) {
+        if self.trail.is_empty() && (position - self.start).magnitude() < f64::from(THRESHOLD) {
+            return;
+        }
         // `motion` notes it in the next frame.
         self.trail.push((now + FRAME, position));
         // The last one that is older than that is kept to measure from.
@@ -297,7 +303,7 @@ pub fn draggable(
             let now = crate::motion::now(cx);
             let drag = DragState {
                 start: event.position,
-                trail: vec![(now, event.position)],
+                trail: Vec::new(),
             };
             let event = drag.event(DragPhase::Start, event.position, now);
             pressed.update(cx, |state, _| *state = Some(drag));
@@ -346,6 +352,19 @@ pub fn draggable(
         )
 }
 
+thread_local! {
+    /// Whether the last keys pressed were a shortcut, which shows no focus ring in a browser.
+    static SHORTCUT_WAS_LAST: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+pub(crate) fn init(cx: &mut App) {
+    cx.intercept_keystrokes(|event, _, _| {
+        let keys = event.keystroke.modifiers;
+        SHORTCUT_WAS_LAST.set(keys.control || keys.platform);
+    })
+    .detach();
+}
+
 /// Whether to show a focus ring on what `focus` tracks: CSS `:focus-visible`. It has to have been
 /// focused with the keyboard, or a key pressed on it since; pressing it with the pointer afterwards
 /// doesn't hide the ring.
@@ -360,7 +379,7 @@ pub fn focus_visible(
     // Focused, and by keyboard.
     let state = window.use_keyed_state(id, cx, |_, _| (false, false));
     let focused = focus.is_focused(window);
-    let by_keyboard = window.last_input_was_keyboard();
+    let by_keyboard = window.last_input_was_keyboard() && !SHORTCUT_WAS_LAST.get();
     state.update(cx, |state, _| {
         if state.0 != focused {
             *state = (focused, false);
@@ -494,30 +513,43 @@ mod tests {
         assert_eq!(neighbor(&[true], 0, false), None);
     }
 
-    fn speed(trail: &[(f64, f32)], now: f64) -> f32 {
+    /// Moves by each of `steps` in turn, a frame each, after resting for `before` seconds, and lets
+    /// go `after` seconds after the last frame.
+    fn speed(before: f64, steps: &[f32], after: f64) -> f32 {
         let mut drag = DragState {
             start: Point::default(),
-            trail: vec![(trail[0].0, point(px(trail[0].1), px(0.)))],
+            trail: Vec::new(),
         };
-        for (at, x) in &trail[1..] {
-            drag.moved(*at, point(px(*x), px(0.)));
+        let (mut now, mut x) = (before, 0.);
+        for step in steps {
+            x += step;
+            drag.moved(now, point(px(x), px(0.)));
+            now += FRAME;
         }
-        drag.velocity(now).x.into()
+        drag.velocity(now + after).x.into()
     }
 
     #[test]
-    fn a_release_has_the_speed_of_the_last_tenth_of_a_second() {
-        assert_eq!(speed(&[(0., 0.)], 0.), 0.);
-        assert!((speed(&[(0., 0.), (0.034, 10.)], 0.05) - 200.).abs() < 0.1);
-        // A steady drag, let go a frame after its last movement.
-        let steady: Vec<_> = (0..20)
-            .map(|i| (f64::from(i) * 0.016, i as f32 * 4.))
-            .collect();
-        assert!((speed(&steady, 0.32) - 250.).abs() < 0.1);
-        // Rest before letting go.
-        assert_eq!(speed(&steady, 0.6), 0.);
-        assert!((1. ..250.).contains(&speed(&steady, 0.36)));
-        // Rest before setting off doesn't slow it down.
-        assert!(speed(&[(0., 0.), (1., 10.), (1.05, 20.)], 1.05) > 150.);
+    fn a_release_has_the_speed_it_has_in_motion() {
+        // Measured in Chrome, on a page where nothing had moved for a while.
+        for (before, steps, after, expected) in [
+            (0., &[4.; 20][..], 0., 250.),
+            (0., &[4.; 20], 0.048, 142.86),
+            (0., &[4.; 20], 0.096, 35.71),
+            (0., &[4.; 20], 0.16, 0.),
+            (0., &[10.; 2], 0., 625.),
+            (0., &[10.; 5], 0., 625.),
+            (0., &[10.; 8], 0., 625.),
+            (0.048, &[10.; 5], 0., 625.),
+            (0.32, &[10.; 5], 0., 625.),
+            (0., &[2.; 8], 0., 125.),
+            (0., &[1., 1., 1., 10., 10.], 0., 625.),
+        ] {
+            let speed = speed(before, steps, after);
+            assert!((speed - expected).abs() < 0.1, "{steps:?}: {speed}");
+        }
+        assert_eq!(speed(0., &[], 0.), 0.);
+        // One step alone has no speed yet.
+        assert_eq!(speed(0., &[10.], 0.), 0.);
     }
 }

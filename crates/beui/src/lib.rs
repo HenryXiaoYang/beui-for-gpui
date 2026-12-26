@@ -1,5 +1,6 @@
 //! beUI's animated components for GPUI.
 
+mod aria;
 pub mod color;
 mod components;
 pub mod env;
@@ -23,6 +24,7 @@ pub mod text;
 mod theme;
 pub mod vector;
 
+pub use aria::AriaExt;
 pub use beui_enhance::{
     BlendMode, Effect, Filter, ShaderElement, Transform, application, effect, platform, shader,
 };
@@ -58,13 +60,14 @@ pub fn init(cx: &mut App) {
         .expect("beUI's embedded fonts are valid");
     overlay::init(cx);
     field::init(cx);
+    interaction::init(cx);
     Theme::for_appearance(cx.window_appearance()).set(cx);
 }
 
 /// What components and stories import.
 pub mod prelude {
     pub use crate::{
-        ActiveTheme as _, TailwindExt as _,
+        ActiveTheme as _, AriaExt as _, TailwindExt as _,
         color::{alpha, mix},
         effect,
         icon::{Icon, lucide},

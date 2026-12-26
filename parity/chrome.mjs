@@ -1,7 +1,7 @@
 // Plays a scenario against beUI in Chrome: node parity/chrome.mjs <story> [out dir]
 // The page's clock is frozen and moves in 16ms steps, the same ones the GPUI player takes.
 import { chromium } from "playwright-core";
-import { existsSync, mkdirSync, readFileSync, realpathSync, renameSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, realpathSync, renameSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { loadScenario } from "./scenario.mjs";
 
@@ -140,8 +140,9 @@ async function play(browser, theme) {
   });
   await network.send("Fetch.enable", { patterns: [{ urlPattern: "http*" }] });
   let custom = join(import.meta.dirname, "stories", `${story}.tsx`);
-  if (existsSync(custom)) custom = realpathSync(custom);
-  const query = new URLSearchParams({ story, theme, ...(existsSync(custom) && { custom }) });
+  // The server keeps what it has read, so the address changes with the file.
+  custom = existsSync(custom) ? `${realpathSync(custom)}?at=${Math.round(statSync(custom).mtimeMs)}` : null;
+  const query = new URLSearchParams({ story, theme, ...(custom && { custom }) });
   await page.goto(`${base}/index.html?${query}`);
   await until(page, () => window.__ready?.());
   // A font only loads when some text needs it, and a story that measures text as it appears would get

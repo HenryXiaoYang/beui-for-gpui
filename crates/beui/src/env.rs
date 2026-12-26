@@ -48,6 +48,7 @@ pub(crate) fn frame_time(time: f64, cx: &App) -> f64 {
 /// Makes [`random`] and [`now`] repeatable, for screenshots. The date moves with the app's clock,
 /// and CSS transitions start on frames 16ms apart from here.
 pub fn pin(seed: u32, date: Zoned, cx: &mut App) {
+    crate::motion::restart_clock();
     let at = crate::motion::now(cx);
     let env = cx.default_global::<Env>();
     env.random = Some(seed);

@@ -27,6 +27,8 @@ pub fn rich_text(spans: impl IntoIterator<Item = Span>) -> Text {
         balance: false,
         tabular: false,
         break_words: false,
+        id: None,
+        live: false,
     }
 }
 
@@ -88,6 +90,8 @@ pub struct Text {
     balance: bool,
     tabular: bool,
     break_words: bool,
+    id: Option<ElementId>,
+    live: bool,
 }
 
 /// Tailwind's `tracking-*` classes, in em.
@@ -100,6 +104,19 @@ pub mod tracking {
 }
 
 impl Text {
+    /// Lets assistive technology read this text. For text that stands on its own: the label of a
+    /// button or a tab is already read with it.
+    pub fn id(mut self, id: impl Into<ElementId>) -> Self {
+        self.id = Some(id.into());
+        self
+    }
+
+    /// Has a text with an [`id`](Self::id) read out when it appears or changes, as `aria-live` does.
+    pub fn live(mut self) -> Self {
+        self.live = true;
+        self
+    }
+
     /// CSS `letter-spacing` in em. See [`tracking`] for Tailwind's names.
     pub fn tracking(mut self, em: f32) -> Self {
         self.tracking = Tracking::Em(em);
@@ -509,7 +526,19 @@ impl Element for Text {
     type PrepaintState = ();
 
     fn id(&self) -> Option<ElementId> {
-        None
+        self.id.clone()
+    }
+
+    fn a11y_role(&self) -> Option<gpui::Role> {
+        self.id.is_some().then_some(gpui::Role::Label)
+    }
+
+    fn write_a11y_info(&self, node: &mut gpui::accesskit::Node) {
+        let content: String = self.spans.iter().map(|span| span.text.as_ref()).collect();
+        node.set_value(content);
+        if self.live {
+            node.set_live(gpui::accesskit::Live::Polite);
+        }
     }
 
     fn source_location(&self) -> Option<&'static Location<'static>> {

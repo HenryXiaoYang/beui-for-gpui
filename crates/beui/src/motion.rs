@@ -37,9 +37,9 @@ impl Ease {
             let u = 1. - t;
             3. * u * u * t * a + 3. * u * t * t * b + t * t * t
         };
-        // The curve's x is monotonic, so bisection always converges.
+        // As often as `motion` does, whose rounding shows in numbers that count up.
         let (mut low, mut high) = (0., 1.);
-        for _ in 0..24 {
+        for _ in 0..11 {
             let middle = (low + high) / 2.;
             if curve(x1, x2, middle) < x {
                 low = middle;
@@ -411,14 +411,21 @@ fn spring(stiffness: f32, damping: f32, mass: f32, velocity: f32, t: f32) -> (f3
 
 /// Seconds on a clock shared by the whole app, which tests can drive.
 pub fn now(cx: &App) -> f64 {
-    thread_local! {
-        static START: std::cell::OnceCell<gpui_scheduler::Instant> = const { std::cell::OnceCell::new() };
-    }
     let now = cx.background_executor().now();
-    START.with(|start| {
-        now.saturating_duration_since(*start.get_or_init(|| now))
-            .as_secs_f64()
-    })
+    let start = START.get().unwrap_or_else(|| {
+        START.set(Some(now));
+        now
+    });
+    now.saturating_duration_since(start).as_secs_f64()
+}
+
+thread_local! {
+    static START: std::cell::Cell<Option<gpui_scheduler::Instant>> = const { std::cell::Cell::new(None) };
+}
+
+/// Has [`now`] count from this moment, before anything has moved.
+pub(crate) fn restart_clock() {
+    START.set(None);
 }
 
 /// Whether to replace movement with plain fades, from the system's accessibility setting.
