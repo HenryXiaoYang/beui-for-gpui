@@ -46,7 +46,11 @@ type OnSelect = Rc<dyn Fn(&SharedString, &mut Window, &mut App)>;
 /// Without children it is a [`DonutChartPlot`] around a [`DonutChartCenter`], and a
 /// [`DonutChartLegend`]. Give it these parts as children to arrange them otherwise, among anything
 /// else. Pointing at a segment, or at its row in the legend, focuses it everywhere. Tab reaches
-/// the rows, and the up and down arrows move between them.
+/// the rows, and the up and down arrows move between them. A share too small for its round ends is
+/// drawn as a dot.
+///
+/// Ring and legend stand side by side as soon as the window, not the chart, is 640 pixels wide. In a
+/// narrow card put them below each other with the parts, or long names and numbers overlap.
 ///
 /// ```
 /// # use beui::{donut_chart::{DonutChart, DonutSegment}, format::NumberFormat, prelude::*};

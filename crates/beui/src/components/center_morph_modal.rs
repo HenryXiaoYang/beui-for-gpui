@@ -128,7 +128,7 @@ impl CenterMorphModal {
         self
     }
 
-    /// What is in it. Only built while it shows.
+    /// What is in it. Only built while it shows, which includes its way out.
     pub fn content<E: IntoElement>(
         mut self,
         content: impl FnOnce(&ModalHandle, &mut Window, &mut App) -> E + 'static,

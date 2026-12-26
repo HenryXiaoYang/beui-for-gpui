@@ -61,6 +61,9 @@ impl<T: 'static> TableColumn<T> {
 
     /// Draws the cells, instead of [`text`](Self::text), which still names them for a screen reader.
     /// Without it, only the texts in them that have an [`id`](crate::text::Text::id) are read.
+    ///
+    /// A menu for a right click goes here too: rows have none, so put a
+    /// `context_menu::ContextMenu` into the cells that should open one.
     pub fn cell<E: IntoElement>(
         mut self,
         cell: impl Fn(&T, &mut Window, &mut App) -> E + 'static,

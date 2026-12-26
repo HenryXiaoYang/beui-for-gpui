@@ -176,6 +176,10 @@ impl Render for SignIn {
 }
 ```
 
+Only fields for text show a message: Input, OTP Input and the sign up form. For a Checkbox, a Select or a
+Password Reveal write the message yourself, in `theme.destructive`. A password with a label and an error is
+an Input with `.masked(true)` and a button of your own as its `right_icon`.
+
 To focus a field from code, to limit what it takes, or to read it at any time, keep a
 [`Field`](components/motion.md#input) in your view and give it to the input with `.field(&self.email)`. Set
 its text with `set_text`; `value` and `default_value` are for inputs without one.
@@ -196,6 +200,10 @@ its text with `set_text`; `value` and `default_value` are for inputs without one
   hides GPUI's `size(px(..))`. Use `.w(..)` and `.h(..)` for a size in pixels.
 - Write text with `text("..")` from the prelude, not as a bare string. A bare string breaks its lines
   elsewhere and has no `tracking`, `truncate` or `tabular`.
+- `text(..)` has no size, weight or color of its own. It takes them from the element around it:
+  `div().type_lg().font_semibold().text_color(theme.muted_foreground).child(text("Sign up"))`. The sizes are
+  Tailwind's, each with its line height: `type_xs`, `type_sm`, `type_base`, `type_lg`, `type_xl`, `type_2xl`,
+  `type_3xl`, `type_4xl`.
 - In a row, text shrinks as in CSS. Give it `.nowrap()`, or the box around it `.flex_none()`.
 - What opens over the page, such as a dialog, a menu or the toasts, is placed in the window. It isn't cut
   by the box that it is written in.
@@ -305,6 +313,10 @@ fn follow_system<V: 'static>(window: &mut Window, cx: &mut Context<V>) -> Subscr
 }
 ```
 
+- The colors are `background` and `foreground`; `card`, `popover`, `primary`, `secondary`, `muted` and
+  `accent`, each with its `.._foreground`; `destructive`, `success`, `warning`, `border`, `border_strong` and
+  `ring`.
+  Button has no variant for deleting: use `.bg(theme.destructive)`.
 - Colors go in pairs. `primary_foreground` is the text on `primary`, and the same holds for `card`,
   `popover`, `secondary` and `accent`. `foreground` and `muted_foreground` are for text on `background`,
   `card` and `muted`. Change both of a pair, or text may become unreadable.
@@ -349,7 +361,9 @@ impl Render for Page {
 }
 ```
 
-Leave it in the tree while it is closed. If you take it out, it disappears without its animation.
+Leave it in the tree while it is closed. If you take it out, it disappears without its animation. What is in
+it is drawn from your state until it is gone. If you empty that state as you close it, "Delete 3 rows?" turns
+into "Delete 0 rows?" on its way out, so keep what it shows until the next time it opens.
 
 ## A chat that streams
 
@@ -605,7 +619,7 @@ impl Render for Settings {
 fn a_press_turns_it_on(cx: &mut TestAppContext) {
     cx.update(|cx| {
         beui::init(cx);
-        // Everything is where it goes at once. Leave this out to test an animation.
+        // Nothing travels, but things still fade. Leave this out to test an animation.
         cx.set_reduce_motion(true);
     });
     let (settings, cx) = cx.add_window_view(|_, _| Settings::default());
@@ -615,13 +629,43 @@ fn a_press_turns_it_on(cx: &mut TestAppContext) {
 }
 ```
 
-- Time stands still in a test. To go on by a frame, call `cx.executor().advance_clock(Duration::from_millis(16))`,
+- Time stands still in a test. Something that just opened, and the message under a field, only shows after
+  some frames. To go on by one, call `cx.executor().advance_clock(Duration::from_millis(16))`,
   then `cx.update(|window, cx| window.simulate_next_frame(cx))` and `cx.run_until_parked()`.
 - `beui::env::pin` fixes the date and the random numbers that components use.
 - `cx.simulate_accessibility_activation()` connects a screen reader. A debug build then stops at ids that
   are used twice, and `window.debug_a11y_tree_json()` has what the reader finds.
-- For pictures with effects on macOS, `beui_enhance::headless_app` with the feature `test-support` gives a
-  context that takes screenshots.
+
+On macOS a test can also take a picture, effects included, without opening a window. It needs one more line
+under `[dev-dependencies]`:
+
+```toml
+beui-enhance = { git = "https://github.com/HenryXiaoYang/beui-for-gpui", features = ["test-support"] }
+```
+
+```rust,no_run
+use beui::{button::Button, prelude::*};
+use gpui::{Context, Render};
+use std::sync::Arc;
+
+struct Page;
+
+impl Render for Page {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let theme = *cx.theme();
+        div().size_full().p_6().bg(theme.background).child(Button::new("save").label("Save"))
+    }
+}
+
+# fn main() -> Result<(), Box<dyn std::error::Error>> {
+let mut cx = beui_enhance::headless_app(Arc::new(()));
+cx.update(beui::init);
+let window = cx.open_window(size(px(320.), px(200.)), |_, cx| cx.new(|_| Page))?;
+let picture = cx.capture_screenshot(window.into())?;
+picture.save("page.png")?;
+# Ok(())
+# }
+```
 
 ## When something is wrong
 

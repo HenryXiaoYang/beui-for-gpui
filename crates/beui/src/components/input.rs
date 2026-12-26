@@ -195,7 +195,8 @@ impl Input {
         self
     }
 
-    /// An icon or a button after the text. A button should fill its 44px square.
+    /// An icon or a button after the text. Give a button `.w(px(44.)).h(px(44.))`, the size of the
+    /// square it sits in.
     pub fn right_icon(mut self, icon: impl IntoElement) -> Self {
         self.right = Some(icon.into_any_element());
         self

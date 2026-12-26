@@ -1936,7 +1936,7 @@ Takes GPUI's style methods.
 - `.default_open(bool)`: Whether it is open at first.
 - `.on_open_change(impl Fn(bool, &mut Window, &mut App))`: Called with the new state when it opens or closes, or asks to when controlled.
 - `.trigger(impl FnOnce(&ModalHandle, &mut Window, &mut App) -> E) where E: IntoElement`: What opens it, which stays in the page. A modal that the app opens needs none.
-- `.content(impl FnOnce(&ModalHandle, &mut Window, &mut App) -> E) where E: IntoElement`: What is in it. Only built while it shows.
+- `.content(impl FnOnce(&ModalHandle, &mut Window, &mut App) -> E) where E: IntoElement`: What is in it. Only built while it shows, which includes its way out.
 - `.aria_label(impl Into<SharedString>)`: Names the modal for assistive technology.
 - `.aria_description(impl Into<SharedString>)`: Says more about it than its name.
 - `.dismissible(bool)`: Whether Escape and a press outside close it, as by default.
@@ -3160,7 +3160,7 @@ Takes GPUI's style methods.
 - `.success(bool)`: Shows a green check in place of the right icon.
 - `.disabled(bool)`: Fades it, and takes no text and no focus.
 - `.left_icon(impl IntoElement)`: An icon before the text.
-- `.right_icon(impl IntoElement)`: An icon or a button after the text. A button should fill its 44px square.
+- `.right_icon(impl IntoElement)`: An icon or a button after the text. Give a button `.w(px(44.)).h(px(44.))`, the size of the square it sits in.
 - `.box_style(impl FnOnce(StyleRefinement) -> StyleRefinement)`: Restyles the box around the text, such as its height and its border, whose color then stays the same: `.box_style(|style| style.h_10().border_color(gray))`.
 - `.text_style(impl FnOnce(StyleRefinement) -> StyleRefinement)`: Restyles the text and the space around it: `.text_style(|style| style.px_4().type_sm())`.
 
