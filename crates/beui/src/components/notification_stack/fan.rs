@@ -131,9 +131,10 @@ impl Element for Fan {
         let heights: Vec<f32> = self
             .items
             .iter()
-            .map(|item| {
+            .enumerate()
+            .map(|(nth, item)| {
                 // Between the borders and the padding at the sides.
-                let content = window.with_id("measure", |window| {
+                let content = window.with_id(("measure", nth), |window| {
                     let mut content = item.content(window, cx).into_any_element();
                     content.layout_as_root(room(width - 34.), window, cx)
                 });
@@ -168,6 +169,7 @@ impl Element for Fan {
                 let inset = depth * INSET;
                 let hidden = index > 0 && !self.expanded;
                 let card = div()
+                    .id(item.id.clone())
                     .absolute()
                     .top_0()
                     .left(px(-inset))

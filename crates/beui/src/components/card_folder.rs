@@ -7,7 +7,9 @@ use crate::{
     prelude::*,
     vector::{Placement, Stroke, SvgPath, drawing},
 };
-use gpui::{CursorStyle, FocusHandle, Role, relative};
+use gpui::{
+    AbsoluteLength, CursorStyle, DefiniteLength, FocusHandle, Length, Role, Toggled, relative,
+};
 use std::{f32::consts::PI, rc::Rc};
 
 /// What a [`CardFolder`] says, for translation. `{title}`, `{last_four}` and `{expiry}` stand for
@@ -333,11 +335,17 @@ impl RenderOnce for CardFolder {
             let own_open = self.open.is_none().then_some(own_open);
             let own_details = self.details_visible.is_none().then_some(own_details);
 
-            // Proportions need the size, which is this one unless the app gives another.
+            // Proportions need the size. In the first frame it is only known if it is in pixels.
             let bounds = bounds_tracker("bounds", window, cx);
+            let given = match self.style.size.width {
+                Some(Length::Definite(DefiniteLength::Absolute(AbsoluteLength::Pixels(width)))) => {
+                    width.into()
+                }
+                _ => WIDTH,
+            };
             let width = bounds
                 .get(cx)
-                .map_or(WIDTH, |bounds| bounds.size.width.into());
+                .map_or(given, |bounds| bounds.size.width.into());
             let height = width / RATIO;
             let fold = Fold::new(open, motion::reduced_motion(cx), window, cx);
             let digits = Digits::new(&self.card_number, &self.cvv, details);
@@ -360,19 +368,22 @@ impl RenderOnce for CardFolder {
 
             let folder = self.folder(open, &digits, &fold, (width, height), toggle, window, cx);
             let action = self.action(open, window, cx);
-            let front = div()
-                .id("front")
-                .absolute()
-                .left_0()
-                .right_0()
-                .bottom_0()
-                .h(px(height / 2.))
-                .child(pocket().cover())
-                .child(self.front(open, details, digits, toggle_details, window, cx));
-            let front = effect(front)
-                .transform(fold.front(height / 2.))
-                .origin(0.5, 1.)
-                .opacity(fold.opacity);
+            // Nobody reads what is written on it while it is folded away.
+            let front = (fold.opacity > 0.).then(|| {
+                let front = div()
+                    .id("front")
+                    .absolute()
+                    .left_0()
+                    .right_0()
+                    .bottom_0()
+                    .h(px(height / 2.))
+                    .child(pocket().cover())
+                    .child(self.front(open, details, digits, toggle_details, window, cx));
+                effect(front)
+                    .transform(fold.front(height / 2.))
+                    .origin(0.5, 1.)
+                    .opacity(fold.opacity)
+            });
 
             let mut root = div()
                 .id(id)
@@ -386,7 +397,7 @@ impl RenderOnce for CardFolder {
             root.child(bounds.probe())
                 .child(folder)
                 .children(action)
-                .child(front)
+                .children(front)
         })
     }
 }
@@ -488,7 +499,8 @@ impl CardFolder {
                             on_click(window, cx);
                         }
                     })
-                });
+                })
+                .when(!enabled, |this| this.aria(|node| node.set_disabled()));
             let folder = effect(pointer.track(folder))
                 .transform(press)
                 .opacity(if enabled { 1. } else { 0.5 });
@@ -521,9 +533,11 @@ impl CardFolder {
                 // It takes the whole button's transition, which is that of its way up.
                 spring: motion::SPRING_LAYOUT,
                 enabled,
+                toggled: None,
             };
             let icon = lucide::ELLIPSIS_VERTICAL.size_4().into_any_element();
             let button = button.build(icon, move |window, cx| on_action(window, cx), window, cx);
+            let button = effect(button).opacity(if enabled { 1. } else { 0.5 });
             Some(
                 div()
                     .absolute()
@@ -568,6 +582,7 @@ impl CardFolder {
                 ring: ring(2., theme.ring).inset(),
                 spring: motion::SPRING_PRESS,
                 enabled,
+                toggled: Some(details.into()),
             };
             let icon = eye(details, window, cx);
             // The pocket fades with everything on it, and is not itself half gone when disabled.
@@ -654,7 +669,8 @@ impl CardFolder {
                             .text_color(theme.foreground)
                             .child(text(self.title.clone()).truncate()),
                     )
-                    // On the title's baseline.
+                    // On the title's baseline. In full, unlike in beUI, which cuts off its last digits
+                    // next to a long title.
                     .child(div().flex_none().mb(px(2.5)).child(number)),
             )
     }
@@ -702,6 +718,8 @@ struct Round {
     ring: crate::shadow::Shadow,
     spring: Transition,
     enabled: bool,
+    /// For a button that turns something on and off.
+    toggled: Option<Toggled>,
 }
 
 impl Round {
@@ -738,6 +756,8 @@ impl Round {
             .text_color(color)
             .role(Role::Button)
             .aria_label(self.label)
+            .when_some(self.toggled, |this, toggled| this.aria_toggled(toggled))
+            .when(!self.enabled, |this| this.aria(|node| node.set_disabled()))
             .track_focus(&focus)
             .when(ringed, |this| {
                 this.child(box_shadow(px(self.size / 2.), [self.ring]))

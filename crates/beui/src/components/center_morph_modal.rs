@@ -275,8 +275,9 @@ impl CenterMorphModal {
                 .bg(alpha(theme.background, 0.1))
                 .role(Role::Button)
                 .aria_label(self.labels.dismiss.clone())
-                .when(dismissible, |this| {
-                    this.on_click(move |_, window, cx| modal.close(window, cx))
+                .map(|this| match dismissible {
+                    true => this.on_click(move |_, window, cx| modal.close(window, cx)),
+                    false => this.aria(|node| node.set_disabled()),
                 });
             effect(shade)
                 .backdrop(Filter::Blur(8.))
@@ -300,8 +301,10 @@ impl CenterMorphModal {
             .border_1()
             .border_color(theme.border)
             .bg(theme.background)
-            .occlude()
+            // Presses stay off the scrim, and the wheel still scrolls a panel that is too tall.
+            .block_mouse_except_scroll()
             .role(Role::Dialog)
+            .aria(|node| node.set_modal())
             .when_some(self.aria_label.take(), |this, label| this.aria_label(label))
             .when_some(self.aria_description.take(), |this, description| {
                 this.aria_description(description)
@@ -476,6 +479,8 @@ mod tests {
         /// Whether the app keeps it open, if it does.
         open: Option<bool>,
         fixed: bool,
+        /// How tall the content is.
+        tall: f32,
         changes: Vec<bool>,
         clicks: usize,
     }
@@ -501,7 +506,8 @@ mod tests {
                         .on_click(move |_, window, cx| modal.toggle(window, cx))
                 })
                 .content(move |_, window, cx| {
-                    let inside = button("inside", window, cx);
+                    let inside = button("inside", window, cx).debug_selector(|| "inside".into());
+                    let inside = inside.min_h(px(cx.global::<Log>().tall));
                     inside.on_click(|_, _, cx| cx.global_mut::<Log>().clicks += 1)
                 });
             modal.open = cx.global::<Log>().open;
@@ -546,6 +552,16 @@ mod tests {
 
     #[gpui::test]
     fn the_keyboard_goes_in_and_back(cx: &mut TestAppContext) {
+        in_and_back(false, cx);
+    }
+
+    #[gpui::test]
+    fn the_keyboard_goes_in_and_back_without_movement(cx: &mut TestAppContext) {
+        in_and_back(true, cx);
+    }
+
+    fn in_and_back(reduced: bool, cx: &mut TestAppContext) {
+        cx.update(|cx| cx.set_reduce_motion(reduced));
         let cx = stage(Log::default(), cx);
         press("tab", cx);
         press("enter", cx);
@@ -558,6 +574,28 @@ mod tests {
         // It is on its way out, and the trigger has the focus again.
         press("enter", cx);
         assert_eq!(log(cx), (vec![false, true], 0));
+    }
+
+    #[gpui::test]
+    fn content_that_is_too_tall_scrolls(cx: &mut TestAppContext) {
+        let log = Log {
+            open: Some(true),
+            tall: 3000.,
+            ..Log::default()
+        };
+        let cx = stage(log, cx);
+        frames(cx, 40);
+        let top = |cx: &mut VisualTestContext| cx.debug_bounds("inside").unwrap().top();
+        let before = top(cx);
+        assert!(before > px(0.), "it starts at its top");
+        let middle = cx.update(|window, _| window.viewport_size());
+        cx.simulate_event(gpui::ScrollEvent {
+            position: point(middle.width / 2., middle.height / 2.),
+            delta: gpui::ScrollDelta::Pixels(point(px(0.), px(-200.))),
+            ..Default::default()
+        });
+        frames(cx, 2);
+        assert_eq!(top(cx), before - px(200.));
     }
 
     #[gpui::test]

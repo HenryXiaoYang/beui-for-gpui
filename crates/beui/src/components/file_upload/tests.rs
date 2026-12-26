@@ -12,12 +12,18 @@ struct Log {
     events: Vec<String>,
     accept: &'static str,
     gone: bool,
+    /// Something lies over everything.
+    covered: bool,
 }
 
 impl Global for Log {}
 
 fn log(cx: &mut App, event: String) {
     cx.global_mut::<Log>().events.push(event);
+}
+
+fn log_rejected(paths: &[PathBuf], reason: FileRejection, _: &mut Window, cx: &mut App) {
+    log(cx, format!("rejected {} {reason:?}", paths.len()));
 }
 
 /// A controlled queue that takes three files.
@@ -43,9 +49,18 @@ impl Render for Queue {
                 }));
                 log(cx, format!("added {}", names(items)));
             })
+            .on_files_rejected(log_rejected)
             .on_retry(|item, _, cx| log(cx, format!("retry {} {}", item.name, item.progress)))
             .on_remove(|item, _, cx| log(cx, format!("remove {}", item.name)));
-        crate::interaction::browser_focus(div().size_full().child(upload), window, cx)
+        let window_wide = div()
+            .id("window")
+            .size_full()
+            .on_drop::<ExternalPaths>(|_, _, cx| log(cx, "window".into()))
+            .child(upload)
+            .when(cx.global::<Log>().covered, |this| {
+                this.child(div().absolute().inset_0().occlude())
+            });
+        crate::interaction::browser_focus(div().size_full().child(window_wide), window, cx)
     }
 }
 
@@ -61,9 +76,7 @@ impl Render for Attachments {
                 let kinds: Vec<_> = items.iter().map(|item| item.kind).collect();
                 log(cx, format!("added {kinds:?}"));
             })
-            .on_files_rejected(|paths, reason, _, cx| {
-                log(cx, format!("rejected {} {reason:?}", paths.len()));
-            })
+            .on_files_rejected(log_rejected)
             .on_remove(|item, _, cx| log(cx, format!("remove {}", item.name)));
         let gone = cx.global::<Log>().gone;
         let root = div().size_full().when(!gone, |this| this.child(list));
@@ -135,13 +148,22 @@ fn dropped_files_fill_the_queue(cx: &mut TestAppContext) {
         ..Log::default()
     };
     let cx = stage(Queue, log, cx);
-    drop_files(&files("drop", &[("a.png", 1), ("b.txt", 2), ("c", 3)]), cx);
-    let expected = ["change old a.png b.txt", "added a.png b.txt"];
+    let mut paths = files("drop", &[("a.png", 1), ("b.txt", 2), ("c", 3)]);
+    paths.insert(1, "/gone/before/it/was/dropped".into());
+    drop_files(&paths, cx);
+    let expected = [
+        "rejected 1 NotAFile",
+        "rejected 1 Unreadable",
+        "rejected 1 TooMany",
+        "change old a.png b.txt",
+        "added a.png b.txt",
+    ];
     assert_eq!(events(cx), expected);
     let added = cx.update(|_, cx| cx.global::<Log>().queue[1].clone());
     assert_eq!((added.size, added.mime.as_deref()), (1, Some("image/png")));
     // It is full.
-    drop_files(&files("drop", &[("d", 1)]), cx);
+    drop_files(&files("drop", &[("d", 1)])[..1], cx);
+    assert_eq!(events(cx), ["rejected 1 TooMany"]);
     cx.simulate_click(point(px(100.), px(40.)), Modifiers::default());
     assert!(events(cx).is_empty() && !cx.did_prompt_for_paths());
 }
@@ -164,7 +186,13 @@ fn chosen_files_are_checked(cx: &mut TestAppContext) {
         assert!(options.multiple && options.files && !options.directories);
         Some(paths)
     });
-    assert_eq!(events(cx), ["change b.png", "added b.png"]);
+    let expected = [
+        "rejected 1 NotAFile",
+        "rejected 1 NotAccepted",
+        "change b.png",
+        "added b.png",
+    ];
+    assert_eq!(events(cx), expected);
     assert!(!cx.did_prompt_for_paths());
     // Cancelled, and then from the keyboard.
     cx.simulate_click(at, Modifiers::default());
@@ -186,13 +214,19 @@ fn files_are_retried_and_removed_from_the_keyboard(cx: &mut TestAppContext) {
         ..Log::default()
     };
     let cx = stage(Queue, log, cx);
-    // Past the dropzone. The button goes as the file is tried again.
+    // Past the dropzone. The button goes as the file is tried again, and the focus moves on.
     keys("tab tab enter", cx);
     frames(cx, 20);
     assert_eq!(events(cx), ["change a b", "retry a 0"]);
-    // The focus went with it.
-    keys("tab tab enter", cx);
+    keys("enter", cx);
+    frames(cx, 20);
     assert_eq!(events(cx), ["change b", "remove a"]);
+    keys("enter", cx);
+    frames(cx, 20);
+    assert_eq!(events(cx), ["change ", "remove b"]);
+    // Only the dropzone is left.
+    keys("enter", cx);
+    assert!(cx.did_prompt_for_paths());
 }
 
 #[gpui::test]
@@ -207,8 +241,9 @@ fn attachments_are_sorted_out(cx: &mut TestAppContext) {
     ];
     drop_files(&files("attach", &names), cx);
     let expected = [
+        "rejected 1 NotAFile",
         "rejected 1 TooLarge",
-        "rejected 2 MaxFiles",
+        "rejected 2 TooMany",
         "added [Image, Audio]",
     ];
     assert_eq!(events(cx), expected);
@@ -219,7 +254,8 @@ fn attachments_are_sorted_out(cx: &mut TestAppContext) {
     assert!(events(cx).is_empty());
     // Also right after a key was pressed.
     drop_files(&files("attach-more", &[("f", 1), ("g", 1)]), cx);
-    assert_eq!(events(cx), ["rejected 1 MaxFiles", "added [File]"]);
+    let expected = ["rejected 1 NotAFile", "rejected 1 TooMany", "added [File]"];
+    assert_eq!(events(cx), expected);
 }
 
 #[gpui::test]
@@ -234,15 +270,218 @@ fn a_list_that_is_gone_removes_nothing(cx: &mut TestAppContext) {
     assert!(events(cx).is_empty());
     frames(cx, 30);
     assert_eq!(events(cx), ["remove a.txt"]);
+    // The focus stayed with the row, and is now on the dropzone.
+    keys("enter", cx);
+    assert!(cx.did_prompt_for_paths());
+    cx.simulate_path_prompt_response(|_| None);
 
     drop_files(&files("gone", &[("b.txt", 1)]), cx);
     frames(cx, 130);
     events(cx);
-    keys("tab tab enter", cx);
+    keys("tab enter", cx);
     cx.update(|window, cx| {
         cx.global_mut::<Log>().gone = true;
         window.refresh();
     });
     frames(cx, 60);
     assert!(events(cx).is_empty());
+}
+
+#[gpui::test]
+fn a_drop_reaches_the_dropzone_or_what_is_around_it(cx: &mut TestAppContext) {
+    let cx = stage(Queue, Log::default(), cx);
+    let paths = &files("nested", &[("a", 1)])[..1];
+    let added = ["change a", "added a"];
+    drop_files(paths, cx);
+    assert_eq!(events(cx), added);
+    cx.update(|window, cx| {
+        cx.global_mut::<Log>().queue.clear();
+        window.refresh();
+    });
+    // GPUI takes the pointer for out of use after a key.
+    cx.simulate_keystrokes("tab");
+    drop_files(paths, cx);
+    assert_eq!(events(cx), added);
+    cx.update(|window, cx| {
+        cx.global_mut::<Log>().queue.clear();
+        cx.global_mut::<Log>().covered = true;
+        window.refresh();
+    });
+    cx.run_until_parked();
+    for press in [false, true] {
+        if press {
+            cx.simulate_keystrokes("tab");
+        }
+        drop_files(paths, cx);
+        assert!(!events(cx).iter().any(|event| event.contains("added")));
+    }
+}
+
+#[gpui::test]
+fn any_number_and_size_of_files_is_taken(cx: &mut TestAppContext) {
+    cx.update(crate::init);
+    let seen = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
+    let (_, cx) = {
+        let seen = seen.clone();
+        cx.add_window_view(move |_, _| Many(seen))
+    };
+    frames(cx, 1);
+    let names: Vec<_> = (0..198)
+        .map(|n| match n {
+            0 => "\u{1f468}\u{200d}\u{1f469}\u{200d}\u{1f467} \u{1f389}.png".to_string(),
+            1 => format!("{}.pdf", "long name ".repeat(24)),
+            _ => format!("{n}.txt"),
+        })
+        .collect();
+    let names: Vec<_> = names.iter().map(|name| (name.as_str(), 1)).collect();
+    let mut paths = files("many", &names);
+    // Five gigabytes that take no room on the disk.
+    let huge = paths.pop().unwrap().join("huge.png");
+    fs::File::create(&huge).unwrap().set_len(5 << 30).unwrap();
+    paths.extend([huge.clone(), huge.clone()]);
+    drop_files(&paths, cx);
+    frames(cx, 3);
+    fs::remove_file(huge).unwrap();
+    let seen = seen.borrow();
+    assert_eq!(seen.len(), 200);
+    assert_eq!(seen[199].size, Some(5 << 30));
+    let ids: std::collections::HashSet<_> = seen.iter().map(|item| item.id.clone()).collect();
+    assert_eq!(ids.len(), 200);
+}
+
+/// Attachments without limits.
+struct Many(std::rc::Rc<std::cell::RefCell<Vec<AttachmentUploadItem>>>);
+
+impl Render for Many {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        let seen = self.0.clone();
+        AttachmentUpload::new("list")
+            .max_files(1000)
+            .max_file_size(u64::MAX)
+            .on_files_added(move |items, _, _| *seen.borrow_mut() = items.to_vec())
+    }
+}
+
+/// An app that uploads: each file for as many steps of 100ms as it has bytes. It fails when the
+/// file has gone.
+#[derive(Default)]
+struct Uploader {
+    files: Vec<FileUploadItem>,
+    tasks: std::collections::HashMap<SharedString, gpui::Task<()>>,
+}
+
+impl Uploader {
+    fn upload(&mut self, file: &FileUploadItem, cx: &mut Context<Self>) {
+        let (id, path, size) = (file.id.clone(), file.path.clone().unwrap(), file.size);
+        let task = cx.spawn(async move |this, cx| {
+            for step in 1..=size {
+                let timer = cx.background_executor().timer(Duration::from_millis(100));
+                timer.await;
+                let gone = !path.exists();
+                let update = this.update(cx, |this, cx| {
+                    let file = this.files.iter_mut().find(|file| file.id == id);
+                    let file = file.expect("a file that was removed is not uploaded");
+                    file.progress = step as f32 / size as f32 * 100.;
+                    if gone {
+                        file.status = FileUploadStatus::Error;
+                        file.error = Some("The file is gone".into());
+                    } else if step == size {
+                        file.status = FileUploadStatus::Success;
+                    }
+                    cx.notify();
+                });
+                if gone || update.is_err() {
+                    return;
+                }
+            }
+        });
+        self.tasks.insert(file.id.clone(), task);
+    }
+}
+
+impl Render for Uploader {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let upload = FileUpload::new("queue")
+            .value(self.files.clone())
+            .on_files_added(cx.listener(|this, added: &[FileUploadItem], _, cx| {
+                this.files.extend_from_slice(added);
+                added.iter().for_each(|file| this.upload(file, cx));
+                cx.notify();
+            }))
+            .on_retry(cx.listener(|this, again: &FileUploadItem, _, cx| {
+                for file in this.files.iter_mut().filter(|file| file.id == again.id) {
+                    file.clone_from(again);
+                }
+                this.upload(again, cx);
+                cx.notify();
+            }))
+            .on_remove(cx.listener(|this, removed: &FileUploadItem, _, cx| {
+                this.files.retain(|file| file.id != removed.id);
+                this.tasks.remove(&removed.id);
+                cx.notify();
+            }));
+        crate::interaction::browser_focus(div().size_full().child(upload), window, cx)
+    }
+}
+
+#[gpui::test]
+fn an_app_uploads_fails_retries_and_cancels(cx: &mut TestAppContext) {
+    cx.update(crate::init);
+    let (app, cx) = cx.add_window_view(|_, _| Uploader::default());
+    frames(cx, 1);
+    let paths = files("uploads", &[("short", 2), ("lost", 4), ("long", 90)]);
+    drop_files(&paths[..3], cx);
+    fs::remove_file(&paths[1]).unwrap();
+    frames(cx, 30);
+    let states = |cx: &mut VisualTestContext| {
+        app.read_with(cx, |app, _| {
+            let states = app
+                .files
+                .iter()
+                .map(|file| (file.status, file.error.is_some()));
+            states.collect::<Vec<_>>()
+        })
+    };
+    use FileUploadStatus::{Error, Success, Uploading};
+    assert_eq!(
+        states(cx),
+        [(Success, false), (Error, true), (Uploading, false)]
+    );
+    // Past the dropzone and the first row: tried again, now that the file is back.
+    fs::write(&paths[1], [0; 4]).unwrap();
+    keys("tab tab tab enter", cx);
+    assert_eq!(states(cx)[1], (Uploading, false));
+    frames(cx, 40);
+    assert_eq!(states(cx)[1], (Success, false));
+    // The last one is cancelled halfway.
+    keys("tab enter", cx);
+    frames(cx, 40);
+    assert_eq!(states(cx), [(Success, false); 2]);
+}
+
+fn reads_out(words: &str, cx: &mut VisualTestContext) -> bool {
+    cx.simulate_accessibility_activation();
+    cx.update(|window, _| window.refresh());
+    cx.run_until_parked();
+    let tree = cx.update(|window, _| window.debug_a11y_tree_json());
+    tree.unwrap().contains(words)
+}
+
+#[gpui::test]
+fn a_picture_that_cannot_be_shown_can_be_closed(cx: &mut TestAppContext) {
+    let cx = stage(Attachments, Log::default(), cx);
+    drop_files(&files("broken", &[("broken.png", 1)])[..1], cx);
+    frames(cx, 130);
+    assert!(!reads_out("Close image preview", cx));
+    // Past the dropzone. The dialog has the focus then, on its close button.
+    keys("tab tab enter", cx);
+    frames(cx, 5);
+    assert!(reads_out("Preview of broken.png", cx));
+    keys("enter", cx);
+    frames(cx, 60);
+    assert!(!reads_out("Preview of broken.png", cx));
+    // Back on the thumbnail.
+    keys("tab enter", cx);
+    frames(cx, 40);
+    assert_eq!(events(cx), ["added [Image]", "remove broken.png"]);
 }

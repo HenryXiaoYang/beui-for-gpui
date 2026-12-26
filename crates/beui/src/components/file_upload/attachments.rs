@@ -1,12 +1,15 @@
 use super::{
-    files::{Intake, Picked, fill, format_megabytes, takes_files},
-    parts::{dashes, focus_handle, offset_ring},
+    files::{
+        Batch, FileRejection, Intake, OnRejected, Picked, fill, format_megabytes, opens_dialog,
+        takes_drops,
+    },
+    parts::{Stops, dashes, offset_ring},
     preview::{Shared, dialog},
     row::{Row, RowState, row},
     rows::Rows,
 };
 use crate::{Transform, interaction::focus_visible, prelude::*};
-use gpui::{CursorStyle, Entity, ImageSource, Role};
+use gpui::{CursorStyle, Entity, FocusHandle, ImageSource, Role};
 use std::{path::PathBuf, rc::Rc, time::Duration};
 
 /// What an attachment is, which decides how its row looks.
@@ -33,15 +36,6 @@ pub enum AttachmentStatus {
     Failed,
 }
 
-/// Why files were turned away.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum AttachmentRejection {
-    /// Larger than [`max_file_size`](AttachmentUpload::max_file_size).
-    TooLarge,
-    /// The list is full, or takes one file at a time.
-    MaxFiles,
-}
-
 /// One row of an [`AttachmentUpload`].
 #[derive(Clone, Default)]
 pub struct AttachmentUploadItem {
@@ -51,7 +45,9 @@ pub struct AttachmentUploadItem {
     pub kind: AttachmentKind,
     /// In bytes. Not shown for links.
     pub size: Option<u64>,
-    /// What a link opens, and the source of an image that has no `preview`.
+    /// What a link opens, and the source of an image that has no `preview`. Links have their button
+    /// only for `http`, `https` and `mailto`, so that an address from elsewhere can't start an app
+    /// or open a file.
     pub href: Option<SharedString>,
     /// The picture of an image.
     pub preview: Option<ImageSource>,
@@ -164,7 +160,6 @@ impl Default for AttachmentLabels {
 
 type OnItems = Rc<dyn Fn(&[AttachmentUploadItem], &mut Window, &mut App)>;
 type OnItem = Rc<dyn Fn(&AttachmentUploadItem, &mut Window, &mut App)>;
-type OnRejected = Rc<dyn Fn(&[PathBuf], AttachmentRejection, &mut Window, &mut App)>;
 
 /// A dropzone over a list of attachments: files, links, images with a preview, and recordings.
 ///
@@ -275,10 +270,11 @@ impl AttachmentUpload {
         self
     }
 
-    /// Called with files that are too large, or too many.
+    /// Called with what was chosen or dropped and not added, once for each reason. The list itself
+    /// says nothing about it.
     pub fn on_files_rejected(
         mut self,
-        handler: impl Fn(&[PathBuf], AttachmentRejection, &mut Window, &mut App) + 'static,
+        handler: impl Fn(&[PathBuf], FileRejection, &mut Window, &mut App) + 'static,
     ) -> Self {
         self.handlers.on_files_rejected = Some(Rc::new(handler));
         self
@@ -389,6 +385,7 @@ pub(super) struct List {
     uploading: Vec<SharedString>,
     complete: Vec<SharedString>,
     removing: Vec<SharedString>,
+    stops: Stops,
 }
 
 /// How long a new file seems to upload, says that it has, and a removed one lingers.
@@ -408,6 +405,11 @@ impl List {
 
     pub fn shared(&self) -> Entity<Shared> {
         self.shared.clone()
+    }
+
+    /// The focus of the last button in the row of `id`.
+    pub fn focus(&self, id: &SharedString) -> Option<FocusHandle> {
+        self.stops.row(id)
     }
 
     pub fn retryable(&self) -> bool {
@@ -482,31 +484,21 @@ impl List {
         }
     }
 
-    fn add(this: &Entity<Self>, files: Vec<Picked>, window: &mut Window, cx: &mut App) {
+    fn add(this: &Entity<Self>, mut batch: Batch, window: &mut Window, cx: &mut App) {
         let list = this.read(cx);
         let (handlers, count) = (list.handlers.clone(), list.items.len());
-        if handlers.disabled || files.is_empty() {
+        if handlers.disabled {
             return;
         }
-        let mut reject = |files: Vec<Picked>, reason| {
-            let paths: Vec<_> = files.into_iter().map(|file| file.path).collect();
-            if let Some(rejected) = handlers
-                .on_files_rejected
-                .as_ref()
-                .filter(|_| !paths.is_empty())
-            {
-                rejected(&paths, reason, window, cx);
-            }
-        };
         let free = handlers.max_files.saturating_sub(count);
-        let sorted = sort(files, free, handlers.multiple, handlers.max_file_size);
-        reject(sorted.too_large, AttachmentRejection::TooLarge);
-        reject(sorted.too_many, AttachmentRejection::MaxFiles);
-        if sorted.accepted.is_empty() {
+        let free = if handlers.multiple { free } else { free.min(1) };
+        batch.limit(free, handlers.max_file_size);
+        batch.report(handlers.on_files_rejected.as_ref(), window, cx);
+        if batch.files.is_empty() {
             return;
         }
-        let accepted = sorted.accepted.into_iter();
-        let added: Vec<_> = accepted.map(AttachmentUploadItem::picked).collect();
+        let files = batch.files.into_iter();
+        let added: Vec<_> = files.map(AttachmentUploadItem::picked).collect();
         let items = [this.read(cx).items.as_slice(), &added].concat();
         let ids: Vec<_> = added.iter().map(|item| item.id.clone()).collect();
         this.update(cx, |this, _| this.uploading.extend(ids.iter().cloned()));
@@ -593,24 +585,6 @@ impl List {
     }
 }
 
-struct Sorted {
-    accepted: Vec<Picked>,
-    too_large: Vec<Picked>,
-    too_many: Vec<Picked>,
-}
-
-/// Which files are taken when `free` more fit. Too large ones take up a place, as in beUI.
-fn sort(mut files: Vec<Picked>, free: usize, multiple: bool, max_size: u64) -> Sorted {
-    let taken = if multiple { free } else { free.min(1) };
-    let too_many = files.split_off(taken.min(files.len()));
-    let (accepted, too_large) = files.into_iter().partition(|file| file.size <= max_size);
-    Sorted {
-        accepted,
-        too_large,
-        too_many,
-    }
-}
-
 impl RenderOnce for AttachmentUpload {
     fn render(mut self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let theme = *cx.theme();
@@ -620,7 +594,7 @@ impl RenderOnce for AttachmentUpload {
             let default_value = std::mem::take(&mut self.default_value);
             let shared = window.use_keyed_state("shared", cx, |_, _| Shared::default());
             let labels = Rc::new(self.labels.clone());
-            let list = window.use_keyed_state("list", cx, |_, _| List {
+            let list = window.use_keyed_state("list", cx, |_, cx| List {
                 items: default_value,
                 handlers: self.handlers.clone(),
                 labels: labels.clone(),
@@ -628,6 +602,7 @@ impl RenderOnce for AttachmentUpload {
                 uploading: Vec::new(),
                 complete: Vec::new(),
                 removing: Vec::new(),
+                stops: Stops::new(cx),
             });
             let items = list.update(cx, |list, _| {
                 if let Some(value) = self.value.take() {
@@ -646,6 +621,9 @@ impl RenderOnce for AttachmentUpload {
             let rows = window.use_keyed_state("rows", cx, |_, _| Rows::default());
             let dropzone = self.dropzone(items.len(), &list, window, cx);
 
+            if items.is_empty() {
+                list.update(cx, |list, cx| list.stops.follow([], window, cx));
+            }
             // The list goes at once with its last row.
             let section = (!items.is_empty()).then(|| {
                 // Rows that leave stay in the list as they were until they are gone.
@@ -669,6 +647,8 @@ impl RenderOnce for AttachmentUpload {
                     })
                     .collect();
                 last.update(cx, |last, _| last.clone_from(&shown));
+                let ids = shown.iter().map(|row| &row.item.id);
+                list.update(cx, |list, cx| list.stops.follow(ids, window, cx));
                 let shown = shown.into_iter().map(|shown| {
                     let id = ElementId::from(shown.item.id.clone());
                     window.with_id(id, |window| row(shown, &list, &rows, window, cx))
@@ -687,7 +667,7 @@ impl RenderOnce for AttachmentUpload {
                             .type_sm()
                             .medium()
                             .text_color(theme.foreground)
-                            .child(text(heading)),
+                            .child(text(heading).id("heading")),
                     )
                     .child(
                         div()
@@ -784,7 +764,7 @@ impl AttachmentUpload {
             let y = animated("y", y, ITEM, window, cx);
             let grown = animated("grown", grown, ITEM, window, cx);
             let scale = animated("scale", scale, motion::SPRING_PRESS, window, cx);
-            let focus = focus_handle(enabled, window, cx);
+            let focus = list.read(cx).stops.dropzone(enabled);
             let ringed = focus_visible("ring", &focus, window, cx) && enabled;
 
             let mut button = div()
@@ -851,49 +831,25 @@ impl AttachmentUpload {
                         .child(text(description)),
                 );
             button = pointer.track(button);
+            let list = list.downgrade();
+            let add = Rc::new(move |batch, window: &mut Window, cx: &mut App| {
+                if let Some(list) = list.upgrade() {
+                    List::add(&list, batch, window, cx);
+                }
+            });
+            // A full list refuses files, a disabled one leaves them to what is around it.
+            if !disabled {
+                button = takes_drops(button, &intake, add.clone());
+            }
             if enabled {
                 button = button.cursor(CursorStyle::PointingHand);
-                let list = list.downgrade();
-                let add = move |files, window: &mut Window, cx: &mut App| {
-                    if let Some(list) = list.upgrade() {
-                        List::add(&list, files, window, cx);
-                    }
-                };
-                let accept = self.accept.clone();
-                button = takes_files(button, &intake, accept, multiple, Rc::new(add));
+                button = opens_dialog(button, &intake, self.accept.clone(), multiple, add);
+            } else {
+                button = button.aria(|node| node.set_disabled());
             }
             effect(button)
                 .transform(Transform::new().scale(scale))
                 .opacity(if enabled { 1. } else { 0.55 })
         })
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn files_are_sorted_by_room_and_size() {
-        let files = |sizes: &[u64]| -> Vec<_> {
-            let file = |size: &u64| Picked {
-                path: PathBuf::from(format!("/{size}")),
-                name: size.to_string().into(),
-                size: *size,
-                mime: "",
-            };
-            sizes.iter().map(file).collect()
-        };
-        let sizes = |files: Vec<Picked>| files.iter().map(|file| file.size).collect::<Vec<_>>();
-        for (free, multiple, expected) in [
-            (4, true, [vec![1, 10], vec![11], vec![]]),
-            (2, true, [vec![1], vec![11], vec![10]]),
-            (2, false, [vec![1], vec![], vec![11, 10]]),
-            (0, true, [vec![], vec![], vec![1, 11, 10]]),
-        ] {
-            let sorted = sort(files(&[1, 11, 10]), free, multiple, 10);
-            let sorted = [sorted.accepted, sorted.too_large, sorted.too_many].map(sizes);
-            assert_eq!(sorted, expected);
-        }
     }
 }

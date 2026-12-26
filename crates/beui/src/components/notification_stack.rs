@@ -303,7 +303,7 @@ impl RenderOnce for NotificationStack {
                 .medium()
                 .text_color(theme.muted_foreground)
                 .child(lucide::BELL_OFF.size_4())
-                .child(text(self.labels.empty));
+                .child(text(self.labels.empty).id("empty"));
             empty.style().refine(&self.style);
             return empty;
         };

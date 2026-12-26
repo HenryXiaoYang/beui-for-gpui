@@ -17,7 +17,10 @@ struct Stage;
 impl Render for Stage {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let log = cx.global::<Log>();
-        let items = (0..log.count).map(|nth| NotificationStackItem::new(nth.to_string(), "Title"));
+        let items = (0..log.count).map(|nth| {
+            let item = NotificationStackItem::new(nth.to_string(), "Title");
+            item.trailing(move |_, _| text(format!("{nth} ago")).id("time"))
+        });
         let mut stack = NotificationStack::new("stack", items).on_expanded_change(|open, _, cx| {
             let event = if open { "open" } else { "close" };
             cx.global_mut::<Log>().events.push(event);
@@ -129,4 +132,29 @@ fn a_controlled_or_empty_one_stays_as_it_is(cx: &mut TestAppContext) {
         window.refresh();
     });
     assert!(events(cx).is_empty());
+}
+
+#[gpui::test]
+fn notifications_come_and_go_while_it_is_open(cx: &mut TestAppContext) {
+    let log = Log {
+        count: 2,
+        ..Log::default()
+    };
+    let cx = stage(log, cx);
+    cx.simulate_accessibility_activation();
+    point_at(340., cx);
+    assert_eq!(events(cx), ["open"]);
+    // GPUI stops here if two things have the same id.
+    for count in [3, 1, 200, 0, 2] {
+        cx.update(|window, cx| {
+            cx.global_mut::<Log>().count = count;
+            window.refresh();
+        });
+        frames(cx);
+    }
+    // It was away for a moment, and starts anew.
+    point_at(10., cx);
+    events(cx);
+    point_at(340., cx);
+    assert_eq!(events(cx), ["open"]);
 }

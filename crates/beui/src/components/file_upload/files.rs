@@ -1,7 +1,7 @@
 //! Files from the system: choosing and dropping them, and what a browser would say about them.
 
 use crate::{format::to_fixed, prelude::*};
-use gpui::{Div, DragMoveEvent, Entity, ExternalPaths, PathPromptOptions, Stateful};
+use gpui::{Div, DragMoveEvent, Entity, ExternalPaths, Hitbox, PathPromptOptions, Stateful};
 use std::{
     fs,
     path::PathBuf,
@@ -20,11 +20,15 @@ pub(super) struct Picked {
 }
 
 impl Picked {
-    /// `None` for a folder, and for what can't be read.
-    pub fn read(path: PathBuf) -> Option<Self> {
-        let data = fs::metadata(&path).ok().filter(fs::Metadata::is_file)?;
-        let name = path.file_name()?.to_string_lossy().into_owned();
-        Some(Self {
+    fn read(path: PathBuf) -> Result<Self, (PathBuf, FileRejection)> {
+        let Ok(data) = fs::metadata(&path) else {
+            return Err((path, FileRejection::Unreadable));
+        };
+        let name = path.file_name().filter(|_| data.is_file());
+        let Some(name) = name.map(|name| name.to_string_lossy().into_owned()) else {
+            return Err((path, FileRejection::NotAFile));
+        };
+        Ok(Self {
             size: data.len(),
             mime: mime_type(&name),
             name: name.into(),
@@ -39,6 +43,70 @@ impl Picked {
         let now = SystemTime::now().duration_since(UNIX_EPOCH);
         let now = now.map_or(0, |now| now.as_millis());
         format!("{now}-{count}-{}", self.name).into()
+    }
+}
+
+/// Why files were turned away.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum FileRejection {
+    /// Folders, and other things that aren't files.
+    NotAFile,
+    /// They are gone, or the app isn't allowed to look at them.
+    Unreadable,
+    /// They were chosen in the dialog although `accept` leaves them out.
+    NotAccepted,
+    /// Larger than [`max_file_size`](super::AttachmentUpload::max_file_size).
+    TooLarge,
+    /// There is no room for them, or only one can be added at a time.
+    TooMany,
+}
+
+pub(super) type OnRejected = Rc<dyn Fn(&[PathBuf], FileRejection, &mut Window, &mut App)>;
+
+/// What the user chose or dropped.
+#[derive(Default)]
+pub(super) struct Batch {
+    pub files: Vec<Picked>,
+    refused: Vec<(PathBuf, FileRejection)>,
+}
+
+impl Batch {
+    fn read(paths: Vec<PathBuf>, accept: &str) -> Self {
+        let mut batch = Self::default();
+        for path in paths {
+            match Picked::read(path) {
+                Ok(file) if accepts(accept, &file.name, file.mime) => batch.files.push(file),
+                Ok(file) => batch.refuse([file], FileRejection::NotAccepted),
+                Err(refused) => batch.refused.push(refused),
+            }
+        }
+        batch
+    }
+
+    fn refuse(&mut self, files: impl IntoIterator<Item = Picked>, reason: FileRejection) {
+        let files = files.into_iter().map(|file| (file.path, reason));
+        self.refused.extend(files);
+    }
+
+    /// Keeps the first `room` files. Too large ones among them take up a place, as in beUI.
+    pub fn limit(&mut self, room: usize, max_size: u64) {
+        let too_many = self.files.split_off(room.min(self.files.len()));
+        self.refuse(too_many, FileRejection::TooMany);
+        let files = std::mem::take(&mut self.files).into_iter();
+        let (files, too_large) = files.partition(|file| file.size <= max_size);
+        self.files = files;
+        self.refuse(too_large, FileRejection::TooLarge);
+    }
+
+    /// Tells the app what was turned away, once for each reason.
+    pub fn report(&mut self, handler: Option<&OnRejected>, window: &mut Window, cx: &mut App) {
+        let mut refused = std::mem::take(&mut self.refused);
+        let Some(handler) = handler else { return };
+        refused.sort_by_key(|(_, reason)| *reason as u8);
+        for group in refused.chunk_by(|a, b| a.1 == b.1) {
+            let paths: Vec<_> = group.iter().map(|(path, _)| path.clone()).collect();
+            handler(&paths, group[0].1, window, cx);
+        }
     }
 }
 
@@ -147,6 +215,8 @@ pub(super) struct Intake {
     over: Option<ExternalPaths>,
     /// The system's dialog is open.
     choosing: bool,
+    /// Where the dropzone is.
+    hitbox: Option<Hitbox>,
 }
 
 impl Intake {
@@ -161,38 +231,34 @@ impl Intake {
     }
 }
 
-pub(super) type Add = Rc<dyn Fn(Vec<Picked>, &mut Window, &mut App)>;
+pub(super) type Add = Rc<dyn Fn(Batch, &mut Window, &mut App)>;
 
-/// Lets files be dropped on `button`, and opens the system's dialog when it is pressed. `accept`
-/// only applies to the dialog, as in a browser.
-pub(super) fn takes_files(
-    button: Stateful<Div>,
+/// Lets files be dropped on `target`.
+pub(super) fn takes_drops(
+    target: Stateful<Div>,
     intake: &Entity<Intake>,
-    accept: Option<SharedString>,
-    multiple: bool,
     add: Add,
 ) -> Stateful<Div> {
-    let over = intake.clone();
-    let landing = intake.clone();
-    let intake = intake.clone();
-    let land = {
-        let add = add.clone();
-        move |paths: &ExternalPaths, window: &mut Window, cx: &mut App| {
-            landing.update(cx, |intake, cx| {
-                intake.over = None;
-                cx.notify();
-            });
-            let (paths, add) = (paths.paths().to_vec(), add.clone());
-            window
-                .spawn(cx, async move |cx| receive(paths, None, add, cx).await)
-                .detach();
-        }
+    let [over, landing, placed, held] = [(); 4].map(|_| intake.clone());
+    let land = move |paths: &ExternalPaths, window: &mut Window, cx: &mut App| {
+        landing.update(cx, |intake, cx| {
+            intake.over = None;
+            cx.notify();
+        });
+        let (paths, add) = (paths.paths().to_vec(), add.clone());
+        window
+            .spawn(cx, async move |cx| receive(paths, None, add, cx).await)
+            .detach();
     };
     // GPUI lets nothing be dropped while the keyboard was used last, and dragging files into the
     // window doesn't count as using the pointer.
-    let (after_keys, held) = (land.clone(), intake.clone());
+    let after_keys = land.clone();
     let after_keys = gpui::canvas(
-        |bounds, window, _| window.insert_hitbox(bounds, gpui::HitboxBehavior::Normal),
+        move |bounds, window, cx| {
+            let hitbox = window.insert_hitbox(bounds, gpui::HitboxBehavior::Normal);
+            placed.update(cx, |intake, _| intake.hitbox = Some(hitbox.clone()));
+            hitbox
+        },
         move |_, hitbox, window, _| {
             window.on_mouse_event(move |event: &gpui::MouseUpEvent, phase, window, cx| {
                 if phase != gpui::DispatchPhase::Capture
@@ -210,10 +276,12 @@ pub(super) fn takes_files(
             });
         },
     );
-    button
+    target
         .child(after_keys.cover())
-        .on_drag_move::<ExternalPaths>(move |event: &DragMoveEvent<ExternalPaths>, _, cx| {
-            let inside = event.bounds.contains(&event.event.position);
+        .on_drag_move::<ExternalPaths>(move |event: &DragMoveEvent<ExternalPaths>, window, cx| {
+            // Not by the bounds, which something else may cover.
+            let hitbox = over.read(cx).hitbox.as_ref();
+            let inside = hitbox.is_some_and(|it| it.is_hovered_at(event.event.position, window));
             let paths = inside.then(|| event.drag(cx).clone());
             over.update(cx, |intake, cx| {
                 if intake.over.is_some() != inside {
@@ -223,52 +291,55 @@ pub(super) fn takes_files(
             });
         })
         .on_drop::<ExternalPaths>(land)
-        .on_click(move |_, window, cx| {
-            if intake.update(cx, |intake, _| {
-                std::mem::replace(&mut intake.choosing, true)
-            }) {
-                return;
-            }
-            let chosen = cx.prompt_for_paths(PathPromptOptions {
-                files: true,
-                directories: false,
-                multiple,
-                prompt: None,
-            });
-            let (intake, accept, add) = (intake.downgrade(), accept.clone(), add.clone());
-            window
-                .spawn(cx, async move |cx| {
-                    // A dialog that can't be shown counts as one that was cancelled.
-                    let paths = chosen.await.ok().and_then(Result::ok).flatten();
-                    intake.update(cx, |intake, _| intake.choosing = false).ok();
-                    if let Some(paths) = paths {
-                        receive(paths, accept, add, cx).await;
-                    }
-                })
-                .detach();
-        })
 }
 
-/// Reads about the files in the background, since they may be on a slow disk.
+/// Opens the system's dialog when `button` is pressed. `accept` only applies to that, as in a
+/// browser.
+pub(super) fn opens_dialog(
+    button: Stateful<Div>,
+    intake: &Entity<Intake>,
+    accept: Option<SharedString>,
+    multiple: bool,
+    add: Add,
+) -> Stateful<Div> {
+    let intake = intake.clone();
+    button.on_click(move |_, window, cx| {
+        if intake.update(cx, |intake, _| {
+            std::mem::replace(&mut intake.choosing, true)
+        }) {
+            return;
+        }
+        let chosen = cx.prompt_for_paths(PathPromptOptions {
+            files: true,
+            directories: false,
+            multiple,
+            prompt: None,
+        });
+        let (intake, accept, add) = (intake.downgrade(), accept.clone(), add.clone());
+        window
+            .spawn(cx, async move |cx| {
+                // A dialog that can't be shown counts as one that was cancelled.
+                let paths = chosen.await.ok().and_then(Result::ok).flatten();
+                intake.update(cx, |intake, _| intake.choosing = false).ok();
+                if let Some(paths) = paths {
+                    receive(paths, accept, add, cx).await;
+                }
+            })
+            .detach();
+    })
+}
+
+/// Looks at the files in the background, since they may be on a slow disk. Only at what the system
+/// knows about them: what is in them is the app's business.
 async fn receive(
     paths: Vec<PathBuf>,
     accept: Option<SharedString>,
     add: Add,
     cx: &mut gpui::AsyncWindowContext,
 ) {
-    let read = async move {
-        let files = paths.into_iter().filter_map(Picked::read);
-        files
-            .filter(|file| {
-                let accept = accept.as_deref().unwrap_or_default();
-                accepts(accept, &file.name, file.mime)
-            })
-            .collect::<Vec<_>>()
-    };
-    let files = cx.background_executor().spawn(read).await;
-    if !files.is_empty() {
-        cx.update(|window, cx| add(files, window, cx)).ok();
-    }
+    let read = async move { Batch::read(paths, accept.as_deref().unwrap_or_default()) };
+    let batch = cx.background_executor().spawn(read).await;
+    cx.update(|window, cx| add(batch, window, cx)).ok();
 }
 
 /// `template` with each `{key}` filled in.
@@ -320,6 +391,36 @@ mod tests {
         );
         assert!(["image/png", ".jpeg", "video/*", "jpg"].map(photo) == [false; 4]);
         assert!(!accepts("image/*", "README", mime_type("README")));
+    }
+
+    #[test]
+    fn a_batch_is_limited_by_room_and_size() {
+        let file = |size: &u64| Picked {
+            path: PathBuf::from(format!("/{size}")),
+            name: size.to_string().into(),
+            size: *size,
+            mime: "",
+        };
+        for (room, kept, large, many) in [
+            (4, vec![1, 10], vec![11], vec![]),
+            (2, vec![1], vec![11], vec![10]),
+            (1, vec![1], vec![], vec![11, 10]),
+            (0, vec![], vec![], vec![1, 11, 10]),
+        ] {
+            let mut batch = Batch::default();
+            batch.files.extend([1, 11, 10].iter().map(file));
+            batch.limit(room, 10);
+            let sizes: Vec<_> = batch.files.iter().map(|file| file.size).collect();
+            assert_eq!(sizes, kept);
+            let refused = |reason| {
+                let refused = batch.refused.iter().filter(move |(_, why)| *why == reason);
+                refused.map(|(path, _)| path.clone()).collect::<Vec<_>>()
+            };
+            let paths =
+                |sizes: Vec<u64>| -> Vec<_> { sizes.iter().map(|s| file(s).path).collect() };
+            assert_eq!(refused(FileRejection::TooLarge), paths(large));
+            assert_eq!(refused(FileRejection::TooMany), paths(many));
+        }
     }
 
     #[test]

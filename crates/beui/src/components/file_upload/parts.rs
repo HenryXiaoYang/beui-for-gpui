@@ -7,11 +7,73 @@ use crate::{
     vector::{Placement, Stroke, SvgPath, drawing},
 };
 use gpui::{ClickEvent, CursorStyle, FocusHandle, Role};
+use std::collections::HashMap;
 
 /// A handle that stays with the element, and is skipped by Tab when `enabled` is off.
 pub(super) fn focus_handle(enabled: bool, window: &mut Window, cx: &mut App) -> FocusHandle {
     let focus = window.use_keyed_state("focus", cx, |_, cx| cx.focus_handle());
     focus.read(cx).clone().tab_index(0).tab_stop(enabled)
+}
+
+/// The focus of the dropzone, and of the last button in each row.
+pub(super) struct Stops {
+    dropzone: FocusHandle,
+    /// With the places of the rows.
+    rows: HashMap<SharedString, (usize, FocusHandle)>,
+}
+
+impl Stops {
+    pub fn new(cx: &mut App) -> Self {
+        Self {
+            dropzone: cx.focus_handle(),
+            rows: HashMap::new(),
+        }
+    }
+
+    pub fn dropzone(&self, enabled: bool) -> FocusHandle {
+        self.dropzone.clone().tab_index(0).tab_stop(enabled)
+    }
+
+    pub fn row(&self, id: &SharedString) -> Option<FocusHandle> {
+        let (_, focus) = self.rows.get(id)?;
+        Some(focus.clone().tab_index(0).tab_stop(true))
+    }
+
+    /// Keeps up with the rows that show. When the one with the focus is gone, the one that took its
+    /// place gets it, or the one before, or the dropzone.
+    pub fn follow<'a>(
+        &mut self,
+        ids: impl IntoIterator<Item = &'a SharedString, IntoIter: Clone>,
+        window: &mut Window,
+        cx: &mut App,
+    ) {
+        let ids = ids.into_iter();
+        let place = |id| self.rows.get(id).map(|(place, _)| *place);
+        let same = ids
+            .clone()
+            .enumerate()
+            .all(|(at, id)| place(id) == Some(at));
+        if same && ids.clone().count() == self.rows.len() {
+            return;
+        }
+        let rows = ids.enumerate().map(|(at, id)| {
+            let known = self.rows.remove(id);
+            let (before, focus) = known.unwrap_or_else(|| (usize::MAX, cx.focus_handle()));
+            (id.clone(), before, (at, focus))
+        });
+        let rows: Vec<_> = rows.collect();
+        let mut gone = self.rows.values();
+        if let Some((lost, _)) = gone.find(|(_, focus)| focus.is_focused(window)) {
+            let stayed = rows.iter().filter(|(_, before, _)| *before != usize::MAX);
+            let next = stayed.clone().filter(|(_, before, _)| before > lost);
+            let next = next.min_by_key(|(_, before, _)| *before);
+            let next = next.or_else(|| stayed.max_by_key(|(_, before, _)| *before));
+            let next = next.map_or(&self.dropzone, |(_, _, (_, focus))| focus);
+            let next = next.clone();
+            window.defer(cx, move |window, cx| next.focus(window, cx));
+        }
+        self.rows = rows.into_iter().map(|(id, _, row)| (id, row)).collect();
+    }
 }
 
 /// Tailwind's `ring-2 ring-offset-2`.
@@ -92,6 +154,7 @@ pub(super) struct RoundButton {
     press: Press,
     offset: bool,
     raised: bool,
+    focus: Option<FocusHandle>,
     on_click: Option<OnClick>,
 }
 
@@ -116,6 +179,7 @@ impl RoundButton {
             press: Press::Snap,
             offset: false,
             raised: false,
+            focus: None,
             on_click: None,
         }
     }
@@ -147,6 +211,12 @@ impl RoundButton {
         self.color = theme.primary_foreground;
         self.hover = (self.background, self.color);
         self.offset = true;
+        self
+    }
+
+    /// In place of a focus of its own.
+    pub fn focus(mut self, focus: Option<FocusHandle>) -> Self {
+        self.focus = focus;
         self
     }
 
@@ -188,7 +258,7 @@ impl RenderOnce for RoundButton {
                     animated("scale", scale, motion::SPRING_PRESS, window, cx)
                 }
             };
-            let focus = focus_handle(true, window, cx);
+            let focus = self.focus.unwrap_or_else(|| focus_handle(true, window, cx));
             let radius = px(self.size / 2.);
             let theme = *cx.theme();
             let ringed = focus_visible("ring", &focus, window, cx);

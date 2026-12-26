@@ -1,6 +1,9 @@
 use super::{
-    files::{Intake, Picked, extension, fill, format_bytes, takes_files},
-    parts::{RoundButton, dashes, focus_handle, offset_ring},
+    files::{
+        Batch, FileRejection, Intake, OnRejected, Picked, extension, fill, format_bytes,
+        opens_dialog, takes_drops,
+    },
+    parts::{RoundButton, Stops, dashes, offset_ring},
     rows::{Rows, Shift, gliding},
     turn::turn,
 };
@@ -189,23 +192,19 @@ type OnItem = Rc<dyn Fn(&FileUploadItem, &mut Window, &mut App)>;
 /// # impl Assets { fn upload(&mut self, _: &FileUploadItem, _: &mut gpui::Context<Self>) {} }
 /// # impl Render for Assets {
 /// fn render(&mut self, _: &mut Window, cx: &mut gpui::Context<Self>) -> impl IntoElement {
-///     let (queue, started) = (cx.entity(), cx.entity());
 ///     FileUpload::new("assets")
 ///         .value(self.files.clone())
-///         .on_value_change(move |files, _, cx| {
-///             queue.update(cx, |this, cx| {
-///                 this.files = files.to_vec();
-///                 cx.notify();
-///             })
-///         })
-///         .on_files_added(move |added, _, cx| {
-///             started.update(cx, |this, cx| {
-///                 for file in added {
-///                     this.upload(file, cx);
-///                 }
-///             })
-///         })
-///         .max_files(5)
+///         .on_files_added(cx.listener(|this, added: &[FileUploadItem], _, cx| {
+///             this.files.extend_from_slice(added);
+///             for file in added {
+///                 this.upload(file, cx);
+///             }
+///             cx.notify();
+///         }))
+///         .on_remove(cx.listener(|this, removed: &FileUploadItem, _, cx| {
+///             this.files.retain(|file| file.id != removed.id);
+///             cx.notify();
+///         }))
 /// }
 /// # }
 /// ```
@@ -216,6 +215,7 @@ pub struct FileUpload {
     default_value: Vec<FileUploadItem>,
     on_value_change: Option<OnItems>,
     on_files_added: Option<OnItems>,
+    on_files_rejected: Option<OnRejected>,
     on_remove: Option<OnItem>,
     on_retry: Option<OnItem>,
     accept: Option<SharedString>,
@@ -238,6 +238,7 @@ impl FileUpload {
             default_value: Vec::new(),
             on_value_change: None,
             on_files_added: None,
+            on_files_rejected: None,
             on_remove: None,
             on_retry: None,
             accept: None,
@@ -265,7 +266,9 @@ impl FileUpload {
         self
     }
 
-    /// Called with the whole queue when files are added, removed or tried again.
+    /// Called with the whole queue when files are added, removed or tried again. It is based on
+    /// what was last drawn: where uploads change the items all the time, make each change to your
+    /// own list in the other handlers instead, or the last bit of progress may be undone.
     pub fn on_value_change(
         mut self,
         handler: impl Fn(&[FileUploadItem], &mut Window, &mut App) + 'static,
@@ -284,6 +287,16 @@ impl FileUpload {
         self
     }
 
+    /// Called with what was chosen or dropped and not added, once for each reason. The queue
+    /// itself says nothing about it.
+    pub fn on_files_rejected(
+        mut self,
+        handler: impl Fn(&[PathBuf], FileRejection, &mut Window, &mut App) + 'static,
+    ) -> Self {
+        self.on_files_rejected = Some(Rc::new(handler));
+        self
+    }
+
     /// Called with a file when its remove button is pressed, for cancelling its upload.
     pub fn on_remove(
         mut self,
@@ -293,7 +306,7 @@ impl FileUpload {
         self
     }
 
-    /// Called with a file when its retry button is pressed. It shows as uploading again.
+    /// Called with a file when its retry button is pressed, reset to uploading.
     pub fn on_retry(
         mut self,
         handler: impl Fn(&FileUploadItem, &mut Window, &mut App) + 'static,
@@ -368,12 +381,14 @@ struct Queue {
     items: Vec<FileUploadItem>,
     on_value_change: Option<OnItems>,
     on_files_added: Option<OnItems>,
+    on_files_rejected: Option<OnRejected>,
     on_remove: Option<OnItem>,
     on_retry: Option<OnItem>,
     /// How many files a choice or drop may add.
     batch: usize,
     max_files: usize,
     disabled: bool,
+    stops: Stops,
 }
 
 impl Queue {
@@ -390,14 +405,21 @@ impl Queue {
         }
     }
 
-    fn add(this: &Entity<Self>, files: Vec<Picked>, window: &mut Window, cx: &mut App) {
+    fn add(this: &Entity<Self>, mut batch: Batch, window: &mut Window, cx: &mut App) {
         let queue = this.read(cx);
-        let free = queue.max_files.saturating_sub(queue.items.len());
-        if queue.disabled || files.is_empty() || free == 0 {
+        if queue.disabled {
             return;
         }
-        let files = files.into_iter().take(free.min(queue.batch));
+        let free = queue.max_files.saturating_sub(queue.items.len());
+        batch.limit(free.min(queue.batch), u64::MAX);
+        let on_files_rejected = queue.on_files_rejected.clone();
+        batch.report(on_files_rejected.as_ref(), window, cx);
+        if batch.files.is_empty() {
+            return;
+        }
+        let files = batch.files.into_iter();
         let added: Vec<_> = files.map(FileUploadItem::picked).collect();
+        let queue = this.read(cx);
         let items = [queue.items.as_slice(), &added].concat();
         let on_files_added = queue.on_files_added.clone();
         Self::commit(this, items, window, cx);
@@ -430,6 +452,10 @@ impl Queue {
             *other = item.clone();
         }
         let on_retry = queue.on_retry.clone();
+        // The button goes, and its neighbor stays.
+        if let Some(focus) = queue.stops.row(&item.id) {
+            focus.focus(window, cx);
+        }
         Self::commit(this, items, window, cx);
         if let Some(on_retry) = on_retry {
             on_retry(&item, window, cx);
@@ -448,15 +474,17 @@ impl RenderOnce for FileUpload {
         let id = self.id.clone();
         window.with_id(id.clone(), |window| {
             let default_value = std::mem::take(&mut self.default_value);
-            let queue = window.use_keyed_state("queue", cx, |_, _| Queue {
+            let queue = window.use_keyed_state("queue", cx, |_, cx| Queue {
                 items: default_value,
                 on_value_change: None,
                 on_files_added: None,
+                on_files_rejected: None,
                 on_remove: None,
                 on_retry: None,
                 batch: 0,
                 max_files: 0,
                 disabled: false,
+                stops: Stops::new(cx),
             });
             let items = queue.update(cx, |queue, _| {
                 if let Some(value) = self.value.take() {
@@ -464,6 +492,7 @@ impl RenderOnce for FileUpload {
                 }
                 queue.on_value_change = self.on_value_change.take();
                 queue.on_files_added = self.on_files_added.take();
+                queue.on_files_rejected = self.on_files_rejected.take();
                 queue.on_remove = self.on_remove.take();
                 queue.on_retry = self.on_retry.take();
                 queue.batch = if self.multiple { usize::MAX } else { 1 };
@@ -492,6 +521,9 @@ impl RenderOnce for FileUpload {
             last.update(cx, |last, _| {
                 *last = shown.iter().map(|(item, ..)| item.clone()).collect();
             });
+
+            let ids = shown.iter().map(|(item, ..)| &item.id);
+            queue.update(cx, |queue, cx| queue.stops.follow(ids, window, cx));
 
             let list = shown.into_iter().map(|(item, open, initial)| {
                 let (key, id) = (item.id.clone(), ElementId::from(item.id.clone()));
@@ -588,7 +620,7 @@ impl FileUpload {
                 gpui::transparent_black()
             };
             let pill = animated("pill", pill, Transition::CSS, window, cx);
-            let focus = focus_handle(enabled, window, cx);
+            let focus = queue.read(cx).stops.dropzone(enabled);
             let ringed = crate::interaction::focus_visible("ring", &focus, window, cx) && enabled;
 
             let bubble = div()
@@ -683,16 +715,22 @@ impl FileUpload {
                 .child(words)
                 .child(pill);
             button = pointer.track(button);
+            let queue = queue.downgrade();
+            let add = Rc::new(move |batch, window: &mut Window, cx: &mut App| {
+                if let Some(queue) = queue.upgrade() {
+                    Queue::add(&queue, batch, window, cx);
+                }
+            });
+            // A full queue refuses files, a disabled one leaves them to what is around it.
+            if !self.disabled {
+                button = takes_drops(button, &intake, add.clone());
+            }
             if enabled {
-                button = button.cursor(CursorStyle::PointingHand);
-                let queue = queue.downgrade();
-                let add = move |files, window: &mut Window, cx: &mut App| {
-                    if let Some(queue) = queue.upgrade() {
-                        Queue::add(&queue, files, window, cx);
-                    }
-                };
                 let accept = self.accept.clone();
-                button = takes_files(button, &intake, accept, self.multiple, Rc::new(add));
+                button = button.cursor(CursorStyle::PointingHand);
+                button = opens_dialog(button, &intake, accept, self.multiple, add);
+            } else {
+                button = button.aria(|node| node.set_disabled());
             }
             let scale = if pointer.pressed && enabled { 0.99 } else { 1. };
             effect(button)
@@ -738,6 +776,7 @@ fn row(
     });
     let label = name(&labels.remove);
     let remove_button = button("remove", label.clone(), lucide::X.size_3p5());
+    let remove_button = remove_button.focus(queue.read(cx).stops.row(&item.id));
     let remove = Tooltip::new("remove-tip")
         .label(label)
         .child(remove_button.on_click(move |window, cx| {
@@ -821,14 +860,14 @@ fn row(
                                         .type_sm()
                                         .medium()
                                         .text_color(theme.foreground)
-                                        .child(text(item.name.clone()).truncate()),
+                                        .child(text(item.name.clone()).id("name").truncate()),
                                 )
                                 .child(
                                     div()
                                         .mt_0p5()
                                         .type_xs()
                                         .text_color(theme.muted_foreground)
-                                        .child(text(meta)),
+                                        .child(text(meta).id("meta")),
                                 ),
                         )
                         .child(

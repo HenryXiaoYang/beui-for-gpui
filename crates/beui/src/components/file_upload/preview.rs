@@ -16,7 +16,8 @@ use crate::{
     tooltip::Tooltip,
 };
 use gpui::{
-    Bounds, CursorStyle, Entity, ImageSource, ImgResourceLoader, ObjectFit, Resource, Role, Size,
+    Bounds, CursorStyle, Entity, ImageSource, Img, ImgResourceLoader, ObjectFit, Resource,
+    RetainAllImageCache, Role, Size,
 };
 
 /// The one picture that is, or was last, in the dialog. Boxes are `x, y, width, height` in the
@@ -24,6 +25,7 @@ use gpui::{
 #[derive(Default)]
 pub(super) struct Shared {
     item: Option<AttachmentUploadItem>,
+    images: Images,
     open: bool,
     trip: usize,
     from: [f32; 4],
@@ -36,7 +38,8 @@ pub(super) struct Shared {
 }
 
 impl Shared {
-    pub fn show(&mut self, item: AttachmentUploadItem, from: Option<Bounds<Pixels>>) {
+    fn show(&mut self, item: AttachmentUploadItem, images: Images, from: Option<Bounds<Pixels>>) {
+        self.images = images;
         self.small = from.map(edges);
         self.at = self.small.unwrap_or_default();
         self.item = Some(item);
@@ -66,7 +69,8 @@ impl Shared {
     pub fn advance(this: &Entity<Self>, window: &mut Window, cx: &mut App) {
         let (trip, view) = (this.read(cx).trip, window.viewport_size());
         let source = this.read(cx).item.as_ref().and_then(image);
-        let natural = source.and_then(|source| natural(&source, window, cx));
+        let images = this.read(cx).images.clone();
+        let natural = source.and_then(|source| natural(&source, &images, window, cx));
         let still = trip == 0 || motion::reduced_motion(cx);
         let progress = if still {
             1.
@@ -81,6 +85,9 @@ impl Shared {
             let to = if this.open { this.full } else { this.small };
             if let Some(to) = to {
                 this.at = this.from.between(&to, progress);
+            }
+            if !this.open && progress == 1. {
+                (this.item, this.images) = (None, None);
             }
         });
     }
@@ -120,15 +127,52 @@ pub(super) fn image(item: &AttachmentUploadItem) -> Option<ImageSource> {
     item.preview.clone().or_else(of_link)
 }
 
+/// Keeps the picture of a file the user chose for as long as it shows. GPUI would keep it for as
+/// long as the app runs.
+type Images = Option<Entity<RetainAllImageCache>>;
+
+fn picture(source: ImageSource, images: &Images, radius: f32, cx: &App) -> Img {
+    let muted = cx.theme().muted;
+    let picture = gpui::img(source)
+        .rounded(px(radius))
+        .with_fallback(move || {
+            let icon = lucide::FILE_IMAGE.size_4();
+            let middle = div().flex().size_full().items_center().justify_center();
+            let middle = middle.rounded(px(radius)).bg(muted);
+            middle.child(icon).into_any_element()
+        });
+    match images {
+        Some(images) => picture.image_cache(images),
+        None => picture,
+    }
+}
+
+/// How large the dialog is for a picture that can't be shown.
+const MISSING: Size<f32> = Size {
+    width: 320.,
+    height: 200.,
+};
+
 /// The size of a picture, once it has loaded.
-fn natural(source: &ImageSource, window: &mut Window, cx: &mut App) -> Option<Size<f32>> {
-    let picture = match source {
-        ImageSource::Resource(resource) => {
-            window.use_asset::<ImgResourceLoader>(resource, cx)?.ok()?
+fn natural(
+    source: &ImageSource,
+    images: &Images,
+    window: &mut Window,
+    cx: &mut App,
+) -> Option<Size<f32>> {
+    let picture = match (source, images) {
+        (ImageSource::Resource(resource), Some(images)) => {
+            images.update(cx, |images, cx| images.load(resource, window, cx))?
         }
-        ImageSource::Render(picture) => picture.clone(),
-        ImageSource::Image(image) => image.clone().use_render_image(window, cx)?,
-        ImageSource::Custom(load) => load(window, cx)?.ok()?,
+        (ImageSource::Resource(resource), None) => {
+            window.use_asset::<ImgResourceLoader>(resource, cx)?
+        }
+        (ImageSource::Render(picture), _) => Ok(picture.clone()),
+        (ImageSource::Image(image), _) => Ok(image.clone().use_render_image(window, cx)?),
+        (ImageSource::Custom(load), _) => load(window, cx)?,
+    };
+    let Ok(picture) = picture else {
+        return Some(MISSING);
     };
     // GPUI draws these twice as large, for sharpness.
     let vector = match source {
@@ -166,6 +210,9 @@ pub(super) fn thumbnail(
     let labels = list.read(cx).labels();
     let shared = list.read(cx).shared();
     window.with_id("thumbnail", |window| {
+        let own = |_: &mut Window, cx: &mut gpui::Context<_>| RetainAllImageCache::new(cx);
+        let images = item.path.is_some();
+        let images = images.then(|| window.use_keyed_state("images", cx, own).read(cx).clone());
         let pointer = pointer("pointer", window, cx);
         let bounds = bounds_tracker("bounds", window, cx);
         let focus = focus_handle(true, window, cx);
@@ -178,15 +225,13 @@ pub(super) fn thumbnail(
             .then(|| shared.read(cx).returning(&item.id))
             .flatten()
             .zip(bounds.get(cx));
-        let picture = |source: ImageSource| gpui::img(source).object_fit(ObjectFit::Cover);
+        let picture =
+            |radius| picture(source.clone(), &images, radius, cx).object_fit(ObjectFit::Cover);
         let radius = px(10.);
         let shown = match away {
-            None => picture(source.clone())
-                .size_full()
-                .rounded(radius)
-                .into_any_element(),
+            None => picture(10.).size_full().into_any_element(),
             Some(((at, opacity), bounds)) => {
-                let moving = effect(picture(source.clone()).size_full())
+                let moving = effect(picture(0.).size_full())
                     .transform(between(edges(bounds), at).transform())
                     .opacity(opacity);
                 effect(div().size_full().child(moving))
@@ -195,7 +240,7 @@ pub(super) fn thumbnail(
                     .into_any_element()
             }
         };
-        let (opened, from) = (item.clone(), bounds.clone());
+        let (opened, from) = ((item.clone(), images.clone()), bounds.clone());
         let button = div()
             .id("button")
             .relative()
@@ -203,6 +248,7 @@ pub(super) fn thumbnail(
             .size_9()
             .rounded(radius)
             .bg(theme.muted)
+            .text_color(theme.muted_foreground)
             .role(Role::Button)
             .aria_label(fill(&labels.preview, &[("name", &item.name)]))
             .cursor(CursorStyle::PointingHand)
@@ -225,9 +271,9 @@ pub(super) fn thumbnail(
                         at.bottom_right() - point(less.width, less.height),
                     )
                 });
-                let (item, shared) = (opened.clone(), shared.clone());
+                let (item, images) = opened.clone();
                 shared.update(cx, |shared, cx| {
-                    shared.show(item, from);
+                    shared.show(item, images, from);
                     cx.notify();
                 });
             });
@@ -235,12 +281,11 @@ pub(super) fn thumbnail(
         let hint = div()
             .w(px(128.))
             .child(
-                picture(source)
+                picture(12.)
                     .w_full()
                     .h_20()
                     // Or its own proportions win over the height.
-                    .aspect_ratio(1.6)
-                    .rounded(px(12.)),
+                    .aspect_ratio(1.6),
             )
             .child(
                 div()
@@ -284,11 +329,12 @@ pub(super) fn dialog(list: &Entity<List>, window: &mut Window, cx: &mut App) -> 
         let leave = if reduce { Transition::NONE } else { ITEM };
         let scrim = presence("scrim", open, scrim, exit, window, cx);
         let shown = presence("panel", open, ITEM, leave, window, cx)?.progress;
-        let (item, at, full, fading) = {
+        let (item, images, at, full, fading) = {
             let shared = shared.read(cx);
             let fading = if open { fade_in } else { fade_out };
             let fading = if reduce { 1. } else { fading(shared.progress) };
-            (shared.item.clone()?, shared.at, shared.full, fading)
+            let (item, images) = (shared.item.clone()?, shared.images.clone());
+            (item, images, shared.at, shared.full, fading)
         };
         let button = if open { 1. } else { 0. };
         let button = animated_from("button", 0., button, motion::SPRING_PRESS, window, cx);
@@ -322,14 +368,14 @@ pub(super) fn dialog(list: &Entity<List>, window: &mut Window, cx: &mut App) -> 
                 .size_full()
                 .relative()
                 .rounded(px(16.))
+                .text_color(cx.theme().muted_foreground)
                 .child(box_shadow(
                     px(16.),
                     [shadow(0., 25., 50., -12., alpha(gpui::black(), 0.25))],
                 ))
                 .child(
-                    gpui::img(source)
+                    picture(source, &images, 16., cx)
                         .size_full()
-                        .rounded(px(16.))
                         .object_fit(ObjectFit::Contain),
                 );
             let at = if reduce { full } else { at };
@@ -364,6 +410,7 @@ pub(super) fn dialog(list: &Entity<List>, window: &mut Window, cx: &mut App) -> 
             .id("dialog")
             .track_focus(&focus)
             .role(Role::Dialog)
+            .aria(|node| node.set_modal())
             .aria_label(fill(&labels.preview_of, &[("name", &item.name)]))
             .children(panel)
             .when(open, |this| {

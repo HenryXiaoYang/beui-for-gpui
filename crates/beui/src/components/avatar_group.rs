@@ -86,10 +86,11 @@ fn initials(name: &str) -> String {
 ///
 /// ```
 /// # use beui::{avatar_group::{Avatar, AvatarSize}, prelude::*};
-/// Avatar::new("Maya Chen").size(AvatarSize::Lg);
+/// Avatar::new("maya", "Maya Chen").size(AvatarSize::Lg);
 /// ```
 #[derive(IntoElement)]
 pub struct Avatar {
+    id: ElementId,
     name: SharedString,
     src: Option<ImageSource>,
     size: AvatarSize,
@@ -97,8 +98,10 @@ pub struct Avatar {
 }
 
 impl Avatar {
-    pub fn new(name: impl Into<SharedString>) -> Self {
+    /// `name` is read out, and shows as initials.
+    pub fn new(id: impl Into<ElementId>, name: impl Into<SharedString>) -> Self {
         Self {
+            id: id.into(),
             name: name.into(),
             src: None,
             size: AvatarSize::default(),
@@ -148,7 +151,7 @@ impl RenderOnce for Avatar {
         let mut avatar = self
             .size
             .text(div())
-            .id(self.name.clone())
+            .id(self.id)
             .size(px(self.size.px()))
             .rounded_full()
             .bg(theme.card)
@@ -305,6 +308,13 @@ impl Hover {
         }
     }
 
+    /// GPUI doesn't say that the pointer has left an avatar that is gone.
+    fn keep(&mut self, slots: usize) {
+        if let Some(gone) = self.on.filter(|on| *on >= slots) {
+            self.avatar(gone, false);
+        }
+    }
+
     fn group(&mut self, inside: bool) {
         self.inside = inside;
         if !inside && self.on.is_none() {
@@ -328,8 +338,8 @@ struct Spot {
 }
 
 /// beUI's pictures stand on a line of text, whose descenders are this much space below them. So
-/// they sit 3px higher than initials and the count.
-const BELOW: f32 = 6.;
+/// they sit 3.25px higher than initials and the count.
+const BELOW: f32 = 6.5;
 
 /// Those before the hovered one move back and those after it on, so that it shows in full while
 /// the group stays in place.
@@ -362,7 +372,6 @@ impl RenderOnce for AvatarGroup {
             let own = window.use_keyed_state("expanded", cx, |_, _| default_expanded);
             let expanded = self.expanded.unwrap_or(*own.read(cx));
             let hover = window.use_keyed_state("hover", cx, |_, _| Hover::default());
-            let hovered = hover.read(cx).slot.filter(|_| !reduce);
 
             let limit = self.max.max(1);
             let overflow = self.members.len().saturating_sub(limit);
@@ -374,6 +383,8 @@ impl RenderOnce for AvatarGroup {
             let overlap = (size / 3.).round();
             let push = (overlap * 0.75).round();
             let slots = visible.len() + usize::from(overflow > 0);
+            hover.update(cx, |hover, _| hover.keep(slots));
+            let hovered = hover.read(cx).slot.filter(|_| !reduce);
             let pictured = |member: &AvatarGroupMember| member.src.is_some();
             let height = match visible.iter().any(pictured) {
                 true => size + BELOW,
@@ -435,7 +446,7 @@ impl RenderOnce for AvatarGroup {
                         leaving: !open,
                         ..spot
                     };
-                    let mut avatar = Avatar::new(member.name.clone()).size(self.size);
+                    let mut avatar = Avatar::new("avatar", member.name.clone()).size(self.size);
                     avatar.src = member.src;
                     let (avatar, sticks_out) = stage.fan(spot, true, avatar, window, cx);
                     let avatar = Tooltip::new("name")
@@ -546,6 +557,7 @@ impl Stage {
         let left = spot.slot as f32 * self.step - pulled;
         let item = div()
             .id(key.clone())
+            .role(Role::ListItem)
             .absolute()
             .top(px((self.height - self.tall(spot)) / 2.))
             .left(px(left))
@@ -592,6 +604,7 @@ impl Stage {
         let hover = self.hover.clone();
         let fan = div()
             .id("fan")
+            .debug_selector(|| format!("slot {}", spot.slot))
             .relative()
             .left(px(left))
             .top(px(top))
@@ -794,6 +807,47 @@ mod tests {
             });
             frames(cx, 20);
         }
+    }
+
+    #[gpui::test]
+    fn the_group_closes_when_what_was_hovered_is_gone(cx: &mut TestAppContext) {
+        let cx = stage(6, None, cx);
+        let slot = |nth: f32| point(px(18. + nth * 24.), px(18.));
+        frames(cx, 1);
+        let rest = cx.debug_bounds("slot 0").unwrap();
+        cx.simulate_click(slot(2.), Modifiers::default());
+        frames(cx, 60);
+        cx.simulate_mouse_move(slot(5.), None, Modifiers::default());
+        frames(cx, 60);
+        assert!(cx.debug_bounds("slot 0").unwrap().origin.x < rest.origin.x);
+        // The count has the focus since it was clicked.
+        cx.simulate_keystrokes("space");
+        cx.simulate_event(gpui::KeyUpEvent {
+            keystroke: gpui::Keystroke::parse("space").unwrap(),
+        });
+        frames(cx, 60);
+        cx.simulate_mouse_move(point(px(400.), px(300.)), None, Modifiers::default());
+        frames(cx, 60);
+        assert_eq!(cx.debug_bounds("slot 0").unwrap(), rest);
+    }
+
+    struct Namesakes;
+
+    impl Render for Namesakes {
+        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            div().children([0, 1].map(|nth| Avatar::new(nth, "Maya Chen")))
+        }
+    }
+
+    #[gpui::test]
+    fn people_may_share_a_name(cx: &mut TestAppContext) {
+        cx.update(crate::init);
+        let (_, cx) = cx.add_window_view(|_, _| Namesakes);
+        cx.simulate_accessibility_activation();
+        cx.update(|window, _| window.refresh());
+        cx.run_until_parked();
+        let tree = cx.update(|window, _| window.debug_a11y_tree_json());
+        assert_eq!(tree.unwrap().matches("Maya Chen").count(), 2);
     }
 
     #[test]

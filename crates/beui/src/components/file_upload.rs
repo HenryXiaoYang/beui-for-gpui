@@ -13,9 +13,9 @@ mod rows;
 mod turn;
 
 pub use attachments::{
-    AttachmentKind, AttachmentLabels, AttachmentRejection, AttachmentStatus, AttachmentUpload,
-    AttachmentUploadItem,
+    AttachmentKind, AttachmentLabels, AttachmentStatus, AttachmentUpload, AttachmentUploadItem,
 };
+pub use files::FileRejection;
 pub use queue::{
     FileUpload, FileUploadItem, FileUploadLabels, FileUploadStatus, FileUploadVariant,
 };

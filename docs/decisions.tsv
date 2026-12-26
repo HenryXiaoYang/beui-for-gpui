@@ -68,3 +68,5 @@ when	area	decision	why	evidence
 2026-12-26	difference	Status Bar keeps a pixel for each bar while there is room	in beUI the gaps leave nothing of a few hundred bars	test in status_bar
 2026-12-26	decision	Price Target Fan draws its ring only while it moves and can be seen	beUI redraws for ever; a third of the frames look the same	193 of 600 idle frames
 2026-12-26	difference	Message Scroller marks the last tick after "jump to latest", and keeps the place of the reader	beUI leaves the old tick marked; there, rows that grow above the view push what is being read, and fast output outruns the scroll	seen in Chrome with reduced motion and read from the code
+2026-12-26	difference	Attachment Upload's playing recordings pulse and its removing rows spin from the start	in beUI both stand still in rows that were there at first	seen in plain Chrome with a real clock
+2026-12-26	difference	Card Folder shows its whole number beside a long title	beUI cuts off the last digits	read from the code

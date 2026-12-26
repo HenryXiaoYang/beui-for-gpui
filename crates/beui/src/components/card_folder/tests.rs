@@ -101,3 +101,18 @@ fn a_disabled_or_controlled_one_stays_as_it_is(cx: &mut TestAppContext) {
         assert!(click(at, cx).is_empty());
     }
 }
+
+#[gpui::test]
+fn what_is_on_the_pocket_is_read_out_while_it_shows(cx: &mut TestAppContext) {
+    let cx = stage(Log::default(), cx);
+    cx.simulate_accessibility_activation();
+    let reads = |words: &str, cx: &mut VisualTestContext| {
+        cx.update(|window, _| window.refresh());
+        frames(cx);
+        let tree = cx.update(|window, _| window.debug_a11y_tree_json());
+        tree.unwrap().contains(words)
+    };
+    assert!(reads("Show card details", cx) && reads("card ending in 4242", cx));
+    click((60., 200.), cx);
+    assert!(!reads("Show card details", cx) && reads("Close Card", cx));
+}

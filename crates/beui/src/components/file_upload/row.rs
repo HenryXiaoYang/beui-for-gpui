@@ -9,12 +9,14 @@ use super::{
     turn::turn,
 };
 use crate::{
-    Transform, palette,
+    Transform,
+    interaction::{is_web_link, open_web_link},
+    palette,
     prelude::*,
     tooltip::Tooltip,
     vector::{Placement, SvgPath, drawing},
 };
-use gpui::{Entity, Role};
+use gpui::{Entity, Role, accesskit::Live};
 use std::time::Duration;
 
 /// What a row is busy with.
@@ -215,12 +217,13 @@ fn words(
         None if link => labels.web.clone(),
         None => SharedString::default(),
     };
-    let open = item.href.clone().filter(|_| link).map(|href| {
+    let href = item.href.clone().filter(|href| link && is_web_link(href));
+    let open = href.map(|href| {
         let label = fill(&labels.open, &[("name", &item.name)]);
         RoundButton::new("open", label, lucide::EXTERNAL_LINK.size_4(), 32., cx)
             .link()
             .press(Press::Spring(1.))
-            .on_click(move |_, cx| cx.open_url(&href))
+            .on_click(move |_, cx| open_web_link(&href, cx))
     });
     let error = failed.then(|| {
         let error = item.error.clone();
@@ -228,7 +231,7 @@ fn words(
         div()
             .type_ratio(11.)
             .text_color(theme.destructive)
-            .child(text(error).truncate())
+            .child(text(error).id("error").truncate())
     });
     div()
         .flex()
@@ -245,7 +248,7 @@ fn words(
                         .type_sm()
                         .medium()
                         .text_color(theme.foreground)
-                        .child(text(item.name.clone()).truncate()),
+                        .child(text(item.name.clone()).id("name").truncate()),
                 )
                 .children(error),
         )
@@ -254,7 +257,7 @@ fn words(
                 .flex_none()
                 .type_xs()
                 .text_color(theme.muted_foreground)
-                .child(text(size).nowrap()),
+                .child(text(size).id("size").nowrap()),
         )
         .children(open)
 }
@@ -299,17 +302,14 @@ fn audio(
             .text_color(theme.muted_foreground)
             .child(text(clock(seconds)).tabular().nowrap())
     };
-    let pulsing = playing && !reduce;
-    let seconds = pulsing.then(|| motion::elapsed("pulse", (), None, window, cx));
-    // The bars stay as they are when the recording pauses.
-    let last = window.use_keyed_state("last-pulse", cx, |_, _| None);
-    let seconds = last.update(cx, |last, _| {
-        *last = seconds.or(*last);
-        *last
-    });
+    // In beUI they only pulse in rows that came later: `initial={false}` stills what is in the others.
+    let pulsing = if playing && !reduce { 1. } else { 0. };
+    let pulsing = animated("pulsing", pulsing, ITEM, window, cx);
+    let seconds = (pulsing > 0.).then(|| motion::elapsed("pulse", (), None, window, cx));
     let wave = drawing(move |bounds, window, _| {
         for (index, height) in BARS.into_iter().enumerate() {
             let scale = seconds.map_or(1., |seconds| pulse(index, seconds));
+            let scale = 1. + (scale - 1.) * pulsing;
             let done = index as f32 / BARS.len() as f32 <= progress;
             let color = match done {
                 true => theme.primary,
@@ -387,10 +387,14 @@ fn action(
     let labels = list.read(cx).labels();
     let named = |template: &SharedString| fill(template, &[("name", &item.name)]);
     let (on_click, item) = (list.clone(), item.clone());
+    // What shows in place of the button keeps the focus for the next one.
+    let kept = || Some(list.read(cx).focus(&item.id)?.tab_stop(false));
     let round = |id: &'static str, label: SharedString, color: Hsla| {
         div()
             .id(id)
+            .when_some(kept(), |this, focus| this.track_focus(&focus))
             .role(Role::Status)
+            .aria(|node| node.set_live(Live::Polite))
             .aria_label(label)
             .flex()
             .flex_none()
@@ -401,7 +405,11 @@ fn action(
             .text_color(color)
     };
     let (hint, child) = match state {
-        RowState::Uploading => return div().flex_none().size_9().into_any_element(),
+        RowState::Uploading => {
+            let space = div().flex_none().size_9();
+            let space = space.when_some(kept(), |this, focus| this.track_focus(&focus));
+            return space.into_any_element();
+        }
         RowState::Complete => {
             let color = match theme.dark {
                 true => palette::EMERALD_400,
@@ -439,6 +447,7 @@ fn action(
                 .color(theme.destructive)
                 .hover(alpha(theme.destructive, 0.1), theme.destructive)
                 .press(Press::Spring(0.92))
+                .focus(list.read(cx).focus(&item.id))
                 .on_click(move |window, cx| {
                     if open {
                         List::retry(&on_click, &item, window, cx);
@@ -450,6 +459,7 @@ fn action(
             let icon = lucide::X.size_4();
             let button = RoundButton::new("action", named(&labels.remove), icon, 36., cx)
                 .press(Press::Spring(0.92))
+                .focus(list.read(cx).focus(&item.id))
                 .on_click(move |window, cx| {
                     if open {
                         List::remove(&on_click, &item, window, cx);
