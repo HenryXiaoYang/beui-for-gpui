@@ -33,6 +33,7 @@ pub struct Checkbox {
     default_checked: bool,
     indeterminate: bool,
     disabled: bool,
+    small: bool,
     label: Option<SharedString>,
     description: Option<SharedString>,
     aria_label: Option<SharedString>,
@@ -50,6 +51,7 @@ impl Checkbox {
             default_checked: false,
             indeterminate: false,
             disabled: false,
+            small: false,
             label: None,
             description: None,
             aria_label: None,
@@ -87,6 +89,14 @@ impl Checkbox {
     /// Blocks toggling and dims the control.
     pub fn disabled(mut self, disabled: bool) -> Self {
         self.disabled = disabled;
+        self
+    }
+
+    /// A smaller box with a thin border, for the rows of a menu.
+    // Only some components use it.
+    #[cfg_attr(not(feature = "all"), allow(dead_code))]
+    pub(crate) fn small(mut self) -> Self {
+        self.small = true;
         self
     }
 
@@ -150,6 +160,8 @@ impl RenderOnce for Checkbox {
             let fade = Transition::css(0.2, Ease::TAILWIND);
             let (background, border, color) = if marked {
                 (theme.primary, theme.primary, theme.primary_foreground)
+            } else if self.small {
+                (theme.background, theme.border_strong, theme.foreground)
             } else if hovered {
                 (theme.background, theme.muted_foreground, theme.foreground)
             } else {
@@ -173,18 +185,19 @@ impl RenderOnce for Checkbox {
             );
             let dash = mark(DASH, self.indeterminate, 0.2, color, window, cx);
 
+            let (radius, line) = if self.small { (5., 1.) } else { (6., 2.) };
             let square = div()
                 .id("box")
                 .relative()
                 .flex_none()
-                .size_5()
-                .rounded(px(6.))
-                .border_2()
+                .size(px(if self.small { 16. } else { 20. }))
+                .rounded(px(radius))
+                .border(px(line))
                 .border_color(border)
                 .bg(background)
                 .when(focus_visible, |this| {
                     let rings = [ring(2., theme.background), ring(4., theme.ring)];
-                    this.child(box_shadow(px(6.), rings).border(2.))
+                    this.child(box_shadow(px(radius), rings).border(line))
                 })
                 .children(check)
                 .children(dash);

@@ -58,3 +58,5 @@ when	area	decision	why	evidence
 2026-12-26	difference	Sparkline's line, dot and badge show the same sample with reduced motion	in beUI the line stays one sample behind	seen in plain Chrome with a real clock
 2026-12-26	difference	Delete Button's pill shrinks after a quick cancel	in beUI it stays 68px wide around the bin, against its own comment	seen in plain Chrome with a real clock
 2026-12-26	difference	Share Button stays open when an action of an earlier opening finishes	in beUI that closes it	read from the code
+2026-12-26	difference	AI Sidebar's "Move to top level" box takes what is dropped on it	in beUI it lights up but refuses the drop	seen in plain Chrome with native drag and drop
+2026-12-26	difference	Availability Scheduler's switches keep their thumbs in their tracks while rows glide	in beUI they drift up to 1.2px out	seen in plain Chrome with a real clock

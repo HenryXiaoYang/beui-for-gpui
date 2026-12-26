@@ -13,7 +13,7 @@ use crate::{
     shared::menu::{self, Placed, floating, focus_first, mounted},
     vector::{Placement, drawing},
 };
-use gpui::{FocusHandle, Role, ScrollHandle};
+use gpui::{Bounds, FocusHandle, Role, ScrollHandle};
 use std::{cell::Cell, rc::Rc};
 
 /// Without the slow tail of the springs other panels use, as the edge travels a long way.
@@ -27,6 +27,7 @@ const MARGIN: Pixels = px(12.);
 const COVERED: f32 = 0.92;
 
 type OnOpenAutoFocus = Rc<dyn Fn(&mut Window, &mut App)>;
+type MapAnchor = Box<dyn FnOnce(Bounds<Pixels>, &App) -> Bounds<Pixels>>;
 
 /// A popover whose panel is uncovered from the corner nearest its trigger, and covered again as it
 /// closes. Nothing in it is scaled or moves.
@@ -62,6 +63,7 @@ pub struct MorphPopover {
     shadow: bool,
     on_open_auto_focus: Option<OnOpenAutoFocus>,
     initial_focus: Option<FocusHandle>,
+    map_anchor: Option<MapAnchor>,
     style: StyleRefinement,
 }
 
@@ -76,6 +78,7 @@ impl MorphPopover {
             shadow: true,
             on_open_auto_focus: None,
             initial_focus: None,
+            map_anchor: None,
             style: StyleRefinement::default(),
         }
     }
@@ -122,6 +125,19 @@ impl MorphPopover {
     /// that Tab reaches.
     pub fn initial_focus(mut self, focus: &FocusHandle) -> Self {
         self.initial_focus = Some(focus.clone());
+        self
+    }
+
+    /// Changes the box the panel is placed by, which is the trigger's. It is called after the
+    /// trigger has been laid out, in the same frame. For triggers that animate their own layout:
+    /// beUI measures those where they still are drawn.
+    // Only some components use it.
+    #[cfg_attr(not(feature = "all"), allow(dead_code))]
+    pub(crate) fn map_anchor(
+        mut self,
+        map: impl FnOnce(Bounds<Pixels>, &App) -> Bounds<Pixels> + 'static,
+    ) -> Self {
+        self.map_anchor = Some(Box::new(map));
         self
     }
 }
@@ -260,8 +276,8 @@ impl RenderOnce for MorphPopover {
                         div().absolute().inset(px(-1.)).child(bounds.probe()),
                     );
 
-                    let held =
-                        window.use_keyed_state("placement", cx, |_, _| None::<menu::Placement>);
+                    let held = window
+                        .use_keyed_state("placement", cx, |_, _| None::<(menu::Placement, bool)>);
                     let (side, align, radius) = (self.side, self.align, self.radius);
                     // The side it goes to is only known once the panel has been measured.
                     let went = Rc::new(Cell::new(side));
@@ -294,17 +310,22 @@ impl RenderOnce for MorphPopover {
                     };
                     let gap = self.side_offset;
                     let trigger = anchor.clone();
+                    let map_anchor = self.map_anchor.take();
                     let layer = floating(panel, move |size, window, cx| {
-                        // A panel on its way out stays where it was.
-                        let placed = match (open, *held.read(cx), trigger.get(cx)) {
-                            (false, Some(held), _) => held,
-                            (_, _, Some(anchor)) => {
+                        // A panel on its way out stays where it was as it began to close.
+                        let placed = match (*held.read(cx), trigger.get(cx)) {
+                            (Some((held, false)), _) if !open => held,
+                            (_, Some(anchor)) => {
                                 let view = window.viewport_size();
+                                let anchor = match map_anchor {
+                                    Some(map) => map(anchor, cx),
+                                    None => anchor,
+                                };
                                 menu::place(anchor, size, side, align, gap, MARGIN, view)
                             }
                             _ => return None,
                         };
-                        held.update(cx, |held, _| *held = Some(placed));
+                        held.update(cx, |held, _| *held = Some((placed, open)));
                         went.set(placed.side);
                         Some(Placed {
                             at: placed.at,
