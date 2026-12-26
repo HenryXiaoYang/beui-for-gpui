@@ -242,6 +242,40 @@ fn a_layer_shader_reads_the_child_anywhere() {
     assert_pixel(&image, 95, 95, 0xffffff);
 }
 
+/// They compile at the same time, and the frame waits for them.
+#[test]
+fn a_frame_shows_every_shader_it_is_the_first_to_use() {
+    const RED: &str = "fn pixel(p: vec2<f32>, size: vec2<f32>) -> vec4<f32> {
+        return vec4<f32>(1.0, 0.0, 0.0, 1.0);
+    }";
+    const BLUE: &str = "fn pixel(p: vec2<f32>, size: vec2<f32>) -> vec4<f32> {
+        return vec4<f32>(0.0, 0.0, 1.0, 1.0);
+    }";
+    const HALF: &str = "fn pixel(p: vec2<f32>, size: vec2<f32>) -> vec4<f32> {
+        return vec4<f32>(select(0.0, 1.0, p.x < size.x * 0.5));
+    }";
+    let image = render(|| {
+        let at = |x: f32| div().absolute().left(px(x)).size(px(20.));
+        div()
+            .child(at(0.).child(shader(RED).size_full()))
+            .child(at(20.).child(shader("nonsense").size_full()))
+            .child(effect(at(40.).bg(black())).shader(RED, []))
+            .child(effect(at(60.).child(shader(BLUE).size_full())).mask(shader(HALF).size_full()))
+            .child(at(80.).child(shader(RED).size_full()))
+            .into_any_element()
+    });
+    for (x, color) in [
+        (10, 0xff0000),
+        (30, 0xffffff),
+        (50, 0xff0000),
+        (65, 0x0000ff),
+        (75, 0xffffff),
+        (90, 0xff0000),
+    ] {
+        assert_pixel(&image, x, 10, color);
+    }
+}
+
 #[test]
 fn a_layer_shader_that_samples_in_place_changes_nothing() {
     const SAME: &str = "fn pixel(p: vec2<f32>, size: vec2<f32>) -> vec4<f32> { return sample(p); }";

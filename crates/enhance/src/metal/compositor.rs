@@ -151,39 +151,50 @@ impl Compositor {
         Ok(pipeline)
     }
 
-    fn custom_pipeline(
-        &mut self,
-        device: &ProtocolObject<dyn MTLDevice>,
-        source: &SharedString,
-        reads_layer: bool,
-    ) -> Option<Pipeline> {
+    /// Compiles the shaders in `items` that are new, all at once: a page can bring several, and its
+    /// first frame has to wait for them.
+    fn compile_shaders(&mut self, device: &ProtocolObject<dyn MTLDevice>, items: &[Item]) {
+        let mut used = Vec::new();
+        find_shaders(items, &mut used);
+        let mut new: Vec<(&SharedString, bool)> = Vec::new();
+        for (source, reads_layer) in used {
+            if self.custom_shader(source, reads_layer).is_none()
+                && !new.contains(&(source, reads_layer))
+            {
+                new.push((source, reads_layer));
+            }
+        }
+        if new.is_empty() {
+            return;
+        }
+        let compiled = std::thread::scope(|scope| {
+            let compile = |&(source, reads_layer): &(&SharedString, bool)| {
+                let source = source.clone();
+                scope.spawn(move || {
+                    objc2::rc::autoreleasepool(|_| CustomShader {
+                        pipeline: compile_shader(device, &source, reads_layer)
+                            .inspect_err(|error| log::error!("custom shader: {error:#}"))
+                            .ok(),
+                        source,
+                        reads_layer,
+                    })
+                })
+            };
+            let threads: Vec<_> = new.iter().map(compile).collect();
+            let finished = threads.into_iter().map(|thread| thread.join());
+            finished.collect::<std::thread::Result<Vec<_>>>()
+        });
+        self.custom
+            .extend(compiled.unwrap_or_else(|panic| std::panic::resume_unwind(panic)));
+    }
+
+    fn custom_shader(&self, source: &SharedString, reads_layer: bool) -> Option<&CustomShader> {
         // Sources can be long and are looked up every frame, so this neither hashes one nor reads it
         // again when it is the same string.
-        let known = self.custom.iter().find(|known| {
+        self.custom.iter().find(|known| {
             known.reads_layer == reads_layer
                 && (std::ptr::eq(&*known.source, &**source) || known.source == *source)
-        });
-        if let Some(known) = known {
-            return known.pipeline.clone();
-        }
-        let compile = || -> Result<Pipeline> {
-            let library = device
-                .newLibraryWithSource_options_error(
-                    &NSString::from_str(&wgsl::custom(source, reads_layer)?),
-                    None,
-                )
-                .map_err(|error| anyhow::anyhow!("{error}"))?;
-            build_pipeline(device, &library, "custom_fragment", true)
-        };
-        let pipeline = compile()
-            .inspect_err(|error| log::error!("custom shader: {error:#}"))
-            .ok();
-        self.custom.push(CustomShader {
-            source: source.clone(),
-            reads_layer,
-            pipeline: pipeline.clone(),
-        });
-        pipeline
+        })
     }
 
     fn texture(&mut self, device: &ProtocolObject<dyn MTLDevice>, rect: [f32; 4]) -> Result<Tile> {
@@ -224,6 +235,39 @@ impl Compositor {
         }
         self.free.push(tile.texture);
     }
+}
+
+/// Every shader that drawing `items` needs, and whether it reads a layer.
+fn find_shaders<'a>(items: &'a [Item], found: &mut Vec<(&'a SharedString, bool)>) {
+    for item in items {
+        match item {
+            Item::Shader { params, .. } => found.push((&params.source, false)),
+            Item::Layer(layer) if !layer.is_invisible() => {
+                find_shaders(&layer.items, found);
+                find_shaders(layer.mask.as_deref().unwrap_or_default(), found);
+                found.extend(
+                    layer
+                        .params
+                        .shader
+                        .iter()
+                        .map(|shader| (&shader.source, true)),
+                );
+            }
+            Item::Layer(_) | Item::Primitives { .. } | Item::Picture { .. } => {}
+        }
+    }
+}
+
+fn compile_shader(
+    device: &ProtocolObject<dyn MTLDevice>,
+    source: &str,
+    reads_layer: bool,
+) -> Result<Pipeline> {
+    let source = NSString::from_str(&wgsl::custom(source, reads_layer)?);
+    let library = device
+        .newLibraryWithSource_options_error(&source, None)
+        .map_err(|error| anyhow::anyhow!("{error}"))?;
+    build_pipeline(device, &library, "custom_fragment", true)
 }
 
 fn build_pipeline(
@@ -410,6 +454,7 @@ impl MetalRenderer {
             Some(compositor) => compositor,
             None => Compositor::new(&self.device)?,
         };
+        compositor.compile_shaders(&self.device, items);
         let result = self.draw_root(&mut compositor, frame, items, texture, size, alpha);
         self.compositor = Some(compositor);
         result
@@ -856,8 +901,9 @@ impl MetalRenderer {
         scissor: Option<Extent>,
         target: &Tile,
     ) -> Result<bool> {
-        let Some(pipeline) =
-            compositor.custom_pipeline(&self.device, &params.source, source.is_some())
+        let Some(pipeline) = compositor
+            .custom_shader(&params.source, source.is_some())
+            .and_then(|shader| shader.pipeline.clone())
         else {
             return Ok(false);
         };
