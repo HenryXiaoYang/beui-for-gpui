@@ -21,6 +21,14 @@ pub fn mix(a: impl Into<Hsla>, b: impl Into<Hsla>, t: f32) -> Hsla {
     from_oklab([channel(0), channel(1), channel(2)], alpha).into()
 }
 
+/// `color` no lighter than `lightness`, from 0 to 1, for text on a light background: CSS
+/// `oklch(from color min(l, lightness) c h)`.
+pub fn cap_lightness(color: impl Into<Hsla>, lightness: f32) -> Hsla {
+    let color = Rgba::from(color.into());
+    let [l, a, b] = oklab(color);
+    from_oklab([l.min(lightness), a, b], color.a).into()
+}
+
 /// How a CSS transition mixes two colors. Browsers do it in plain sRGB if the stylesheet has both in
 /// the older notations, and in Oklab otherwise.
 // shortcut: goes by the values beUI's stylesheet writes as hex or rgb(), so an app's own theme
@@ -102,6 +110,14 @@ fn from_oklab([lightness, a, b]: [f32; 3], alpha: f32) -> Rgba {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn capping_only_darkens() {
+        let near = |a: Hsla, b: Hsla| (Rgba::from(a).g - Rgba::from(b).g).abs() < 1e-3;
+        let green = Hsla::from(oklch(0.7, 0.1, 160.));
+        assert!(near(cap_lightness(green, 0.5), oklch(0.5, 0.1, 160.).into()));
+        assert!(near(cap_lightness(green, 0.8), green));
+    }
 
     /// 80ms into beUI's 200ms transition from its dark primary to its dark background, read from
     /// Chrome.
