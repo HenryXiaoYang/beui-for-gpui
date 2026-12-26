@@ -145,13 +145,32 @@ pub(super) fn dot(
         // The focus was here before the dot could be seen.
         .default_open(keyboard && focus.is_focused(window))
         .min_w(px(156.))
-        .content(content(model, (series, period), rank, cx))
+        .content(
+            div()
+                .relative()
+                .child(content(model, (series, period), rank, cx))
+                .child(over_tip(model, id)),
+        )
         .child(
             effect(button)
                 .opacity(opacity)
                 .transform(Transform::new().scale(scale)),
         )
         .into_any_element()
+}
+
+/// Covers a tooltip up to its edge and tells when the pointer is on it.
+fn over_tip(model: &Rc<Model>, id: SharedString) -> impl IntoElement + use<> {
+    let model = model.clone();
+    div()
+        .id("over")
+        .absolute()
+        // The tooltip's own padding and border.
+        .left(px(-13.))
+        .right(px(-13.))
+        .top(px(-5.))
+        .bottom(px(-5.))
+        .on_hover(move |over, _, cx| model.read(&id, *over, cx))
 }
 
 fn content(

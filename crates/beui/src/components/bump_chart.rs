@@ -168,6 +168,8 @@ impl Styled for BumpChart {
 #[derive(Default)]
 struct State {
     hovered: Option<SharedString>,
+    /// The one whose tooltip the pointer is on.
+    read: Option<SharedString>,
     focused: Option<SharedString>,
 }
 
@@ -212,6 +214,18 @@ impl Model {
                 state.hovered = id;
                 cx.notify();
             }
+        });
+    }
+
+    /// Whether the pointer is on the tooltip of a dot of this series, which still counts as on it.
+    fn read(&self, id: &SharedString, over: bool, cx: &mut App) {
+        self.state.update(cx, |state, cx| {
+            if over {
+                state.read = Some(id.clone());
+            } else if state.read.as_ref() == Some(id) {
+                state.read = None;
+            }
+            cx.notify();
         });
     }
 
@@ -271,8 +285,10 @@ impl RenderOnce for BumpChart {
         // What has left the data is forgotten, so that it doesn't come back highlighted.
         let highlighted = state.update(cx, |state, _| {
             state.hovered = state.hovered.take().filter(|id| ids.contains(id));
+            state.read = state.read.take().filter(|id| ids.contains(id));
             state.focused = state.focused.take().filter(|id| ids.contains(id));
             (state.hovered.clone())
+                .or_else(|| state.read.clone())
                 .or_else(|| state.focused.clone())
                 .or_else(|| pinned.active_index.map(|index| ids[index].clone()))
         });

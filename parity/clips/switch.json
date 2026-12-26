@@ -8,9 +8,9 @@
     { "wait": 500 },
     { "slow": 4 },
     { "click": [160, 120] },
-    { "wait": 200 },
+    { "wait": 32 },
     { "still": true },
-    { "wait": 200 },
+    { "wait": 368 },
     { "slow": 1 },
     { "wait": 300 }
   ]

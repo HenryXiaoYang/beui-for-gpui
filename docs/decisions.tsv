@@ -93,3 +93,4 @@ when	area	decision	why	evidence
 2026-12-26	difference	Bottom Sheet selects no text while its handle is dragged	beUI selects the sheet's text during a fast drag down, because its handle allows selection	clip bottom-sheet, not checked in plain Chrome
 2026-12-26	difference	File Tree rows jump along when the app moves the tree itself	beUI lets them glide to the new place	seen on a stage that centres the tree
 2026-12-26	difference	Context Meter shows no label again after compacting while the pointer rests on the button	beUI shows it again	clip context-meter
+2026-12-26	difference	Returns Calendar keeps its tooltip when a range is locked, and its focus ring at full strength on a dimmed month	beUI fades the tooltip in again and dims the ring with the month	clip returns-calendar
