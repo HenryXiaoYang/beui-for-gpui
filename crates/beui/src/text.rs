@@ -452,7 +452,7 @@ impl Shaped {
             let hidden = lines.len() > max;
             lines.truncate(max);
             if let (Some(width), Some(last), Some(dots)) = (width, lines.last_mut(), &self.ellipsis)
-                && (hidden || last.width > width + 1. / 64.)
+                && hidden
             {
                 self.cut(last, width, layout_unit(f32::from(dots.width())));
             }
@@ -468,7 +468,8 @@ impl Shaped {
             end -= 1;
         }
         let left = self.clusters[line.start].x;
-        while end > line.start && self.clusters[end - 1].right - left + dots > width {
+        // As in a browser, the first letter always stays.
+        while end > line.start + 1 && self.clusters[end - 1].right - left + dots > width {
             end -= 1;
         }
         line.end = end;

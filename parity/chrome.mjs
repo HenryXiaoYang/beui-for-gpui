@@ -12,8 +12,8 @@ const out = process.argv[3] ?? join(import.meta.dirname, "out", story);
 const base = process.env.PARITY_URL ?? "http://127.0.0.1:4173";
 
 // The page's own scale factor below only enlarges. The browser's makes it place boxes on device
-// pixels, as on a Retina screen. Overscrolling must not bounce, which it does in real time.
-const launch = () => chromium.launch({ channel: "chrome", args: ["--hide-scrollbars", "--force-color-profile=srgb", "--force-device-scale-factor=2", "--disable-features=ElasticOverscroll"] });
+// pixels, as on a Retina screen.
+const launch = () => chromium.launch({ channel: "chrome", args: ["--hide-scrollbars", "--force-color-profile=srgb", "--force-device-scale-factor=2"] });
 // One browser each, which is quicker, and keeps each short: on some machines Chrome is ended from
 // outside after half a minute.
 await Promise.all(scenario.themes.map(async (theme) => {
@@ -256,7 +256,10 @@ async function play(browser, theme) {
   // The fake clock's origin is off by a millisecond now and then, and its frames count from there.
   const phase = Math.round(await page.evaluate(() => performance.now())) % STEP;
   await page.clock.runFor(STEP - phase);
-  await page.evaluate(() => window.__start());
+  await page.evaluate(() => {
+    document.documentElement.style.overscrollBehavior = "none";
+    window.__start();
+  });
   await settle();
   await css(0);
   for (const step of scenario.steps) {
