@@ -88,8 +88,12 @@ for (const unit of units) {
 }
 // Files more than one unit needs, which live once in crates/beui/src/shared/.
 const shared = Object.fromEntries([...sharedBy].filter(([, by]) => by.size > 1).map(([file, by]) => [file, [...by]]));
-const storyUses = (unit: Unit, story: Story) =>
-  [...new Set((exists(story.file) ? imports(story.file) : []).map((f) => owner.get(f)).filter((s) => s && s !== unit.slug))] as string[];
+const storyUses = (unit: Unit, story: Story) => {
+  // Previews build on each other.
+  const files = exists(story.file) ? [story.file] : [];
+  for (const file of files) files.push(...imports(file).filter((f) => f.startsWith("components/previews/") && !files.includes(f)));
+  return [...new Set(files.flatMap(imports).map((f) => owner.get(f)).filter((s) => s && s !== unit.slug))] as string[];
+};
 
 const write = (path: string, text: string) => {
   // Through stdin, because rustfmt on a file also formats the modules it declares.
