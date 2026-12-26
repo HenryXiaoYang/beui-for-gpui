@@ -1,0 +1,28 @@
+{
+  "size": [680, 320],
+  "steps": [
+    {"shot": "start"},
+    {"wait": 128},
+    {"shot": "128ms"},
+    {"wait": 128},
+    {"shot": "256ms"},
+    {"wait": 192},
+    {"shot": "448ms"},
+    {"wait": 640},
+    {"shot": "1088ms"},
+    {"wait": 1600},
+    {"shot": "done"},
+    {"move": [340, 230]},
+    {"wait": 200},
+    {"shot": "hover"},
+    {"down": true},
+    {"wait": 160},
+    {"shot": "pressed"},
+    {"up": true},
+    {"wait": 192},
+    {"shot": "replay-192ms"},
+    {"key": "Tab"},
+    {"wait": 208},
+    {"shot": "replay-400ms"}
+  ]
+}

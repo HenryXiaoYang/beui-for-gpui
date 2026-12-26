@@ -1,1 +1,724 @@
-//! File Diff. Not ported yet.
+//! What an agent changed in a file.
+
+#[cfg(test)]
+mod tests;
+
+pub use crate::shared::agent::CodeLanguage;
+
+use crate::{
+    Transform,
+    interaction::focus_visible,
+    motion::{SPRING_PRESS, SPRING_SWAP},
+    palette,
+    prelude::*,
+    shared::agent::{
+        Disclosure, OnCopy, Openness, Toggle, code_line, copy_state, highlight, icon_swap, spinner,
+    },
+    tooltip::Tooltip,
+};
+use gpui::{Role, ScrollHandle};
+use std::{collections::HashMap, ops::Range, rc::Rc};
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum FileDiffStatus {
+    /// Lines are still arriving. The diff follows them.
+    #[default]
+    Streaming,
+    Complete,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum FileDiffLineKind {
+    Added,
+    Removed,
+    #[default]
+    Context,
+}
+
+use FileDiffLineKind as Kind;
+
+/// One line of a [`FileDiff`].
+#[derive(Clone, Debug, PartialEq)]
+pub struct FileDiffLine {
+    id: SharedString,
+    kind: Kind,
+    old_line: Option<usize>,
+    new_line: Option<usize>,
+    content: SharedString,
+}
+
+impl FileDiffLine {
+    /// `id` must be unique in the diff and stay the same while lines are added. `content` is the
+    /// code without a + or − in front.
+    pub fn new(id: impl Into<SharedString>, content: impl Into<SharedString>) -> Self {
+        Self {
+            id: id.into(),
+            kind: Kind::Context,
+            old_line: None,
+            new_line: None,
+            content: content.into(),
+        }
+    }
+
+    pub fn added(id: impl Into<SharedString>, content: impl Into<SharedString>) -> Self {
+        Self::new(id, content).kind(Kind::Added)
+    }
+
+    pub fn removed(id: impl Into<SharedString>, content: impl Into<SharedString>) -> Self {
+        Self::new(id, content).kind(Kind::Removed)
+    }
+
+    pub fn kind(mut self, kind: FileDiffLineKind) -> Self {
+        self.kind = kind;
+        self
+    }
+
+    /// Its number in the old file, for the first column.
+    pub fn old_line(mut self, number: usize) -> Self {
+        self.old_line = Some(number);
+        self
+    }
+
+    /// Its number in the new file, for the second column.
+    pub fn new_line(mut self, number: usize) -> Self {
+        self.new_line = Some(number);
+        self
+    }
+}
+
+/// The diff's own texts, for translation.
+#[derive(Clone, Debug, PartialEq)]
+pub struct FileDiffLabels {
+    /// Said by assistive technology while lines arrive.
+    pub applying: SharedString,
+    /// And once they all have.
+    pub applied: SharedString,
+    /// Names the lines.
+    pub changes: SharedString,
+    pub copy: SharedString,
+    pub copied: SharedString,
+}
+
+impl Default for FileDiffLabels {
+    fn default() -> Self {
+        Self {
+            applying: "Applying changes".into(),
+            applied: "Changes applied".into(),
+            changes: "File changes".into(),
+            copy: "Copy diff".into(),
+            copied: "Copied".into(),
+        }
+    }
+}
+
+/// The changes to one file, with syntax colors, under a row that counts them and folds them away.
+///
+/// While it is [`Streaming`](FileDiffStatus::Streaming) it scrolls along with new lines. It opens
+/// when streaming starts and folds once it is complete.
+///
+/// ```
+/// # use beui::file_diff::{FileDiff, FileDiffLine, FileDiffStatus};
+/// FileDiff::new("runner", "src/runner.ts")
+///     .status(FileDiffStatus::Complete)
+///     .lines([
+///         FileDiffLine::removed("1", "return execute(task);").old_line(19),
+///         FileDiffLine::added("2", "return await execute(task);").new_line(19),
+///     ]);
+/// ```
+#[derive(IntoElement)]
+pub struct FileDiff {
+    id: ElementId,
+    file: SharedString,
+    lines: Vec<FileDiffLine>,
+    status: FileDiffStatus,
+    openness: Openness,
+    collapse_on_complete: bool,
+    max_height: f32,
+    language: CodeLanguage,
+    copy_text: Option<SharedString>,
+    on_copy: Option<OnCopy>,
+    labels: FileDiffLabels,
+    style: StyleRefinement,
+}
+
+impl FileDiff {
+    /// `file` is its name or path.
+    pub fn new(id: impl Into<ElementId>, file: impl Into<SharedString>) -> Self {
+        Self {
+            id: id.into(),
+            file: file.into(),
+            lines: Vec::new(),
+            status: FileDiffStatus::default(),
+            openness: Openness {
+                default_open: true,
+                ..Openness::default()
+            },
+            collapse_on_complete: true,
+            max_height: 220.,
+            language: CodeLanguage::Typescript,
+            copy_text: None,
+            on_copy: None,
+            labels: FileDiffLabels::default(),
+            style: StyleRefinement::default(),
+        }
+    }
+
+    pub fn lines(mut self, lines: impl IntoIterator<Item = FileDiffLine>) -> Self {
+        self.lines.extend(lines);
+        self
+    }
+
+    pub fn status(mut self, status: FileDiffStatus) -> Self {
+        self.status = status;
+        self
+    }
+
+    /// Whether the lines show, for controlled use.
+    pub fn open(mut self, open: bool) -> Self {
+        self.openness.open = Some(open);
+        self
+    }
+
+    /// Whether the lines show at first when the diff keeps that state itself. They do by default.
+    pub fn default_open(mut self, open: bool) -> Self {
+        self.openness.default_open = open;
+        self
+    }
+
+    /// Called when the lines show or fold, or ask to when controlled.
+    pub fn on_open_change(
+        mut self,
+        handler: impl Fn(bool, &mut Window, &mut App) + 'static,
+    ) -> Self {
+        self.openness.on_open_change = Some(Rc::new(handler));
+        self
+    }
+
+    /// Whether it folds when it is complete. It does by default.
+    pub fn collapse_on_complete(mut self, collapse: bool) -> Self {
+        self.collapse_on_complete = collapse;
+        self
+    }
+
+    /// How tall the lines get before they scroll, in pixels. 220 by default.
+    pub fn max_height(mut self, height: f32) -> Self {
+        self.max_height = height.max(0.);
+        self
+    }
+
+    /// [`CodeLanguage::Typescript`] by default.
+    pub fn language(mut self, language: CodeLanguage) -> Self {
+        self.language = language;
+        self
+    }
+
+    /// Shows a button, while the pointer is over the lines, that copies this.
+    pub fn copy_text(mut self, text: impl Into<SharedString>) -> Self {
+        self.copy_text = Some(text.into());
+        self
+    }
+
+    /// Runs instead when the copy button is pressed.
+    pub fn on_copy(mut self, handler: impl Fn(&mut Window, &mut App) + 'static) -> Self {
+        self.on_copy = Some(Rc::new(handler));
+        self
+    }
+
+    pub fn labels(mut self, labels: FileDiffLabels) -> Self {
+        self.labels = labels;
+        self
+    }
+}
+
+impl Styled for FileDiff {
+    fn style(&mut self) -> &mut StyleRefinement {
+        &mut self.style
+    }
+}
+
+impl RenderOnce for FileDiff {
+    fn render(mut self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let id = self.id.clone();
+        window.with_id(id.clone(), |window| {
+            let collapse = self.collapse_on_complete;
+            let toggle = std::mem::take(&mut self.openness).follow(
+                &self.status,
+                self.status,
+                |_, now| match now {
+                    FileDiffStatus::Streaming => Some(true),
+                    FileDiffStatus::Complete => collapse.then_some(false),
+                },
+                window,
+                cx,
+            );
+            let trigger = self.trigger(&toggle, window, cx);
+            let panel = self.panel(&toggle, window, cx);
+            let mut root = div().id(id).w_full().type_sm();
+            root.style().refine(&self.style);
+            root.child(trigger).child(
+                Disclosure::new("content", toggle.open)
+                    .region(self.labels.changes.clone())
+                    .child(div().pl_6().pt_1p5().child(panel)),
+            )
+        })
+    }
+}
+
+const GREEN: [gpui::Rgba; 3] = [
+    palette::EMERALD_500,
+    palette::EMERALD_600,
+    palette::EMERALD_400,
+];
+const RED: [gpui::Rgba; 3] = [palette::ROSE_500, palette::ROSE_600, palette::ROSE_400];
+
+fn ink([_, light, dark]: [gpui::Rgba; 3], cx: &App) -> gpui::Rgba {
+    if cx.theme().dark { dark } else { light }
+}
+
+/// `1234567` as `1,234,567`.
+fn grouped(number: usize) -> String {
+    let digits = number.to_string();
+    let mut out = String::new();
+    for (i, digit) in digits.chars().enumerate() {
+        if i > 0 && (digits.len() - i).is_multiple_of(3) {
+            out.push(',');
+        }
+        out.push(digit);
+    }
+    out
+}
+
+const BLOCKS: usize = 5;
+
+/// How many of the blocks stand for additions.
+fn added_blocks(additions: usize, deletions: usize) -> usize {
+    let share = additions as f32 / (additions + deletions).max(1) as f32;
+    (share * BLOCKS as f32).round() as usize
+}
+
+impl FileDiff {
+    fn trigger(
+        &self,
+        toggle: &Toggle,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> impl IntoElement + use<> {
+        let theme = *cx.theme();
+        let count = |kind| self.lines.iter().filter(|line| line.kind == kind).count();
+        let (additions, deletions) = (count(Kind::Added), count(Kind::Removed));
+        let (status, status_label) = match self.status {
+            FileDiffStatus::Streaming => ("applying", &self.labels.applying),
+            FileDiffStatus::Complete => ("applied", &self.labels.applied),
+        };
+        let mut name = self.file.to_string();
+        let mut counts = div().flex().flex_none().items_center().gap_2();
+        for (sign, number, colors) in [("+", additions, GREEN), ("−", deletions, RED)] {
+            if number > 0 {
+                let words = format!("{sign}{}", grouped(number));
+                name = format!("{name} {words}");
+                counts = counts.child(
+                    div()
+                        .mono()
+                        .type_xs()
+                        .text_color(ink(colors, cx))
+                        .child(text(words).tabular().nowrap()),
+                );
+            }
+        }
+        // Five blocks split between additions and deletions, so that the shape of the change reads
+        // at a glance.
+        if additions + deletions > 0 {
+            let added = added_blocks(additions, deletions);
+            let fade = Transition::css(0.2, Ease::TAILWIND);
+            counts = counts.child(div().flex().flex_none().gap_0p5().children((0..BLOCKS).map(
+                |i| {
+                    let [color, ..] = if i < added { GREEN } else { RED };
+                    let color = animated(("block", i), Hsla::from(color), fade, window, cx);
+                    div().size_1p5().rounded(px(2.)).bg(color)
+                },
+            )));
+        }
+        let icon = icon_swap("status", status, window, cx, |key, window, cx| match key {
+            "applying" => spinner(14., window, cx).into_any_element(),
+            _ => lucide::CHECK.size_3p5().into_any_element(),
+        });
+        let pointer = pointer("trigger-pointer", window, cx);
+        let color = if pointer.hovered {
+            theme.muted_foreground
+        } else {
+            alpha(theme.muted_foreground, 0.45)
+        };
+        let color = animated("chevron-color", color, Transition::CSS, window, cx);
+        let turn = if motion::reduced_motion(cx) {
+            Transition::NONE
+        } else {
+            SPRING_SWAP
+        };
+        let turned = if toggle.open { 180. } else { 0. };
+        let turned = animated("chevron", turned, turn, window, cx);
+        let focus = window.use_keyed_state("trigger-focus", cx, |_, cx| {
+            cx.focus_handle().tab_stop(true)
+        });
+        let focus = focus.read(cx).clone();
+        let ringed = focus_visible("trigger-ring", &focus, window, cx);
+        let toggle = toggle.clone();
+        pointer
+            .track(div().id("trigger"))
+            .track_focus(&focus)
+            .role(Role::Button)
+            .aria_label(format!("{name} {status_label}"))
+            .aria_expanded(toggle.open)
+            .relative()
+            .flex()
+            .min_h_9()
+            .w_full()
+            .items_center()
+            .gap_2()
+            .rounded_full()
+            .py_1()
+            .cursor_pointer()
+            .on_click(move |_, window, cx| toggle.toggle(window, cx))
+            .when(ringed, |this| {
+                let rings = [ring(2., theme.background), ring(4., theme.ring)];
+                this.child(box_shadow(px(99.), rings))
+            })
+            .child(
+                lucide::FILE_CODE_CORNER
+                    .size_4()
+                    .text_color(theme.muted_foreground),
+            )
+            .child(
+                div()
+                    .min_w_0()
+                    .flex_1()
+                    .mono()
+                    .type_xs()
+                    .text_color(alpha(theme.foreground, 0.8))
+                    .child(text(self.file.clone()).truncate()),
+            )
+            .child(counts)
+            .child(
+                div()
+                    .flex()
+                    .flex_none()
+                    .items_center()
+                    .justify_center()
+                    .size_4()
+                    .text_color(alpha(theme.muted_foreground, 0.6))
+                    .child(icon),
+            )
+            .child(
+                lucide::CHEVRON_DOWN
+                    .size_3p5()
+                    .rotate(turned)
+                    .text_color(color),
+            )
+    }
+
+    fn panel(
+        &mut self,
+        toggle: &Toggle,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> impl IntoElement + use<> {
+        let theme = *cx.theme();
+        let (pointer, button) = window.with_id(("opened", toggle.opened), |window| {
+            let pointer = pointer("panel-pointer", window, cx);
+            #[cfg(test)]
+            tests::HOVERED.set(pointer.hovered);
+            let button = (self.copy_text.is_some() || self.on_copy.is_some())
+                .then(|| self.copy_button(pointer.hovered, window, cx));
+            (pointer, button)
+        });
+        let viewport = self.viewport(toggle.open, window, cx);
+        let panel = pointer
+            .track(div().id(("panel", toggle.opened)))
+            .relative()
+            .bg(alpha(theme.muted, 0.8))
+            .child(viewport)
+            .children(button);
+        effect(panel).rounded(px(12.)).clip()
+    }
+
+    fn viewport(
+        &mut self,
+        open: bool,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> impl IntoElement + use<> {
+        let lines = std::mem::take(&mut self.lines);
+        let appeared = appeared(&lines, window, cx);
+        let code = lines.iter().map(|line| line.content.replace('\n', " "));
+        let code = code.collect::<Vec<_>>().join("\n");
+        let highlighted = highlight(&code, self.language);
+        let widest = code.split('\n').map(columns).max().unwrap_or(0);
+
+        let viewport = window.use_keyed_state("viewport", cx, |_, _| Viewport::default());
+        let height = lines.len() as f32 * LINE;
+        let end = (height - self.max_height).max(0.);
+        let streaming = open && self.status == FileDiffStatus::Streaming;
+        let seen = (lines.len(), code.len(), open);
+        let (scroll, following) = viewport.update(cx, |viewport, _| {
+            let from = f32::from(-viewport.scroll.offset().y);
+            if streaming && viewport.seen != seen && from != end {
+                viewport.turn += 1;
+                viewport.follow = Some(from);
+            }
+            viewport.seen = seen;
+            let following = viewport.follow.map(|from| (viewport.turn, from));
+            (viewport.scroll.clone(), following)
+        });
+        if let Some((turn, from)) = following {
+            let glide = if motion::reduced_motion(cx) {
+                Transition::NONE
+            } else {
+                follow_transition(end - from)
+            };
+            let at = animated_from(("follow", turn), from, end, glide, window, cx);
+            scroll.set_offset(point(scroll.offset().x, px(-at)));
+            if at == end {
+                // From here on the reader can scroll away, until the next line.
+                viewport.update(cx, |viewport, _| viewport.follow = None);
+            }
+        }
+        #[cfg(test)]
+        tests::SCROLL.set(Some(scroll.clone()));
+        let theme = *cx.theme();
+        // Tints are as wide as the viewport, and don't grow with longer code.
+        let width = f32::from(scroll.bounds().size.width);
+        let shown = visible(f32::from(-scroll.offset().y), self.max_height, lines.len());
+        let rows = lines[shown.clone()].iter().zip(&highlighted[shown.clone()]);
+        let rows = rows.zip(&appeared[shown.clone()]);
+        let rows = rows.map(|((line, code), &opacity)| {
+            let colors = match line.kind {
+                Kind::Added => Some(GREEN),
+                Kind::Removed => Some(RED),
+                Kind::Context => None,
+            };
+            let number = |number: Option<usize>| {
+                div()
+                    .flex_none()
+                    .w(px(36.))
+                    .pr_2()
+                    .text_right()
+                    .text_color(alpha(theme.muted_foreground, 0.4))
+                    .children(number.map(|number| text(number.to_string()).tabular().nowrap()))
+            };
+            let sign = match line.kind {
+                Kind::Added => "+",
+                Kind::Removed => "−",
+                Kind::Context => "",
+            };
+            div()
+                .relative()
+                .flex()
+                .flex_none()
+                .h(px(LINE))
+                .opacity(opacity)
+                .when_some(colors, |this, [color, ..]| {
+                    this.child(
+                        div()
+                            .absolute()
+                            .top_0()
+                            .left_0()
+                            .h_full()
+                            .map(|this| {
+                                if width > 0. {
+                                    this.w(px(width))
+                                } else {
+                                    this.w_full()
+                                }
+                            })
+                            .bg(alpha(color, 0.1))
+                            .child(div().h_full().w(px(2.)).bg(color)),
+                    )
+                })
+                .child(number(line.old_line))
+                .child(number(line.new_line))
+                .child(
+                    div()
+                        .flex_none()
+                        .w_4()
+                        .text_center()
+                        .when_some(colors, |this, colors| this.text_color(ink(colors, cx)))
+                        .child(text(sign)),
+                )
+                .child(
+                    div()
+                        .flex_none()
+                        .px_1p5()
+                        .child(code_line(code, cx).nowrap()),
+                )
+        });
+        let font = window
+            .text_system()
+            .resolve_font(&gpui::font(crate::font::MONO));
+        let column = window.text_system().em_advance(font, px(12.));
+        let column = column.map_or(0., f32::from);
+        div()
+            .id("viewport")
+            .track_scroll(&scroll)
+            .overflow_scroll()
+            .max_h(px(self.max_height))
+            .child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .min_w_full()
+                    .w(px(GUTTER + column * widest as f32))
+                    .h(px(height))
+                    .pt(px(shown.start as f32 * LINE))
+                    .mono()
+                    .type_px(12., LINE)
+                    .children(rows.collect::<Vec<_>>()),
+            )
+    }
+
+    /// Floats in the corner instead of taking a row of its own.
+    fn copy_button(
+        &self,
+        hovered: bool,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> impl IntoElement + use<> {
+        let theme = *cx.theme();
+        window.with_id("copy", |window| {
+            let state = copy_state(window, cx);
+            let focus =
+                window.use_keyed_state("focus", cx, |_, cx| cx.focus_handle().tab_stop(true));
+            let focus = focus.read(cx).clone();
+            let shown = hovered || state.copied || focus.is_focused(window);
+            let opacity = if shown { 1. } else { 0. };
+            let opacity = animated("opacity", opacity, Transition::CSS, window, cx);
+            let pointer = pointer("pointer", window, cx);
+            let color = if pointer.hovered {
+                theme.foreground
+            } else {
+                theme.muted_foreground
+            };
+            let color = animated("color", color, Transition::CSS, window, cx);
+            let pressed = pointer.pressed && !motion::reduced_motion(cx);
+            let scale = if pressed { 0.95 } else { 1. };
+            let scale = animated("scale", scale, SPRING_PRESS, window, cx);
+            let ringed = focus_visible("ring", &focus, window, cx);
+            let (key, label) = if state.copied {
+                ("copied", self.labels.copied.clone())
+            } else {
+                ("copy", self.labels.copy.clone())
+            };
+            let icon = icon_swap("icon", key, window, cx, |key, _, _| {
+                if key == "copied" {
+                    lucide::CHECK.size_3p5()
+                } else {
+                    lucide::COPY.size_3p5()
+                }
+            });
+            let (copy_text, on_copy) = (self.copy_text.clone(), self.on_copy.clone());
+            let button = pointer
+                .track(div().id("button"))
+                .track_focus(&focus)
+                .role(Role::Button)
+                .aria_label(label.clone())
+                .relative()
+                .flex()
+                .items_center()
+                .justify_center()
+                .size_7()
+                .rounded_full()
+                .border_1()
+                .border_color(theme.border)
+                .bg(theme.background)
+                .text_color(color)
+                .cursor_pointer()
+                .on_click(move |_, window, cx| {
+                    state.copy(copy_text.as_ref(), on_copy.as_ref(), window, cx)
+                })
+                .when(ringed, |this| {
+                    this.child(box_shadow(px(14.), [ring(2., theme.ring)]).border(1.))
+                })
+                .child(icon);
+            let button = effect(button).transform(Transform::new().scale(scale));
+            let tooltip = Tooltip::new("tip").label(label).child(button);
+            div()
+                .absolute()
+                .top_1p5()
+                .right_1p5()
+                // Where effects aren't available, one that hides its child also keeps Tab from it.
+                .child(effect(div().child(tooltip)).opacity(opacity.max(0.001)))
+        })
+    }
+}
+
+/// The height of a line.
+const LINE: f32 = 20.;
+/// Everything in a row but the code.
+const GUTTER: f32 = 100.;
+/// Lines drawn above and below those that show.
+const SPARE: usize = 4;
+
+/// Which of `count` lines to draw when scrolled down to `top`.
+fn visible(top: f32, height: f32, count: usize) -> Range<usize> {
+    let first = (top.max(0.) / LINE) as usize;
+    let last = ((top.max(0.) + height) / LINE).ceil() as usize;
+    let start = first.saturating_sub(SPARE).min(count);
+    start..(last + SPARE).clamp(start, count)
+}
+
+/// How many columns a line takes, with room for characters of double width.
+fn columns(line: &str) -> usize {
+    line.chars()
+        .map(|c| match c {
+            '\t' => 4,
+            c if c.is_ascii() => 1,
+            _ => 2,
+        })
+        .sum()
+}
+
+/// Chrome's smooth scrolling: farther takes longer.
+fn follow_transition(distance: f32) -> Transition {
+    Transition::tween(distance.abs().sqrt() / 60., Ease::CSS_IN_OUT)
+}
+
+#[derive(Default)]
+struct Viewport {
+    scroll: ScrollHandle,
+    /// While it goes after new lines, where it was when it started.
+    follow: Option<f32>,
+    /// Counts those times.
+    turn: usize,
+    /// What the last render showed.
+    seen: (usize, usize, bool),
+}
+
+/// A streamed line settles quickly: lines can arrive many times a second.
+const LINE_IN: f32 = 0.18;
+
+/// The opacity of each line. Those that were there from the start are simply shown.
+fn appeared(lines: &[FileDiffLine], window: &mut Window, cx: &mut App) -> Vec<f32> {
+    let now = motion::now(cx);
+    let since = window.use_keyed_state("appeared", cx, |_, _| None::<HashMap<SharedString, f64>>);
+    let opacities: Vec<f32> = since.update(cx, |since, _| {
+        let start = if since.is_some() { now } else { f64::MIN };
+        let mut before = since.take().unwrap_or_default();
+        let times: Vec<f64> = lines
+            .iter()
+            .map(|line| before.remove(&line.id).unwrap_or(start))
+            .collect();
+        *since = Some(
+            lines
+                .iter()
+                .map(|line| line.id.clone())
+                .zip(times.iter().copied())
+                .collect(),
+        );
+        times
+            .into_iter()
+            .map(|since| Ease::OUT.at(((now - since) / f64::from(LINE_IN)) as f32))
+            .collect()
+    });
+    if opacities.iter().any(|&opacity| opacity < 1.) {
+        window.request_animation_frame();
+    }
+    opacities
+}

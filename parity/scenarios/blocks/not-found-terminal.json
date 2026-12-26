@@ -1,0 +1,26 @@
+{
+  "size": [640, 480],
+  "steps": [
+    {"shot": "start"},
+    {"wait": 160},
+    {"shot": "160ms"},
+    {"wait": 304},
+    {"shot": "464ms"},
+    {"wait": 304},
+    {"shot": "768ms"},
+    {"wait": 400},
+    {"shot": "1168ms"},
+    {"wait": 208},
+    {"shot": "1376ms"},
+    {"wait": 1600},
+    {"shot": "done"},
+    {"wait": 512},
+    {"shot": "caret-fading"},
+    {"key": "Tab"},
+    {"wait": 200},
+    {"shot": "home-focus"},
+    {"key": "Tab"},
+    {"wait": 200},
+    {"shot": "browse-focus"}
+  ]
+}

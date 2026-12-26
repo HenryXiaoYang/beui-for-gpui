@@ -1,0 +1,149 @@
+@ bash 17
+#!/usr/bin/env bash
+19 1
+bun test tests/a11y.test.tsx
+3 4,4 0,8 7,9 0,28 7
+set -euo pipefail
+3 3,4 0,8 3,9 0,17 7
+export NAME="beui $VERSION" COUNT=3
+6 2,11 0,12 2,18 7,26 0,27 7,33 0,34 2,35 3
+if [[ -f "$file" && $# -gt 0 ]]; then
+2 2,6 0,8 2,9 0,10 7,15 0,16 7,17 0,19 2,20 0,22 3,23 0,26 2,27 0,28 3,33 0,37 2
+  echo 'plain' "sub $(git rev-parse --short HEAD | tr -d '\n')" >&2
+2 0,6 3,7 0,14 7,15 0,22 7,25 4,36 7,43 3,49 7,50 2,51 7,53 4,54 7,56 3,63 7,64 0,67 2
+elif test -z "${1:-none}"; then
+4 2,5 0,9 3,10 0,12 3,13 0,14 7,17 3,19 2,23 0,24 3,25 7,27 0,31 2
+  for f in *.ts; do cat "$f" | grep -E '^a|b$' > /dev/null; done
+2 0,5 2,8 0,10 2,11 0,15 7,17 0,19 2,20 0,23 4,24 0,25 7,27 0,28 7,29 0,30 2,31 0,35 4,36 0,38 3,39 0,46 7,47 0,48 2,49 0,58 7,60 0,64 2
+fi
+2 2
+
+
+greet() { local who=$1; printf "%s\n" "$who"; return 0; }
+5 5,10 0,15 2,19 0,20 2,22 4,24 0,30 3,31 0,37 7,38 0,39 7,43 0,44 7,46 0,52 2,53 0,54 3,57 0
+cat <<EOF
+3 4,4 0,6 2,9 0
+Hello $NAME
+6 7,11 0
+EOF
+3 0
+echo done && exit 1 # the end
+4 3,5 0,9 7,13 0,17 3,18 0,19 3,20 0,29 1
+✓ 12 tests passed in 1.4s
+1 4,2 0,4 3,5 0,10 7,11 0,17 7,18 0,20 7,21 0,25 7
+error: Cannot find module './missing'
+6 4,7 0,13 7,14 0,18 7,19 0,25 7,26 0,37 7
+@ diff 9
+diff --git a/src/a.ts b/src/a.ts
+32 3
+index 83db48f..bf269f4 100644
+29 0
+--- a/src/a.ts
+14 8
++++ b/src/a.ts
+14 6
+@@ -1,3 +1,4 @@ function main() {
+15 5,33 0
+ const a = 1;
+13 0
+-const b = 2;
+13 8
++const b = 3;
+13 6
+! changed
+9 4
+@ json 7
+{
+1 0
+  "name": "beui",
+2 0,8 6,10 0,16 7,17 0
+  "count": -12.5e3,
+2 0,9 6,11 0,18 3,19 0
+  "ok": true, "none": null,
+2 0,6 6,8 0,12 3,14 0,20 6,22 0,26 3,27 0
+  "list": ["a\n\u00e9", 1, { "deep": false }],
+2 0,8 6,11 0,13 7,21 2,22 7,24 0,25 3,29 0,35 6,37 0,42 3,46 0
+  bad
+2 0,5 8
+}
+1 0
+@ typescript 26
+import { type Task, execute as run } from "./task";
+6 2,9 0,13 2,28 0,30 2,37 0,41 2,42 0,50 7,51 0
+export async function runTask() {
+6 2,7 0,12 2,13 0,21 2,22 0,29 5,33 0
+  return execute(task);
+2 0,8 2,9 0,16 5,23 0
+  const result = await execute(task);
+2 0,7 2,8 0,14 3,15 0,16 2,17 0,22 2,23 0,30 5,37 0
+  return normalize(result);
+2 0,8 2,9 0,18 5,27 0
+}
+1 0
+
+
+/** Says what a {@link Task} is. @param id the task */
+16 1,17 4,22 2,23 4,27 0,28 4,33 1,39 2,40 1,42 0,54 1
+export interface Props<T extends object = {}> extends Base { readonly id?: string; run(task: T): Promise<void>; [key: string]: unknown }
+6 2,7 0,16 2,17 0,22 4,23 0,24 4,25 0,32 2,33 0,39 3,40 0,41 2,46 0,53 2,54 0,58 3,61 0,69 2,70 0,72 4,74 2,75 0,81 3,83 0,86 5,87 0,91 4,92 2,93 0,94 4,95 0,96 2,97 0,104 4,105 0,109 3,113 0,116 4,117 2,118 0,124 3,125 0,126 2,127 0,134 3,136 0
+type Status = "idle" | "running" | keyof typeof STATES; // a comment
+4 2,5 0,11 4,12 0,13 2,14 0,20 7,21 0,22 2,23 0,32 7,33 0,34 2,35 0,40 2,41 0,47 2,48 0,54 3,56 0,68 1
+const MAX_COUNT = 1_000, pattern = /^[a-z\d]+\s*(?<name>x)$/gi;
+5 2,6 0,15 3,16 0,17 2,18 0,23 3,25 0,32 3,33 0,34 2,36 7,37 2,44 3,45 2,47 3,48 2,51 7,55 0,58 7,59 2,60 7,62 2,63 0
+@decorated()
+1 0,10 5,12 0
+export default class Runner<T> extends Base<T> implements Runs {
+6 2,7 4,14 2,15 4,20 2,31 4,38 2,39 4,43 3,47 4,57 2,58 4,62 3,64 4
+  private static count = 0x1f;
+2 4,9 2,10 4,16 2,23 4,24 2,25 4,29 3,30 4
+  constructor(public name: string, readonly items: Array<number> = []) { super(name); }
+2 4,13 2,14 4,20 2,25 4,26 2,27 4,33 3,35 4,43 2,49 4,50 2,57 4,63 3,65 4,66 2,71 4,73 0,78 3,87 0
+  get size(): number { return this.items.length ?? 0; }
+2 4,5 2,6 4,10 5,12 4,13 2,14 4,20 3,21 4,23 0,29 2,30 0,34 3,41 0,47 3,48 0,50 2,51 0,52 3,55 0
+  #hidden = (a: number, { b, ...rest }: Options): a is 1 => a > 1 ? b[0] : rest!.value as any;
+2 4,9 5,10 4,11 2,14 4,15 2,16 4,22 3,29 4,32 2,38 4,39 2,48 4,49 2,52 4,54 2,55 4,56 3,57 4,59 2,60 4,61 0,62 4,63 2,64 4,65 3,66 4,67 2,68 4,69 0,70 4,71 3,73 4,74 2,75 4,79 0,80 2,81 4,86 0,87 4,89 2,90 4,93 3,94 4
+}
+1 4
+enum Color { Red = 1, Green }
+4 2,5 0,10 4,13 0,16 3,17 0,18 2,19 0,20 3,22 0,27 3,29 0
+const text = `Hello ${user.name.toUpperCase()} and ${1 + 2}`;
+5 2,6 0,10 3,11 0,12 2,13 0,22 7,26 0,27 7,31 0,32 7,43 5,53 7,54 3,55 7,56 2,57 7,58 3,60 7,61 0
+for (const [key, value] of Object.entries(map)) { if (!value) continue; else delete map[key]; }
+3 2,5 0,10 2,12 0,15 3,17 0,22 3,24 0,26 2,34 0,41 5,50 0,52 2,54 0,55 2,62 0,70 2,72 0,76 2,77 0,83 2,95 0
+try { throw new Error('no' + "\n"); } catch (error) { console.error(error instanceof Error); } finally { }
+3 2,6 0,11 2,12 0,15 2,16 0,21 5,22 0,26 7,27 0,28 2,29 0,30 7,32 2,33 7,38 0,43 2,62 0,67 5,74 0,84 2,85 0,90 4,95 0,102 2,106 0
+switch (kind) { case "a": break; default: yield* other(); }
+6 2,16 0,20 2,21 0,24 7,26 0,31 2,33 0,40 2,42 0,48 2,49 0,54 5,59 0
+const object = { method() {}, "quoted": 1, [computed]: undefined, shorthand, arrow: async x => await x };
+5 2,6 0,12 3,13 0,14 2,17 0,23 5,30 0,38 7,40 0,41 3,55 0,64 3,77 0,82 5,84 0,89 2,90 0,91 4,92 0,94 2,95 0,100 2,105 0
+a = b <c> (d); let y = <any>x; label: while (true) { y ||= x?.z ** 2; }
+2 0,3 2,4 0,5 5,7 0,8 4,15 0,18 2,21 0,22 2,24 0,27 3,31 0,36 4,38 0,43 2,45 0,49 3,55 0,58 2,64 0,66 2,67 0,68 3,71 0
+declare module "x" { export = y; }
+7 2,8 0,14 2,15 0,18 7,21 0,27 2,28 4,29 2,30 4,34 0
+@ tsx 13
+"use client";
+12 7,13 0
+export function Card({ title, children }: { title: string; children?: ReactNode }) {
+6 2,7 0,15 2,16 0,20 5,23 0,28 4,30 0,38 4,40 0,41 2,44 0,49 4,50 2,51 0,57 3,59 0,67 4,69 2,70 0,79 4,84 0
+  const [open, setOpen] = useState<boolean>(false);
+2 0,7 2,9 0,13 3,15 0,22 3,24 0,25 2,26 0,34 5,35 0,42 3,44 0,49 3,51 0
+  return (
+2 0,8 2,10 0
+    <Panel.Root className={cn("p-4", open && "open")} onClick={() => setOpen(!open)} {...props} data-id='x'>
+5 0,15 6,16 0,25 3,27 2,29 5,30 0,35 7,42 0,44 2,45 0,51 7,52 0,53 2,54 0,61 3,63 2,66 0,68 2,69 0,76 5,77 0,78 2,83 0,84 2,85 0,89 2,94 0,95 2,96 0,103 3,104 2,107 7,108 0
+      {/* a comment */}
+6 0,7 2,22 1,23 2
+      <h2>{title} &amp; more</h2> text here
+7 0,9 6,10 0,11 2,16 0,17 2,18 0,23 2,30 0,32 6,43 0
+      {items.map((item) => <li key={item.id}>{item.name}</li>)}
+6 0,7 2,13 0,16 5,18 0,22 4,24 0,26 2,28 0,30 6,31 0,34 3,36 2,43 0,44 2,45 0,46 2,55 0,56 2,58 0,60 6,62 0,63 2
+      <>{children ?? <input disabled />}</>
+8 0,9 2,18 0,20 2,22 0,27 6,28 0,36 3,39 0,40 2,43 0
+    </Panel.Root>
+6 0,16 6,17 0
+  );
+4 0
+}
+1 0
+const generic = <T,>(value: T) => value;
+5 2,6 0,13 5,14 0,15 2,17 0,18 4,21 0,26 4,27 2,28 0,29 4,31 0,33 2,40 0

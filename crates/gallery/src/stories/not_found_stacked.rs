@@ -1,5 +1,8 @@
-use gpui::{AnyElement, App, Window};
+use beui::{not_found::NotFoundStacked, prelude::*};
 
 pub fn story(_: &mut Window, _: &mut App) -> AnyElement {
-    crate::not_ported("blocks/not-found-stacked")
+    div()
+        .w_full()
+        .child(NotFoundStacked::new("page"))
+        .into_any_element()
 }

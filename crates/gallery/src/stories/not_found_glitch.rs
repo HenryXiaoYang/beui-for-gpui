@@ -1,5 +1,8 @@
-use gpui::{AnyElement, App, Window};
+use beui::{not_found::NotFoundGlitch, prelude::*};
 
 pub fn story(_: &mut Window, _: &mut App) -> AnyElement {
-    crate::not_ported("blocks/not-found-glitch")
+    div()
+        .w_full()
+        .child(NotFoundGlitch::new("page"))
+        .into_any_element()
 }

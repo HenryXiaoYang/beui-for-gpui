@@ -1,0 +1,19 @@
+{
+  "size": [360, 140],
+  "steps": [
+    {"wait": 320},
+    {"shot": "rest"},
+    {"wait": 2160},
+    {"shot": "80ms"},
+    {"wait": 64},
+    {"shot": "144ms"},
+    {"wait": 96},
+    {"shot": "240ms"},
+    {"wait": 112},
+    {"shot": "352ms"},
+    {"wait": 640},
+    {"shot": "second"},
+    {"wait": 1504},
+    {"shot": "third-96ms"}
+  ]
+}

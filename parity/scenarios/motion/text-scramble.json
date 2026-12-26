@@ -1,0 +1,28 @@
+{
+  "size": [480, 200],
+  "steps": [
+    {"wait": 200},
+    {"shot": "rest"},
+    {"click": [240, 120]},
+    {"wait": 16},
+    {"shot": "16ms"},
+    {"wait": 80},
+    {"shot": "96ms"},
+    {"wait": 208},
+    {"shot": "304ms"},
+    {"wait": 208},
+    {"shot": "512ms"},
+    {"wait": 200},
+    {"shot": "second"},
+    {"click": [240, 120]},
+    {"wait": 208},
+    {"click": [240, 120]},
+    {"shot": "interrupted"},
+    {"wait": 208},
+    {"shot": "interrupted-208ms"},
+    {"wait": 800},
+    {"move": [5, 5]},
+    {"wait": 200},
+    {"shot": "first-again"}
+  ]
+}

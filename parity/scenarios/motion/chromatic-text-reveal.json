@@ -1,0 +1,24 @@
+{
+  "size": [720, 200],
+  "steps": [
+    {"shot": "start"},
+    {"wait": 96},
+    {"shot": "96ms"},
+    {"wait": 192},
+    {"shot": "288ms"},
+    {"wait": 192},
+    {"shot": "480ms"},
+    {"wait": 128},
+    {"shot": "608ms"},
+    {"wait": 208},
+    {"shot": "816ms"},
+    {"wait": 784},
+    {"shot": "first-done"},
+    {"wait": 1008},
+    {"shot": "second-608ms"},
+    {"wait": 2000},
+    {"shot": "third-608ms"},
+    {"wait": 2000},
+    {"shot": "first-again"}
+  ]
+}

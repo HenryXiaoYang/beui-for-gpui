@@ -1,0 +1,19 @@
+{
+  "size": [720, 640],
+  "steps": [
+    {"wait": 100},
+    {"shot": "rest"},
+    {"move": [200, 120]},
+    {"wait": 32},
+    {"shot": "top-left"},
+    {"move": [420, 260]},
+    {"wait": 32},
+    {"shot": "right"},
+    {"move": [630, 340]},
+    {"wait": 32},
+    {"shot": "corner"},
+    {"move": [360, 600]},
+    {"wait": 32},
+    {"shot": "left-behind"}
+  ]
+}
