@@ -14,7 +14,7 @@ use crate::{
 };
 use anyhow::{Context as _, Result};
 use bytemuck::{Pod, Zeroable};
-use dispatch2::DispatchData;
+use dispatch2::{DispatchData, DispatchQoS, DispatchQueue, DispatchTime, GlobalQueueIdentifier};
 use gpui::{DevicePixels, Rgba, SharedString, Size};
 use objc2::{Message as _, rc::Retained, runtime::ProtocolObject};
 use objc2_foundation::NSString;
@@ -26,7 +26,14 @@ use objc2_metal::{
     MTLSamplerDescriptor, MTLSamplerMinMagFilter, MTLSamplerState, MTLScissorRect, MTLSize,
     MTLStorageMode, MTLStoreAction, MTLTexture, MTLTextureDescriptor, MTLTextureUsage,
 };
-use std::{collections::HashMap, ptr::NonNull, thread::JoinHandle};
+use parking_lot::Mutex;
+use std::{
+    collections::HashMap,
+    ptr::NonNull,
+    sync::{Arc, Weak},
+    thread::JoinHandle,
+    time::{Duration, Instant},
+};
 
 type Pipeline = Retained<ProtocolObject<dyn MTLRenderPipelineState>>;
 
@@ -38,6 +45,8 @@ const SIZE_STEP: usize = 64;
 const MAX_SIGMA: f32 = 8.;
 /// Free textures kept between frames.
 const MAX_FREE_TEXTURES: usize = 32;
+/// A texture that no frame has used for this long is released, at the latest after twice the time.
+const KEEP_FREE_TEXTURES: Duration = Duration::from_secs(1);
 
 type Passes = HashMap<&'static str, Pipeline>;
 
@@ -47,7 +56,40 @@ pub(super) struct Compositor {
     passes: Passes,
     sampler: Retained<ProtocolObject<dyn MTLSamplerState>>,
     custom: Vec<CustomShader>,
-    free: Vec<Texture>,
+    free: Arc<Mutex<FreeTextures>>,
+}
+
+/// Textures for the layers of later frames.
+#[derive(Default)]
+struct FreeTextures {
+    /// With the time they became free.
+    textures: Vec<(Instant, Texture)>,
+    /// Whether [`release_unused`] is going to look at them again.
+    watched: bool,
+}
+
+// SAFETY: Metal's resources can be released on any thread, and nothing else happens to these there.
+unsafe impl Send for FreeTextures {}
+
+/// Releases textures once they are not needed, also when the window doesn't draw anymore.
+fn release_unused(free: Weak<Mutex<FreeTextures>>) {
+    let queue = DispatchQueue::global_queue(GlobalQueueIdentifier::QualityOfService(
+        DispatchQoS::Utility,
+    ));
+    let after = DispatchTime::try_from(KEEP_FREE_TEXTURES).unwrap_or(DispatchTime::NOW);
+    let release = move || {
+        let Some(shared) = free.upgrade() else { return };
+        let mut lock = shared.lock();
+        lock.textures
+            .retain(|(since, _)| since.elapsed() < KEEP_FREE_TEXTURES);
+        lock.watched = !lock.textures.is_empty();
+        if lock.watched {
+            release_unused(free);
+        }
+    };
+    if let Err(error) = queue.after(after, release) {
+        log::error!("waiting to release textures: {error:?}");
+    }
 }
 
 struct CustomShader {
@@ -137,7 +179,7 @@ impl Compositor {
                 .newSamplerStateWithDescriptor(&descriptor)
                 .context("creating the effect sampler")?,
             custom: Vec::new(),
-            free: Vec::new(),
+            free: Arc::default(),
         })
     }
 
@@ -200,14 +242,16 @@ impl Compositor {
                 .next_multiple_of(SIZE_STEP)
                 .min(16384)
         });
-        if let Some(index) = self
-            .free
+        let mut free = self.free.lock();
+        if let Some(index) = free
+            .textures
             .iter()
-            .position(|texture| texture.width() == width && texture.height() == height)
+            .position(|(_, texture)| texture.width() == width && texture.height() == height)
         {
-            let texture = self.free.swap_remove(index);
+            let (_, texture) = free.textures.swap_remove(index);
             return Ok(Tile { texture, rect });
         }
+        drop(free);
         let descriptor = MTLTextureDescriptor::new();
         // SAFETY: Both sides are between 1 and the smallest supported maximum.
         unsafe {
@@ -226,10 +270,14 @@ impl Compositor {
     /// Makes the tile's texture available to later passes. Metal keeps passes of one queue in
     /// order when they share a texture, so it may be reused within the frame.
     fn recycle(&mut self, tile: Tile) {
-        if self.free.len() >= MAX_FREE_TEXTURES {
-            self.free.remove(0);
+        let mut free = self.free.lock();
+        if free.textures.len() >= MAX_FREE_TEXTURES {
+            free.textures.remove(0);
         }
-        self.free.push(tile.texture);
+        free.textures.push((Instant::now(), tile.texture));
+        if !std::mem::replace(&mut free.watched, true) {
+            release_unused(Arc::downgrade(&self.free));
+        }
     }
 }
 
