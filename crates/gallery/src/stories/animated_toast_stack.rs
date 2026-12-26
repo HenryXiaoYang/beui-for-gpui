@@ -1,5 +1,5 @@
 use beui::{
-    animated_toast_stack::{Toast, Toaster},
+    animated_toast_stack::{AnimatedToastStack, Toast, ToastPosition, Toaster},
     button::{Button, ButtonSize, ButtonVariant},
     prelude::*,
 };
@@ -57,8 +57,36 @@ const EXAMPLES: [Example; 9] = [
     }),
 ];
 
+const LONG: &str =
+    "A sentence that goes on and on and on until it has nothing left to say about anything at all";
+
+/// A stack of its own that stays open: tints, icons, both buttons and texts that don't fit.
+fn open_stack() -> AnimatedToastStack {
+    AnimatedToastStack::new("open")
+        .expand()
+        .rich_colors()
+        .duration(Duration::ZERO)
+        .position(ToastPosition::TopLeft)
+        .hotkey(None)
+        .on_dismiss(|_, _, _| {})
+        .max_visible(4)
+        .toasts([
+            Toast::warning(LONG)
+                .id("warning")
+                .description(format!("{LONG}. {LONG}"))
+                .close_button(true),
+            Toast::info("Update ready").id("info"),
+            Toast::success("Synced").id("success").icon(lucide::BELL),
+            Toast::new(LONG)
+                .id("neutral")
+                .cancel("Later", |_, _, _| {})
+                .action("Restart", |_, _, _| {}),
+        ])
+}
+
 pub fn story(_: &mut Window, _: &mut App) -> AnyElement {
     div()
+        .relative()
         .flex()
         .flex_col()
         .min_h(px(288.))
@@ -83,5 +111,6 @@ pub fn story(_: &mut Window, _: &mut App) -> AnyElement {
                         .on_click(move |_, _, cx| run(cx))
                 })),
         )
+        .child(div().absolute().left_0().top(px(-88.)).child(open_stack()))
         .into_any_element()
 }

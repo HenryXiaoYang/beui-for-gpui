@@ -9,7 +9,7 @@ use crate::{
     overlay::{Dismiss, overlay},
     prelude::*,
 };
-use gpui::{Entity, FocusHandle, Role, relative};
+use gpui::{Entity, FocusHandle, Role, accesskit::HasPopup, relative};
 use std::{collections::HashMap, rc::Rc};
 
 /// An entry of a [`BloomMenu`].
@@ -167,7 +167,7 @@ impl Menu {
         }
     }
 
-    /// Gives focus back to the trigger if it is `back` and the panel has it.
+    /// Gives focus back to the trigger: at once if it is `back`, and else if nothing takes it.
     fn close(this: &Entity<Self>, back: bool, window: &mut Window, cx: &mut App) {
         let menu = this.read(cx);
         let (trigger, held) = (
@@ -180,6 +180,13 @@ impl Menu {
         });
         if back && held {
             trigger.focus(window, cx);
+        } else if held {
+            let focused = window.focused(cx);
+            window.defer(cx, move |window, cx| {
+                if window.focused(cx) == focused {
+                    trigger.focus(window, cx);
+                }
+            });
         }
     }
 
@@ -261,13 +268,10 @@ impl RenderOnce for BloomMenu {
             });
             self.follow_focus(&menu, open, window, cx);
 
-            // `motion`'s crossfade between two elements that share a layout.
             let (coming, going) = if still {
                 (1., 0.)
             } else {
-                let x = (progress / 0.5).clamp(0., 1.);
-                let coming = (1. - (x - 1.).powi(2)).max(0.).sqrt();
-                (coming, 1. - ((progress - 0.5) / 0.45).clamp(0., 1.))
+                motion::crossfade(progress)
             };
             let trigger = (!open || !still).then(|| {
                 let opacity = if open { going } else { coming };
@@ -310,8 +314,27 @@ impl RenderOnce for BloomMenu {
 }
 
 impl BloomMenu {
-    /// Focus that goes elsewhere from the open menu closes it, as a press outside does.
+    /// Focus that goes elsewhere from the open menu closes it, as a press outside does. If the item
+    /// that has it goes, the first one takes over.
     fn follow_focus(&self, menu: &Entity<Menu>, open: bool, window: &mut Window, cx: &mut App) {
+        let lost = menu.update(cx, |menu, _| {
+            let here = |label: &SharedString| self.items.iter().any(|item| item.label == *label);
+            menu.items.retain(|label, _| here(label));
+            let gone = menu.active.as_ref().is_some_and(|active| !here(active));
+            if gone {
+                menu.active = None;
+            }
+            gone && menu.had_focus
+        });
+        if lost {
+            let first = self.items.first().map(|item| item.label.clone());
+            let menu = menu.clone();
+            window.defer(cx, move |window, cx| match first {
+                Some(first) => Menu::focus_item(&menu, &first, window, cx),
+                None => menu.read(cx).panel.clone().focus(window, cx),
+            });
+            return;
+        }
         let inside = menu.read(cx).panel.contains_focused(window, cx);
         let elsewhere = window.focused(cx).is_some() && !inside;
         let left = menu.update(cx, |menu, _| {
@@ -358,7 +381,8 @@ impl BloomMenu {
             .h(px(height))
             .role(Role::Button)
             .aria_label(self.label.clone())
-            .aria_expanded(open);
+            .aria_expanded(open)
+            .aria(|node| node.set_has_popup(HasPopup::Menu));
         let hit = pointer.track(hit);
         let hit = if open {
             hit

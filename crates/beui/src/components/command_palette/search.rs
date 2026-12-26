@@ -1,13 +1,15 @@
 //! beUI's `lib/command-search.ts`: which commands match a query, best first.
 
+use gpui::SharedString;
 use unicode_segmentation::UnicodeSegmentation as _;
 
 /// What a command is found by.
 #[derive(Clone, Copy)]
 pub(super) struct Searchable<'a> {
-    pub label: &'a str,
-    pub group: &'a str,
-    pub keywords: &'a [gpui::SharedString],
+    pub id: &'a SharedString,
+    pub label: &'a SharedString,
+    pub group: Option<&'a SharedString>,
+    pub keywords: &'a [SharedString],
 }
 
 /// Letters whose NFKD form is another letter and marks: the plain one, then those that become it.
@@ -127,35 +129,75 @@ fn word_score(token: &str, field: &str, exact: u32, prefix: u32) -> u32 {
     }
 }
 
-/// How well an item matches, and whether it did so without its prose.
-fn score(item: Searchable, query: &str) -> Option<(u32, bool)> {
-    let label = normalize(item.label);
-    let group = normalize(item.group);
-    let (aliases, prose): (Vec<_>, Vec<_>) = item
-        .keywords
-        .iter()
-        .map(|keyword| normalize(keyword))
-        .filter(|keyword| !keyword.is_empty())
-        .partition(|keyword| keyword.split(' ').count() <= PROSE_WORDS);
-    let mut score = if label == query {
+/// A command as it was given, and as it is searched.
+struct Entry {
+    id: SharedString,
+    label: SharedString,
+    group: Option<SharedString>,
+    keywords: Vec<SharedString>,
+    words: Words,
+}
+
+struct Words {
+    label: String,
+    group: String,
+    aliases: Vec<String>,
+    prose: Vec<String>,
+}
+
+impl Entry {
+    fn new(item: Searchable) -> Self {
+        let (aliases, prose) = item
+            .keywords
+            .iter()
+            .map(|keyword| normalize(keyword))
+            .filter(|keyword| !keyword.is_empty())
+            .partition(|keyword| keyword.split(' ').count() <= PROSE_WORDS);
+        Self {
+            words: Words {
+                label: normalize(item.label),
+                group: normalize(item.group.map_or("", AsRef::as_ref)),
+                aliases,
+                prose,
+            },
+            id: item.id.clone(),
+            label: item.label.clone(),
+            group: item.group.cloned(),
+            keywords: item.keywords.to_vec(),
+        }
+    }
+
+    fn is(&self, item: Searchable) -> bool {
+        self.id == *item.id
+            && self.label == *item.label
+            && self.group.as_ref() == item.group
+            && self.keywords == item.keywords
+    }
+}
+
+/// How well a command matches, and whether it did so without its prose.
+fn score(item: &Words, query: &str) -> Option<(u32, bool)> {
+    let mut score = if item.label == query {
         10_000
-    } else if label.starts_with(query) {
+    } else if item.label.starts_with(query) {
         2_000
     } else {
         0
     };
     let mut strong = true;
     for token in query.split(' ') {
-        let aliases = aliases.iter().map(|alias| word_score(token, alias, 90, 70));
-        let best = (label_score(token, &label) + 40)
-            .max(word_score(token, &group, 90, 70))
+        let aliases = item.aliases.iter();
+        let aliases = aliases.map(|alias| word_score(token, alias, 90, 70));
+        let best = (label_score(token, &item.label) + 40)
+            .max(word_score(token, &item.group, 90, 70))
             .max(aliases.max().unwrap_or(0));
         if best > 40 {
             score += best;
             continue;
         }
         // Shorter words are everywhere in prose.
-        let prose = prose.iter().map(|text| word_score(token, text, 30, 20));
+        let prose = item.prose.iter();
+        let prose = prose.map(|text| word_score(token, text, 30, 20));
         let fallback = prose.max().filter(|_| token.chars().count() >= 3)?;
         if fallback == 0 {
             return None;
@@ -166,24 +208,53 @@ fn score(item: Searchable, query: &str) -> Option<(u32, bool)> {
     Some((score, strong))
 }
 
-/// The places of the items that match every word of `query`, best first. Items that needed their
-/// prose show only when nothing matched by name, group or alias.
-pub(super) fn search<'a>(
-    items: impl IntoIterator<Item = Searchable<'a>>,
-    query: &str,
-) -> Vec<usize> {
-    let query = normalize(query);
-    let items = items.into_iter().enumerate();
-    if query.is_empty() {
-        return items.map(|(nth, _)| nth).collect();
+/// The commands and what was last found in them, so that only a change costs anything.
+#[derive(Default)]
+pub(super) struct Index {
+    entries: Vec<Entry>,
+    query: Option<String>,
+    found: Vec<usize>,
+    /// Goes up when what was found changes.
+    pub revision: usize,
+}
+
+impl Index {
+    /// The places of the items that match every word of `query`, best first. Items that needed
+    /// their prose show only when nothing matched by name, group or alias.
+    pub fn search<'a>(
+        &mut self,
+        items: impl ExactSizeIterator<Item = Searchable<'a>> + Clone,
+        query: &str,
+    ) -> &[usize] {
+        let mut pairs = self.entries.iter().zip(items.clone());
+        if self.entries.len() != items.len() || !pairs.all(|(entry, item)| entry.is(item)) {
+            self.entries = items.map(Entry::new).collect();
+            self.query = None;
+        }
+        let query = normalize(query);
+        if self.query.as_ref() != Some(&query) {
+            self.found = self.rank(&query);
+            self.query = Some(query);
+            self.revision += 1;
+        }
+        &self.found
     }
-    let mut matches: Vec<(usize, u32, bool)> = items
-        .filter_map(|(nth, item)| score(item, &query).map(|(score, strong)| (nth, score, strong)))
-        .collect();
-    let any_strong = matches.iter().any(|(_, _, strong)| *strong);
-    matches.retain(|(_, _, strong)| *strong || !any_strong);
-    matches.sort_by_key(|(_, score, _)| std::cmp::Reverse(*score));
-    matches.into_iter().map(|(nth, ..)| nth).collect()
+
+    fn rank(&self, query: &str) -> Vec<usize> {
+        if query.is_empty() {
+            return (0..self.entries.len()).collect();
+        }
+        let entries = self.entries.iter().enumerate();
+        let mut matches: Vec<(usize, u32, bool)> = entries
+            .filter_map(|(nth, entry)| {
+                score(&entry.words, query).map(|(score, strong)| (nth, score, strong))
+            })
+            .collect();
+        let any_strong = matches.iter().any(|(_, _, strong)| *strong);
+        matches.retain(|(_, _, strong)| *strong || !any_strong);
+        matches.sort_by_key(|(_, score, _)| std::cmp::Reverse(*score));
+        matches.into_iter().map(|(nth, ..)| nth).collect()
+    }
 }
 
 #[cfg(test)]

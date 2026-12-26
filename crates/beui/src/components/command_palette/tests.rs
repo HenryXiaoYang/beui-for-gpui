@@ -256,3 +256,171 @@ fn lays_out_and_reveals_rows() {
     assert_eq!(focus(80. ..116., 0.), 16., "partly in view");
     assert_eq!(focus(20. ..56., 0.), 0.);
 }
+
+#[gpui::test]
+fn thousands_of_commands(cx: &mut TestAppContext) {
+    let cx = stage(5_000, cx);
+    keys(cx, "cmd-k");
+    keys(cx, "4 9 9 9");
+    keys(cx, "enter");
+    assert_eq!(log(cx, |log| log.chosen.clone()), [4_999]);
+}
+
+gpui::actions!(test, [Paste]);
+
+/// A page with an editor, whose command opens a dialog, acts on the editor or closes the window.
+struct Editor {
+    editor: FocusHandle,
+    dialog: Option<FocusHandle>,
+    pasted: usize,
+    commands: Vec<&'static str>,
+    kept_open: bool,
+}
+
+impl Render for Editor {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let this = cx.weak_entity();
+        let commands = self.commands.iter().map(|&name| {
+            let this = this.clone();
+            CommandItem::new(name, name).on_select(move |window, cx| match name {
+                "paste" => window.dispatch_action(Box::new(Paste), cx),
+                "close" => window.remove_window(),
+                _ => {
+                    this.update(cx, |this, cx| {
+                        this.dialog = Some(cx.focus_handle());
+                        cx.notify();
+                    })
+                    .ok();
+                }
+            })
+        });
+        let mut palette = CommandPalette::new("palette").items(commands);
+        palette.open = self.kept_open.then_some(true);
+        let dialog = self.dialog.clone().map(|focus| {
+            let body = div().size(px(50.)).track_focus(&focus);
+            overlay("dialog", body)
+                .focus(&focus)
+                .modal()
+                .on_dismiss(cx.processor(|this, _, _, cx| {
+                    this.dialog = None;
+                    cx.notify();
+                }))
+        });
+        let editor = div()
+            .id("editor")
+            .size(px(20.))
+            .key_context("Input")
+            .track_focus(&self.editor)
+            .on_action(cx.listener(|this, _: &Paste, _, _| this.pasted += 1));
+        let page = div().size_full().child(palette).children(dialog);
+        crate::interaction::browser_focus(page.child(editor), window, cx)
+    }
+}
+
+fn editor(cx: &mut TestAppContext) -> (Entity<Editor>, &mut VisualTestContext) {
+    cx.update(crate::init);
+    let (page, cx) = cx.add_window_view(|_, cx| Editor {
+        editor: cx.focus_handle(),
+        dialog: None,
+        pasted: 0,
+        commands: vec!["paste", "dialog", "close"],
+        kept_open: false,
+    });
+    page.update_in(cx, |page, window, cx| page.editor.focus(window, cx));
+    frames(cx, 1);
+    (page, cx)
+}
+
+#[gpui::test]
+fn a_command_acts_where_focus_was(cx: &mut TestAppContext) {
+    let (page, cx) = editor(cx);
+    let in_editor = |cx: &mut VisualTestContext| {
+        page.update_in(cx, |page, window, _| page.editor.is_focused(window))
+    };
+    keys(cx, "cmd-k");
+    assert!(!in_editor(cx));
+    keys(cx, "enter");
+    assert_eq!(page.read_with(cx, |page, _| page.pasted), 1);
+    assert!(in_editor(cx));
+
+    keys(cx, "cmd-k d i a enter");
+    frames(cx, 20);
+    let dialog = page.read_with(cx, |page, _| page.dialog.clone()).unwrap();
+    assert!(cx.update(|window, _| dialog.is_focused(window)));
+    keys(cx, "escape");
+    frames(cx, 2);
+    assert!(in_editor(cx), "the dialog gives focus to the editor");
+}
+
+#[gpui::test]
+fn a_command_can_close_the_window(cx: &mut TestAppContext) {
+    let (_, cx) = editor(cx);
+    cx.simulate_keystrokes("cmd-k");
+    frames(cx, 2);
+    cx.simulate_keystrokes("c l o s e enter");
+    cx.run_until_parked();
+    assert!(cx.windows().is_empty());
+}
+
+#[gpui::test]
+fn commands_may_change_while_it_is_open(cx: &mut TestAppContext) {
+    let (page, cx) = editor(cx);
+    keys(cx, "cmd-k down");
+    page.update(cx, |page, cx| {
+        page.commands = vec!["new", "dialog", "paste"];
+        cx.notify();
+    });
+    frames(cx, 1);
+    keys(cx, "enter");
+    let opened = page.read_with(cx, |page, _| page.dialog.is_some());
+    assert!(opened, "the active row is still the same command");
+    page.update(cx, |page, cx| {
+        page.dialog = None;
+        page.commands.clear();
+        cx.notify();
+    });
+    frames(cx, 20);
+    keys(cx, "cmd-k down enter escape");
+}
+
+#[gpui::test]
+fn one_that_stays_open_takes_focus_again(cx: &mut TestAppContext) {
+    let (page, cx) = editor(cx);
+    page.update(cx, |page, cx| {
+        page.kept_open = true;
+        cx.notify();
+    });
+    frames(cx, 2);
+    keys(cx, "enter");
+    frames(cx, 2);
+    assert_eq!(page.read_with(cx, |page, _| page.pasted), 1);
+    keys(cx, "enter");
+    assert_eq!(page.read_with(cx, |page, _| page.pasted), 2);
+}
+
+/// Text that an input method is still composing is searched too, and Enter comes once it is done.
+#[gpui::test]
+fn it_works_with_an_input_method(cx: &mut TestAppContext) {
+    use gpui::EntityInputHandler as _;
+    let cx = stage(30, cx);
+    keys(cx, "cmd-k");
+    let field = palette(cx, |palette, _, _| palette.field.clone());
+    field.update_in(cx, |field, window, cx| {
+        field.replace_and_mark_text_in_range(None, "2", None, window, cx);
+        field.replace_and_mark_text_in_range(None, "17", None, window, cx);
+    });
+    frames(cx, 1);
+    assert_eq!(
+        field.read_with(cx, |field, _| field.text().to_string()),
+        "17"
+    );
+    let listed = palette(cx, |palette, _, _| {
+        palette.listing.as_ref().map(|listing| listing.order.len())
+    });
+    assert_eq!(listed, Some(1));
+    field.update_in(cx, |field, window, cx| {
+        field.replace_text_in_range(None, "17", window, cx)
+    });
+    keys(cx, "enter");
+    assert_eq!(log(cx, |log| log.chosen.clone()), [17]);
+}

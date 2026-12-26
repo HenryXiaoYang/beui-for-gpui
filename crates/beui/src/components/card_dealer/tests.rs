@@ -126,3 +126,71 @@ fn a_card_is_played_once_however_fast_the_clicks(cx: &mut TestAppContext) {
     wait(cx, 2);
     cx.simulate_click(middle, Modifiers::default());
 }
+
+#[gpui::test]
+fn a_hand_is_played_by_keyboard(cx: &mut TestAppContext) {
+    cx.update(crate::init);
+    let ids = ["a", "b", "c", "d"];
+    let (page, cx) = cx.add_window_view(|_, _| Page {
+        cards: ids
+            .map(|id| DealerCard::new(id, DealerZone::Hand, id))
+            .to_vec(),
+    });
+    wait(cx, 2);
+    let enter = |cx: &mut VisualTestContext| {
+        cx.simulate_keystrokes("enter");
+        let keystroke = gpui::Keystroke::parse("enter").unwrap();
+        cx.simulate_event(gpui::KeyUpEvent { keystroke });
+        wait(cx, 2);
+    };
+    let left = |cx: &mut VisualTestContext| {
+        page.read_with(cx, |page, _| {
+            let hand = page.cards.iter();
+            let hand = hand.filter(|card| card.zone == DealerZone::Hand);
+            hand.map(|card| card.id.to_string()).collect::<String>()
+        })
+    };
+    let tab = |cx: &mut VisualTestContext| {
+        cx.update(|window, cx| window.focus_next(cx));
+        wait(cx, 2);
+    };
+    tab(cx);
+    tab(cx);
+    enter(cx);
+    assert_eq!(left(cx), "acd");
+    enter(cx);
+    assert_eq!(left(cx), "acd", "it is played already");
+    tab(cx);
+    enter(cx);
+    assert_eq!(left(cx), "ad", "Tab goes on from where the card was");
+    cx.update(|window, cx| window.focus_prev(cx));
+    wait(cx, 2);
+    enter(cx);
+    assert_eq!(left(cx), "d");
+}
+
+#[gpui::test]
+fn the_cards_may_change_at_any_time(cx: &mut TestAppContext) {
+    cx.update(crate::init);
+    let card = |nth: usize, zone| DealerCard::new(format!("{nth}"), zone, "card");
+    let (page, cx) = cx.add_window_view(|_, _| Page { cards: Vec::new() });
+    let zones = [DealerZone::Deck, DealerZone::Hand, DealerZone::Pile];
+    let middle = point(px(288.), px(240.));
+    for round in 0..12 {
+        page.update(cx, |page, cx| {
+            page.cards = (round * 7 % 5..300)
+                .map(|nth| card(nth, zones[(nth + round) % 3]))
+                .collect();
+            cx.notify();
+        });
+        cx.simulate_mouse_move(middle, None, Modifiers::default());
+        cx.simulate_mouse_down(middle, MouseButton::Left, Modifiers::default());
+        wait(cx, 3);
+        cx.simulate_mouse_up(middle, MouseButton::Left, Modifiers::default());
+    }
+    page.update(cx, |page, cx| {
+        page.cards.clear();
+        cx.notify();
+    });
+    wait(cx, 3);
+}

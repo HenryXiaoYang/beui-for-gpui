@@ -2,6 +2,7 @@
 
 use crate::{
     interaction::{DragEvent, DragPhase},
+    motion::{SPRING_REBOUND, spring_at},
     overlay::Side,
 };
 use gpui::Axis;
@@ -32,16 +33,6 @@ pub(super) enum Slide {
     },
 }
 
-/// `motion`'s spring for something let go outside of its bounds: stiffness 200, damping 40. Its
-/// position and speed after `t` seconds, on the way to 0.
-fn settle(from: f32, velocity: f32, t: f32) -> (f32, f32) {
-    let root = 200f32.sqrt();
-    let (slow, fast) = (root - 20., -root - 20.);
-    let a = (velocity - fast * from) / (slow - fast);
-    let (a, b) = (a * (slow * t).exp(), (from - a) * (fast * t).exp());
-    (a + b, slow * a + fast * b)
-}
-
 impl Slide {
     /// `None` once it is back.
     pub fn at(&self, now: f64) -> Option<[f32; 2]> {
@@ -54,7 +45,7 @@ impl Slide {
                 since,
             } => {
                 let t = (now - since) as f32;
-                let axes = [0, 1].map(|i| settle(from[i], velocity[i], t));
+                let axes = [0, 1].map(|i| spring_at(SPRING_REBOUND, from[i], velocity[i], t));
                 let settled = |(x, speed): &(f32, f32)| x.abs() <= 1. && speed.abs() <= 10.;
                 (t <= 0. || !axes.iter().all(settled)).then(|| axes.map(|(x, _)| x))
             }

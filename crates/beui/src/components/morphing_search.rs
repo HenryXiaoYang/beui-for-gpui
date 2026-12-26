@@ -10,12 +10,13 @@ pub use chips::{MorphingSearchChips, MorphingSearchChipsLabels, SearchSide};
 use crate::{
     Transform,
     field::{Field, field},
+    modal::cycle_focus,
     overlay::overlay,
     prelude::*,
 };
-use gpui::{Div, Entity, FocusHandle, Focusable as _, KeyDownEvent, Stateful, WeakEntity};
+use gpui::{Div, Entity, Focusable as _, KeyDownEvent, Stateful, WeakEntity, accesskit::HasPopup};
 use motion_parts::{glide, reveal, reveal_focused};
-use parts::{List, Surface, fade_in, fade_out};
+use parts::{List, Surface};
 use state::Search;
 use std::rc::Rc;
 
@@ -72,7 +73,7 @@ impl MorphingSearchItem {
     }
 
     /// Called when this result is chosen, before the search's own
-    /// [`on_select`](MorphingSearch::on_select).
+    /// [`on_select`](MorphingSearch::on_select). Focus is back where it was by then.
     pub fn on_select(mut self, handler: impl Fn(&mut Window, &mut App) + 'static) -> Self {
         self.on_select = Some(Rc::new(handler));
         self
@@ -292,12 +293,12 @@ impl Shape {
 impl RenderOnce for MorphingSearch {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let id = self.id.clone();
-        window.with_id(id, |window| self.build(window, cx))
+        crate::scope::scoped(id, window, |window| self.build(window, cx))
     }
 }
 
 impl MorphingSearch {
-    fn build(self, window: &mut Window, cx: &mut App) -> Stateful<Div> {
+    fn build(mut self, window: &mut Window, cx: &mut App) -> Stateful<Div> {
         let theme = *cx.theme();
         let default_open = self.open.unwrap_or(self.default_open);
         let state = window.use_keyed_state("search", cx, |window, cx| {
@@ -379,7 +380,11 @@ impl MorphingSearch {
             },
             blur: 24.,
             // The trigger fades in over it on the way back.
-            opacity: if open { 1. } else { fade_out(progress) },
+            opacity: if open {
+                1.
+            } else {
+                motion::crossfade(progress).1
+            },
         };
         let unfolding = Unfolding {
             content,
@@ -493,7 +498,7 @@ impl MorphingSearch {
                     theme.border
                 },
                 blur: 12.,
-                opacity: fade_in(progress),
+                opacity: motion::crossfade(progress).0,
             }
             .draw()
         });
@@ -510,13 +515,14 @@ impl MorphingSearch {
             .role(gpui::Role::Button)
             .aria_label(self.placeholder.clone())
             .aria_expanded(false)
+            .aria(|node| node.set_has_popup(HasPopup::Dialog))
             .on_click(move |_, window, cx| show(window, cx))
             .children(surface)
     }
 
     #[expect(clippy::too_many_arguments)]
     fn panel(
-        &self,
+        &mut self,
         open: bool,
         shape: Shape,
         unfolding: Unfolding,
@@ -538,18 +544,21 @@ impl MorphingSearch {
             state.read(cx).query.clone()
         };
         let needle = query.trim().to_lowercase();
-        let items: Rc<[MorphingSearchItem]> = self
-            .items
-            .iter()
-            .filter(|item| item.matches(&needle))
-            .cloned()
+        let items: Rc<[MorphingSearchItem]> = std::mem::take(&mut self.items)
+            .into_iter()
+            .filter(|item| needle.is_empty() || item.matches(&needle))
             .collect();
         let ids: Rc<[SharedString]> = items.iter().map(|item| item.id.clone()).collect();
         let choose: Choose = {
             let (items, set_open, on_select) =
                 (items.clone(), set_open.clone(), self.on_select.clone());
+            let state = state.downgrade();
             Rc::new(move |row, window, cx| {
                 let Some(item) = items.get(row) else { return };
+                // The handlers act where focus was, and a dialog they open returns it there.
+                state
+                    .update(cx, |state, cx| state.give_focus_back(window, cx))
+                    .ok();
                 if let Some(on_select) = &item.on_select {
                     on_select(window, cx);
                 }
@@ -588,6 +597,12 @@ impl MorphingSearch {
             active
         });
 
+        // GPUI tells assistive technology about an active row only if focus is around it, and here
+        // the field has it.
+        let spoken = match items.get(active) {
+            Some(item) => item.title.clone(),
+            None => self.empty_message.clone(),
+        };
         let results = if items.is_empty() {
             div()
                 .px_3()
@@ -600,6 +615,7 @@ impl MorphingSearch {
             let list = List {
                 items: &items,
                 active,
+                height: list_height,
                 query: &query,
                 choose: &choose,
             };
@@ -630,10 +646,7 @@ impl MorphingSearch {
                         cx.stop_propagation();
                         return choose(active, window, cx);
                     }
-                    "tab" => {
-                        cx.stop_propagation();
-                        return cycle_focus(&panel, event.keystroke.modifiers.shift, window, cx);
-                    }
+                    "tab" => return cycle_focus(event, &panel, window, cx),
                     _ => return,
                 };
                 cx.stop_propagation();
@@ -656,9 +669,17 @@ impl MorphingSearch {
             .flex_col()
             .role(gpui::Role::Dialog)
             .aria_label(self.labels.dialog.clone())
+            .aria(|node| node.set_modal())
             // Before the field, which moves its caret with the same keys.
             .when(open, |this| this.occlude().capture_key_down(keys))
             .child(bounds.probe())
+            .child(
+                div()
+                    .absolute()
+                    .size(px(0.))
+                    .overflow_hidden()
+                    .child(text(spoken).id("active").live()),
+            )
             .child(self.header(open, &field_state, &query, cx))
             .child(
                 effect(results)
@@ -706,7 +727,7 @@ impl MorphingSearch {
                     window.prevent_default();
                     focus.focus(window, cx);
                 })
-                .child(field(state))
+                .child(field(state).aria_label(self.placeholder.clone()))
         } else if query.is_empty() {
             // Plain text in place of a leaving field, which would still take focus.
             input
@@ -759,21 +780,6 @@ fn key(name: impl Into<SharedString>, theme: &crate::Theme) -> Div {
         .type_xs()
         .text_color(theme.muted_foreground)
         .child(text(name).nowrap())
-}
-
-/// Focuses the next or previous tab stop in `panel`, going round.
-fn cycle_focus(panel: &FocusHandle, back: bool, window: &mut Window, cx: &mut App) {
-    // The field is always there, so this ends within one lap of the window.
-    for _ in 0..1000 {
-        if back {
-            window.focus_prev(cx);
-        } else {
-            window.focus_next(cx);
-        }
-        if !panel.is_focused(window) && panel.contains_focused(window, cx) {
-            break;
-        }
-    }
 }
 
 #[cfg(test)]

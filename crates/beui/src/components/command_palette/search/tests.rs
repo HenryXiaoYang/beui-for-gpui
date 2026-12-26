@@ -32,15 +32,16 @@ fn found(query: &str) -> Vec<usize> {
         .iter()
         .map(|(.., words)| words.iter().map(|word| (*word).into()).collect())
         .collect();
+    let items =
+        items.map(|(label, group, _)| (SharedString::from(label), SharedString::from(group)));
     let items = items.iter().zip(&keywords);
-    search(
-        items.map(|((label, group, _), keywords)| Searchable {
-            label,
-            group,
-            keywords,
-        }),
-        query,
-    )
+    let items = items.map(|((label, group), keywords)| Searchable {
+        id: label,
+        label,
+        group: Some(group),
+        keywords,
+    });
+    Index::default().search(items, query).to_vec()
 }
 
 /// What beUI's own `searchCommands` returns for the same items.
@@ -96,4 +97,23 @@ fn ranks_as_beui_does() {
     for (query, places) in expected {
         assert_eq!(found(query), *places, "{query:?}");
     }
+}
+
+#[test]
+fn notices_a_change_of_the_commands_and_of_the_query() {
+    let mut index = Index::default();
+    let mut find = |labels: &[&'static str], query| {
+        let labels: Vec<SharedString> = labels.iter().map(|label| (*label).into()).collect();
+        let items = labels.iter().map(|label| Searchable {
+            id: label,
+            label,
+            group: None,
+            keywords: &[],
+        });
+        index.search(items, query).to_vec()
+    };
+    assert_eq!(find(&["Open", "Close"], "close"), [1]);
+    assert_eq!(find(&["Open", "Close"], "open"), [0]);
+    assert_eq!(find(&["Close", "Open"], "open"), [1]);
+    assert!(find(&["Close"], "open").is_empty());
 }

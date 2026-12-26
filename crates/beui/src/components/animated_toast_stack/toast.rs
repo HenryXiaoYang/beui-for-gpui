@@ -1,7 +1,7 @@
 //! Toasts and the lists that hold them.
 
 use crate::{overlay::Side, prelude::*};
-use gpui::{Entity, Global};
+use gpui::{Context, Entity, Global, WeakEntity, WindowId};
 use std::{cell::Cell, future::Future, rc::Rc, time::Duration};
 
 /// Sets the icon and its color.
@@ -76,7 +76,7 @@ impl From<&ToastId> for ToastId {
 
 pub(super) type Render = Rc<dyn Fn(&mut Window, &mut App) -> AnyElement>;
 
-/// What goes in a toast: a string, an [`Icon`], or an element of your own, which is made again
+/// What goes in a toast: a string, an [`Icon`] at 16px, or an element of your own, which is made again
 /// each time the toast is drawn.
 #[derive(Clone)]
 pub enum ToastContent {
@@ -120,7 +120,7 @@ impl From<SharedString> for ToastContent {
 
 impl From<Icon> for ToastContent {
     fn from(icon: Icon) -> Self {
-        Self::element(move |_, _| icon)
+        Self::element(move |_, _| icon.size_4())
     }
 }
 
@@ -186,6 +186,8 @@ pub struct Toast {
     pub(super) style: StyleRefinement,
     /// When its countdown started, on the app's clock.
     pub(super) created: f64,
+    /// The window whose toaster shows it.
+    pub(super) window: Option<WindowId>,
 }
 
 impl Toast {
@@ -224,7 +226,8 @@ impl Toast {
         }
     }
 
-    /// Your own element in place of the pill.
+    /// Your own element in place of the pill. Give it a [`title`](Self::title) too, which is what
+    /// assistive technology reads.
     pub fn custom<E: IntoElement>(render: impl Fn(&mut Window, &mut App) -> E + 'static) -> Self {
         Self {
             custom: Some(ToastContent::element(render)),
@@ -376,11 +379,16 @@ impl Toast {
     }
 
     /// Shows it, or updates the toast with the same id.
+    ///
+    /// Of several windows with a [`Toaster`](super::Toaster), the one in front shows it. Before
+    /// there is any, it waits for the first.
     pub fn show(self, cx: &mut App) -> ToastId {
-        store(cx).update(cx, |list, cx| {
+        let id = store(cx).update(cx, |list, cx| {
             cx.notify();
             list.show(self, cx)
-        })
+        });
+        send_home(cx);
+        id
     }
 
     /// Shows it while `work` runs, and then what `settle` makes of the result, in the same place.
@@ -404,7 +412,9 @@ impl Toast {
         settle: impl FnOnce(T, &mut App) -> S + 'static,
     ) -> ToastId {
         let list = store(cx);
-        ToastList::track(&list, self, work, cx, settle)
+        let id = ToastList::track(&list, self, work, cx, settle);
+        send_home(cx);
+        id
     }
 
     /// Closes the toast with this id, if it is there.
@@ -447,6 +457,14 @@ impl Toast {
             .as_ref()
             .map(ToastContent::as_text)
             .unwrap_or_default()
+    }
+
+    /// Everything assistive technology reads of it.
+    pub(super) fn spoken(&self) -> SharedString {
+        match self.description_content() {
+            Some(description) => format!("{}. {}", self.name(), description.as_text()).into(),
+            None => self.name(),
+        }
     }
 
     pub(super) fn is_dismissible(&self) -> bool {
@@ -588,17 +606,84 @@ impl ToastList {
     }
 }
 
-struct Store(Entity<ToastList>);
+struct Store {
+    list: Entity<ToastList>,
+    seats: Vec<WeakEntity<Seat>>,
+}
 
 impl Global for Store {}
+
+/// What a [`Toaster`](super::Toaster) remembers.
+pub(super) struct Seat {
+    window: WindowId,
+    name: Option<SharedString>,
+    /// Every edge that has shown a toast. It keeps its stack, so that the last one there can still
+    /// leave.
+    pub edges: Vec<ToastPosition>,
+}
+
+impl Seat {
+    pub fn new(name: Option<SharedString>, window: &mut Window, cx: &mut Context<Self>) -> Self {
+        store(cx);
+        let this = cx.weak_entity();
+        cx.global_mut::<Store>().seats.push(this);
+        // Another window takes over what a closing one leaves.
+        cx.on_release(|_, cx| cx.defer(send_home)).detach();
+        Self {
+            window: window.window_handle().window_id(),
+            name,
+            edges: Vec::new(),
+        }
+    }
+}
+
+/// Gives every toast that has no toaster one, in the window in front if there are several.
+pub(super) fn send_home(cx: &mut App) {
+    store(cx);
+    cx.update_global::<Store, _>(|store, cx| {
+        store.seats.retain(|seat| seat.upgrade().is_some());
+        let seats: Vec<_> = store.seats.iter().filter_map(WeakEntity::upgrade).collect();
+        let seats: Vec<_> = seats
+            .iter()
+            .map(|seat| (seat.read(cx).window, seat.read(cx).name.clone()))
+            .collect();
+        let at_home = |toast: &Toast| {
+            let home = |(window, name): &(WindowId, _)| {
+                toast.window == Some(*window) && toast.toaster == *name
+            };
+            seats.iter().any(home)
+        };
+        if store.list.read(cx).toasts.iter().all(at_home) {
+            return;
+        }
+        let mut windows: Vec<_> = cx.active_window().into_iter().collect();
+        windows.extend(cx.window_stack().into_iter().flatten());
+        let windows: Vec<_> = windows.iter().map(|window| window.window_id()).collect();
+        store.list.update(cx, |list, cx| {
+            for toast in list.toasts.iter_mut().filter(|toast| !at_home(toast)) {
+                let named = seats.iter().filter(|(_, name)| toast.toaster == *name);
+                let place = |window| windows.iter().position(|front| *front == window);
+                let front = named.min_by_key(|(window, _)| place(*window).unwrap_or(usize::MAX));
+                let front = front.map(|(window, _)| *window);
+                if toast.window != front {
+                    toast.window = front;
+                    cx.notify();
+                }
+            }
+        });
+    });
+}
 
 /// The list behind [`Toast::show`].
 pub(super) fn store(cx: &mut App) -> Entity<ToastList> {
     if let Some(store) = cx.try_global::<Store>() {
-        return store.0.clone();
+        return store.list.clone();
     }
     let list = cx.new(|_| ToastList::new());
-    cx.set_global(Store(list.clone()));
+    cx.set_global(Store {
+        list: list.clone(),
+        seats: Vec::new(),
+    });
     list
 }
 

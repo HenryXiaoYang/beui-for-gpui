@@ -96,6 +96,14 @@ pub struct MorphingSearchChipsLabels {
     pub remove_filter: SharedString,
     /// Tells assistive technology how the field works.
     pub hint: SharedString,
+    /// What assistive technology says when something happens. `{term}` stands for the chip or the
+    /// search, `{max}` for the most chips.
+    pub filter_limit: SharedString,
+    pub filter_added: SharedString,
+    pub filter_removed: SharedString,
+    pub filter_marked: SharedString,
+    pub recent_removed: SharedString,
+    pub recents_cleared: SharedString,
 }
 
 impl Default for MorphingSearchChipsLabels {
@@ -110,6 +118,12 @@ impl Default for MorphingSearchChipsLabels {
             hint: "Enter adds a filter. Backspace at the start of the field selects the last \
                    filter, and again removes it. Delete removes the highlighted recent search."
                 .into(),
+            filter_limit: "Up to {max} filters".into(),
+            filter_added: "Added filter {term}".into(),
+            filter_removed: "Removed filter {term}".into(),
+            filter_marked: "{term} selected. Press Backspace again to remove it.".into(),
+            recent_removed: "Removed {term} from recent searches".into(),
+            recents_cleared: "Cleared recent searches".into(),
         }
     }
 }
@@ -483,6 +497,27 @@ impl MorphingSearchChips {
             state: &state,
         }
         .draw(window, cx);
+        // GPUI tells assistive technology about an active row only if focus is around it, and here
+        // the field has it.
+        let spoken = {
+            let state = state.read(cx);
+            let ids: Vec<_> = actions.rows.iter().map(|row| row.id.clone()).collect();
+            let active = actions
+                .rows
+                .get(state.cursor.row(&ids, actions.query.trim()));
+            let active = active.filter(|_| panel_open).map(|row| row.label.clone());
+            [
+                ("active", active.unwrap_or_default()),
+                ("announcement", state.announcement.clone()),
+            ]
+        };
+        root = root.child(
+            div()
+                .absolute()
+                .size(px(0.))
+                .overflow_hidden()
+                .children(spoken.map(|(id, message)| text(message).id(id).live())),
+        );
         // The card is over the page, and under the bar that it grows out of.
         let content = div().cover().children(panel).child(bar);
         root = root.child(if growing {
@@ -530,6 +565,7 @@ impl MorphingSearchChips {
             max_chips: self.max_chips,
             max_recents: self.max_recents,
             normalize: self.normalize.clone(),
+            labels: self.labels.clone(),
             controls_open: self.open.is_some(),
             controls_chips: self.chips.is_some(),
             controls_recents: self.recents.is_some(),

@@ -34,8 +34,6 @@
     { "wait": 800 },
     { "shot": "picked" },
     { "move": [40, 440] },
-    { "key": "Tab" },
-    { "key": "Tab" },
     { "key": "Enter" },
     { "wait": 1200 },
     { "key": "Tab" },
@@ -43,6 +41,19 @@
     { "shot": "focused" },
     { "key": "Escape" },
     { "wait": 1200 },
-    { "shot": "escaped" }
+    { "shot": "escaped" },
+    { "key": "Tab" },
+    { "key": "Enter" },
+    { "wait": 96 },
+    { "shot": "down-96ms" },
+    { "wait": 64 },
+    { "shot": "down-160ms" },
+    { "wait": 800 },
+    { "key": "Tab" },
+    { "wait": 160 },
+    { "shot": "down-focused" },
+    { "key": "Enter" },
+    { "wait": 160 },
+    { "shot": "down-pick-160ms" }
   ]
 }

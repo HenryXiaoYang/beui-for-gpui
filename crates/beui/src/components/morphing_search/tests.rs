@@ -304,3 +304,71 @@ fn a_caller_that_controls_the_chips_decides(cx: &mut TestAppContext) {
     keys(cx, "z enter");
     assert_eq!(log(cx, |log| log.chips.clone()), ["fixed", "z"]);
 }
+
+fn many(_: &mut Window, _: &mut App) -> AnyElement {
+    MorphingSearch::new("search")
+        .items((0..3000).map(|nth| {
+            let item = MorphingSearchItem::new(format!("{nth}"), format!("Row {nth}"));
+            if nth % 2 == 0 {
+                item.description("Even")
+            } else {
+                item
+            }
+        }))
+        .on_select(|id, window, cx| {
+            // Focus has left the panel already.
+            let id = if window.focused(cx).is_some() {
+                id.clone()
+            } else {
+                "lost".into()
+            };
+            cx.global_mut::<Log>().chosen.push(id);
+        })
+        .into_any_element()
+}
+
+#[gpui::test]
+fn thousands_of_results(cx: &mut TestAppContext) {
+    let cx = stage(many, cx);
+    click(cx, 100., 24.);
+    for _ in 0..60 {
+        cx.simulate_keystrokes("down");
+    }
+    keys(cx, "enter");
+    assert_eq!(log(cx, |log| log.chosen.clone()), ["60"]);
+    frames(cx, 60);
+    click(cx, 100., 24.);
+    for _ in 0..30 {
+        keys(cx, "tab");
+    }
+    keys(cx, "enter");
+    assert_eq!(log(cx, |log| log.chosen.last().cloned()).unwrap(), "29");
+    // Far down, where only those rows are drawn.
+    frames(cx, 60);
+    click(cx, 100., 24.);
+    keys(cx, "2 9 9 9");
+    frames(cx, 60);
+    click(cx, 100., 48. + 8. + 20.);
+    assert_eq!(log(cx, |log| log.chosen.last().cloned()).unwrap(), "2999");
+}
+
+#[gpui::test]
+fn it_is_read_out(cx: &mut TestAppContext) {
+    let cx = stage(chips, cx);
+    cx.simulate_accessibility_activation();
+    click(cx, 288., 428.);
+    let mut says = |keyed: &'static str, expected: &str| {
+        keys(cx, keyed);
+        frames(cx, 2);
+        let tree = cx
+            .update(|window, _| window.debug_a11y_tree_json())
+            .unwrap();
+        assert!(tree.contains(expected), "{expected} is missing in {tree}");
+    };
+    says("a l enter", "Added filter al");
+    says(
+        "backspace",
+        "al selected. Press Backspace again to remove it.",
+    );
+    says("backspace", "Removed filter al");
+}

@@ -1,9 +1,13 @@
 //! The list of commands: where its rows are, and how they look.
 
-use super::{Choose, CommandPalette, handle, key, state::Palette};
+use super::{Choose, CommandItem, CommandPalette, handle, key, state::Palette};
 use crate::{interaction::focus_visible, prelude::*};
 use gpui::{Div, Entity, FocusHandle};
-use std::ops::Range;
+use std::{
+    collections::{HashMap, HashSet},
+    ops::Range,
+    rc::Rc,
+};
 
 const HIGHLIGHT: Transition = Transition::tween(0.15, Ease::OUT);
 pub(super) const LIST_PAD: f32 = 8.;
@@ -25,7 +29,7 @@ pub(super) enum Entry {
 }
 
 /// The list as headings and rows with their tops, and its whole height.
-pub(super) fn arrange(groups: &[(SharedString, Vec<usize>)]) -> (Vec<(Entry, Range<f32>)>, f32) {
+pub(super) fn arrange(groups: &[Group]) -> (Vec<(Entry, Range<f32>)>, f32) {
     let mut entries = Vec::new();
     let (mut at, mut row) = (LIST_PAD, 0);
     let mut push = |entry, size: f32| {
@@ -75,9 +79,107 @@ pub(super) fn reveal_focused(row: &Range<f32>, top: f32, height: f32, total: f32
     to.min(total - height).max(0.)
 }
 
+type Group = (SharedString, Vec<usize>);
+
+/// The rows in the order they are shown. It is kept between renders, since it takes a while with
+/// thousands of commands.
+pub(super) struct Listing {
+    of: Source,
+    groups: Vec<Group>,
+    entries: Vec<(Entry, Range<f32>)>,
+    /// How high all of it is.
+    total: f32,
+    /// How high the list is, which filtering doesn't change.
+    pub height: f32,
+    pub has_recent: bool,
+    /// The place of each row's item among the items, and its id.
+    pub order: Vec<usize>,
+    pub ids: Rc<[SharedString]>,
+}
+
+/// What a [`Listing`] is made from, besides the items.
+#[derive(PartialEq)]
+struct Source {
+    revision: usize,
+    recents: Vec<SharedString>,
+    limit: usize,
+    /// Of the recent commands and of those without a group.
+    headings: [SharedString; 2],
+}
+
+impl CommandPalette {
+    pub(super) fn listing(&self, state: &mut Palette, query: &str) -> Rc<Listing> {
+        let items = self.items.iter().map(CommandItem::searchable);
+        let found = state.index.search(items, query).to_vec();
+        let of = Source {
+            revision: state.index.revision,
+            recents: if self.recent {
+                state.recents.clone()
+            } else {
+                Vec::new()
+            },
+            limit: self.recent_limit,
+            headings: [self.labels.recent.clone(), self.labels.results.clone()],
+        };
+        if let Some(listing) = state.listing.as_ref().filter(|listing| listing.of == of) {
+            return listing.clone();
+        }
+        let listing = Rc::new(self.arrange(of, found, query));
+        state.listing = Some(listing.clone());
+        listing
+    }
+
+    fn arrange(&self, of: Source, found: Vec<usize>, query: &str) -> Listing {
+        let known = |id: &SharedString| self.items.iter().position(|item| item.id == *id);
+        let recent: Vec<usize> = of.recents.iter().filter_map(known).take(of.limit).collect();
+        let has_recent = !recent.is_empty();
+        let headings: HashSet<_> = self.items.iter().map(|item| &item.group).collect();
+        let height = full_height(headings.len() + usize::from(has_recent), self.items.len());
+
+        let mut groups: Vec<Group> = Vec::new();
+        // Recent commands show only while the search is empty, and are listed once.
+        if has_recent && query.trim().is_empty() {
+            groups.push((of.headings[0].clone(), recent));
+        }
+        let listed: HashSet<usize> = groups
+            .iter()
+            .flat_map(|(_, items)| items)
+            .copied()
+            .collect();
+        let mut places = HashMap::new();
+        for nth in found.into_iter().filter(|nth| !listed.contains(nth)) {
+            let name = self.items[nth].group.as_ref().unwrap_or(&of.headings[1]);
+            let place = *places.entry(name).or_insert_with(|| {
+                groups.push((name.clone(), Vec::new()));
+                groups.len() - 1
+            });
+            groups[place].1.push(nth);
+        }
+        let order: Vec<usize> = groups
+            .iter()
+            .flat_map(|(_, items)| items)
+            .copied()
+            .collect();
+        let (entries, total) = arrange(&groups);
+        Listing {
+            ids: order
+                .iter()
+                .map(|&nth| self.items[nth].id.clone())
+                .collect(),
+            of,
+            groups,
+            entries,
+            total,
+            height,
+            has_recent,
+            order,
+        }
+    }
+}
+
 /// What the rows are drawn from.
 pub(super) struct List<'a> {
-    pub groups: &'a [(SharedString, Vec<usize>)],
+    pub listing: &'a Listing,
     pub active: usize,
     pub height: f32,
     pub query: &'a str,
@@ -120,18 +222,20 @@ impl CommandPalette {
     ) -> AnyElement {
         let theme = *cx.theme();
         let List {
-            groups,
+            listing,
             active,
             height,
             query,
             select,
         } = list;
-        let rows: Vec<usize> = groups
-            .iter()
-            .flat_map(|(_, items)| items)
-            .copied()
-            .collect();
-        let (entries, total) = arrange(groups);
+        let Listing {
+            groups,
+            entries,
+            total,
+            order: rows,
+            ..
+        } = listing;
+        let total = *total;
         let place = entries
             .iter()
             .find(|(entry, _)| *entry == Entry::Row(active))
@@ -155,12 +259,11 @@ impl CommandPalette {
         let highlight = animated("highlight", place.start, glide, window, cx);
         let has_icons = self.items.iter().any(|item| item.icon.is_some());
 
-        let in_view = |place: &Range<f32>| {
-            place.end > top - OVERSCAN && place.start < top + height + OVERSCAN
-        };
+        let first = entries.partition_point(|(_, place)| place.end <= top - OVERSCAN);
+        let last = entries.partition_point(|(_, place)| place.start < top + height + OVERSCAN);
         let mut focused = None;
         let mut content = div().relative().w_full().h(px(total));
-        for (entry, place) in entries.into_iter().filter(|(_, place)| in_view(place)) {
+        for (entry, place) in &entries[first..last.max(first)] {
             let at = div()
                 .absolute()
                 .left_0()
@@ -169,7 +272,7 @@ impl CommandPalette {
                 .h(px(place.end - place.start))
                 .flex()
                 .px_3();
-            let nth = match entry {
+            let nth = match *entry {
                 Entry::Row(nth) => nth,
                 Entry::Label(nth) => {
                     content = content.child(

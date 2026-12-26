@@ -356,7 +356,7 @@ impl Control {
 
 impl RenderOnce for LiquidActionMenu {
     fn render(mut self, window: &mut Window, cx: &mut App) -> impl IntoElement {
-        window.with_id(self.id.clone(), |window| {
+        crate::scope::scoped(self.id.clone(), window, |window| {
             let first = self.open.unwrap_or(self.default_open);
             let menu = window.use_keyed_state("menu", cx, |_, cx| Menu {
                 open: first,
@@ -368,8 +368,16 @@ impl RenderOnce for LiquidActionMenu {
             let reduce = motion::reduced_motion(cx);
             let (open, picked) = menu.update(cx, |menu, _| {
                 menu.open = self.open.unwrap_or(menu.open);
+                let here = |id: &SharedString| self.items.iter().any(|item| item.id == *id);
+                menu.progress.retain(|id, _| here(id));
                 (menu.open, menu.picked.clone())
             });
+            let state = menu.read(cx);
+            if !open && state.list.contains_focused(window, cx) {
+                // Whatever closed it: an action that is gone can't keep the focus.
+                let trigger = state.trigger.clone();
+                window.defer(cx, move |window, cx| trigger.focus(window, cx));
+            }
             let control = Control {
                 menu: menu.clone(),
                 controlled: self.open.is_some(),
@@ -418,7 +426,9 @@ impl RenderOnce for LiquidActionMenu {
                 // As `offsetLeft` and the like, which are whole.
                 Some(rect.map(|v| f32::from(v).round()))
             };
-            let goo = place(&trigger, cx).map(|disc| {
+            // At rest the trigger covers all of it.
+            let moves = progress.iter().any(|p| *p > 0. && *p < 1.);
+            let goo = place(&trigger, cx).filter(|_| moves).map(|disc| {
                 let drops: Vec<_> = rows
                     .iter()
                     .zip(&progress)
@@ -602,8 +612,16 @@ impl LiquidActionMenu {
             } else {
                 theme.foreground
             })
-            .role(Role::Button)
-            .aria_label(item.label.clone())
+            .when(open, |this| {
+                let disabled = item.disabled;
+                this.role(Role::Button)
+                    .aria_label(item.label.clone())
+                    .aria(move |node| {
+                        if disabled {
+                            node.set_disabled();
+                        }
+                    })
+            })
             .when(ringed, |this| {
                 this.child(box_shadow(px(18.), [ring(2., theme.ring)]))
             })

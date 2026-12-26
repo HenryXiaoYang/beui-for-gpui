@@ -328,6 +328,8 @@ struct Laid {
     /// Larger is nearer the viewer.
     z: usize,
     focus: FocusHandle,
+    /// Its slot when it was last in the hand.
+    held: usize,
 }
 
 #[derive(Default)]
@@ -479,6 +481,7 @@ impl CardDealer {
                     pose,
                     z,
                     focus: cx.focus_handle(),
+                    held: 0,
                 });
                 let spring = |(duration, bounce, _)| Transition::spring_visual(duration, bounce);
                 let mut way = (spring(HOP), None);
@@ -496,10 +499,13 @@ impl CardDealer {
                     spring(FLIGHT)
                 };
                 (last.zone, last.slot, last.z) = (part, slot, z);
-                let element = window.with_id(card.id.clone(), |window| {
+                if part == DealerZone::Hand {
+                    last.held = slot;
+                }
+                let element = crate::scope::scoped(card.id.clone(), window, |window| {
                     last.pose = last.frame.follow("frame", pose, way, window, cx);
                     let [side, ..] = last.flip.follow("flip", side, (turn, None), window, cx);
-                    self.draw(card, &last, slot, side, window, cx)
+                    self.draw(card, &last, side, window, cx)
                 });
                 drawn.push((z, element));
                 laid.insert(card.id.clone(), last);
@@ -525,7 +531,6 @@ impl CardDealer {
         &self,
         card: &DealerCard,
         laid: &Laid,
-        slot: usize,
         side: f32,
         window: &mut Window,
         cx: &mut App,
@@ -568,13 +573,20 @@ impl CardDealer {
             .clone()
             .filter(|_| card.zone == DealerZone::Hand)
         else {
-            return frame.into_any_element();
+            // One that was played by keyboard keeps its place there, so that Tab goes on to the
+            // card after it, as in a browser.
+            let focus = laid.focus.clone().tab_index(2 * laid.held as isize);
+            let focused = focus.is_focused(window);
+            return frame
+                .when(focused, |this| this.track_focus(&focus.tab_stop(false)))
+                .into_any_element();
         };
         let theme = *cx.theme();
         let ringed = focus_visible("ring", &laid.focus, window, cx);
         let id = card.id.clone();
         // The order of the fan, whichever card is on top.
-        let focus = laid.focus.clone().tab_index(slot as isize).tab_stop(true);
+        let focus = laid.focus.clone().tab_index(2 * laid.held as isize + 1);
+        let focus = focus.tab_stop(true);
         frame
             .id("button")
             .track_focus(&focus)

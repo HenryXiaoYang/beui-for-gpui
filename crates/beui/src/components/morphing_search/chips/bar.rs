@@ -171,7 +171,12 @@ impl BarView<'_> {
                 // Escape closes the panel but leaves focus here; a click brings it back.
                 .on_click(move |_, window, cx| open.set_open(true, window, cx))
             })
-            .child(field(&state).placeholder_color(theme.muted_foreground))
+            .child(
+                field(&state)
+                    .placeholder_color(theme.muted_foreground)
+                    .aria_label(self.label.clone())
+                    .aria_description(self.labels.hint.clone()),
+            )
     }
 
     /// The chips, clipped to their part of the bar and faded out at its ends. `bar` is where the bar

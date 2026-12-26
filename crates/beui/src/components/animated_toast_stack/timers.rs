@@ -30,7 +30,8 @@ impl Countdowns {
         for toast in toasts {
             let id = toast.key();
             let time = toast.duration.unwrap_or(default);
-            let endless = time.is_zero() || time == Duration::MAX;
+            // Timers can't count to the longest durations, which are as good as forever.
+            let endless = time.is_zero() || time.as_secs() > u32::MAX.into();
             if toast.get_status() == ToastStatus::Loading || endless {
                 continue;
             }
@@ -112,7 +113,7 @@ mod tests {
 
     #[test]
     fn zero_and_forever_never_run_out() {
-        for time in [Duration::ZERO, Duration::MAX] {
+        for time in [Duration::ZERO, Duration::from_secs(1 << 40), Duration::MAX] {
             let toasts = [toast("a").duration(time)];
             assert_eq!(Countdowns::default().sync(&toasts, FOUR, false, 0.), None);
         }

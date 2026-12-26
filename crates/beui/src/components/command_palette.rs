@@ -4,12 +4,14 @@ mod list;
 mod search;
 mod state;
 
-use crate::{field::field, interaction::focus_visible, overlay::overlay, prelude::*};
+use crate::{
+    field::field, interaction::focus_visible, modal::cycle_focus, overlay::overlay, prelude::*,
+};
 use gpui::{Div, Entity, FocusHandle, KeyDownEvent, Stateful, WeakEntity};
-use list::{List, empty, full_height};
-use search::{Searchable, search};
+use list::{List, empty};
+use search::Searchable;
 use state::{Palette, active_row};
-use std::{collections::HashSet, rc::Rc};
+use std::rc::Rc;
 
 type OnSelect = Rc<dyn Fn(&mut Window, &mut App)>;
 type OnOpenChange = Rc<dyn Fn(bool, &mut Window, &mut App)>;
@@ -80,10 +82,20 @@ impl CommandItem {
         self
     }
 
-    /// Called when the command is chosen, before the palette closes.
+    /// Called when the command is chosen, before the palette closes. Focus is back where it was by
+    /// then, so `window.dispatch_action(..)` reaches what the user was working in.
     pub fn on_select(mut self, handler: impl Fn(&mut Window, &mut App) + 'static) -> Self {
         self.on_select = Some(Rc::new(handler));
         self
+    }
+
+    fn searchable(&self) -> Searchable<'_> {
+        Searchable {
+            id: &self.id,
+            label: &self.label,
+            group: self.group.as_ref(),
+            keywords: &self.keywords,
+        }
     }
 }
 
@@ -398,37 +410,19 @@ impl CommandPalette {
         let field_focus = gpui::Focusable::focus_handle(field_state.read(cx), cx);
         let query = field_state.read(cx).text().to_string();
 
-        let recent: Vec<usize> = {
-            let recents = &state.read(cx).recents;
-            let known = |id: &SharedString| self.items.iter().position(|item| item.id == *id);
-            let known = recents.iter().filter(|_| self.recent).filter_map(known);
-            known.take(self.recent_limit).collect()
-        };
-        let groups = self.groups(&query, &recent);
-        let order: Rc<[usize]> = groups
-            .iter()
-            .flat_map(|(_, items)| items)
-            .copied()
-            .collect();
-        let ids: Rc<[SharedString]> = order
-            .iter()
-            .map(|&nth| self.items[nth].id.clone())
-            .collect();
-        let headings: HashSet<_> = self.items.iter().map(|item| &item.group).collect();
-        let headings = headings.len() + usize::from(!recent.is_empty());
-        let height = full_height(headings, self.items.len())
+        let listing = state.update(cx, |state, _| self.listing(state, &query));
+        let ids = listing.ids.clone();
+        let height = listing
+            .height
             .min(f32::from(window.viewport_size().height) * 0.55);
 
-        let actions: Rc<[Option<OnSelect>]> = self
-            .items
-            .iter()
-            .map(|item| item.on_select.clone())
-            .collect();
+        let actions = self.items.iter_mut().map(|item| item.on_select.take());
+        let actions: Rc<[Option<OnSelect>]> = actions.collect();
         let select: Choose = Rc::new({
-            let (state, set_open, ids) = (state.downgrade(), set_open.clone(), ids.clone());
-            let remember = self.remember();
+            let (state, set_open) = (state.downgrade(), set_open.clone());
+            let (ids, listing, remember) = (ids.clone(), listing.clone(), self.remember());
             move |row, window, cx| {
-                let (Some(id), Some(item)) = (ids.get(row), order.get(row)) else {
+                let (Some(id), Some(item)) = (ids.get(row), listing.order.get(row)) else {
                     return;
                 };
                 let recents = state.read_with(cx, |state, _| state.recents.clone());
@@ -437,6 +431,10 @@ impl CommandPalette {
                     recents.insert(0, id.clone());
                     remember(&state, recents, window, cx);
                 }
+                // The command acts where focus was, and a dialog it opens returns it there.
+                state
+                    .update(cx, |state, cx| state.give_focus_back(window, cx))
+                    .ok();
                 if let Some(on_select) = &actions[*item] {
                     on_select(window, cx);
                 }
@@ -455,13 +453,19 @@ impl CommandPalette {
             empty(self.empty_message.clone(), &theme).into_any_element()
         } else {
             let list = List {
-                groups: &groups,
+                listing: &listing,
                 active,
                 height,
                 query: &query,
                 select: &select,
             };
             self.list(list, open, state, window, cx)
+        };
+        // GPUI tells assistive technology about an active row only if focus is around it, and here
+        // the field has it.
+        let spoken = match listing.order.get(active) {
+            Some(&nth) => self.items[nth].label.clone(),
+            None => self.empty_message.clone(),
         };
         let header = div()
             .relative()
@@ -495,12 +499,13 @@ impl CommandPalette {
                             focus.focus(window, cx);
                         }
                     })
-                    .child(field(&field_state)),
+                    .child(field(&field_state).aria_label(self.placeholder.clone())),
             )
             // A leaving field would still take focus.
             .when(!open, |this| this.child(div().cover().occlude()));
-        let clear =
-            (!recent.is_empty()).then(|| self.clear_recent(open, state, &field_focus, window, cx));
+        let clear = listing
+            .has_recent
+            .then(|| self.clear_recent(open, state, &field_focus, window, cx));
 
         let keys = {
             let (state, panel, ids) = (state.downgrade(), panel_focus.clone(), ids.clone());
@@ -513,10 +518,7 @@ impl CommandPalette {
                         cx.stop_propagation();
                         return select(active, window, cx);
                     }
-                    "tab" => {
-                        cx.stop_propagation();
-                        return cycle_focus(&panel, event.keystroke.modifiers.shift, window, cx);
-                    }
+                    "tab" => return cycle_focus(event, &panel, window, cx),
                     _ => return,
                 };
                 cx.stop_propagation();
@@ -547,6 +549,7 @@ impl CommandPalette {
             .bg(theme.background)
             .role(gpui::Role::Dialog)
             .aria_label(self.labels.dialog.clone())
+            .aria(|node| node.set_modal())
             // Before the field, which moves its caret with the same keys.
             .when(open, |this| this.occlude().capture_key_down(keys))
             .child(
@@ -557,6 +560,13 @@ impl CommandPalette {
                 .border(1.),
             )
             .child(header)
+            .child(
+                div()
+                    .absolute()
+                    .size(px(0.))
+                    .overflow_hidden()
+                    .child(text(spoken).id("active").live()),
+            )
             .child(
                 div()
                     .id("list")
@@ -572,35 +582,6 @@ impl CommandPalette {
             .child(self.footer(clear, &theme));
         panel.style().refine(&self.style);
         panel
-    }
-
-    /// The matching items under their headings, in the order they are shown.
-    fn groups(&self, query: &str, recent: &[usize]) -> Vec<(SharedString, Vec<usize>)> {
-        // Recent commands show only while the search is empty, and are listed once.
-        let recent = if query.trim().is_empty() { recent } else { &[] };
-        let found = search(
-            self.items.iter().map(|item| Searchable {
-                label: &item.label,
-                group: item.group.as_deref().unwrap_or(""),
-                keywords: &item.keywords,
-            }),
-            query,
-        );
-        let mut groups: Vec<(SharedString, Vec<usize>)> = Vec::new();
-        for nth in found.into_iter().filter(|nth| !recent.contains(nth)) {
-            let name = self.items[nth]
-                .group
-                .as_ref()
-                .unwrap_or(&self.labels.results);
-            match groups.iter_mut().find(|(group, _)| group == name) {
-                Some((_, items)) => items.push(nth),
-                None => groups.push((name.clone(), vec![nth])),
-            }
-        }
-        if !recent.is_empty() {
-            groups.insert(0, (self.labels.recent.clone(), recent.to_vec()));
-        }
-        groups
     }
 
     fn remember(&self) -> Option<Remember> {
@@ -730,21 +711,6 @@ fn handle(id: &'static str, window: &mut Window, cx: &mut App) -> FocusHandle {
         .use_keyed_state(id, cx, |_, cx| cx.focus_handle())
         .read(cx)
         .clone()
-}
-
-/// Focuses the next or previous tab stop in `panel`, going round.
-fn cycle_focus(panel: &FocusHandle, back: bool, window: &mut Window, cx: &mut App) {
-    // The field is always there, so this ends within one lap of the window.
-    for _ in 0..1000 {
-        if back {
-            window.focus_prev(cx);
-        } else {
-            window.focus_next(cx);
-        }
-        if !panel.is_focused(window) && panel.contains_focused(window, cx) {
-            break;
-        }
-    }
 }
 
 #[cfg(test)]

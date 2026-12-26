@@ -270,10 +270,7 @@ impl Panel<'_> {
             })
             .child(text(self.labels.clear.clone()).nowrap())
             .when(self.open, |this| {
-                this.on_click(move |_, window, cx| {
-                    actions.set_recents(Vec::new(), window, cx);
-                    actions.focus_field(window, cx);
-                })
+                this.on_click(move |_, window, cx| actions.clear_recents(window, cx))
             })
     }
 

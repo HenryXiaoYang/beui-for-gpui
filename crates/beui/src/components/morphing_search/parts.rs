@@ -8,10 +8,15 @@ use super::{
 use crate::{Filter, Transform, interaction::focus_visible, prelude::*};
 use gpui::{Div, Entity, Stateful};
 
+/// How far past its edges the list draws rows.
+const OVERSCAN: f32 = 300.;
+
 /// The results, with their highlight.
 pub(super) struct List<'a> {
     pub items: &'a [MorphingSearchItem],
     pub active: usize,
+    /// Of what is in view.
+    pub height: f32,
     pub query: &'a str,
     pub choose: &'a Choose,
 }
@@ -37,8 +42,18 @@ impl List<'_> {
             .sum();
         let [top, height] = highlight(&rows, self.active, 0., window, cx);
         let highlight = [top - start, height];
-        let mut list = div().flex().flex_col();
+        // Tab has to find the next row, so some past the edges are there too.
+        let top = -f32::from(state.read(cx).scroll.offset().y);
+        let in_view = top - OVERSCAN..top + self.height + OVERSCAN;
+        let end: f32 = rows.iter().map(|(_, height)| height).sum();
+        let mut list = div().relative().h(px(end));
+        let mut end = 0.;
         for (nth, item) in self.items.iter().enumerate() {
+            let start = end;
+            end += item.height();
+            if end < in_view.start || start > in_view.end {
+                continue;
+            }
             let active = nth == self.active;
             let id = ElementId::from(item.id.clone());
             let row = window.with_id(id.clone(), |window| {
@@ -47,12 +62,15 @@ impl List<'_> {
                 });
                 let focus = focus.read(cx).handle.clone();
                 let ringed = focus_visible("ringed", &focus, window, cx);
+                // GPUI stops a debug build if the focused row is named as well.
+                let named = active && !focus.is_focused(window);
                 row(item, id)
+                    .top(px(start))
                     .track_focus(&focus.tab_stop(open))
                     .aria_selected(active)
                     .aria_position_in_set(nth + 1)
                     .aria_size_of_set(self.items.len())
-                    .when(active, |this| this.aria_active_descendant())
+                    .when(named, |this| this.aria_active_descendant())
                     .when(active, |this| {
                         let [top, height] = highlight;
                         this.child(
@@ -96,9 +114,9 @@ impl List<'_> {
 fn row(item: &MorphingSearchItem, id: ElementId) -> Stateful<Div> {
     div()
         .id(id)
-        .relative()
+        .absolute()
+        .left_0()
         .flex()
-        .flex_none()
         .w_full()
         .items_center()
         .gap_2p5()
@@ -168,14 +186,4 @@ impl Surface {
             .transform(Transform::new().scale_xy(scale[0], scale[1]))
             .opacity(self.opacity)
     }
-}
-
-/// How `motion` fades the arriving and the leaving one of two elements that share a `layoutId`.
-pub(super) fn fade_in(progress: f32) -> f32 {
-    let left = 1. - (progress / 0.5).clamp(0., 1.);
-    (1. - left * left).sqrt()
-}
-
-pub(super) fn fade_out(progress: f32) -> f32 {
-    1. - ((progress - 0.5) / 0.45).clamp(0., 1.)
 }

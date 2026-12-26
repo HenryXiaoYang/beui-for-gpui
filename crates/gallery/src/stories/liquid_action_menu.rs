@@ -1,5 +1,5 @@
 use beui::{
-    liquid_action_menu::{LiquidAction, LiquidActionMenu},
+    liquid_action_menu::{LiquidAction, LiquidActionMenu, LiquidAlign, LiquidSide},
     prelude::*,
 };
 
@@ -33,7 +33,7 @@ pub fn story(window: &mut Window, cx: &mut App) -> AnyElement {
                 .text_center()
                 .type_sm()
                 .text_color(cx.theme().muted_foreground)
-                .child(text(*status.read(cx))),
+                .child(text(*status.read(cx)).id("status").live()),
         )
         .child(LiquidActionMenu::new("actions").items([
             action("upload", "Upload file", lucide::UPLOAD, "Upload started"),
@@ -41,5 +41,17 @@ pub fn story(window: &mut Window, cx: &mut App) -> AnyElement {
             action("share", "Share link", lucide::LINK_2, "Link copied"),
             action("scan", "Scan", lucide::SCAN_LINE, "Scanner opened"),
         ]))
+        .child(
+            div().absolute().left_4().top_16().child(
+                LiquidActionMenu::new("down")
+                    .side(LiquidSide::Bottom)
+                    .align(LiquidAlign::Start)
+                    .gap(px(14.))
+                    .items([
+                        LiquidAction::new("copy", "Copy"),
+                        LiquidAction::new("move", "Move to folder").disabled(true),
+                    ]),
+            ),
+        )
         .into_any_element()
 }

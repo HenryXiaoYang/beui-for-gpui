@@ -8,7 +8,9 @@ use super::{
     toast::{Toast, ToastId, ToastStatus},
 };
 use crate::{interaction::DragEvent, motion, overlay::Side};
-use gpui::{App, Context, Entity, FocusHandle, Keystroke, Subscription, Task, Window};
+use gpui::{
+    App, Context, Entity, FocusHandle, Keystroke, Subscription, Task, WeakFocusHandle, Window,
+};
 use std::time::Duration;
 
 /// Closing waits a beat, so that moving the pointer across the gap between two toasts doesn't
@@ -35,6 +37,8 @@ pub(super) struct Shown {
 
 pub(super) struct State {
     pub focus: FocusHandle,
+    /// What had focus before the stack.
+    pub restore: Option<WeakFocusHandle>,
     /// `None` before the first frame, whose toasts are there already.
     pub shown: Option<Vec<Shown>>,
     /// The toasts the stack held in the last frame, drawn or tucked away.
@@ -66,15 +70,16 @@ impl State {
             if window.window_handle() != handle {
                 return;
             }
-            let pressed = this.read_with(cx, |this, _| {
-                let hotkey = this.hotkey.as_ref()?;
-                let pressed = hotkey.key == event.keystroke.key
-                    && hotkey.modifiers == event.keystroke.modifiers;
-                (pressed && !this.toasts.is_empty()).then(|| this.focus.clone())
-            });
-            if let Ok(Some(focus)) = pressed {
-                focus.focus(window, cx);
-            }
+            this.update(cx, |this, cx| {
+                let pressed = this.hotkey.as_ref().is_some_and(|hotkey| {
+                    hotkey.key == event.keystroke.key
+                        && hotkey.modifiers == event.keystroke.modifiers
+                });
+                if pressed && !this.toasts.is_empty() {
+                    this.focus.focus(window, cx);
+                }
+            })
+            .ok();
         });
         let this = cx.weak_entity();
         let visibility = window.observe_window_visibility(move |_, _, cx| {
@@ -82,6 +87,7 @@ impl State {
         });
         Self {
             focus: cx.focus_handle(),
+            restore: None,
             shown: None,
             held: Vec::new(),
             toasts: Vec::new(),
@@ -96,6 +102,17 @@ impl State {
             hotkey: None,
             places: Places::default(),
             _subscriptions: [hotkey, visibility],
+        }
+    }
+
+    /// Lets focus go back to where it was.
+    pub fn give_focus_back(&mut self, window: &mut Window, cx: &mut App) {
+        if !self.focus.contains_focused(window, cx) {
+            return;
+        }
+        match self.restore.take().and_then(|focus| focus.upgrade()) {
+            Some(focus) => focus.focus(window, cx),
+            None => window.blur(cx),
         }
     }
 

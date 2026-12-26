@@ -9,6 +9,7 @@ mod tests;
 mod timers;
 mod toast;
 
+use toast::Seat;
 pub use toast::{Toast, ToastContent, ToastId, ToastList, ToastPosition, ToastPress, ToastStatus};
 
 use crate::{
@@ -235,8 +236,8 @@ macro_rules! options {
     };
 }
 
-/// Shows the toasts from [`Toast::show`]. Put one in each window, as the last child of its root so
-/// that toasts are above dialogs too.
+/// Shows the toasts from [`Toast::show`], above everything else in the window. Put one anywhere in
+/// the root of each window; the window in front shows a new toast.
 ///
 /// Toasts stack up behind the newest one. Hovering or focusing the stack fans it out and holds the
 /// countdowns, which also hold while the window is out of sight. A toast can be swiped away, and
@@ -267,8 +268,8 @@ impl Toaster {
         }
     }
 
-    /// Shows only the toasts sent here with [`Toast::toaster`], such as those of one of several
-    /// windows. Without a name it shows those that name none.
+    /// Shows only the toasts sent here with [`Toast::toaster`], such as those for one certain
+    /// window. Without a name it shows those that name none.
     pub fn name(mut self, name: impl Into<SharedString>) -> Self {
         self.name = Some(name.into());
         self
@@ -280,21 +281,23 @@ options!(Toaster);
 impl RenderOnce for Toaster {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let position = self.options.position;
-        let store = toast::store(cx);
-        let mut toasts = store.read(cx).toasts().to_vec();
-        toasts.retain(|toast| toast.toaster == self.name);
         let edge = |toast: &Toast| toast.position.unwrap_or(position);
         window.with_id(self.id, |window| {
-            // Every edge that has shown a toast keeps its stack, so that the last one there can
-            // still leave.
-            let edges = window.use_keyed_state("edges", cx, |_, _| Vec::<ToastPosition>::new());
-            let edges = edges.update(cx, |edges, _| {
+            let key = self.name.clone().unwrap_or_default();
+            let seat = window.use_keyed_state(key, cx, |window, cx| {
+                Seat::new(self.name.clone(), window, cx)
+            });
+            toast::send_home(cx);
+            let here = window.window_handle().window_id();
+            let mut toasts = toast::store(cx).read(cx).toasts().to_vec();
+            toasts.retain(|toast| toast.toaster == self.name && toast.window == Some(here));
+            let edges = seat.update(cx, |seat, _| {
                 for wanted in std::iter::once(position).chain(toasts.iter().map(edge)) {
-                    if !edges.contains(&wanted) {
-                        edges.push(wanted);
+                    if !seat.edges.contains(&wanted) {
+                        seat.edges.push(wanted);
                     }
                 }
-                edges.clone()
+                seat.edges.clone()
             });
             let stacks: Vec<_> = edges
                 .into_iter()
@@ -400,14 +403,26 @@ impl RenderOnce for AnimatedToastStack {
             let has_toasts = !toasts.is_empty();
             let focus = state.read(cx).focus.clone();
             let mut focused = focus.contains_focused(window, cx);
+            if let Some(elsewhere) = window.focused(cx).filter(|_| !focused) {
+                state.update(cx, |state, _| state.restore = Some(elsewhere.downgrade()));
+            }
             if focused && !has_toasts {
                 // Or the next toast would arrive into an open stack and stay for good.
                 focused = false;
-                window.on_next_frame(|window, cx| window.blur(cx));
+                let state = state.clone();
+                window.on_next_frame(move |window, cx| {
+                    state.update(cx, |state, cx| state.give_focus_back(window, cx));
+                });
             }
 
             let visible = toasts.len().saturating_sub(options.max_visible.max(1));
             let visible = toasts[visible..].to_vec();
+            // One toast hides the others, so all of them are read out from here.
+            let spoken: Vec<_> = toasts
+                .iter()
+                .filter(|_| window.is_a11y_active())
+                .map(|toast| text(toast.spoken()).id(toast.key().0).live())
+                .collect();
             let closes = on_dismiss.is_some();
             let was_reading = state.read(cx).reading;
             let status = state.update(cx, |state, cx| {
@@ -468,8 +483,10 @@ impl RenderOnce for AnimatedToastStack {
                         let state = state.clone();
                         move |event, window, cx| {
                             if event.keystroke.key == "escape" {
-                                state.update(cx, |state, cx| state.close(cx));
-                                window.blur(cx);
+                                state.update(cx, |state, cx| {
+                                    state.close(cx);
+                                    state.give_focus_back(window, cx);
+                                });
                             }
                         }
                     })
@@ -485,6 +502,14 @@ impl RenderOnce for AnimatedToastStack {
                     .flex()
                     .flex_none()
                     .w(width)
+                    .child(
+                        div()
+                            .id("spoken")
+                            .absolute()
+                            .size(px(0.))
+                            .overflow_hidden()
+                            .children(spoken),
+                    )
                     .child(section)
                     .child(shown.probe());
                 layer = match placement {
@@ -588,6 +613,15 @@ fn stack_rows(
     }
     if !gone.is_empty() {
         state.update(cx, |state, cx| state.forget(&gone, cx));
+        let focus = state.read(cx).focus.clone();
+        if !rows.is_empty() && focus.contains_focused(window, cx) {
+            // A button of a toast that has gone takes its focus along.
+            window.on_next_frame(move |window, cx| {
+                if window.focused(cx).is_none() {
+                    focus.focus(window, cx);
+                }
+            });
+        }
     }
     rows
 }
@@ -662,18 +696,14 @@ fn row(
     let peek = px(TUCK * back_layers as f32);
     let focus = state.read(cx).focus.clone();
     let tap = state.clone();
-    let name = match toast.description_content() {
-        Some(description) => format!("{}. {}", toast.name(), description.as_text()).into(),
-        None => toast.name(),
-    };
     let mut element = div()
         .id(id.0.clone())
         .relative()
         .flex()
         .flex_col()
         .max_w(width)
-        .role(Role::Status)
-        .aria_label(name)
+        .role(Role::ListItem)
+        .aria_label(toast.spoken())
         .block_mouse_except_scroll()
         .hover_listener_mode(HoverListenerMode::InputModalityIndependent)
         .on_hover(over(false))

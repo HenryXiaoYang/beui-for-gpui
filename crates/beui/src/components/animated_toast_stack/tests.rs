@@ -230,3 +230,212 @@ fn a_press_on_a_toast_leaves_a_dialog_open(cx: &mut TestAppContext) {
     cx.simulate_click(toast, Modifiers::default());
     assert_eq!(dismissed.get(), 1, "without a toast there it is outside");
 }
+
+/// Two windows with a toaster each, of which the second is in front.
+fn two_windows(cx: &mut TestAppContext) -> [gpui::AnyWindowHandle; 2] {
+    cx.update(crate::init);
+    let windows = [0, 1].map(|_| cx.add_window(|_, _| Page).into());
+    for window in windows {
+        cx.update_window(window, |_, window, _| window.activate_window())
+            .unwrap();
+        cx.run_until_parked();
+    }
+    windows
+}
+
+fn homes(cx: &mut TestAppContext) -> Vec<Option<gpui::WindowId>> {
+    cx.update(|cx| Toast::all(cx).iter().map(|toast| toast.window).collect())
+}
+
+#[gpui::test]
+fn the_window_in_front_shows_a_toast(cx: &mut TestAppContext) {
+    let [back, front] = two_windows(cx);
+    let closed = Rc::new(std::cell::Cell::new(0));
+    let count_closed = closed.clone();
+    cx.update(|cx| {
+        Toast::new("a")
+            .on_auto_close(move |_, _, _| count_closed.set(count_closed.get() + 1))
+            .show(cx)
+    });
+    cx.run_until_parked();
+    assert_eq!(homes(cx), [Some(front.window_id())]);
+    cx.update_window(back, |_, window, _| window.activate_window())
+        .unwrap();
+    cx.update(|cx| Toast::new("b").duration(Duration::ZERO).show(cx));
+    assert_eq!(
+        homes(cx),
+        [Some(front.window_id()), Some(back.window_id())],
+        "a toast stays where it is"
+    );
+    cx.executor().advance_clock(Duration::from_secs(5));
+    cx.run_until_parked();
+    assert_eq!((homes(cx).len(), closed.get()), (1, 1));
+}
+
+#[gpui::test]
+fn another_window_takes_over_when_one_closes(cx: &mut TestAppContext) {
+    let [left, closing] = two_windows(cx);
+    cx.update(|cx| Toast::new("a").show(cx));
+    cx.run_until_parked();
+    cx.update_window(closing, |_, window, _| window.remove_window())
+        .unwrap();
+    cx.run_until_parked();
+    assert_eq!(homes(cx), [Some(left.window_id())]);
+    cx.executor().advance_clock(Duration::from_secs(5));
+    cx.run_until_parked();
+    assert_eq!(homes(cx), []);
+}
+
+#[gpui::test]
+fn a_toast_waits_for_the_first_window(cx: &mut TestAppContext) {
+    // Not even beUI is there yet.
+    cx.update(|cx| Toast::new("a").show(cx));
+    cx.executor().advance_clock(Duration::from_secs(60));
+    let (cx, _) = open(cx);
+    wait(cx, 3.);
+    assert_eq!(count(cx), 1, "its time starts when it can be seen");
+    wait(cx, 2.);
+    assert_eq!(count(cx), 0);
+}
+
+#[gpui::test]
+fn a_background_task_can_show_one(cx: &mut TestAppContext) {
+    let (cx, _) = open(cx);
+    cx.update(|_, cx| {
+        let work = cx.background_spawn(async { "Exported" });
+        cx.spawn(async move |cx| {
+            let title = work.await;
+            cx.update(|cx| Toast::success(title).show(cx));
+        })
+        .detach();
+    });
+    cx.run_until_parked();
+    assert_eq!(count(cx), 1);
+}
+
+/// What assistive technology sees.
+fn tree(cx: &mut VisualTestContext) -> String {
+    cx.simulate_accessibility_activation();
+    cx.update(|window, _| window.refresh());
+    wait(cx, 0.1);
+    cx.update(|window, _| window.debug_a11y_tree_json())
+        .unwrap_or_default()
+}
+
+#[gpui::test]
+fn all_toasts_are_read_out(cx: &mut TestAppContext) {
+    let (cx, _) = open(cx);
+    show(cx, Toast::new("Hidden behind").description("the other"));
+    show(cx, Toast::new("In front"));
+    let tree = tree(cx);
+    assert!(tree.contains("Hidden behind. the other"), "{tree}");
+    assert!(tree.contains("In front"), "{tree}");
+}
+
+/// A field to come from.
+struct Form(gpui::FocusHandle);
+
+impl Render for Form {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        div()
+            .size_full()
+            .child(div().id("field").size(px(20.)).track_focus(&self.0))
+            .child(Toaster::new("toaster").close_button())
+    }
+}
+
+#[gpui::test]
+fn focus_goes_back_where_it_was(cx: &mut TestAppContext) {
+    cx.update(crate::init);
+    let (form, cx) = cx.add_window_view(|_, cx| Form(cx.focus_handle()));
+    let field = form.read_with(cx, |form, _| form.0.clone());
+    cx.update(|window, cx| {
+        window.activate_window();
+        field.focus(window, cx);
+    });
+    let view = cx.update(|window, _| window.viewport_size());
+    let in_field = |cx: &mut VisualTestContext| cx.update(|window, _| field.is_focused(window));
+    show(cx, Toast::new("a").duration(Duration::ZERO));
+    show(cx, Toast::new("b").duration(Duration::ZERO));
+    cx.simulate_keystrokes("alt-t");
+    wait(cx, 0.3);
+    assert!(!in_field(cx));
+    cx.simulate_keystrokes("escape");
+    wait(cx, 0.3);
+    assert!(in_field(cx), "after Escape");
+
+    // The close button of the newest goes, and the stack keeps the focus for the next.
+    cx.simulate_keystrokes("alt-t");
+    wait(cx, 0.3);
+    cx.update(|window, cx| window.focus_next(cx));
+    let enter = |cx: &mut VisualTestContext| {
+        cx.simulate_keystrokes("enter");
+        let keystroke = Keystroke::parse("enter").unwrap();
+        cx.simulate_event(gpui::KeyUpEvent { keystroke });
+        wait(cx, 0.5);
+    };
+    enter(cx);
+    assert_eq!(count(cx), 1);
+    assert!(cx.update(|window, cx| window.focused(cx).is_some()));
+    cx.update(|window, cx| window.focus_next(cx));
+    enter(cx);
+    assert_eq!(count(cx), 0);
+    assert!(in_field(cx), "after the last one");
+
+    let toast = point(view.width / 2., view.height - px(24. + 18.));
+    show(cx, Toast::new("c").duration(Duration::ZERO));
+    swipe(cx, toast, point(px(90.), px(0.)));
+    assert_eq!(count(cx), 0);
+    assert!(in_field(cx), "after a swipe");
+}
+
+/// Progress a hundred times a second, which must not pile anything up.
+#[gpui::test]
+fn many_updates_of_one_toast(cx: &mut TestAppContext) {
+    let (cx, _) = open(cx);
+    let id = show(cx, Toast::loading("Uploading").description("0"));
+    for i in 0..500 {
+        cx.update(|_, cx| {
+            Toast::change(&id)
+                .description(format!("{i} of 500"))
+                .show(cx)
+        });
+        cx.executor().advance_clock(Duration::from_millis(10));
+        cx.update(|window, cx| window.simulate_next_frame(cx));
+        cx.run_until_parked();
+    }
+    show(cx, Toast::success("Uploaded").id(&id));
+    wait(cx, 4.);
+    assert_eq!(count(cx), 0);
+}
+
+#[gpui::test]
+fn long_texts_stay_in_the_window(cx: &mut TestAppContext) {
+    let (cx, _) = open(cx);
+    let long = "LongWordWithoutAnySpaces".repeat(200);
+    let toast = Toast::error(long.clone())
+        .description(long.clone())
+        .action(long, |_, _, _| {})
+        .close_button(true);
+    show(cx, toast);
+    show(cx, Toast::new(""));
+    assert_eq!(count(cx), 2);
+}
+
+/// A toast for a toaster that isn't there waits for it, and costs nothing meanwhile.
+#[gpui::test]
+fn a_toast_waits_for_its_toaster(cx: &mut TestAppContext) {
+    let (cx, _) = open(cx);
+    show(cx, Toast::new("a").toaster("elsewhere"));
+    let told = Rc::new(std::cell::Cell::new(0));
+    let count_told = told.clone();
+    let _told = cx.update(|_, cx| {
+        let list = toast::store(cx);
+        cx.observe(&list, move |_, _| count_told.set(count_told.get() + 1))
+    });
+    for _ in 0..5 {
+        cx.update(|window, _| window.refresh());
+        wait(cx, 0.1);
+    }
+    assert_eq!((count(cx), told.get()), (1, 0));
+}

@@ -1,8 +1,11 @@
 //! What a palette remembers between frames.
 
-use super::OnSelect;
+use super::{OnSelect, list::Listing, search::Index};
 use crate::{field::Field, prelude::*};
-use gpui::{Context, Entity, FocusHandle, Focusable as _, ScrollHandle, Subscription};
+use gpui::{
+    Context, Entity, FocusHandle, Focusable as _, ScrollHandle, Subscription, WeakFocusHandle,
+};
+use std::rc::Rc;
 
 pub(super) struct Palette {
     pub open: bool,
@@ -10,8 +13,11 @@ pub(super) struct Palette {
     pub was_open: bool,
     pub field: Entity<Field>,
     pub panel: FocusHandle,
-    /// What had focus before the palette took it.
-    pub restore: Option<FocusHandle>,
+    /// Whether focus is the palette's to keep, and what had it before.
+    holds_focus: bool,
+    restore: Option<WeakFocusHandle>,
+    pub index: Index,
+    pub listing: Option<Rc<Listing>>,
     /// The row the keyboard or the pointer last moved to, and the query it was in the list of.
     pub cursor: Option<(SharedString, String)>,
     pub recents: Vec<SharedString>,
@@ -61,7 +67,10 @@ impl Palette {
             was_open: false,
             field,
             panel: cx.focus_handle(),
+            holds_focus: false,
             restore: None,
+            index: Index::default(),
+            listing: None,
             cursor: None,
             recents,
             scroll: ScrollHandle::new(),
@@ -75,28 +84,49 @@ impl Palette {
 
     /// Starts a fresh session as the palette opens, and gives focus back as it starts to close.
     pub fn follow(&mut self, open: bool, window: &mut Window, cx: &mut Context<Self>) {
-        let focus = self.field.focus_handle(cx);
-        if std::mem::replace(&mut self.was_open, open) == open {
-            // What had focus may be gone, such as a row that was filtered out. Then nothing has it,
-            // or what is around the panel.
-            let around = self.panel.within_focused(window, cx) && !self.panel.is_focused(window);
-            if open && (around || window.focused(cx).is_none()) {
-                window.defer(cx, move |window, cx| focus.focus(window, cx));
-            }
-            return;
-        }
-        if open {
+        if !std::mem::replace(&mut self.was_open, open) && open {
             self.field.update(cx, |field, cx| field.set_text("", cx));
             self.cursor = None;
             self.shown = None;
             self.scroll = ScrollHandle::new();
-            self.restore = window.focused(cx);
-            // Its element has to be painted before it can take focus.
-            window.defer(cx, move |window, cx| focus.focus(window, cx));
-        } else if let Some(restore) = self.restore.take()
-            && (window.focused(cx).is_none() || self.panel.contains_focused(window, cx))
-        {
-            window.defer(cx, move |window, cx| restore.focus(window, cx));
+        }
+        if !open && self.holds_focus {
+            cx.defer_in(window, |this, window, cx| this.give_focus_back(window, cx));
+        }
+        if !open {
+            return;
+        }
+        // What had focus may be gone, such as a row that was filtered out. Then nothing has it, or
+        // what is around the panel.
+        let around = self.panel.within_focused(window, cx) && !self.panel.is_focused(window);
+        if !self.holds_focus || around || window.focused(cx).is_none() {
+            // Its element has to be painted before it can take focus, and a menu that opened the
+            // palette gives focus back first.
+            cx.defer_in(window, |_, window, cx| {
+                cx.defer_in(window, |this, window, cx| this.take_focus(window, cx));
+            });
+        }
+    }
+
+    fn take_focus(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if !self.was_open {
+            return;
+        }
+        if !std::mem::replace(&mut self.holds_focus, true) {
+            self.restore = window.focused(cx).map(|focus| focus.downgrade());
+        }
+        self.field.focus_handle(cx).focus(window, cx);
+    }
+
+    /// Lets focus go back to where it was, unless it has gone elsewhere.
+    pub fn give_focus_back(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let kept = window.focused(cx).is_none() || self.panel.contains_focused(window, cx);
+        if !std::mem::take(&mut self.holds_focus) || !kept {
+            return;
+        }
+        match self.restore.take().and_then(|focus| focus.upgrade()) {
+            Some(focus) => focus.focus(window, cx),
+            None => window.blur(cx),
         }
     }
 }

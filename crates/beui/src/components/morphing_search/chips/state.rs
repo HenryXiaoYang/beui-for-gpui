@@ -1,7 +1,7 @@
 //! What a chip search remembers between frames, and what can be done to it.
 
 use super::{
-    Normalize, OnTerms,
+    MorphingSearchChipsLabels, Normalize, OnTerms,
     logic::{Kind, Row, same_term},
 };
 use crate::{
@@ -51,6 +51,8 @@ pub(super) struct Chips {
     /// has already set off from the last one.
     pub came_from_below: bool,
     pub shown: Shown,
+    /// What assistive technology was told last.
+    pub announcement: SharedString,
     pub actions: Option<Rc<Actions>>,
     _subscription: Subscription,
 }
@@ -97,6 +99,7 @@ impl Chips {
             below: false,
             came_from_below: false,
             shown: Shown::default(),
+            announcement: SharedString::default(),
             actions: None,
             _subscription: subscription,
         }
@@ -139,6 +142,7 @@ pub(super) struct Actions {
     pub max_chips: Option<usize>,
     pub max_recents: usize,
     pub normalize: Option<Normalize>,
+    pub labels: MorphingSearchChipsLabels,
     /// Whether the caller decides on the value itself.
     pub controls_open: bool,
     pub controls_chips: bool,
@@ -157,6 +161,14 @@ impl Actions {
                 cx.notify();
             })
             .ok();
+    }
+
+    fn announce(&self, message: String, cx: &mut App) {
+        self.update(cx, |state, _| {
+            // The same message twice is still news, but only a change is read out.
+            let again = state.announcement == message;
+            state.announcement = if again { message + "\u{a0}" } else { message }.into();
+        });
     }
 
     fn field_focused(&self, window: &Window, cx: &App) -> bool {
@@ -232,12 +244,14 @@ impl Actions {
         };
         let value = SharedString::from(value);
         if !self.chips.iter().any(|chip| same_term(chip, &value)) {
-            if self.max_chips.is_some_and(|max| self.chips.len() >= max) {
-                return;
+            if let Some(max) = self.max_chips.filter(|max| self.chips.len() >= *max) {
+                let limit = self.labels.filter_limit.replace("{max}", &max.to_string());
+                return self.announce(limit, cx);
             }
             let mut chips = self.chips.clone();
             chips.push(value.clone());
             self.set_chips(chips, window, cx);
+            self.announce(self.labels.filter_added.replace("{term}", &value), cx);
         }
         let mut recents = self.recents.clone();
         recents.retain(|recent| !same_term(recent, &value));
@@ -251,6 +265,7 @@ impl Actions {
         let mut chips = self.chips.clone();
         chips.retain(|chip| chip != term);
         self.set_chips(chips, window, cx);
+        self.announce(self.labels.filter_removed.replace("{term}", term), cx);
         self.focus_field(window, cx);
     }
 
@@ -258,6 +273,13 @@ impl Actions {
         let mut recents = self.recents.clone();
         recents.retain(|recent| recent != term);
         self.set_recents(recents, window, cx);
+        self.announce(self.labels.recent_removed.replace("{term}", term), cx);
+    }
+
+    pub fn clear_recents(&self, window: &mut Window, cx: &mut App) {
+        self.set_recents(Vec::new(), window, cx);
+        self.announce(self.labels.recents_cleared.to_string(), cx);
+        self.focus_field(window, cx);
     }
 
     fn mark(&self, chip: Option<SharedString>, cx: &mut App) {
@@ -334,7 +356,10 @@ impl Actions {
             },
             // Marks first and removes on the second press, so that a stray key loses no filter.
             "backspace" | "left" if at_start && !self.chips.is_empty() => {
-                self.step_mark(None, true, cx)
+                self.step_mark(None, true, cx);
+                if let Some(chip) = self.chips.last().filter(|_| key == "backspace") {
+                    self.announce(self.labels.filter_marked.replace("{term}", chip), cx);
+                }
             }
             _ => return false,
         }

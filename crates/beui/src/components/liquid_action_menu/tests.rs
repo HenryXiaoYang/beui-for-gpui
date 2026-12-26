@@ -114,4 +114,35 @@ fn only_open_and_enabled_actions_can_be_picked(cx: &mut TestAppContext) {
     assert_eq!(picked(cx), [2]);
     keys(cx, "enter escape tab enter");
     assert!(picked(cx).is_empty());
+
+    // With an action focused, a press outside gives focus to the trigger.
+    keys(cx, "escape");
+    cx.update(|window, cx| window.blur(cx));
+    keys(cx, "tab enter tab");
+    click(cx, point(px(400.), px(4.)));
+    wait(cx, 80);
+    keys(cx, "enter tab enter");
+    assert_eq!(picked(cx), [0]);
+}
+
+/// Closed pills are laid out but not there: neither for assistive technology nor for the pointer.
+#[gpui::test]
+fn closed_actions_are_not_there(cx: &mut TestAppContext) {
+    cx.update(|cx| {
+        crate::init(cx);
+        cx.set_global(Log::default());
+    });
+    let (_, cx) = cx.add_window_view(|_, _| Page);
+    cx.simulate_accessibility_activation();
+    let tree = |cx: &mut VisualTestContext| {
+        cx.update(|window, _| window.refresh());
+        wait(cx, 2);
+        cx.update(|window, _| window.debug_a11y_tree_json())
+            .unwrap()
+    };
+    let closed = tree(cx);
+    assert!(!closed.contains("\"Action\""), "{closed}");
+    keys(cx, "tab enter");
+    let open = tree(cx);
+    assert!(open.contains("\"Action\""), "{open}");
 }

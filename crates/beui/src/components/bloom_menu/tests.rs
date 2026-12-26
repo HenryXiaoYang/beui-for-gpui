@@ -116,3 +116,38 @@ fn it_holds_with_no_items_and_with_many(cx: &mut TestAppContext) {
     keys(cx, "end enter");
     assert_eq!(picked(cx), ["Item 99"]);
 }
+
+#[gpui::test]
+fn items_may_go_while_it_is_open(cx: &mut TestAppContext) {
+    let (cx, _) = show(cx, 6);
+    cx.update(|window, cx| window.focus_next(cx));
+    keys(cx, "enter end");
+    let page = cx.update(|window, _| window.root::<Page>().flatten().unwrap());
+    let set = |cx: &mut VisualTestContext, count| {
+        page.update(cx, |page, cx| {
+            page.0 = count;
+            cx.notify();
+        });
+        wait(cx, 3);
+    };
+    set(cx, 3);
+    keys(cx, "right enter");
+    assert_eq!(picked(cx), ["Item 1"]);
+    keys(cx, "enter");
+    set(cx, 0);
+    keys(cx, "escape");
+    set(cx, 2);
+    keys(cx, "enter right enter");
+    assert_eq!(picked(cx), ["Item 1"], "Escape gave focus to the button");
+}
+
+#[gpui::test]
+fn a_press_beside_it_leaves_the_focus_with_the_button(cx: &mut TestAppContext) {
+    let (cx, middle) = show(cx, 6);
+    cx.simulate_click(middle, Modifiers::default());
+    wait(cx, 80);
+    cx.simulate_click(point(px(2.), px(2.)), Modifiers::default());
+    wait(cx, 80);
+    keys(cx, "enter enter");
+    assert_eq!(picked(cx), ["Item 0"]);
+}
