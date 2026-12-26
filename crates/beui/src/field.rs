@@ -939,7 +939,7 @@ impl gpui::Element for FieldText {
                 } else {
                     px(layout.x(0, field.shown_offset(field.head)))
                 };
-                let visible = bounds.size.width - px(1.);
+                let visible = bounds.size.width;
                 let content = px(layout.lines[0].width);
                 let mut scroll = field.scroll.x.min(x).max(x - visible);
                 scroll = scroll.min((content - visible).max(px(0.))).max(px(0.));
@@ -1032,7 +1032,11 @@ impl gpui::Element for FieldText {
             let tall = f32::from(layout.shaped.font_size) * 1.21;
             let inset = (f32::from(height) - tall) / 2.;
             let caret = Bounds::new(
-                origin + point(px(x), height * line as f32 + px(inset)),
+                point(
+                    // At the end of text that fills the field it stands on its last pixel.
+                    (origin.x + px(x)).min(bounds.right() - px(1.)),
+                    origin.y + height * line as f32 + px(inset),
+                ),
                 size(px(1.), px(tall)),
             );
             window.paint_quad(fill(caret, caret_color));
