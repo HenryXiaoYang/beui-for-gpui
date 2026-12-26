@@ -216,7 +216,8 @@ impl Trip {
             motion::SPRING_LAYOUT_FROM_REST
         };
         // `motion` runs it from 0 to 1000, which decides when the spring has settled.
-        let progress = animated_from(("trip", count), 0., 1000., glide, window, cx);
+        let start = if count == 0 { 1000. } else { 0. };
+        let progress = animated_from(("trip", count), start, 1000., glide, window, cx);
         let at = if count == 0 {
             home
         } else {

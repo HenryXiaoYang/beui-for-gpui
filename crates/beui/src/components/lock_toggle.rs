@@ -258,8 +258,12 @@ fn icon(
         }
         pose
     } else {
-        let run_for = Some(TWIST_DELAY + TWIST_SECONDS);
-        let seconds = motion::elapsed(("change", changes), (), run_for, window, cx);
+        let run_for = if locked {
+            TWIST_DELAY + TWIST_SECONDS
+        } else {
+            OPEN_SECONDS
+        };
+        let seconds = motion::elapsed(("change", changes), (), Some(run_for), window, cx);
         Pose::at(locked, seconds)
     };
     let wait = if locked && !still { FILL_DELAY } else { 0. };

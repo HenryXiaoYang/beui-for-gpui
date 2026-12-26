@@ -672,8 +672,10 @@ fn bookmark(
     let color = animated("bookmark-color", color, Transition::CSS, window, cx);
     let scale = if pointer.pressed && !reduce { 0.85 } else { 1. };
     let scale = animated("bookmark-press", scale, motion::SPRING_PRESS, window, cx);
-    let passed = motion::elapsed("bookmark-pop", saved, Some(0.22), window, cx);
-    let pop = if saved && !reduce {
+    let pops = saved && !reduce;
+    let run_for = if pops { 0.22 } else { 0. };
+    let passed = motion::elapsed("bookmark-pop", saved, Some(run_for), window, cx);
+    let pop = if pops {
         motion::keyframes(&[1., 1.2, 1.], &[], Ease::OUT, (passed / 0.22).min(1.))
     } else {
         1.

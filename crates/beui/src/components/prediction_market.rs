@@ -851,12 +851,14 @@ fn shaken(
     window: &mut Window,
     cx: &mut App,
 ) -> impl IntoElement + use<> {
-    let passed = motion::elapsed("shake", refused, Some(0.38), window, cx);
-    let x = if refused == 0 || motion::reduced_motion(cx) {
-        0.
-    } else {
+    let shakes = refused > 0 && !motion::reduced_motion(cx);
+    let run_for = if shakes { 0.38 } else { 0. };
+    let passed = motion::elapsed("shake", refused, Some(run_for), window, cx);
+    let x = if shakes {
         let sway = [0., -5., 5., -3., 3., -1., 0.];
         motion::keyframes(&sway, &[], Ease::OUT, (passed / 0.38).min(1.))
+    } else {
+        0.
     };
     effect(panel).transform(Transform::new().translate(x, 0.))
 }

@@ -262,8 +262,10 @@ impl RenderOnce for Input {
                 (_, true) => Some(alpha(theme.ring, 0.4)),
                 _ => None,
             };
-            let since = motion::elapsed("shake", error, Some(0.45), window, cx);
-            let shake = if error && !reduce {
+            let shakes = error && !reduce;
+            let run_for = if shakes { 0.45 } else { 0. };
+            let since = motion::elapsed("shake", error, Some(run_for), window, cx);
+            let shake = if shakes {
                 motion::keyframes(&SHAKE, &[], Ease::CSS_OUT, since / 0.45)
             } else {
                 0.

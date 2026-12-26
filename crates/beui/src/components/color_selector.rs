@@ -252,7 +252,8 @@ impl Hop {
         let state = window.use_keyed_state("hop", cx, |_, _| Self::at_rest(color, home));
         let mut hop = state.read(cx).clone();
         let mut at = |hop: &Self| {
-            let t = animated_from(("hop", hop.count), 0., 1., glide, window, cx);
+            let start = if hop.count == 0 { 1. } else { 0. };
+            let t = animated_from(("hop", hop.count), start, 1., glide, window, cx);
             (hop.at(t), hop.size + (1. - hop.size) * t)
         };
         if hop.color == *color && hop.to == home {

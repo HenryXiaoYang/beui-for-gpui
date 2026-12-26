@@ -205,8 +205,10 @@ impl RenderOnce for ColorPickerHexInput {
                 .state
                 .update(cx, |state, _| state.draft = Some(weak));
 
-            let since = motion::elapsed("shake", refused, Some(0.3), window, cx);
-            let shake = if refused > 0 && !motion::reduced_motion(cx) {
+            let shakes = refused > 0 && !motion::reduced_motion(cx);
+            let run_for = if shakes { 0.3 } else { 0. };
+            let since = motion::elapsed("shake", refused, Some(run_for), window, cx);
+            let shake = if shakes {
                 motion::keyframes(&SHAKE, &[], Ease::CSS_OUT, since / 0.3)
             } else {
                 0.

@@ -3,6 +3,7 @@
 use super::{ContextSegment, fill_spring};
 use crate::{
     Transform,
+    in_sight::in_sight,
     motion::elapsed,
     prelude::*,
     vector::{Placement, Stroke, SvgPath, drawing},
@@ -131,10 +132,7 @@ pub(super) struct Entrance {
 
 impl Entrance {
     pub(super) fn new(still: bool, window: &mut Window, cx: &mut App) -> Self {
-        // Long enough for any number of rows that fit a window.
-        const LONGEST: f32 = 3.;
-        let run_for = if still { 0. } else { LONGEST };
-        let seconds = elapsed("entrance", (), Some(run_for), window, cx);
+        let seconds = elapsed("entrance", (), Some(0.), window, cx);
         Self {
             seconds: if still { f32::INFINITY } else { seconds },
             index: 0,
@@ -155,16 +153,16 @@ impl Entrance {
             let delay = ITEM_DELAY + self.index as f32 * ITEM_STAGGER;
             return appearing(row, (self.seconds - delay) / ITEM_SECONDS);
         }
-        let seconds = elapsed("joining", (), Some(ITEM_SECONDS), window, cx);
+        let seconds = elapsed("joining", (), Some(0.), window, cx);
         appearing(row, seconds / ITEM_SECONDS)
     }
 }
 
 fn appearing(row: gpui::Div, progress: f32) -> AnyElement {
     let shown = Ease::OUT.at(progress.clamp(0., 1.));
-    effect(row)
+    let row = effect(row)
         .opacity(shown)
         .blur(2. * (1. - shown))
-        .transform(Transform::new().translate(0., 4. * (1. - shown)))
-        .into_any_element()
+        .transform(Transform::new().translate(0., 4. * (1. - shown)));
+    in_sight(progress < 1., row).into_any_element()
 }
