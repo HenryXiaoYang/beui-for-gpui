@@ -1,8 +1,20 @@
 # beui for GPUI
 
-A port of [beUI](https://beui.dev) to Rust, for apps built with [GPUI](https://gpui.rs). It has all
-161 open source components, with the same look, motion and sounds. They are compared with
-the original in Chrome by pictures of the same moments, at rest and in motion.
+[beUI](https://beui.dev) in Rust, for apps built with [GPUI](https://gpui.rs). It has all 161 open
+source components, with the same look, motion and sounds.
+
+[Compare](#side-by-side) · [Use it](#use-it) · [How it works](#how-it-works) · [Platforms](#platforms) · [Licence](#licence)
+
+## Side by side
+
+This library is on the left, the original beUI in Chrome on the right.
+
+<!-- clips -->
+<!-- /clips -->
+
+Some differences are on purpose. Where beUI does something else than its own code or comments say,
+this library does what they say. [docs/decisions.tsv](docs/decisions.tsv) lists each one with its
+evidence.
 
 ## Use it
 
@@ -14,7 +26,9 @@ gpui = "=0.3.0"
 
 GPUI is the published crate, not a fork. The version has to match exactly.
 
-```rust
+This is a whole app, a button that shows a toast:
+
+```rust,no_run
 use beui::{
     animated_toast_stack::{Toast, Toaster},
     button::Button,
@@ -56,32 +70,91 @@ fn main() {
 }
 ```
 
-This is `crates/beui/examples/hello.rs`. Run it with `cargo run -p beui --example hello`.
+It is also in `crates/beui/examples/hello.rs`: `cargo run -p beui --example hello`.
 
 An app needs three things:
 
-- Start with `beui::application()`. It is GPUI's own application plus a renderer for blur, masks and
-  3D, which GPUI doesn't have.
+- Start with `beui::application()`. It is GPUI's own application plus a renderer for effects.
 - Call `beui::init(cx)` once, before opening a window. It loads the fonts and picks the light or dark
   theme.
-- Put a `Toaster` in the root view to show toasts, and a `confetti_layer()` to throw confetti.
+- Put a `Toaster` in the root view if you show toasts, and a `confetti_layer()` if you throw confetti.
 
-Each component has a module of its own with an example in its documentation. `cargo doc -p beui --open`
-shows them all.
+### Components keep their own state, or you do
 
-They share their names. Components keep their own state, starting from `.default_value(..)`,
-`.default_open(..)` and so on. To keep it in your app, pass `.value(..)` or `.open(..)` and change it in
-`.on_change(..)` or `.on_open_change(..)`. `.label(..)` is text that is shown, `.aria_label(..)` a name for
-screen readers. Dates and times are from [jiff](https://docs.rs/jiff), which is `beui::jiff`.
+A component starts from `.default_value(..)` and remembers what the user does:
 
-## Look at the components
+```rust
+use beui::{prelude::*, switch::Switch};
 
-```sh
-cargo run -p beui-gallery                  # all of them
-cargo run -p beui-gallery motion/tabs      # one of them
+Switch::new("wifi").label("Wi-Fi").default_checked(true);
 ```
 
-## Build only what you need
+To keep the state in your view, pass it and change it in the handler:
+
+```rust
+use beui::{prelude::*, tabs::{Tab, Tabs}};
+use gpui::{Context, Render};
+
+struct Settings {
+    page: SharedString,
+}
+
+impl Render for Settings {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        Tabs::new("pages")
+            .tab(Tab::new("general", "General"))
+            .tab(Tab::new("account", "Account"))
+            .value(self.page.clone())
+            .on_change(cx.listener(|this, page: &SharedString, _, cx| {
+                this.page = page.clone();
+                cx.notify();
+            }))
+    }
+}
+```
+
+The names are the same everywhere: `value`, `default_value` and `on_change`, or `open`, `default_open`
+and `on_open_change`. `label` is text that is shown, `aria_label` a name for screen readers.
+
+### Things that open
+
+They take what opens them, and need no state in your app:
+
+```rust
+use beui::{button::Button, drawer::Drawer, prelude::*};
+
+Drawer::new("settings")
+    .aria_label("Settings")
+    .trigger(|drawer, _, _| {
+        let drawer = drawer.clone();
+        Button::new("open")
+            .label("Settings")
+            .on_click(move |_, window, cx| drawer.toggle(window, cx))
+    })
+    .p_6()
+    .child(text("Settings"));
+```
+
+### Theme and sounds
+
+`beui::init` picks light or dark from the system once. Set another theme, or your own colors, at any
+time. Everything is drawn again:
+
+```rust
+use beui::{Theme, sound::SoundSettings};
+use gpui::{App, rgb};
+
+fn customize(cx: &mut App) {
+    let theme = Theme {
+        primary: rgb(0x4f46e5).into(),
+        ..Theme::dark()
+    };
+    theme.set(cx);
+    SoundSettings { enabled: false, ..Default::default() }.set(cx);
+}
+```
+
+### Build only what you need
 
 Every component is a cargo feature, and all are on by default. An app that uses few of them builds
 faster like this:
@@ -90,30 +163,70 @@ faster like this:
 beui = { git = "https://github.com/HenryXiaoYang/beui-for-gpui", default-features = false, features = ["button", "tabs", "audio"] }
 ```
 
-`audio` plays the sounds. Without it the components are silent. On Linux it needs ALSA's development
-files.
+`audio` plays the sounds. Without it components are silent. On Linux it needs ALSA's development files.
 
-## Platforms
+### Find a component
 
-macOS is where the library is developed and tested. The renderer for effects exists only there. On
-Windows and Linux components work without blur, masks and transforms, and parts that are drawn by
-shaders, such as the sliders, are not visible. Nobody has tested those systems yet.
+Each has a module of its own with an example. `cargo doc -p beui --open` shows them all. The gallery
+shows them running:
 
-## Where it differs from beUI
-
-Where beUI does something else than its own code or comments say, this library does what they say.
-`docs/decisions.tsv` lists each difference with its evidence.
+```sh
+cargo run -p beui-gallery                  # all of them
+cargo run -p beui-gallery motion/tabs      # one of them
+```
 
 Some components deal with money or games of chance. They only show what the app tells them. Check
 amounts and results on your server, and read the documentation of `swap`, `prediction_market`,
 `wallet_card` and the casino games before you use them for real stakes.
 
+## How it works
+
+```mermaid
+flowchart LR
+  A["Your view"] --> B["beui: components"]
+  B --> C["gpui 0.3: layout, input, text"]
+  B -- "effect(..), shader(..)" --> D["beui-enhance: markers"]
+  D --> C
+  C --> E["Scene of one frame"]
+  E --> F["beui-enhance: Metal renderer"]
+  F --> G["Window"]
+```
+
+- **Components** (`crates/beui`) are ordinary GPUI elements. They keep state in GPUI under the id you
+  give them, so nothing else has to be set up.
+- **Effects** (`crates/enhance`). GPUI can't blur, mask, blend or transform an element as a whole. This
+  crate adds that without changing GPUI: it paints invisible markers around the element, and its own
+  renderer, installed by `beui::application()`, reads them and draws what is between them as a layer.
+- **Motion** (`beui::motion`) computes springs and easings as the browser and beUI's animation library
+  do. A component asks for the next frame only while something moves. If the system asks for reduced
+  motion, components follow.
+- **Text and fonts**. Letters are drawn without macOS font smoothing and lines break as in Chrome.
+- **Accessibility**. Components tell screen readers their role, name, state and changes through GPUI.
+
+You can use the same tools for your own elements:
+
+```rust
+use beui::{Transform, prelude::*};
+
+effect(div().size_8().bg(rgb(0x4f46e5)))
+    .blur(4.)
+    .opacity(0.8)
+    .transform(Transform::new().scale(1.2));
+```
+
+## Platforms
+
+macOS is where the library is developed and tested, and the only system with the effects renderer. On
+Windows and Linux the markers stay invisible: components work without blur, masks and transforms, and
+parts that are drawn by shaders, such as the sliders, don't show. Nobody has tested those systems yet.
+
 ## Work on it
 
 - `docs/PORTING.md` explains how components are built.
 - `docs/REVIEWING.md` explains how they are checked, and how to compare one with Chrome.
-- `cargo test --workspace` runs the tests. `parity/audit.sh all` finds elements that would confuse a
-  screen reader.
+- `cargo test --workspace` runs the tests, which also compile the examples on this page.
+  `parity/audit.sh all` finds elements that would confuse a screen reader.
+- `node parity/film.mjs` films the clips and `node parity/pages.mjs` writes the pages with them.
 
 ## Licence
 

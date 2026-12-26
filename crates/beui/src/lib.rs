@@ -89,3 +89,8 @@ pub mod prelude {
         StyleRefinement, Window, div, point, prelude::*, px, rgb, size,
     };
 }
+
+/// Compiles the examples in the README.
+#[cfg(all(doctest, feature = "all"))]
+#[doc = include_str!("../../../README.md")]
+struct Readme;
