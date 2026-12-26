@@ -53,7 +53,7 @@ photographed every 32 ms. The numbers are the difference between the two picture
 compressed, averaged over all pixels, on a scale from 0 to 255. The first is a typical moment of the clip, the
 second its worst.
 
-The typical difference of the middle component is 0.14. In 123 of 161 clips even the worst
+The typical difference of the middle component is 0.14. In 124 of 161 clips even the worst
 moment stays within 1. These are furthest apart:
 
 | Component | Typical | Worst |

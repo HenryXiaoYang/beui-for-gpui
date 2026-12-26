@@ -326,7 +326,7 @@ Infinite horizontal or vertical scroll with pause-on-hover.
 
 [<img src="https://raw.githubusercontent.com/HenryXiaoYang/beui-for-gpui/media/motion/marquee.still.webp" width="640" alt="Marquee, this library on the left and beUI in Chrome on the right">](https://raw.githubusercontent.com/HenryXiaoYang/beui-for-gpui/media/motion/marquee.webp)
 
-[Play](https://raw.githubusercontent.com/HenryXiaoYang/beui-for-gpui/media/motion/marquee.webp) · `beui::marquee` · feature `marquee` · difference 0.19, at worst 0.29
+[Play](https://raw.githubusercontent.com/HenryXiaoYang/beui-for-gpui/media/motion/marquee.webp) · `beui::marquee` · feature `marquee` · difference 0.25, at worst 0.35
 
 ## Morphing Modal
 

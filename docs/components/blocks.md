@@ -60,6 +60,8 @@ A landscape card tucked into a stitched purse pocket that lifts forward as the p
 
 > Command Palette keeps the arrow keys' row when the list scrolls under a resting pointer. In Chrome the row that slides under the pointer takes the highlight away from the keyboard.
 
+> Command Palette keeps its rows while it closes with a search typed. beUI empties the list in the same moment, visible for about two frames.
+
 ## Dynamic Island
 
 iOS-style island pill that morphs between live activity views with bouncy shell resize and blur crossfades.
@@ -144,7 +146,7 @@ Search field or compact icon that morphs into a glass results surface, whether o
 
 [<img src="https://raw.githubusercontent.com/HenryXiaoYang/beui-for-gpui/media/blocks/morphing-search.still.webp" width="640" alt="Morphing Search, this library on the left and beUI in Chrome on the right">](https://raw.githubusercontent.com/HenryXiaoYang/beui-for-gpui/media/blocks/morphing-search.webp)
 
-[Play](https://raw.githubusercontent.com/HenryXiaoYang/beui-for-gpui/media/blocks/morphing-search.webp) · `beui::morphing_search` · feature `morphing-search` · difference 0.02, at worst 1.81
+[Play](https://raw.githubusercontent.com/HenryXiaoYang/beui-for-gpui/media/blocks/morphing-search.webp) · `beui::morphing_search` · feature `morphing-search` · difference 0.02, at worst 0.14
 
 ## Morphing Tabs
 
@@ -247,3 +249,5 @@ Wallet overview card with an account switcher and search that morph open from th
 > Wallet Card draws account pictures itself. beUI sends every account id to dicebear.com.
 
 > Wallet Card keeps its last change when the balance is hidden, ignores changes below a cent, and long names leave its icons free. beUI goes back to the first change, shows +$0.00 and covers the icons.
+
+> Wallet Card's arrow stays turned while its list is open. beUI's jumps back once the list has opened, although its code asks for half a turn.
