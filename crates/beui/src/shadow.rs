@@ -42,8 +42,9 @@ impl Shadow {
 
 /// The focus ring browsers draw on elements that a stylesheet gives none. Put it in the element,
 /// which must be positioned, when [`focus_visible`](crate::interaction::focus_visible) says so.
-/// Give it the element's corner radii and border width.
-pub fn browser_ring(radii: impl Into<Corners<Pixels>>, border: f32) -> impl IntoElement {
+/// `offset` is the CSS `outline-offset`: browsers have 0 for buttons, whatever their border, and 1
+/// for links.
+pub fn browser_ring(radii: impl Into<Corners<Pixels>>, offset: f32) -> impl IntoElement {
     let radii = radii.into();
     gpui::canvas(
         |_, _, _| {},
@@ -53,7 +54,7 @@ pub fn browser_ring(radii: impl Into<Corners<Pixels>>, border: f32) -> impl Into
                 (2., 1., gpui::white()),
                 (1., 2., gpui::rgb(0x005fcc).into()),
             ] {
-                let grown = bounds.dilate(px(border + grow));
+                let grown = bounds.dilate(px(offset + grow));
                 window.paint_quad(quad(
                     grown,
                     radii

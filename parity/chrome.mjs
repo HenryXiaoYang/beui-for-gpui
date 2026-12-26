@@ -89,20 +89,27 @@ async function play(browser, theme) {
   }, 1);
   // Pictures from the web are kept in parity/photos, so that both players show the same bytes.
   const loading = new Set();
-  await page.route((url) => /^https?:$/.test(url.protocol) && url.origin !== new URL(base).origin, (route) => {
-    const answer = photo(route.request().url()).then(
-      (body) => route.fulfill({
-        body,
-        contentType: body.subarray(0, 300).includes("<svg") ? "image/svg+xml" : undefined,
-        headers: { "access-control-allow-origin": "*" },
-      }),
-      (error) => {
-        console.error(`[photo] ${error.message}`);
-        return route.abort();
-      },
-    ).finally(() => loading.delete(answer));
-    loading.add(answer);
+  // Through the debugging protocol, because Playwright's own routes refuse every favicon.
+  const network = await page.context().newCDPSession(page);
+  network.on("Fetch.requestPaused", ({ requestId, request }) => {
+    const answer = (async () => {
+      if (new URL(request.url).origin === new URL(base).origin) return network.send("Fetch.continueRequest", { requestId });
+      const body = await photo(request.url);
+      const type = body.subarray(0, 300).includes("<svg") ? [{ name: "content-type", value: "image/svg+xml" }] : [];
+      await network.send("Fetch.fulfillRequest", {
+        requestId,
+        responseCode: 200,
+        responseHeaders: [{ name: "access-control-allow-origin", value: "*" }, ...type],
+        body: body.toString("base64"),
+      });
+    })().catch((error) => {
+      // The page may be gone already.
+      console.error(`[photo] ${error.message}`);
+      return network.send("Fetch.failRequest", { requestId, errorReason: "Failed" }).catch(() => {});
+    }).finally(() => loading.delete(answer));
+    if (new URL(request.url).origin !== new URL(base).origin) loading.add(answer);
   });
+  await network.send("Fetch.enable", { patterns: [{ urlPattern: "http*" }] });
   const custom = join(import.meta.dirname, "stories", `${story}.tsx`);
   const query = new URLSearchParams({ story, theme, ...(existsSync(custom) && { custom }) });
   await page.goto(`${base}/index.html?${query}`);

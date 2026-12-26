@@ -268,8 +268,7 @@ impl RenderOnce for Button {
                     bottom_right: radius(corners.bottom_right),
                     bottom_left: radius(corners.bottom_left),
                 };
-                let border = if border.is_some() { 1. } else { 0. };
-                button = button.child(crate::shadow::browser_ring(radii, border));
+                button = button.child(crate::shadow::browser_ring(radii, 0.));
             }
             if !self.disabled {
                 button = pointer.track(button).cursor(CursorStyle::PointingHand);

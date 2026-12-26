@@ -218,6 +218,15 @@ impl Player {
                 }
             }
         }
+        self.wait(4000)?;
+        let mut asked = 0;
+        for _ in 0..30 {
+            asked += u32::from(self.settle()? > 0);
+            self.cx.advance_clock(Duration::from_millis(STEP));
+        }
+        if asked == 30 && theme == scenario.themes[0] {
+            println!("{}: never comes to rest", story.key);
+        }
         Ok(())
     }
 
@@ -233,20 +242,21 @@ impl Player {
 
     /// Runs due timers and one animation frame. In tests GPUI draws a window as soon as something
     /// has marked it as changed, and only then, so a component that forgets to ask for its next
-    /// frame stands still here as it would in an app.
-    fn settle(&mut self) -> Result<()> {
+    /// frame stands still here as it would in an app. Returns how many callbacks waited for the frame.
+    fn settle(&mut self) -> Result<usize> {
         while self.cx.background_executor().tick() {}
-        self.cx
+        let callbacks = self
+            .cx
             .update_window(self.window, |_, window, cx| window.simulate_next_frame(cx))?;
         while self.cx.background_executor().tick() {}
-        Ok(())
+        Ok(callbacks)
     }
 
     fn send(&mut self, event: PlatformInput) -> Result<()> {
         self.cx.update_window(self.window, |_, window, cx| {
             window.dispatch_event(event, cx);
         })?;
-        self.settle()
+        self.settle().map(drop)
     }
 
     fn move_to(&mut self, [x, y]: [f32; 2]) -> Result<()> {

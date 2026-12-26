@@ -15,5 +15,5 @@ if [ $# -eq 0 ]; then
 fi
 printf '%s\n' "$@" | xargs -P "${JOBS:-5}" -I{} bash -c '
   result=$(parity/check.sh "$1" "$2" 2>&1) || { printf "%-36s FAILED: %s\n" "$2" "$(echo "$result" | grep -iE "error" | head -1)"; exit 0; }
-  printf "%-36s %s\n" "$2" "$(echo "$result" | grep -E "^(light|dark)/" | sort -k2 -rn | head -1)"
+  printf "%-36s %s\n" "$2" "$(echo "$result" | grep -E "^(light|dark)/" | sort -k2 -rn | head -1)$(grep -q "never comes to rest" <<< "$result" && echo "  NEVER RESTS")"
 ' _ "$features" {} | sort
