@@ -53,3 +53,6 @@ when	area	decision	why	evidence
 2026-12-26	difference	Alert's icon fades out in place	in beUI it jumps 16px to the right and down	seen in plain Chrome with a real clock
 2026-12-26	difference	File Diff makes room for line numbers of five digits and more	in beUI they run into each other	seen in Chrome
 2026-12-26	decision	Links in citations open only as http, https or mailto	sources often come from a model, and any other address could start an app or open a file	test in citations
+2026-12-26	difference	Context Menu gives focus back after a row and after Tab	beUI leaves it on the page body	seen in Chrome
+2026-12-26	difference	Select and Dropdown Menu take the focus with reduced motion too	in beUI they do not, so typing to find a row and the arrow keys do nothing	seen in plain Chrome with a real clock
+2026-12-26	difference	Sparkline's line, dot and badge show the same sample with reduced motion	in beUI the line stays one sample behind	seen in plain Chrome with a real clock
