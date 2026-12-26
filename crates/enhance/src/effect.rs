@@ -331,9 +331,11 @@ impl Element for Effect {
             return;
         }
         if self.is_noop() || !marker::effects_available() {
-            if self.opacity > 0. {
-                self.child.paint(window, cx);
-            }
+            // At opacity 0 it is cut away and painted all the same, for its listeners.
+            let nothing = (self.opacity == 0.).then(|| gpui::ContentMask {
+                bounds: Bounds::default(),
+            });
+            window.with_content_mask(nothing, |window| self.child.paint(window, cx));
             return;
         }
         // An invisible layer still paints, because painting is what registers the child's
