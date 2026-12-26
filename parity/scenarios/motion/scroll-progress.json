@@ -1,0 +1,26 @@
+{
+  "size": [560, 320],
+  "steps": [
+    { "wait": 320 },
+    { "shot": "rest" },
+    { "move": [200, 160] },
+    { "scroll": [0, 300] },
+    { "wait": 48 },
+    { "shot": "scrolled-48ms" },
+    { "wait": 96 },
+    { "shot": "scrolled-144ms" },
+    { "scroll": [0, 300] },
+    { "wait": 96 },
+    { "shot": "again-96ms" },
+    { "wait": 1200 },
+    { "shot": "settled" },
+    { "scroll": [0, -240] },
+    { "wait": 80 },
+    { "shot": "back-80ms" },
+    { "scroll": [0, 5000] },
+    { "wait": 160 },
+    { "shot": "to-end-160ms" },
+    { "wait": 1600 },
+    { "shot": "end" }
+  ]
+}
