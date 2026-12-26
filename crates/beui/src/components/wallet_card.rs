@@ -12,6 +12,7 @@ use crate::{
     button::{Button, ButtonSize, ButtonVariant},
     color::oklch,
     format::NumberFormat,
+    in_sight::in_sight,
     prelude::*,
 };
 use beui_enhance::Transform;
@@ -555,15 +556,22 @@ impl RenderOnce for WalletCard {
 /// The dot on the bell, and the one that grows out of it once a second: `animate-ping`.
 fn unread(window: &mut Window, cx: &mut App) -> impl IntoElement + use<> {
     let color = cx.theme().primary;
-    let (scale, opacity) = if motion::reduced_motion(cx) {
+    const GROWS: f32 = 0.75;
+    let still = motion::reduced_motion(cx);
+    let passed = motion::elapsed("ping", (), Some(0.), window, cx).fract();
+    let grows = !still && passed < GROWS;
+    let (scale, opacity) = if still {
         (1., 0.6)
     } else {
-        let passed = motion::elapsed("ping", (), None, window, cx).fract();
-        let grown = Ease(0., 0., 0.2, 1.).at((passed / 0.75).min(1.));
+        if !grows {
+            let next = motion::now(cx) + f64::from(1. - passed);
+            motion::wake("next-ping", next, window, cx);
+        }
+        let grown = Ease(0., 0., 0.2, 1.).at((passed / GROWS).min(1.));
         (1. + grown, 0.6 * (1. - grown))
     };
     let dot = || div().absolute().size_full().rounded_full().bg(color);
-    div()
+    let dots = div()
         .absolute()
         .top_1p5()
         .right_1p5()
@@ -573,7 +581,8 @@ fn unread(window: &mut Window, cx: &mut App) -> impl IntoElement + use<> {
                 .transform(Transform::new().scale(scale))
                 .opacity(opacity),
         )
-        .child(dot())
+        .child(dot());
+    in_sight(grows, dots)
 }
 
 /// A button without a look. beUI doesn't show where the focus is here either.

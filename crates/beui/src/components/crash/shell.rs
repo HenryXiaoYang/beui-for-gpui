@@ -196,8 +196,7 @@ fn follow_ticket(shell: &Entity<Shell>, game: &Game, window: &mut Window, cx: &m
     }
     if shell.read(cx).told != game.round {
         let delay = if game.reduce { 0.15 } else { TICKET_DELAY };
-        let waited = elapsed("ticket", game.round, Some(delay), window, cx);
-        if waited < delay - 1e-4 {
+        if !motion::passed("ticket", game.round, delay, window, cx) {
             return false;
         }
         shell.update(cx, |shell, _| {

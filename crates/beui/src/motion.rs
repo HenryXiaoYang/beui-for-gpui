@@ -4,9 +4,9 @@
 //! unique among siblings, as for any GPUI element state.
 
 use crate::color::mix;
-use gpui::{App, ElementId, Hsla, Pixels, Window, px};
+use gpui::{App, ElementId, Hsla, Pixels, Task, Window, px};
 use smallvec::SmallVec;
-use std::f32::consts::PI;
+use std::{f32::consts::PI, time::Duration};
 
 /// A cubic Bézier easing curve, as in CSS `cubic-bezier()`.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -969,6 +969,39 @@ pub fn elapsed(
     elapsed
 }
 
+/// Whether `seconds` have passed since this was first called with `id`, or since `key` last changed.
+/// The view rests until then, and is drawn again.
+#[cfg_attr(not(feature = "all"), allow(dead_code))]
+pub(crate) fn passed(
+    id: &'static str,
+    key: impl PartialEq + Clone + 'static,
+    seconds: f32,
+    window: &mut Window,
+    cx: &mut App,
+) -> bool {
+    // Times add up to a little less than they should.
+    let left = seconds - elapsed(id, key, Some(0.), window, cx) - 1e-4;
+    if left > 0. {
+        let at = now(cx) + f64::from(left);
+        window.with_id(id, |window| wake("wake", at, window, cx));
+    }
+    left <= 0.
+}
+
+/// Draws this view again when [`now`] gets to `at`: `request_animation_frame` for a time in which
+/// nothing moves. Like that it has to be called in every frame, or it is forgotten.
+pub(crate) fn wake(id: impl Into<ElementId>, at: f64, window: &mut Window, cx: &mut App) {
+    let at = crate::env::frame_time(at, cx);
+    let wait = Duration::from_secs_f64((at - now(cx)).max(0.));
+    let view = window.current_view();
+    let task = cx.spawn(async move |cx| {
+        cx.background_executor().timer(wait).await;
+        cx.update(|cx| cx.notify(view));
+    });
+    let state = window.use_keyed_state(id, cx, |_, _| None::<Task<()>>);
+    state.update(cx, |state, _| *state = Some(task));
+}
+
 /// The value at `progress` (0 to 1) through `frames`, spaced by `times` or evenly when it is
 /// empty, with `ease` applied to each step: `motion`'s keyframes.
 pub fn keyframes<T: Animatable>(frames: &[T], times: &[f32], ease: Ease, progress: f32) -> T {
@@ -1401,5 +1434,44 @@ mod tests {
             });
             assert_eq!(shown.collect::<String>(), expected, "{old} to {keys:?}");
         }
+    }
+
+    #[gpui::test]
+    fn waiting_draws_only_at_the_end(cx: &mut gpui::TestAppContext) {
+        use gpui::{Context, IntoElement, Render, div};
+        use std::{cell::Cell, rc::Rc};
+
+        struct Waits(Rc<Cell<(usize, usize, bool)>>);
+
+        impl Render for Waits {
+            fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+                let (key, drawn, _) = self.0.get();
+                self.0
+                    .set((key, drawn + 1, passed("wait", key, 0.5, window, cx)));
+                div()
+            }
+        }
+
+        let seen = Rc::new(Cell::default());
+        let waits = Waits(seen.clone());
+        let (_, cx) = cx.add_window_view(move |_, _| waits);
+        // It starts again with another key, also halfway.
+        for (key, frames) in [(1, 31), (2, 10), (3, 31)] {
+            seen.set((key, 0, false));
+            cx.update(|window, _| window.refresh());
+            cx.run_until_parked();
+            for frame in 1..=frames {
+                assert_eq!(seen.get(), (key, 1, false), "at frame {frame}");
+                cx.executor().advance_clock(Duration::from_millis(16));
+                assert_eq!(cx.update(|window, cx| window.simulate_next_frame(cx)), 0);
+                cx.run_until_parked();
+            }
+        }
+        cx.executor().advance_clock(Duration::from_millis(16));
+        cx.run_until_parked();
+        assert_eq!(seen.get(), (3, 2, true));
+        cx.executor().advance_clock(Duration::from_secs(5));
+        cx.run_until_parked();
+        assert_eq!(seen.get(), (3, 2, true));
     }
 }

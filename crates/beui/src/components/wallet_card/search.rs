@@ -179,8 +179,8 @@ impl Search {
             let panel_shown = open || (!surface.still && surface.panel > 0.);
             let panel = panel_shown.then(|| {
                 let bounds = bounds_tracker("bounds", window, cx);
-                let armed = motion::elapsed("armed", open, Some(ARMED), window, cx) >= ARMED
-                    || motion::reduced_motion(cx);
+                let armed =
+                    motion::passed("armed", open, ARMED, window, cx) || motion::reduced_motion(cx);
                 let fade = Transition::tween(0.15, Ease::OUT).delay(0.12);
                 let from = if motion::reduced_motion(cx) { 1. } else { 0. };
                 let shown = animated_from("input", from, 1., fade, window, cx);

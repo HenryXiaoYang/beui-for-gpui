@@ -207,7 +207,7 @@ impl NumberTicker {
         if armed && !*entered.read(cx) {
             let total = self.duration + count as f32 * self.stagger;
             let key = (count, self.duration, self.stagger);
-            if motion::elapsed("entering", key, Some(total), window, cx) >= total {
+            if motion::passed("entering", key, total, window, cx) {
                 entered.update(cx, |entered, _| *entered = true);
             }
         }

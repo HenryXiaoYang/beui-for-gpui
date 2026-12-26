@@ -137,7 +137,8 @@ impl Scramble<'_> {
             return text;
         }
         let now = motion::now(cx);
-        let state = window.use_keyed_state(id, cx, |_, _| State {
+        let id = id.into();
+        let state = window.use_keyed_state(id.clone(), cx, |_, _| State {
             text: text.clone(),
             shown: text.clone(),
             run: self.on_mount.then_some(Run {
@@ -145,7 +146,7 @@ impl Scramble<'_> {
                 last: None,
             }),
         });
-        let (shown, running) = state.update(cx, |state, cx| {
+        let (shown, next) = state.update(cx, |state, cx| {
             if state.text != text {
                 state.text = text;
                 state.run = Some(Run {
@@ -154,7 +155,7 @@ impl Scramble<'_> {
                 });
             }
             let Some(run) = &mut state.run else {
-                return (state.shown.clone(), false);
+                return (state.shown.clone(), None);
             };
             let letters: Vec<&str> = state.text.graphemes(true).collect();
             let duration = self
@@ -166,7 +167,7 @@ impl Scramble<'_> {
             if elapsed + SLACK >= duration {
                 state.run = None;
                 state.shown = state.text.clone();
-                return (state.shown.clone(), false);
+                return (state.shown.clone(), None);
             }
             if elapsed > 0. && run.last.is_none_or(|last| now - last + SLACK >= self.tick) {
                 run.last = Some(now);
@@ -184,10 +185,14 @@ impl Scramble<'_> {
                     .collect();
                 state.shown = shown.into();
             }
-            (state.shown.clone(), true)
+            let next = run.last.map_or(now, |last| last + self.tick);
+            (state.shown.clone(), Some(next.min(run.since + duration)))
         });
-        if running {
-            window.request_animation_frame();
+        // Nothing changes between two sets.
+        match next {
+            Some(next) if next > now => motion::wake((id, "tick"), next, window, cx),
+            Some(_) => window.request_animation_frame(),
+            None => {}
         }
         shown
     }

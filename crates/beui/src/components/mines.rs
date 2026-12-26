@@ -646,7 +646,7 @@ fn tell(state: &Entity<State>, show: bool, window: &mut Window, cx: &mut App) {
     let reduce = motion::reduced_motion(cx);
     let closing = state.read(cx).game.closing_seconds(reduce);
     // Counts from the end of the round, or from when results were turned on.
-    if motion::elapsed("closing", serial, Some(closing), window, cx) < closing - 1e-4 {
+    if !motion::passed("closing", serial, closing, window, cx) {
         return;
     }
     let (section, main) = state.update(cx, |state, _| {

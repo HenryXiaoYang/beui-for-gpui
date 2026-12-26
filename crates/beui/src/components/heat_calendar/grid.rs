@@ -122,7 +122,7 @@ fn cells(
 
     // The entrance wave owns the cells until it has landed.
     let wave = (days.weeks + 7) as f32 * 0.018 + 0.5;
-    let settled = reduce || motion::elapsed("since", (), Some(wave), window, cx) >= wave;
+    let settled = reduce || motion::passed("since", (), wave, window, cx);
     let hot = model.hot();
     let span = model.span();
     let ends = match span {

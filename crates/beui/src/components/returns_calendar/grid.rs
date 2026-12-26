@@ -189,7 +189,7 @@ fn cells(
 
     // The entrance wave owns the cells until it has landed.
     let wave = (years + 13) as f32 * 0.02 + 0.5;
-    let settled = reduce || motion::elapsed("since", (), Some(wave), window, cx) >= wave;
+    let settled = reduce || motion::passed("since", (), wave, window, cx);
     let hot = model.hot();
     let mut ends: Vec<_> = model.span.map_or(Vec::new(), |span| span.ends().to_vec());
     ends.dedup();

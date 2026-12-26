@@ -150,8 +150,8 @@ pub(super) fn switcher(
 
         let panel_shown = open || (!surface.still && surface.panel > 0.);
         let panel = panel_shown.then(|| {
-            let armed = motion::elapsed("armed", open, Some(ARMED), window, cx) >= ARMED
-                || motion::reduced_motion(cx);
+            let armed =
+                motion::passed("armed", open, ARMED, window, cx) || motion::reduced_motion(cx);
             let turn = if motion::reduced_motion(cx) {
                 Transition::NONE
             } else {
