@@ -21,6 +21,8 @@ export CARGO_TARGET_DIR=$PWD/target/lanes/<n>
 parity/check.sh <slug> <category>/<story>     # build, play in Chrome and GPUI, compare
 ```
 
+The scratchpad is shared by all agents too. Keep your helper files in a folder of your own there, `lane<n>`, and delete nothing outside it.
+
 The build turns on only your unit's feature and what it depends on, so another unit's broken file can't break you.
 
 ## Read first
