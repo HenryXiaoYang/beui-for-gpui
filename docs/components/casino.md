@@ -14,6 +14,14 @@ A crash game: a paper plane flies the multiplier up a curve, banking with its sl
 
 [Play](https://raw.githubusercontent.com/HenryXiaoYang/beui-for-gpui/media/casino/crash.webp) · `beui::crash` · feature `crash` · difference 0.16, at worst 0.90
 
+```rust
+use beui::{crash::Crash, prelude::*};
+Crash::new("crash")
+    .default_auto_cash_out(2.)
+    .on_cash_out(|multiplier, _, _| println!("out at {multiplier}"))
+    .on_crash(|point, _, _, _| println!("crashed at {point}"));
+```
+
 ## Mines
 
 A mines board: pick tiles to find gems, each one raising the multiplier, and cash out before you hit a mine. Each gem you find is numbered in pick order, an odds ring shows the chance the next pick is safe, and the round's end reveals every tile in a ripple from your last pick before a ticket-stub result card rises with the outcome, stats and a miniature of your run. Distinct synthesized sounds for gems, streaks, mines and cash outs; keyboard playable, reduced-motion safe.
@@ -21,6 +29,13 @@ A mines board: pick tiles to find gems, each one raising the multiplier, and cas
 [<img src="https://raw.githubusercontent.com/HenryXiaoYang/beui-for-gpui/media/casino/mines.still.webp" width="640" alt="Mines, this library on the left and beUI in Chrome on the right">](https://raw.githubusercontent.com/HenryXiaoYang/beui-for-gpui/media/casino/mines.webp)
 
 [Play](https://raw.githubusercontent.com/HenryXiaoYang/beui-for-gpui/media/casino/mines.webp) · `beui::mines` · feature `mines` · difference 0.17, at worst 0.68
+
+```rust
+use beui::{mines::Mines, prelude::*};
+Mines::new("mines")
+    .default_mines(5)
+    .on_cash_out(|multiplier, gems, _, _| println!("{gems} gems pay {multiplier}"));
+```
 
 > Mines and Plinko let the app decide the result. beUI decides by chance in the browser; that stays the default.
 
@@ -32,6 +47,13 @@ A Plinko board where balls drop through rows of pegs, bounce left or right off e
 
 [Play](https://raw.githubusercontent.com/HenryXiaoYang/beui-for-gpui/media/casino/plinko.webp) · `beui::plinko` · feature `plinko` · difference 0.12, at worst 0.15
 
+```rust
+use beui::{plinko::Plinko, prelude::*};
+Plinko::new("plinko")
+    .rows(8)
+    .on_land(|slot, value, _, _| println!("slot {slot} pays {value}"));
+```
+
 > Mines and Plinko let the app decide the result. beUI decides by chance in the browser; that stays the default.
 
 ## Slide
@@ -41,5 +63,19 @@ A slide game: set a bet and a target, then a reel of colour-coded multiplier car
 [<img src="https://raw.githubusercontent.com/HenryXiaoYang/beui-for-gpui/media/casino/slide-game.still.webp" width="640" alt="Slide, this library on the left and beUI in Chrome on the right">](https://raw.githubusercontent.com/HenryXiaoYang/beui-for-gpui/media/casino/slide-game.webp)
 
 [Play](https://raw.githubusercontent.com/HenryXiaoYang/beui-for-gpui/media/casino/slide-game.webp) · `beui::slide_game` · feature `slide-game` · difference 0.21, at worst 0.68
+
+```rust
+use beui::{prelude::*, slide_game::SlideGame};
+SlideGame::new("slide")
+    .default_bet(5.)
+    .on_result(|result, target, bet, _, _| {
+        let won = if result >= target {
+            bet * (target - 1.)
+        } else {
+            -bet
+        };
+        println!("{won}");
+    });
+```
 
 > Slide Action Button stops under the pointer when its thumb is caught on the way back. In Chrome the thumb slides on although motion asks it to stop.

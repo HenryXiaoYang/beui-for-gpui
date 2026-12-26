@@ -2,10 +2,12 @@
 //   node parity/pages.mjs
 // Fails if a component has no clip or a page's pictures are too big. The clips themselves are on the
 // branch "media", so that installing the library doesn't download them: parity/publish.sh.
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { existsSync, globSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 const root = join(import.meta.dirname, "..");
+const source = join(root, "crates/beui/src/components");
 const media = join(import.meta.dirname, "film/media");
 const url = "https://raw.githubusercontent.com/HenryXiaoYang/beui-for-gpui/media";
 const SHOWCASE = ["dynamic-island", "tabs", "drawer", "line-chart", "prompt-input", "bookshelf"];
@@ -29,6 +31,21 @@ for (const line of readFileSync(join(root, "docs/decisions.tsv"), "utf8").trim()
   if (kind === "difference") for (const unit of named(what)) (unit.differences ??= []).push(`${what}. ${why[0] === "b" ? why : why[0].toUpperCase() + why.slice(1)}.`);
 }
 
+// The first example in a component's documentation, which `cargo test` compiles. Lines that are
+// hidden there with "# " are shown here, so that nothing is missing.
+function example({ module, slug }) {
+  const files = [`${module}.rs`, ...globSync(`${module}/**/*.rs`, { cwd: source }).sort()];
+  for (const file of files) {
+    const docs = readFileSync(join(source, file), "utf8").split("\n").map((line) => line.match(/^\s*\/\/[/!] ?(.*)/)?.[1] ?? "").join("\n");
+    const [, code] = docs.match(/^```(?:no_run)?\n([^]*?)^```$/m) ?? [];
+    if (!code) continue;
+    const { status, stdout, stderr } = spawnSync("rustfmt", ["--edition", "2024"], { input: `fn main() {\n${code.replace(/^# ?(?!\[)/gm, "")}\n}`, encoding: "utf8" });
+    if (status !== 0) throw new Error(`the example of ${slug} can't be formatted: ${stderr}`);
+    return stdout.trim().split("\n").slice(1, -1).map((line) => line.replace(/^ {4}/, "")).join("\n");
+  }
+  throw new Error(`no example in the documentation of ${slug}`);
+}
+
 const apart = ({ clip }) => `difference ${clip.median.toFixed(2)}, at worst ${clip.worst.toFixed(2)}`;
 const size = (bytes) => `${(bytes / 1e6).toFixed(1)} MB`;
 const sum = (of, what) => of.reduce((sum, unit) => sum + unit.clip[what], 0);
@@ -48,6 +65,7 @@ for (const { key, units } of categories) {
     `${unit.description}`,
     `[<img src="${url}/${key}/${unit.slug}.still.webp" width="640" alt="${unit.name}, this library on the left and beUI in Chrome on the right">](${url}/${key}/${unit.slug}.webp)`,
     `[Play](${url}/${key}/${unit.slug}.webp) · \`beui::${unit.module}\` · feature \`${unit.slug}\` · ${apart(unit)}`,
+    `\`\`\`rust\n${example(unit)}\n\`\`\``,
     ...(unit.differences ?? []).map((difference) => `> ${difference}`),
   ].join("\n\n"));
   writeFileSync(join(root, "docs/components", `${key}.md`), `<!-- Written by parity/pages.mjs -->
