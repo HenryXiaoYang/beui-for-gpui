@@ -2,7 +2,9 @@
 
 mod surface;
 
-use crate::{Transform, interaction::focus_visible, motion::presence_list, palette, prelude::*};
+use crate::{
+    Transform, interaction::focus_visible, modal::inert, motion::presence_list, palette, prelude::*,
+};
 use gpui::{Entity, FocusHandle, Role};
 use std::rc::Rc;
 use surface::surface;
@@ -342,28 +344,23 @@ impl Alert {
             .bg(background)
             .text_color(color);
         body.style().refine(&self.style);
-        let body = body
-            .child(
-                div()
-                    .flex()
-                    .min_w_0()
-                    .items_start()
-                    .gap_3()
-                    .children(icon)
-                    .child(content)
-                    .children(close),
-            )
-            // A leaving alert takes no more clicks.
-            .when(!open, |this| {
-                this.child(div().id("inert").cover().occlude())
-            });
+        let body = body.child(
+            div()
+                .flex()
+                .min_w_0()
+                .items_start()
+                .gap_3()
+                .children(icon)
+                .child(content)
+                .children(close),
+        );
         let glide = if reduce {
             Transition::NONE
         } else {
             motion::SPRING_LAYOUT
         };
         let lift = if reduce { 0. } else { -6. * (1. - rise) };
-        effect(surface(body, glide, window, cx))
+        effect(inert(surface(body, glide, window, cx), !open))
             .opacity(opacity)
             .transform(Transform::new().translate(0., lift))
             .into_any_element()

@@ -107,10 +107,11 @@ impl RenderOnce for TextCascade {
     }
 }
 
-/// Whether 40% of an element is visible, or has been: `useInView`.
+/// Whether 40% of an element is visible, or has been: `useInView`. The core's own never forgets.
 struct InView {
     seen: Entity<bool>,
     once: bool,
+    margin: f32,
 }
 
 impl InView {
@@ -118,6 +119,7 @@ impl InView {
         Self {
             seen: window.use_keyed_state("in-view", cx, |_, _| false),
             once,
+            margin: 0.,
         }
     }
 
@@ -129,7 +131,8 @@ impl InView {
     fn probe(self) -> impl IntoElement {
         let watch = move |bounds: Bounds<Pixels>, window: &mut Window, cx: &mut App| {
             let area = |size: gpui::Size<Pixels>| f32::from(size.width) * f32::from(size.height);
-            let shown = area(bounds.intersect(&window.content_mask().bounds).size);
+            let view = window.content_mask().bounds.dilate(px(self.margin));
+            let shown = area(bounds.intersect(&view).size);
             let visible = shown > 0. && shown >= 0.4 * area(bounds.size);
             let seen = *self.seen.read(cx);
             if visible != seen && !(self.once && seen) {

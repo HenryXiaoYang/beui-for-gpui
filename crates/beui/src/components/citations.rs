@@ -46,7 +46,8 @@ impl CitationItem {
         self
     }
 
-    /// Makes the row open this page, and shows its site's icon if the app has an HTTP client.
+    /// Makes the row open this page, and shows its site's icon if the app has an HTTP client. Only
+    /// `http`, `https` and `mailto` addresses open.
     pub fn url(mut self, url: impl Into<SharedString>) -> Self {
         self.url = Some(url.into());
         self
@@ -279,6 +280,7 @@ impl RenderOnce for Citations {
             let list = list::rows(
                 self.citations,
                 target,
+                None,
                 self.scroll,
                 toggle.opened,
                 window,

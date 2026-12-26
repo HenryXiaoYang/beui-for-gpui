@@ -11,7 +11,10 @@ use crate::{
     vector::{Placement, Stroke, SvgPath, drawing},
 };
 use code::{Code, slot_at};
-use gpui::{Context, Entity, KeyDownEvent, MouseButton, MouseDownEvent, Role, Subscription};
+use gpui::{
+    Context, Entity, EntityInputHandler as _, KeyDownEvent, MouseButton, MouseDownEvent, Role,
+    Subscription,
+};
 use std::{rc::Rc, time::Duration};
 
 /// What the caller found out about the code.
@@ -227,7 +230,7 @@ struct State {
 
 impl State {
     fn new(input: &OtpInput, window: &mut Window, cx: &mut Context<Self>) -> Self {
-        let field = cx.new(|cx| Field::new(window, cx).accepts(|c| c.is_ascii_digit()));
+        let field = cx.new(|cx| Field::new(window, cx).accepts(|c| code::digit(c).is_some()));
         if input.auto_focus && !input.disabled {
             let field = field.downgrade();
             window.defer(cx, move |window, cx| {
@@ -241,15 +244,21 @@ impl State {
             if *event != FieldEvent::Change {
                 return;
             }
+            // An input method may still change its mind, and says so again when it is done.
+            if field.update(cx, |field, cx| {
+                field.marked_text_range(window, cx).is_some()
+            }) {
+                return;
+            }
             let text = field.read(cx).text().to_string();
             field.update(cx, |field, cx| field.set_text("", cx));
-            match text.len() {
+            match text.chars().count() {
                 0 => {}
                 1 => this.insert(&text, window, cx),
                 // Only autofill brings a whole code this way, as pasting has its own.
-                _ => this.edit(window, cx, |code| {
+                count => this.edit(window, cx, |code| {
                     code.fill(&text);
-                    code.go_to(text.len());
+                    code.go_to(count);
                 }),
             }
         });
@@ -280,6 +289,8 @@ impl State {
             let incoming = Code::new(value, input.length);
             if incoming.text() != self.code.text() {
                 self.code.slots = incoming.slots;
+                // Typing goes on where the new digits end.
+                self.code.press(self.code.active);
             }
         }
         self.value.clone_from(&input.value);
@@ -480,20 +491,25 @@ impl RenderOnce for OtpInput {
             let check = check(self.status == OtpStatus::Success, reduce, window, cx);
             let (typing, pressing) = (state.clone(), state.clone());
             let press_focus = focus.clone();
+            let (message, color) = match self.status {
+                OtpStatus::Success => (self.success_message, palette::EMERALD_500.into()),
+                OtpStatus::Error => (self.error_message, theme.destructive),
+                OtpStatus::Idle => (self.hint, theme.muted_foreground),
+            };
             let slots = div()
                 .id("slots")
                 .relative()
                 .flex_none()
                 .role(Role::Group)
-                .aria_label(self.label.clone().unwrap_or(self.labels.label))
                 .child(bounds.probe())
                 .child(effect(row).transform(Transform::new().translate(shake, 0.)))
                 .child(
                     // Covers the slots, unseen, to take what the platform types.
-                    div()
-                        .cover()
-                        .text_color(gpui::transparent_black())
-                        .child(field(&input)),
+                    div().cover().text_color(gpui::transparent_black()).child(
+                        field(&input)
+                            .aria_label(self.label.clone().unwrap_or(self.labels.label))
+                            .aria_description(message.clone().unwrap_or_default()),
+                    ),
                 )
                 .children(check.map(|check| {
                     div()
@@ -532,11 +548,6 @@ impl RenderOnce for OtpInput {
                     )
                 });
 
-            let (message, color) = match self.status {
-                OtpStatus::Success => (self.success_message, palette::EMERALD_500.into()),
-                OtpStatus::Error => (self.error_message, theme.destructive),
-                OtpStatus::Idle => (self.hint, theme.muted_foreground),
-            };
             let disabled = self.disabled;
             let mut root = div()
                 .id(id)

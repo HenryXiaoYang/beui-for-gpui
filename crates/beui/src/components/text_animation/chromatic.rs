@@ -27,6 +27,7 @@ pub struct ChromaticTextReveal {
     repeat: bool,
     start_on_view: bool,
     once: bool,
+    in_view_margin: f32,
     tracking: f32,
     style: StyleRefinement,
 }
@@ -49,6 +50,7 @@ impl ChromaticTextReveal {
             repeat: true,
             start_on_view: true,
             once: true,
+            in_view_margin: 0.,
             tracking: 0.,
             style: StyleRefinement::default(),
         }
@@ -99,6 +101,12 @@ impl ChromaticTextReveal {
     /// Whether text that has been visible goes on when it no longer is. On by default.
     pub fn once(mut self, once: bool) -> Self {
         self.once = once;
+        self
+    }
+
+    /// Counts the text as visible this many pixels before it scrolls in, or after it if negative.
+    pub fn in_view_margin(mut self, pixels: f32) -> Self {
+        self.in_view_margin = pixels;
         self
     }
 
@@ -169,7 +177,8 @@ impl RenderOnce for ChromaticTextReveal {
 
         window.with_id(self.id, |window| {
             let still = motion::reduced_motion(cx);
-            let view = InView::new(self.once, window, cx);
+            let mut view = InView::new(self.once, window, cx);
+            view.margin = self.in_view_margin;
             let reveals = !self.start_on_view || view.get(cx) || still;
             let turn = window.use_keyed_state("turn", cx, |_, _| Turn::default());
             let serial = turn.read(cx).count;
@@ -179,7 +188,7 @@ impl RenderOnce for ChromaticTextReveal {
             let (sweep, [opacity, y, blur], arrived) = if still {
                 (1. + TRAIL, [1., 0., 0.], true)
             } else {
-                window.with_id(("word", serial), |window| {
+                window.with_id((word.clone(), serial), |window| {
                     let to = if reveals { 1. + TRAIL } else { -TRAIL };
                     let run = Transition::tween(self.duration, Ease::IN_OUT).delay(self.delay);
                     let sweep = animated_from("sweep", -TRAIL, to, run, window, cx);
@@ -197,7 +206,9 @@ impl RenderOnce for ChromaticTextReveal {
                 if !goes_on {
                     turn.next = None;
                 } else if turn.next.is_none() {
-                    let pause = Duration::from_secs_f32(self.pause.max(0.));
+                    // Whole milliseconds, as in browsers: 0.8 as an `f32` is a little more, and a
+                    // frame would be lost with every word.
+                    let pause = Duration::from_millis((self.pause * 1000.) as u64);
                     turn.next = Some(cx.spawn(async move |turn, cx| {
                         cx.background_executor().timer(pause).await;
                         turn.update(cx, |turn, cx| {

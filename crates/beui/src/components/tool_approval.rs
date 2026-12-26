@@ -132,7 +132,7 @@ impl ToolParameter {
 
     /// Its value as text, in monospace.
     pub fn text(self, value: impl Into<SharedString>) -> Self {
-        self.value(text(value).break_words())
+        self.value(text(value).break_words().id("value"))
     }
 
     /// Any value, such as a [`ToolApprovalCode`].
@@ -363,7 +363,7 @@ impl RenderOnce for ToolApproval {
                                 .flex_none()
                                 .w(px(112.))
                                 .text_color(theme.muted_foreground)
-                                .child(text(parameter.label)),
+                                .child(text(parameter.label).id("label")),
                         )
                         .child(
                             div()
@@ -449,7 +449,7 @@ impl ToolApproval {
                     .mono()
                     .type_xs()
                     .text_color(theme.muted_foreground)
-                    .child(text(self.tool.clone()).truncate()),
+                    .child(text(self.tool.clone()).truncate().id("tool")),
             );
         let more = (!self.parameters.is_empty()).then(|| self.trigger(details, window, cx));
         div()
@@ -469,7 +469,7 @@ impl ToolApproval {
                 div()
                     .mt_2()
                     .text_color(theme.muted_foreground)
-                    .child(text(description))
+                    .child(text(description).id("description"))
             }))
             .children(more)
     }
@@ -496,11 +496,12 @@ impl ToolApproval {
                 (false, true) => 6. * (1. - shown),
                 (false, false) => -6. * (1. - shown),
             };
-            let words = div()
-                .when(!label.presence.open, |this| {
-                    this.absolute().top(px(2.)).left(px(8.))
-                })
-                .child(text(self.labels.status(label.key)).nowrap());
+            let words = text(self.labels.status(label.key)).nowrap();
+            let words = if label.presence.open {
+                div().child(words.id("status"))
+            } else {
+                div().absolute().top(px(2.)).left(px(8.)).child(words)
+            };
             effect(words)
                 .opacity(shown)
                 .transform(Transform::new().translate(0., y))

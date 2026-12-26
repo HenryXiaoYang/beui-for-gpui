@@ -4,32 +4,11 @@ use gpui::{Global, ScrollDelta, ScrollEvent, TestAppContext, VisualTestContext};
 use std::cell::{Cell, RefCell};
 
 #[test]
-fn numbers_are_grouped() {
-    for (number, expected) in [
-        (7, "7"),
-        (999, "999"),
-        (1000, "1,000"),
-        (1234567, "1,234,567"),
-    ] {
-        assert_eq!(grouped(number), expected);
-    }
-}
-
-#[test]
 fn blocks_split_like_the_changes() {
     assert_eq!(added_blocks(2, 1), 3);
     assert_eq!(added_blocks(1, 1), 3);
     assert_eq!(added_blocks(0, 9), 0);
     assert_eq!(added_blocks(9, 0), 5);
-}
-
-#[test]
-fn only_lines_in_sight_are_drawn() {
-    assert_eq!(visible(0., 220., 5), 0..5);
-    assert_eq!(visible(0., 220., 5000), 0..15);
-    assert_eq!(visible(1000., 220., 5000), 46..65);
-    assert_eq!(visible(1000., 220., 3), 3..3);
-    assert_eq!(visible(-30., 220., 0), 0..0);
 }
 
 thread_local! {
@@ -135,4 +114,18 @@ fn the_copy_button_works_from_the_keyboard(cx: &mut TestAppContext) {
     let cx = stage(demo, page, cx);
     press(cx, "tab tab enter");
     cx.update(|_, cx| assert_eq!(cx.global::<Demo>().copies, 1));
+}
+
+#[gpui::test]
+fn a_line_with_the_id_of_another_still_comes_to_rest(cx: &mut TestAppContext) {
+    let page = |demo: &Demo, _: &mut Window, _: &mut App| {
+        FileDiff::new("diff", "a.ts")
+            .lines((0..demo.count).map(|_| FileDiffLine::added("same", "\ta\n\tb")))
+            .status(FileDiffStatus::Complete)
+            .into_any_element()
+    };
+    let cx = stage(Demo::default(), page, cx);
+    cx.update(|_, cx| change(cx, |demo: &mut Demo| demo.count = 2));
+    frames(cx, 30);
+    assert_eq!(cx.update(|window, cx| window.simulate_next_frame(cx)), 0);
 }

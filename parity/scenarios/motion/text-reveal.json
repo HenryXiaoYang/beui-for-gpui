@@ -12,6 +12,9 @@
     {"shot": "1088ms"},
     {"wait": 1600},
     {"shot": "done"},
+    {"key": "Tab"},
+    {"wait": 200},
+    {"shot": "focused"},
     {"move": [340, 230]},
     {"wait": 200},
     {"shot": "hover"},
@@ -21,7 +24,6 @@
     {"up": true},
     {"wait": 192},
     {"shot": "replay-192ms"},
-    {"key": "Tab"},
     {"wait": 208},
     {"shot": "replay-400ms"}
   ]

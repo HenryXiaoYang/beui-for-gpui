@@ -104,3 +104,31 @@ fn a_scramble_ends_with_its_last_text(cx: &mut TestAppContext) {
     frames(cx, 40);
     assert_eq!(&*shown.borrow(), "three");
 }
+
+/// How many frames were asked for in the next `count`.
+fn asked(cx: &mut VisualTestContext, count: usize) -> usize {
+    let mut asked = 0;
+    for _ in 0..count {
+        cx.executor().advance_clock(Duration::from_millis(16));
+        asked += cx.update(|window, cx| window.simulate_next_frame(cx));
+        cx.run_until_parked();
+    }
+    asked
+}
+
+#[gpui::test]
+fn nothing_is_drawn_while_nothing_moves(cx: &mut TestAppContext) {
+    let cx = stage(cx, |_, _| {
+        div()
+            .child(ChromaticTextReveal::new("words", "It is", ["one.", "two."]).pause_duration(5.))
+            .child(TextReveal::new("reveal", "One two").split(TextRevealSplit::Char))
+            .child(TextReveal::new("seen", "One two").while_in_view())
+            .child(TextCascade::new("cascade", "One two"))
+            .child(TextScramble::new("scramble", "One two"))
+            .into_any_element()
+    });
+    assert!(asked(cx, 60) > 0);
+    frames(cx, 130);
+    assert_eq!(asked(cx, 60), 0, "the first word has arrived");
+    assert!(asked(cx, 200) > 0, "the second one comes");
+}

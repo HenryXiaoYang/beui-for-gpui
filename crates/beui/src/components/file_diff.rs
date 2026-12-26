@@ -12,12 +12,16 @@ use crate::{
     palette,
     prelude::*,
     shared::agent::{
-        Disclosure, OnCopy, Openness, Toggle, code_line, copy_state, highlight, icon_swap, spinner,
+        CodeLine, CodeRows, Disclosure, OnCopy, Openness, Toggle, copy_state, highlight, icon_swap,
+        spinner,
     },
     tooltip::Tooltip,
 };
 use gpui::{Role, ScrollHandle};
-use std::{collections::HashMap, ops::Range, rc::Rc};
+use std::{
+    collections::{HashMap, HashSet},
+    rc::Rc,
+};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum FileDiffStatus {
@@ -275,19 +279,6 @@ fn ink([_, light, dark]: [gpui::Rgba; 3], cx: &App) -> gpui::Rgba {
     if cx.theme().dark { dark } else { light }
 }
 
-/// `1234567` as `1,234,567`.
-fn grouped(number: usize) -> String {
-    let digits = number.to_string();
-    let mut out = String::new();
-    for (i, digit) in digits.chars().enumerate() {
-        if i > 0 && (digits.len() - i).is_multiple_of(3) {
-            out.push(',');
-        }
-        out.push(digit);
-    }
-    out
-}
-
 const BLOCKS: usize = 5;
 
 /// How many of the blocks stand for additions.
@@ -314,7 +305,7 @@ impl FileDiff {
         let mut counts = div().flex().flex_none().items_center().gap_2();
         for (sign, number, colors) in [("+", additions, GREEN), ("−", deletions, RED)] {
             if number > 0 {
-                let words = format!("{sign}{}", grouped(number));
+                let words = format!("{sign}{number}");
                 name = format!("{name} {words}");
                 counts = counts.child(
                     div()
@@ -446,18 +437,18 @@ impl FileDiff {
         window: &mut Window,
         cx: &mut App,
     ) -> impl IntoElement + use<> {
-        let lines = std::mem::take(&mut self.lines);
-        let appeared = appeared(&lines, window, cx);
-        let code = lines.iter().map(|line| line.content.replace('\n', " "));
-        let code = code.collect::<Vec<_>>().join("\n");
-        let highlighted = highlight(&code, self.language);
-        let widest = code.split('\n').map(columns).max().unwrap_or(0);
+        let Code {
+            lines,
+            highlighted,
+            version,
+            arriving,
+        } = code(std::mem::take(&mut self.lines), self.language, window, cx);
 
         let viewport = window.use_keyed_state("viewport", cx, |_, _| Viewport::default());
         let height = lines.len() as f32 * LINE;
         let end = (height - self.max_height).max(0.);
         let streaming = open && self.status == FileDiffStatus::Streaming;
-        let seen = (lines.len(), code.len(), open);
+        let seen = (version, open);
         let (scroll, following) = viewport.update(cx, |viewport, _| {
             let from = f32::from(-viewport.scroll.offset().y);
             if streaming && viewport.seen != seen && from != end {
@@ -486,10 +477,9 @@ impl FileDiff {
         let theme = *cx.theme();
         // Tints are as wide as the viewport, and don't grow with longer code.
         let width = f32::from(scroll.bounds().size.width);
-        let shown = visible(f32::from(-scroll.offset().y), self.max_height, lines.len());
-        let rows = lines[shown.clone()].iter().zip(&highlighted[shown.clone()]);
-        let rows = rows.zip(&appeared[shown.clone()]);
-        let rows = rows.map(|((line, code), &opacity)| {
+        let numbers = number_width(&lines, window);
+        let row = move |index: usize, code: AnyElement, cx: &App| {
+            let line = &lines[index];
             let colors = match line.kind {
                 Kind::Added => Some(GREEN),
                 Kind::Removed => Some(RED),
@@ -498,9 +488,14 @@ impl FileDiff {
             let number = |number: Option<usize>| {
                 div()
                     .flex_none()
-                    .w(px(36.))
+                    .w(px(numbers))
                     .pr_2()
-                    .text_right()
+                    // Four digits are a little wider than their room, and browsers let the end of
+                    // text stick out.
+                    .map(|this| match number {
+                        Some(1000..) if numbers == NUMBERS => this.text_left(),
+                        _ => this.text_right(),
+                    })
                     .text_color(alpha(theme.muted_foreground, 0.4))
                     .children(number.map(|number| text(number.to_string()).tabular().nowrap()))
             };
@@ -510,11 +505,14 @@ impl FileDiff {
                 Kind::Context => "",
             };
             div()
+                .id(("line", index))
+                .role(Role::Label)
+                .aria_label(format!("{sign}{}", line.content))
                 .relative()
                 .flex()
                 .flex_none()
                 .h(px(LINE))
-                .opacity(opacity)
+                .opacity(arriving.get(&line.id).copied().unwrap_or(1.))
                 .when_some(colors, |this, [color, ..]| {
                     this.child(
                         div()
@@ -543,35 +541,15 @@ impl FileDiff {
                         .when_some(colors, |this, colors| this.text_color(ink(colors, cx)))
                         .child(text(sign)),
                 )
-                .child(
-                    div()
-                        .flex_none()
-                        .px_1p5()
-                        .child(code_line(code, cx).nowrap()),
-                )
-        });
-        let font = window
-            .text_system()
-            .resolve_font(&gpui::font(crate::font::MONO));
-        let column = window.text_system().em_advance(font, px(12.));
-        let column = column.map_or(0., f32::from);
+                .child(div().flex_none().px_1p5().child(code))
+                .into_any_element()
+        };
         div()
             .id("viewport")
             .track_scroll(&scroll)
             .overflow_scroll()
             .max_h(px(self.max_height))
-            .child(
-                div()
-                    .flex()
-                    .flex_col()
-                    .min_w_full()
-                    .w(px(GUTTER + column * widest as f32))
-                    .h(px(height))
-                    .pt(px(shown.start as f32 * LINE))
-                    .mono()
-                    .type_px(12., LINE)
-                    .children(rows.collect::<Vec<_>>()),
-            )
+            .child(CodeRows::new("rows", highlighted).row(2. * numbers + SIGN, row))
     }
 
     /// Floats in the corner instead of taking a row of its own.
@@ -651,28 +629,22 @@ impl FileDiff {
 
 /// The height of a line.
 const LINE: f32 = 20.;
-/// Everything in a row but the code.
-const GUTTER: f32 = 100.;
-/// Lines drawn above and below those that show.
-const SPARE: usize = 4;
+/// The width of each column of line numbers, for up to four digits.
+const NUMBERS: f32 = 36.;
+/// The sign's column and the space around the code.
+const SIGN: f32 = 28.;
 
-/// Which of `count` lines to draw when scrolled down to `top`.
-fn visible(top: f32, height: f32, count: usize) -> Range<usize> {
-    let first = (top.max(0.) / LINE) as usize;
-    let last = ((top.max(0.) + height) / LINE).ceil() as usize;
-    let start = first.saturating_sub(SPARE).min(count);
-    start..(last + SPARE).clamp(start, count)
-}
-
-/// How many columns a line takes, with room for characters of double width.
-fn columns(line: &str) -> usize {
-    line.chars()
-        .map(|c| match c {
-            '\t' => 4,
-            c if c.is_ascii() => 1,
-            _ => 2,
-        })
-        .sum()
+/// beUI's columns don't grow, so that longer numbers run into each other.
+fn number_width(lines: &[FileDiffLine], window: &Window) -> f32 {
+    let numbers = lines.iter().flat_map(|line| [line.old_line, line.new_line]);
+    let digits = numbers.flatten().max().unwrap_or(0).max(1).ilog10() + 1;
+    if digits <= 4 {
+        return NUMBERS;
+    }
+    let texts = window.text_system();
+    let font = texts.resolve_font(&gpui::font(crate::font::MONO));
+    let digit = texts.em_advance(font, px(12.)).map_or(7.2, f32::from);
+    (digits as f32 * digit + 8.).ceil()
 }
 
 /// Chrome's smooth scrolling: farther takes longer.
@@ -687,38 +659,93 @@ struct Viewport {
     follow: Option<f32>,
     /// Counts those times.
     turn: usize,
-    /// What the last render showed.
-    seen: (usize, usize, bool),
+    /// Which lines the last render had, and whether they showed.
+    seen: (usize, bool),
 }
 
 /// A streamed line settles quickly: lines can arrive many times a second.
 const LINE_IN: f32 = 0.18;
 
-/// The opacity of each line. Those that were there from the start are simply shown.
-fn appeared(lines: &[FileDiffLine], window: &mut Window, cx: &mut App) -> Vec<f32> {
+/// The lines, and what was made of them when they last changed.
+struct Seen {
+    lines: Rc<Vec<FileDiffLine>>,
+    language: CodeLanguage,
+    highlighted: Rc<Vec<CodeLine>>,
+    /// Counts the changes.
+    version: usize,
+    /// When the lines that still fade in came.
+    since: HashMap<SharedString, f64>,
+}
+
+impl Seen {
+    fn new(lines: Vec<FileDiffLine>, language: CodeLanguage) -> Self {
+        let code = lines.iter().map(|line| line.content.replace('\n', " "));
+        let code = code.collect::<Vec<_>>().join("\n");
+        Self {
+            // No lines at all are still an empty one to split.
+            highlighted: if lines.is_empty() {
+                Rc::default()
+            } else {
+                highlight(&code, language)
+            },
+            lines: Rc::new(lines),
+            language,
+            version: 0,
+            since: HashMap::new(),
+        }
+    }
+
+    /// Takes the lines of a render, which are the same as last time but for a few.
+    fn update(&mut self, lines: Vec<FileDiffLine>, language: CodeLanguage, now: f64) {
+        if *self.lines != lines || self.language != language {
+            let mut next = Self::new(lines, language);
+            let known: HashSet<_> = self.lines.iter().map(|line| &line.id).collect();
+            let new = next.lines.iter().filter(|line| !known.contains(&line.id));
+            next.since = std::mem::take(&mut self.since);
+            next.since.extend(new.map(|line| (line.id.clone(), now)));
+            next.version = self.version + 1;
+            *self = next;
+        }
+        self.since
+            .retain(|_, since| now - *since < f64::from(LINE_IN));
+    }
+}
+
+struct Code {
+    lines: Rc<Vec<FileDiffLine>>,
+    highlighted: Rc<Vec<CodeLine>>,
+    version: usize,
+    /// The opacity of each line that fades in. Those that were there from the start don't.
+    arriving: HashMap<SharedString, f32>,
+}
+
+fn code(
+    lines: Vec<FileDiffLine>,
+    language: CodeLanguage,
+    window: &mut Window,
+    cx: &mut App,
+) -> Code {
     let now = motion::now(cx);
-    let since = window.use_keyed_state("appeared", cx, |_, _| None::<HashMap<SharedString, f64>>);
-    let opacities: Vec<f32> = since.update(cx, |since, _| {
-        let start = if since.is_some() { now } else { f64::MIN };
-        let mut before = since.take().unwrap_or_default();
-        let times: Vec<f64> = lines
-            .iter()
-            .map(|line| before.remove(&line.id).unwrap_or(start))
-            .collect();
-        *since = Some(
-            lines
-                .iter()
-                .map(|line| line.id.clone())
-                .zip(times.iter().copied())
-                .collect(),
-        );
-        times
-            .into_iter()
-            .map(|since| Ease::OUT.at(((now - since) / f64::from(LINE_IN)) as f32))
-            .collect()
+    let mut lines = Some(lines);
+    let seen = window.use_keyed_state("code", cx, |_, _| {
+        Seen::new(lines.take().unwrap_or_default(), language)
     });
-    if opacities.iter().any(|&opacity| opacity < 1.) {
+    let code = seen.update(cx, |seen, _| {
+        if let Some(lines) = lines {
+            seen.update(lines, language, now);
+        }
+        let opacity = |since: f64| Ease::OUT.at(((now - since) / f64::from(LINE_IN)) as f32);
+        let arriving = seen.since.iter();
+        let arriving = arriving.map(|(id, &since)| (id.clone(), opacity(since)));
+        Code {
+            lines: seen.lines.clone(),
+            highlighted: seen.highlighted.clone(),
+            version: seen.version,
+            arriving: arriving.collect(),
+        }
+    });
+    if !code.arriving.is_empty() {
         window.request_animation_frame();
     }
-    opacities
+    code
 }

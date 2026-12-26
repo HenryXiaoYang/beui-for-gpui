@@ -5,7 +5,9 @@ use crate::{
     prelude::*,
     text::{Line, Shaped, paint_line},
 };
-use gpui::{AvailableSpace, Bounds, Element, GlobalElementId, InspectorElementId, LayoutId, Style};
+use gpui::{
+    AvailableSpace, Bounds, Element, GlobalElementId, InspectorElementId, LayoutId, Role, Style,
+};
 use std::{cell::RefCell, panic::Location, rc::Rc};
 
 /// A paragraph with [`Citation`]s between its words. It wraps like any text.
@@ -56,12 +58,26 @@ impl RenderOnce for CitedText {
     fn render(self, _: &mut Window, _: &mut App) -> impl IntoElement {
         let mut root = div();
         root.style().refine(&self.style);
+        let words = self.parts.iter().map(|part| match part {
+            Part::Text(text) => text.to_string(),
+            Part::Marker(marker) => marker.index.to_string(),
+        });
+        let words = SharedString::from(words.collect::<String>());
         let parts = self.parts.into_iter().map(|part| match part {
             Part::Text(text) => Piece::Text(text),
             // The box holds the marker's margins.
             Part::Marker(marker) => Piece::Marker(div().flex().child(*marker).into_any_element()),
         });
-        root.child(Flow(parts.collect()))
+        // Beside the markers rather than around them, whose state must outlast a change of the words.
+        root.child(
+            div()
+                .id(ElementId::from(words.clone()))
+                .absolute()
+                .size_0()
+                .role(Role::Label)
+                .aria_label(words),
+        )
+        .child(Flow(parts.collect()))
     }
 }
 

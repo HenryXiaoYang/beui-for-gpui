@@ -1,12 +1,27 @@
 use beui::{prelude::*, text_animation::TextCascade};
+use std::time::Duration;
 
 const PHRASES: [&str; 3] = ["Install skills", "Open settings", "Ship updates"];
-/// Seconds.
-const INTERVAL: f32 = 2.4;
+const INTERVAL: Duration = Duration::from_millis(2400);
 
 pub fn story(window: &mut Window, cx: &mut App) -> AnyElement {
-    let elapsed = motion::elapsed("since", (), None, window, cx);
-    let phrase = (elapsed / INTERVAL + 1e-3) as usize;
+    let phrase = window.use_keyed_state("phrase", cx, |_, cx| {
+        cx.spawn(async move |phrase, cx| {
+            loop {
+                cx.background_executor().timer(INTERVAL).await;
+                let next = phrase.update(cx, |phrase: &mut usize, cx| {
+                    *phrase += 1;
+                    cx.notify();
+                });
+                if next.is_err() {
+                    break;
+                }
+            }
+        })
+        .detach();
+        0
+    });
+    let phrase = *phrase.read(cx);
     div()
         .flex()
         .w_full()

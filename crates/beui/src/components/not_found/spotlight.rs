@@ -54,6 +54,7 @@ impl RenderOnce for NotFoundSpotlight {
                 .w_full()
                 .max_w(px(576.))
                 .aspect_ratio(16. / 9.)
+                .overflow_hidden()
                 .rounded(px(24.))
                 .border_1()
                 .border_color(cx.theme().border)

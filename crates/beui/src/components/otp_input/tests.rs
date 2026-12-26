@@ -186,3 +186,65 @@ fn a_disabled_input_takes_nothing(cx: &mut TestAppContext) {
     assert_eq!(last(cx), "");
     assert!(completed(cx).is_empty());
 }
+
+#[gpui::test]
+fn a_cleared_code_is_typed_from_the_start(cx: &mut TestAppContext) {
+    let echo = Log {
+        value: Some("".into()),
+        echo: true,
+        ..Log::default()
+    };
+    let cx = stage(echo, cx);
+    press(cx, 0);
+    keys(cx, "1 2 3 4");
+    // As an app does after a wrong code.
+    cx.update(|window, cx| {
+        cx.global_mut::<Log>().value = Some("".into());
+        window.refresh();
+    });
+    frame(cx);
+    keys(cx, "5 6");
+    assert_eq!(last(cx), "56");
+    keys(cx, "7 8");
+    assert_eq!(completed(cx), ["1234", "5678"]);
+}
+
+struct Bare(Entity<State>);
+
+impl Render for Bare {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        div()
+    }
+}
+
+#[gpui::test]
+fn an_input_method_enters_a_digit_once(cx: &mut TestAppContext) {
+    cx.update(crate::init);
+    let (view, cx) = cx.add_window_view(|window, cx| {
+        let input = OtpInput::new("code").length(4);
+        Bare(cx.new(|cx| State::new(&input, window, cx)))
+    });
+    let state = view.read_with(cx, |view, _| view.0.clone());
+    let field = state.read_with(cx, |state, _| state.field.clone());
+    let shown = |cx: &mut VisualTestContext| state.read_with(cx, |state, _| state.code.text());
+    let write = |text: &str, marked: bool, cx: &mut VisualTestContext| {
+        cx.update(|window, cx| {
+            field.update(cx, |field, cx| match marked {
+                true => field.replace_and_mark_text_in_range(None, text, None, window, cx),
+                false => field.replace_text_in_range(None, text, window, cx),
+            })
+        });
+        cx.run_until_parked();
+    };
+    write("１", true, cx);
+    assert_eq!(shown(cx), "");
+    write("１", false, cx);
+    assert_eq!(shown(cx), "1");
+    // Given up again.
+    write("2", true, cx);
+    write("", true, cx);
+    write("あ", false, cx);
+    assert_eq!(shown(cx), "1");
+    write("2", false, cx);
+    assert_eq!(shown(cx), "12");
+}

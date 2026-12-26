@@ -10,7 +10,7 @@ use crate::{
     shadow::browser_ring,
 };
 use beui_enhance::{Snapshot, snapshot};
-use gpui::{AbsoluteLength, ClickEvent, Entity, Global, Role, WindowId};
+use gpui::{AbsoluteLength, ClickEvent, Entity, Global, Role, Size, WindowId};
 use std::collections::HashMap;
 
 /// How the new theme takes over the window.
@@ -67,6 +67,7 @@ impl RevealStart {
 
 /// A button that switches the app's [`Theme`] between light and dark, showing a sun or a moon, and
 /// reveals the new one over the whole window. With reduced motion the theme changes at once.
+/// To remember the choice, observe the global [`Theme`].
 ///
 /// ```
 /// # use beui::{prelude::*, theme_toggle::{ThemeToggle, ThemeVariant}};
@@ -142,10 +143,10 @@ impl RenderOnce for ThemeToggle {
         let dark = cx.theme().dark;
         let (light_theme, dark_theme) = self.themes;
         let (to_light, to_dark) = self.labels;
-        let (next, label, key, icon) = if dark {
-            (light_theme, to_light, "dark", lucide::SUN)
+        let (label, key, icon) = if dark {
+            (to_light, "dark", lucide::SUN)
         } else {
-            (dark_theme, to_dark, "light", lucide::MOON)
+            (to_dark, "light", lucide::MOON)
         };
         let id = self.id.clone();
         window.with_id(self.id, |window| {
@@ -176,6 +177,11 @@ impl RenderOnce for ThemeToggle {
                 .aria_label(label)
                 .track_focus(&focus)
                 .on_click(move |_: &ClickEvent, window, cx| {
+                    let next = if cx.theme().dark {
+                        light_theme
+                    } else {
+                        dark_theme
+                    };
                     reveal.switch(next, variant, start, window, cx);
                 });
             button.style().refine(&self.style);
@@ -194,6 +200,8 @@ impl RenderOnce for ThemeToggle {
 struct Change {
     serial: usize,
     old: Snapshot,
+    /// How large the window was in the picture.
+    window: Size<Pixels>,
     variant: ThemeVariant,
     start: RevealStart,
 }
@@ -204,9 +212,15 @@ struct State {
     change: Option<Change>,
 }
 
-/// The change each window shows, of which there is one at a time.
 #[derive(Default)]
-struct Showing(HashMap<WindowId, gpui::WeakEntity<State>>);
+struct Showing {
+    /// The change each window shows, of which there is one at a time.
+    windows: HashMap<WindowId, gpui::WeakEntity<State>>,
+    /// Counts the changes, since only the last one asked for may set the theme.
+    turn: usize,
+    /// The window whose next change waits for the last one to be gone from the screen.
+    waiting: Option<WindowId>,
+}
 
 impl Global for Showing {}
 
@@ -245,32 +259,42 @@ impl ThemeReveal {
         window: &mut Window,
         cx: &mut App,
     ) {
+        let key = window.window_handle().window_id();
+        let showing = cx.default_global::<Showing>();
+        showing.turn += 1;
+        let turn = showing.turn;
+        let waiting = showing.waiting.take() == Some(key);
+        let shown = showing.windows.remove(&key);
+        let interrupted = shown
+            .and_then(|state| state.upgrade())
+            .is_some_and(|state| state.update(cx, |state, _| state.change.take().is_some()));
         if motion::reduced_motion(cx) {
             return theme.set(cx);
         }
-        let key = window.window_handle().window_id();
-        let showing = cx.default_global::<Showing>().0.remove(&key);
-        let interrupted = showing
-            .and_then(|state| state.upgrade())
-            .is_some_and(|state| state.update(cx, |state, _| state.change.take().is_some()));
         let state = self.0.clone();
         let begin = move |window: &mut Window, cx: &mut App| {
+            let showing = cx.default_global::<Showing>();
+            if showing.turn != turn {
+                return;
+            }
+            showing.waiting = None;
+            showing.windows.retain(|_, state| state.upgrade().is_some());
+            showing.windows.insert(key, state.downgrade());
             let old = snapshot(window);
             state.update(cx, |state, _| {
                 state.serial += 1;
                 state.change = Some(Change {
                     serial: state.serial,
                     old,
+                    window: window.viewport_size(),
                     variant,
                     start,
                 });
             });
-            cx.default_global::<Showing>()
-                .0
-                .insert(key, state.downgrade());
             theme.set(cx);
         };
-        if interrupted {
+        if interrupted || waiting {
+            cx.default_global::<Showing>().waiting = Some(key);
             // The picture has to be of the window without the reveal that was cut short.
             window.refresh();
             window.on_next_frame(move |window, _| {
@@ -287,6 +311,7 @@ impl ThemeReveal {
         let change = self.0.read(cx).change.as_ref()?;
         let (serial, variant, start) = (change.serial, change.variant, change.start);
         let old = change.old.clone();
+        let resized = change.window != window.viewport_size();
         let (duration, ease) = match variant {
             ThemeVariant::Rectangle => (0.4, Ease::CSS_OUT),
             ThemeVariant::Circle | ThemeVariant::CircleBlur => (0.7, Ease::TAILWIND),
@@ -294,7 +319,8 @@ impl ThemeReveal {
         };
         let id = ("elapsed", self.0.entity_id());
         let elapsed = motion::elapsed(id, serial, Some(duration), window, cx);
-        if elapsed >= duration {
+        // Browsers skip the rest too when their window is resized.
+        if elapsed >= duration || resized {
             self.0.update(cx, |state, _| state.change = None);
             return None;
         }
@@ -316,7 +342,11 @@ impl ThemeReveal {
             })
             .child(effect(old.picture().cover()).mask(covered.mask().size_full()));
         // As in a browser, nothing can be pressed meanwhile.
-        Some(overlay(("layer", self.0.entity_id()), layers).modal())
+        Some(
+            overlay(("layer", self.0.entity_id()), layers)
+                .modal()
+                .notice(),
+        )
     }
 }
 
@@ -443,7 +473,7 @@ mod tests {
     fn showing(cx: &mut VisualTestContext) -> bool {
         cx.update(|window, cx| {
             let key = window.window_handle().window_id();
-            let state = cx.default_global::<Showing>().0.get(&key).cloned();
+            let state = cx.default_global::<Showing>().windows.get(&key).cloned();
             state
                 .and_then(|state| state.upgrade())
                 .is_some_and(|state| state.read(cx).change.is_some())
@@ -475,5 +505,65 @@ mod tests {
         cx.update(|_, cx| cx.set_reduce_motion(true));
         key(cx, "enter");
         assert!(cx.update(|_, cx| cx.theme().dark) && !showing(cx));
+    }
+
+    struct Revealed(Option<ThemeReveal>);
+
+    impl Render for Revealed {
+        fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+            let reveal = theme_reveal("theme", window, cx);
+            let layer = reveal.layer(window, cx);
+            self.0 = Some(reveal);
+            div().size_full().children(layer)
+        }
+    }
+
+    #[gpui::test]
+    fn the_last_of_quick_changes_wins_in_every_window(cx: &mut TestAppContext) {
+        cx.update(|cx| {
+            crate::init(cx);
+            Theme::light().set(cx);
+        });
+        let mut windows = [(); 2].map(|()| {
+            let window = cx.add_window(|_, _| Revealed(None));
+            VisualTestContext::from_window(window.into(), cx)
+        });
+        let switch = |cx: &mut VisualTestContext, theme: Theme| {
+            cx.update(|window, cx| {
+                let stage = window.root::<Revealed>().flatten().expect("the stage");
+                let reveal = stage.read(cx).0.clone().expect("a drawn stage");
+                reveal.switch(theme, ThemeVariant::Circle, RevealStart::Center, window, cx);
+            });
+        };
+        let mut sepia = Theme::light();
+        sepia.background = rgb(0xf4ecd8).into();
+        let [one, two] = &mut windows;
+        switch(one, Theme::dark());
+        // This one has to wait until the first reveal is gone, and is overtaken meanwhile.
+        switch(one, sepia);
+        switch(two, Theme::dark());
+        frames(one, 5);
+        frames(two, 5);
+        assert!(two.update(|_, cx| cx.theme().dark));
+
+        switch(two, Theme::light());
+        switch(two, sepia);
+        frames(two, 5);
+        assert_eq!(two.update(|_, cx| cx.theme().background), sepia.background);
+    }
+
+    #[gpui::test]
+    fn resizing_the_window_ends_a_reveal(cx: &mut TestAppContext) {
+        cx.update(crate::init);
+        let (_, cx) = cx.add_window_view(|_, _| Stage);
+        cx.update(|window, _| window.activate_window());
+        frames(cx, 2);
+        key(cx, "tab");
+        key(cx, "enter");
+        frames(cx, 5);
+        assert!(showing(cx));
+        cx.simulate_resize(gpui::size(px(500.), px(400.)));
+        frames(cx, 2);
+        assert!(!showing(cx));
     }
 }

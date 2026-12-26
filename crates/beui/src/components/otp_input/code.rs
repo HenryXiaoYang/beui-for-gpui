@@ -83,7 +83,16 @@ impl Code {
 }
 
 pub(super) fn digits(text: &str) -> impl Iterator<Item = char> + '_ {
-    text.chars().filter(char::is_ascii_digit)
+    text.chars().filter_map(digit)
+}
+
+/// The digit that `c` is, also as Japanese and Chinese input methods write it.
+pub(super) fn digit(c: char) -> Option<char> {
+    match c {
+        '0'..='9' => Some(c),
+        '０'..='９' => char::from_digit(c as u32 - '０' as u32, 10),
+        _ => None,
+    }
 }
 
 /// The slot at `x` in a row of them. A gap belongs to the slot after it.
@@ -119,6 +128,7 @@ mod tests {
         code.go_to(1);
         assert!(code.insert("23-45 67"));
         assert_eq!((shown(&code).as_str(), code.active), ("1234", 3));
+        assert_eq!(Code::new(" １２３-4٤", 4).text(), "1234");
         assert!(code.is_complete());
     }
 

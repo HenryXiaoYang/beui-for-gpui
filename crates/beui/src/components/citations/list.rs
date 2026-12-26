@@ -44,6 +44,17 @@ impl Styled for CitationFavicon {
     }
 }
 
+/// Whether a page may be opened. Sources often come from a model, and an address of any other kind
+/// can start an app or open a file.
+fn on_the_web(url: &str) -> bool {
+    let scheme = url.trim_start().split_once(':').map(|(scheme, _)| scheme);
+    scheme.is_some_and(|scheme| {
+        ["http", "https", "mailto"]
+            .iter()
+            .any(|known| scheme.eq_ignore_ascii_case(known))
+    })
+}
+
 /// Where a site has its icon by convention.
 fn favicon_url(url: &str) -> Option<String> {
     let (scheme, rest) = url.trim().split_once("://")?;
@@ -203,12 +214,18 @@ impl RenderOnce for CitationList {
         let id = self.id.clone();
         window.with_id(id.clone(), |window| {
             let target = jump::target(self.id_prefix.as_ref(), None, window, cx);
-            if let Some(highlighted) = self.highlighted {
-                target.update(cx, |target, _| target.highlighted = Some(highlighted));
-            }
             let mut root = div().id(id);
             root.style().refine(&self.style);
-            root.child(rows(self.citations, target, self.scroll, 0, window, cx))
+            let lit = self.highlighted;
+            root.child(rows(
+                self.citations,
+                target,
+                lit,
+                self.scroll,
+                0,
+                window,
+                cx,
+            ))
         })
     }
 }
@@ -219,11 +236,12 @@ const ROW: f32 = 28.;
 
 const FADE: Transition = Transition::tween(0.18, Ease::OUT);
 
-/// The rows, which come in from below, leave upwards, and glide when others do. `opened` counts
-/// how often the list was unfolded.
+/// The rows, which come in from below, leave upwards, and glide when others do. `lit` is a source
+/// to light instead of the one a marker led to, and `opened` counts how often the list was unfolded.
 pub(super) fn rows(
     citations: Vec<CitationItem>,
     target: Entity<jump::Target>,
+    lit: Option<SharedString>,
     scroll: Option<ScrollHandle>,
     opened: usize,
     window: &mut Window,
@@ -236,7 +254,8 @@ pub(super) fn rows(
     // Rows that leave are drawn as they were last, where they were last.
     let last = window.use_keyed_state("last", cx, |_, _| Vec::<(CitationItem, usize, f32)>::new());
     let before = last.read(cx).clone();
-    let highlighted = target.read(cx).highlighted.clone();
+    let led_to = target.read(cx).led_to.clone();
+    let highlighted = lit.or_else(|| led_to.clone());
     let (glide, rise) = if reduce {
         (Transition::NONE, Transition::NONE)
     } else {
@@ -266,7 +285,7 @@ pub(super) fn rows(
             let from = if reduce { 0. } else { 6. };
             let y = animated_from("y", from, y, rise, window, cx);
             let lit = highlighted.as_ref() == Some(&item.id);
-            if lit && open {
+            if led_to.as_ref() == Some(&item.id) && open {
                 bring_into_view(&target, scroll.as_ref(), &bounds, window, cx);
             }
             let link = window.with_id(("opened", opened), |window| {
@@ -387,11 +406,11 @@ fn link(
                         .text_color(theme.muted_foreground)
                         .child(text(number).tabular().nowrap()),
                 )
-                .when(item.url.is_some(), |this| {
+                .when(item.url.as_deref().is_some_and(on_the_web), |this| {
                     this.child(lucide::EXTERNAL_LINK.size_3p5().text_color(arrow))
                 }),
         );
-    let Some(url) = item.url.clone().filter(|_| open) else {
+    let Some(url) = item.url.clone().filter(|url| open && on_the_web(url)) else {
         return row.role(Role::Group).into_any_element();
     };
     let focus = window.use_keyed_state("focus", cx, |_, cx| cx.focus_handle().tab_stop(true));
@@ -484,6 +503,22 @@ mod tests {
             ("", None),
         ] {
             assert_eq!(favicon_url(url).as_deref(), expected, "{url}");
+        }
+    }
+
+    #[test]
+    fn only_web_addresses_open() {
+        for url in ["https://a.b", "HTTP://a.b", " mailto:a@b.c"] {
+            assert!(on_the_web(url), "{url}");
+        }
+        for url in [
+            "file:///etc/hosts",
+            "javascript:1",
+            "zoommtg://x",
+            "a.b",
+            "",
+        ] {
+            assert!(!on_the_web(url), "{url}");
         }
     }
 

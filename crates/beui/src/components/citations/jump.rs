@@ -9,7 +9,7 @@ pub(super) struct Target {
     /// `None` when the list can't be folded.
     toggle: Option<Toggle>,
     /// The source a marker led to last.
-    pub(super) highlighted: Option<SharedString>,
+    pub(super) led_to: Option<SharedString>,
     /// Whether its row still has to be brought into view.
     pub(super) pending: bool,
 }
@@ -29,7 +29,7 @@ pub(super) fn target(
 ) -> Entity<Target> {
     let target = window.use_keyed_state("target", cx, |_, _| Target {
         toggle: None,
-        highlighted: None,
+        led_to: None,
         pending: false,
     });
     target.update(cx, |target, _| target.toggle = toggle.cloned());
@@ -59,7 +59,7 @@ pub(super) fn reveal(
         toggle.set(true, window, cx);
     }
     target.update(cx, |target, cx| {
-        target.highlighted = Some(citation_id.clone());
+        target.led_to = Some(citation_id.clone());
         target.pending = true;
         cx.notify();
     });

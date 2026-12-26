@@ -158,14 +158,14 @@ impl Page {
                         .type_lg()
                         .medium()
                         .text_color(theme.foreground)
-                        .child(text(self.title)),
+                        .child(text(self.title).id("title")),
                 )
                 .child(
                     div()
                         .max_w(px(384.))
                         .type_sm()
                         .text_color(theme.muted_foreground)
-                        .child(text(self.description)),
+                        .child(text(self.description).id("description")),
                 );
             let buttons = div()
                 .flex()
