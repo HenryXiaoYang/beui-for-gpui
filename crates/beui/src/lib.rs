@@ -57,6 +57,7 @@ pub fn init(cx: &mut App) {
         .add_fonts(fonts)
         .expect("beUI's embedded fonts are valid");
     overlay::init(cx);
+    field::init(cx);
     Theme::for_appearance(cx.window_appearance()).set(cx);
 }
 

@@ -26,6 +26,16 @@ pub enum FieldEvent {
 
 impl EventEmitter<FieldEvent> for Field {}
 
+thread_local! {
+    /// Whether the last key pressed was Tab.
+    static TAB_WAS_LAST: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+pub(crate) fn init(cx: &mut App) {
+    cx.intercept_keystrokes(|event, _, _| TAB_WAS_LAST.set(event.keystroke.key == "tab"))
+        .detach();
+}
+
 /// The text of a field and its caret. Create one with [`Field::new`] and show it with [`field`].
 pub struct Field {
     focus: FocusHandle,
@@ -54,6 +64,8 @@ pub struct Field {
 }
 
 struct FieldLayout {
+    /// Whether lines stand in the middle, as under `text-center`.
+    centered: bool,
     shaped: Shaped,
     lines: Vec<Line>,
     bounds: Bounds<Pixels>,
@@ -80,8 +92,12 @@ impl Field {
     pub fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
         let focus = cx.focus_handle();
         let subscriptions = [
-            cx.on_focus(&focus, window, |this, _, cx| {
+            cx.on_focus(&focus, window, |this, window, cx| {
                 this.moved_at = motion::now(cx);
+                // As in a browser, Tab into a line of text selects it.
+                if TAB_WAS_LAST.get() && window.last_input_was_keyboard() && !this.multiline {
+                    this.select_all(cx);
+                }
                 cx.emit(FieldEvent::Focus);
                 cx.notify();
             }),
@@ -523,7 +539,21 @@ impl FieldLayout {
     }
 
     /// The caret's position in line `index` before offset `at`.
+    /// How far line `index` is from the left.
+    fn indent(&self, index: usize) -> f32 {
+        if self.centered {
+            (f32::from(self.bounds.size.width) - self.lines[index].width).max(0.) / 2.
+        } else {
+            0.
+        }
+    }
+
+    /// Where the character at `at` starts.
     fn x(&self, index: usize, at: usize) -> f32 {
+        self.indent(index) + self.advance(index, at)
+    }
+
+    fn advance(&self, index: usize, at: usize) -> f32 {
         let line = self.lines[index];
         let clusters = &self.shaped.clusters[line.start..line.end];
         let Some(first) = clusters.first() else {
@@ -539,6 +569,7 @@ impl FieldLayout {
     /// The offset nearest to `x` in line `index`.
     fn index_at(&self, index: usize, x: f32) -> usize {
         let line = self.lines[index];
+        let x = x - self.indent(index);
         let clusters = &self.shaped.clusters[line.start..line.end];
         let left = clusters.first().map_or(0., |first| first.x);
         let wrapped = index + 1 < self.lines.len();
@@ -776,8 +807,10 @@ impl gpui::Element for FieldText {
         };
         let trailing_break = !empty && field.text.ends_with('\n');
         let multiline = field.multiline;
+        // Only lines that wrap are broken, so this is for the multi-line kind.
         let shaped = text(shown)
             .tracking(self.tracking)
+            .break_words()
             .shape(&window.text_style(), window);
         let line_height = shaped.line_height;
         let measured: Measured = Rc::new(std::cell::RefCell::new(None));
@@ -838,8 +871,10 @@ impl gpui::Element for FieldText {
         let Some((shaped, lines)) = measured.0.take() else {
             return hitbox;
         };
+        let centered = window.text_style().text_align == TextAlign::Center;
         self.state.update(cx, |field, _| {
             let layout = FieldLayout {
+                centered,
                 shaped,
                 lines,
                 bounds,
@@ -915,16 +950,12 @@ impl gpui::Element for FieldText {
                     );
                     window.paint_quad(fill(area, selection_color));
                 }
-                let indent = match style.text_align {
-                    TextAlign::Center => (bounds.size.width - px(line.width)).max(px(0.)) / 2.,
-                    _ => px(0.),
-                };
                 let baseline = if self.snug {
                     layout.shaped.baseline
                 } else {
                     layout.shaped.input_baseline
                 };
-                let baseline = top + point(indent, px(baseline));
+                let baseline = top + point(px(layout.indent(i)), px(baseline));
                 without_font_smoothing(|| {
                     paint_line(&layout.shaped, line, baseline, &style, window)
                 });
@@ -939,7 +970,8 @@ impl gpui::Element for FieldText {
         if since % 1. < 0.5 {
             let at = field.shown_offset(field.head);
             let (line, x) = if empty {
-                (0, 0.)
+                let middle = f32::from(bounds.size.width) / 2.;
+                (0, if layout.centered { middle } else { 0. })
             } else {
                 let line = layout.line_at(at);
                 (line, layout.x(line, at))

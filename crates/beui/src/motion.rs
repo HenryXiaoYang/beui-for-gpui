@@ -291,6 +291,8 @@ struct Trip<T> {
     /// reversing shortening factor.
     home: T,
     factor: f32,
+    /// Whether it only stops when no difference is left, as `useSpring` does.
+    fine: bool,
 }
 
 impl<T: Clone> Trip<T> {
@@ -303,6 +305,7 @@ impl<T: Clone> Trip<T> {
             velocity: 0.,
             home: at,
             factor: 1.,
+            fine: false,
         }
     }
 }
@@ -347,7 +350,9 @@ impl<T: Animatable> Trip<T> {
                 let distance = self.from.distance(&self.to);
                 // `motion` stops springs at these speeds and distances, with the finer pair for
                 // trips shorter than 5 units.
-                let (rest_speed, rest_distance) = if distance < 5. {
+                let (rest_speed, rest_distance) = if self.fine {
+                    (0.01, 0.001)
+                } else if distance < 5. {
                     (0.01, 0.005)
                 } else {
                     (2., 0.5)
@@ -573,6 +578,7 @@ impl<T: Animatable> Animated<T> {
                 velocity,
                 home,
                 factor,
+                fine: self.exact,
             };
         }
         let clock = (now - self.epoch) as f32;
