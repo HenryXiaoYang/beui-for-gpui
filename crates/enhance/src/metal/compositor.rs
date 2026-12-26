@@ -237,8 +237,10 @@ fn build_pipeline(
         .map_err(|error| anyhow::anyhow!("creating the {fragment} pipeline: {error}"))
 }
 
+/// Starts at an even pixel, so that the blocks of two by two in which GPUs work out `fwidth` are the
+/// same ones as without a layer.
 fn whole_pixels(extent: &Extent) -> [f32; 4] {
-    let [left, top] = [extent[0].floor(), extent[1].floor()];
+    let [left, top] = [extent[0], extent[1]].map(|edge| (edge / 2.).floor() * 2.);
     [left, top, extent[2].ceil() - left, extent[3].ceil() - top]
 }
 
