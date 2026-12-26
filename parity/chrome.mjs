@@ -14,7 +14,7 @@ const base = process.env.PARITY_URL ?? "http://127.0.0.1:4173";
 // The page's own scale factor below only enlarges. The browser's makes it place boxes on device
 // pixels, as on a Retina screen. The last flag takes the place of Playwright's own list, with which
 // the End key does not move the caret in a text field.
-const launch = () => chromium.launch({ channel: "chrome", args: ["--hide-scrollbars", "--force-color-profile=srgb", "--force-device-scale-factor=2", "--disable-features=ElasticOverscroll"] });
+const launch = () => chromium.launch({ channel: "chrome", args: ["--hide-scrollbars", "--force-color-profile=srgb", "--force-device-scale-factor=2", "--disable-frame-rate-limit", "--disable-gpu-vsync", "--disable-features=ElasticOverscroll"] });
 // One browser each, which is quicker, and keeps each short: on some machines Chrome is ended from
 // outside after half a minute.
 await Promise.all(scenario.themes.map(async (theme) => {
@@ -75,6 +75,12 @@ async function play(browser, theme) {
   await page.clock.install({ time: new Date(time.getTime() - 63 * STEP) });
   await page.clock.pauseAt(time);
   await page.addInitScript((seed) => {
+    // Browsers drop fractions of a millisecond from delays. The fake clock keeps them, and timers
+    // that start each other would drift.
+    for (const name of ["setTimeout", "setInterval"]) {
+      const start = window[name];
+      window[name] = (run, delay, ...rest) => start(run, Math.trunc(delay) || 0, ...rest);
+    }
     // `motion` hands work to the browser's own animations when it can, which no fake clock
     // reaches. They are stepped by hand below, from the moment they start.
     const animate = Element.prototype.animate;
@@ -83,7 +89,7 @@ async function play(browser, theme) {
       const { pause, play } = animation;
       pause.call(animation);
       animation.currentTime = 0;
-      const clock = (animation.__clock = { since: performance.now(), held: false });
+      const clock = (animation.__clock = { since: null, held: false });
       // Setting the real one would let the animation run on the real clock.
       Object.defineProperty(animation, "startTime", {
         get: () => clock.since,
@@ -190,7 +196,7 @@ async function play(browser, theme) {
   // CSS transitions and animations run on the browser's timeline, so they are stepped by hand, and
   // so are the browser animations that `motion` starts.
   const css = async (ms) => {
-    const finished = await page.evaluate((ms) => {
+    const finished = await page.evaluate(async (ms) => {
       const seen = (window.__css ??= new WeakSet());
       let finished = 0;
       const move = (animation, time) => {
@@ -204,8 +210,11 @@ async function play(browser, theme) {
       };
       for (const animation of document.getAnimations()) {
         if (animation.__clock) {
-          const { since, held } = animation.__clock;
-          if (!held && animation.timeline === document.timeline) move(animation, performance.now() - since);
+          const clock = animation.__clock;
+          if (clock.held || animation.timeline !== document.timeline) continue;
+          // Unless `motion` says when it started, it does in the next frame.
+          if (ms > 0) clock.since ??= performance.now();
+          if (clock.since !== null) move(animation, performance.now() - clock.since);
           continue;
         }
         if (!seen.has(animation)) {
@@ -225,6 +234,9 @@ async function play(browser, theme) {
         if (animation instanceof CSSAnimation && getComputedStyle(target, pseudoElement).animationPlayState.includes("paused")) continue;
         move(animation, Number(animation.currentTime ?? 0) + ms);
       }
+      // Chrome draws text in moving layers depending on what it drew before, so every step is
+      // drawn, however busy the machine is.
+      await new Promise((done) => window.__realFrame(done));
       return finished;
     }, ms);
     // The browser tells `motion` in its next real frame.
