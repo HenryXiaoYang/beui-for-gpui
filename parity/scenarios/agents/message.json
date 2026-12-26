@@ -1,0 +1,21 @@
+{
+  "size": [640, 480],
+  "steps": [
+    { "wait": 200 },
+    { "shot": "rest" },
+    { "click": [200, 400] },
+    { "type": "And after that?" },
+    { "wait": 100 },
+    { "key": "Enter" },
+    { "wait": 32 },
+    { "shot": "sent-32ms" },
+    { "wait": 64 },
+    { "shot": "sent-96ms" },
+    { "wait": 400 },
+    { "shot": "typing-496ms" },
+    { "wait": 800 },
+    { "shot": "streaming" },
+    { "wait": 2400 },
+    { "shot": "answered" }
+  ]
+}

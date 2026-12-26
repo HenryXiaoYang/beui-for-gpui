@@ -1,0 +1,32 @@
+{
+  "size": [480, 300],
+  "steps": [
+    {"shot": "start"},
+    {"wait": 640},
+    {"shot": "640ms"},
+    {"wait": 560},
+    {"shot": "1200ms"},
+    {"wait": 656},
+    {"shot": "second-48ms"},
+    {"wait": 48},
+    {"shot": "second-96ms"},
+    {"wait": 96},
+    {"shot": "second-192ms"},
+    {"wait": 160},
+    {"shot": "second-352ms"},
+    {"wait": 304},
+    {"shot": "second-656ms"},
+    {"wait": 400},
+    {"shot": "second-1056ms"},
+    {"wait": 832},
+    {"shot": "third-88ms"},
+    {"wait": 208},
+    {"shot": "third-296ms"},
+    {"wait": 800},
+    {"shot": "third-1096ms"},
+    {"wait": 800},
+    {"shot": "fourth-96ms"},
+    {"wait": 144},
+    {"shot": "fourth-240ms"}
+  ]
+}

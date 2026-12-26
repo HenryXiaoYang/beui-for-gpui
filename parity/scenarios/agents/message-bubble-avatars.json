@@ -1,0 +1,14 @@
+{
+  "size": [640, 460],
+  "steps": [
+    { "wait": 200 },
+    { "shot": "question" },
+    { "wait": 800 },
+    { "shot": "answer" },
+    { "wait": 1000 },
+    { "shot": "follow-up" },
+    { "move": [320, 408] },
+    { "wait": 64 },
+    { "shot": "replay-hover" }
+  ]
+}

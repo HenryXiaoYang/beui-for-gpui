@@ -1,5 +1,9 @@
-use gpui::{AnyElement, App, Window};
+use beui::{loading_states::AgentProgress, prelude::*};
 
 pub fn story(_: &mut Window, _: &mut App) -> AnyElement {
-    crate::not_ported("agents/agent-progress")
+    AgentProgress::new("progress")
+        .label("Churning")
+        .initial_seconds(151.6)
+        .type_base()
+        .into_any_element()
 }

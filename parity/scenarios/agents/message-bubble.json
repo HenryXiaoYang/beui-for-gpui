@@ -1,0 +1,23 @@
+{
+  "size": [640, 480],
+  "steps": [
+    { "wait": 200 },
+    { "shot": "rest" },
+    { "click": [200, 400] },
+    { "type": "Does it pop?" },
+    { "wait": 100 },
+    { "key": "Enter" },
+    { "wait": 32 },
+    { "shot": "sent-32ms" },
+    { "wait": 48 },
+    { "shot": "sent-80ms" },
+    { "wait": 80 },
+    { "shot": "sent-160ms" },
+    { "wait": 240 },
+    { "shot": "typing-400ms" },
+    { "wait": 400 },
+    { "shot": "streaming-800ms" },
+    { "wait": 2400 },
+    { "shot": "answered" }
+  ]
+}

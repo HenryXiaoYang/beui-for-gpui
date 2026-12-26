@@ -2,7 +2,7 @@
 //! Parts that several components are made of. Not public.
 
 // Each component uses only some of this.
-#![cfg_attr(not(feature = "all"), allow(dead_code, unused_imports))]
+#![cfg_attr(not(feature = "all"), allow(dead_code, unused_imports, unused_macros))]
 
 #[cfg(any(
     feature = "agent-activity",
@@ -32,6 +32,21 @@ pub(crate) mod listbox;
     feature = "select"
 ))]
 pub(crate) mod menu;
+#[cfg(any(
+    feature = "back-to-top",
+    feature = "bookmark-button",
+    feature = "copy-button",
+    feature = "delete-button",
+    feature = "download-button",
+    feature = "follow-button",
+    feature = "lock-toggle",
+    feature = "mute-toggle",
+    feature = "pin-button",
+    feature = "poll-vote",
+    feature = "refresh-button",
+    feature = "send-button"
+))]
+pub(crate) mod pill;
 #[cfg(any(feature = "loading-states", feature = "text-animation"))]
 pub(crate) mod shimmer;
 #[cfg(any(feature = "plinko", feature = "slide-game", feature = "wheel-picker"))]

@@ -3,6 +3,7 @@
 mod grammar;
 mod regex;
 
+use super::CodeRows;
 use crate::{
     prelude::*,
     text::{Span, Text},
@@ -32,6 +33,22 @@ pub(crate) struct CodeLine {
     parts: Rc<[Part]>,
     /// `None` in plain text.
     after: Option<State>,
+}
+
+impl CodeLine {
+    pub(crate) fn text(&self) -> &SharedString {
+        &self.text
+    }
+
+    /// How many columns it takes, with room for characters of double width.
+    pub(crate) fn columns(&self) -> usize {
+        let columns = |c: char| match c {
+            '\t' => TAB,
+            c if c.is_ascii() => 1,
+            _ => 2,
+        };
+        self.text.chars().map(columns).sum()
+    }
 }
 
 struct Document {
@@ -169,7 +186,7 @@ fn spans(line: &CodeLine, color: impl Fn(&Part) -> Hsla) -> Vec<Span> {
     spans
 }
 
-/// A block of highlighted code. It scrolls sideways unless it [`wrap`](Self::wrap)s.
+/// A block of highlighted code, of which only what is in view is laid out. It scrolls sideways unless it [`wrap`](Self::wrap)s.
 #[derive(IntoElement)]
 pub(crate) struct AgentCode {
     id: ElementId,
@@ -200,6 +217,11 @@ impl AgentCode {
         self.wrap = true;
         self
     }
+
+    pub(crate) fn nowrap(mut self) -> Self {
+        self.wrap = false;
+        self
+    }
 }
 
 impl Styled for AgentCode {
@@ -217,15 +239,14 @@ impl RenderOnce for AgentCode {
             .text_color(alpha(cx.theme().foreground, 0.85))
             .when(!self.wrap, |this| this.overflow_x_scroll());
         block.style().refine(&self.style);
-        let lines = highlight(&self.code, self.language);
-        block.children(lines.iter().map(|line| {
-            let line = code_line(line, cx);
-            if self.wrap {
-                line.break_words()
-            } else {
-                line.nowrap()
-            }
-        }))
+        // Browsers draw no line after the last break.
+        let code = self.code.strip_suffix('\n').unwrap_or(&self.code);
+        let lines = if self.code.is_empty() {
+            Rc::default()
+        } else {
+            highlight(code, self.language)
+        };
+        block.child(CodeRows::new("rows", lines).wrap(self.wrap))
     }
 }
 

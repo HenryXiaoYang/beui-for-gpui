@@ -201,6 +201,8 @@ impl Element for ResizeFrame {
         if gap == glide.gap.1 && glide.held.is_some() {
             glide.held = None;
             glide.gap = (0., 0.);
+            // Or the gap would glide from where it ended to its new end.
+            glide.turn += 1;
             hidden = 0.;
         }
         let mut frame = content;
@@ -319,6 +321,8 @@ impl Element for ResizeFrame {
         let Some((content, shown)) = content else {
             return;
         };
+        #[cfg(test)]
+        tests::SHOWN.set(shown.size.height.into());
         let theme = *cx.theme();
         window.paint_quad(gpui::fill(*shown, theme.border).corner_radii(px(self.radius)));
         let inside = Bounds::new(
@@ -396,6 +400,11 @@ impl Element for Holder {
 mod tests {
     use super::*;
 
+    thread_local! {
+        /// How much of the last frame was painted.
+        pub static SHOWN: std::cell::Cell<f32> = const { std::cell::Cell::new(0.) };
+    }
+
     #[test]
     fn the_edge_never_jumps() {
         let mut glide = Glide::new(100.);
@@ -449,5 +458,31 @@ mod tests {
         assert_eq!(top(cx), Some(162.));
         frames(cx, 20);
         assert_eq!(top(cx), Some(52.));
+    }
+
+    #[gpui::test]
+    fn it_stays_as_tall_as_its_content_after_shrinking(cx: &mut gpui::TestAppContext) {
+        use crate::shared::agent::stage::{change, frames, stage};
+        let cx = stage(Card(160.), page, cx);
+        frames(cx, 2);
+        assert_eq!(SHOWN.get(), 162.);
+        for (from, to) in [(160., 50.), (50., 120.), (120., 80.)] {
+            cx.update(|_, cx| change(cx, |card: &mut Card| card.0 = to));
+            let (mut before, mut arrived) = (from + 2., false);
+            for frame in 0..60 {
+                cx.update(|_, cx| cx.refresh_windows());
+                frames(cx, 1);
+                let shown = SHOWN.get();
+                // Always closer, and there for good once it is there.
+                let left = (shown - (to + 2.)).abs();
+                assert!(
+                    left <= (before - (to + 2.)).abs() + 0.01,
+                    "{shown} in frame {frame}"
+                );
+                before = shown;
+                arrived |= left < 0.01;
+            }
+            assert!(arrived, "{from} to {to}");
+        }
     }
 }

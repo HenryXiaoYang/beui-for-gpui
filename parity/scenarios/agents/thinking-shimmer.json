@@ -1,0 +1,16 @@
+{
+  "size": [320, 160],
+  "steps": [
+    {"shot": "start"},
+    {"wait": 304},
+    {"shot": "304ms"},
+    {"wait": 304},
+    {"shot": "608ms"},
+    {"wait": 304},
+    {"shot": "912ms"},
+    {"wait": 304},
+    {"shot": "1216ms"},
+    {"wait": 1008},
+    {"shot": "second-sweep"}
+  ]
+}

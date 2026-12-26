@@ -1,5 +1,13 @@
-use gpui::{AnyElement, App, Window};
+use crate::chat_preview::ChatPreview;
+use beui::{message::MessageBubbleVariant, prelude::*};
 
-pub fn story(_: &mut Window, _: &mut App) -> AnyElement {
-    crate::not_ported("agents/message")
+pub fn story(window: &mut Window, cx: &mut App) -> AnyElement {
+    ChatPreview {
+        avatars: true,
+        metadata: true,
+        assistant_variant: MessageBubbleVariant::Ghost,
+        placeholder: "Ask a follow-up…",
+        ..ChatPreview::default()
+    }
+    .show(window, cx)
 }

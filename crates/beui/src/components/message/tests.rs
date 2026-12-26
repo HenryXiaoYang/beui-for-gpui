@@ -1,0 +1,195 @@
+use super::*;
+use crate::shared::agent::stage::{change, click, frames, press, stage};
+use gpui::{Global, Modifiers, ScrollDelta, ScrollEvent, TestAppContext, VisualTestContext};
+use std::{cell::RefCell, rc::Rc};
+
+#[test]
+fn typing_dots_bob_one_after_the_other() {
+    assert_eq!(dot(0, 0.), (0.28, 0.));
+    let (opacity, y) = dot(0, TYPING_SECONDS / 2.);
+    assert!((opacity - 0.85).abs() < 1e-3 && (y + 2.).abs() < 1e-2);
+    // The last one waits for its turn.
+    assert_eq!(dot(2, 0.2), (0.28, 0.));
+    let (late, first) = (dot(1, 0.14 + 0.3), dot(0, 0.3));
+    assert!((late.0 - first.0).abs() < 1e-4 && (late.1 - first.1).abs() < 1e-4);
+}
+
+#[test]
+fn a_run_of_one_speaker_is_continued() {
+    let message = |from| Message::new("m", from);
+    let group = MessageGroup::new()
+        .message(message(MessageFrom::User))
+        .message(message(MessageFrom::Assistant));
+    assert_eq!(group.last, Some(MessageFrom::Assistant));
+    let group = group.child(MessageMarker::new());
+    assert_eq!(group.last, None);
+}
+
+/// What a conversation in the tests has seen.
+#[derive(Default)]
+struct Log {
+    /// The messages drawn since this was last cleared.
+    drawn: Vec<usize>,
+    following: Vec<bool>,
+    /// Those drawn that would still make their entrance.
+    entering: Vec<usize>,
+}
+
+#[derive(Clone)]
+struct Chat {
+    ids: Vec<usize>,
+    /// How many lines the last message has.
+    lines: usize,
+    log: Rc<RefCell<Log>>,
+}
+
+impl Global for Chat {}
+
+fn conversation(
+    count: usize,
+    cx: &mut TestAppContext,
+) -> (Rc<RefCell<Log>>, &mut VisualTestContext) {
+    let log = Rc::<RefCell<Log>>::default();
+    let chat = Chat {
+        ids: (0..count).collect(),
+        lines: 1,
+        log: log.clone(),
+    };
+    let cx = stage(chat, draw, cx);
+    frames(cx, 4);
+    log.borrow_mut().drawn.clear();
+    (log, cx)
+}
+
+fn draw(chat: &Chat, _: &mut Window, _: &mut App) -> AnyElement {
+    let (rows, log, seen) = (chat.clone(), chat.log.clone(), chat.log.clone());
+    let list = MessageScroller::new("chat")
+        .messages(chat.ids.clone(), move |index, _, _| {
+            let id = rows.ids[index];
+            let mut log = log.borrow_mut();
+            log.drawn.push(id);
+            if !crate::message_scroller::settled() {
+                log.entering.push(id);
+            }
+            let last = index + 1 == rows.ids.len();
+            // Heights differ from row to row.
+            let lines = if last { rows.lines } else { 1 + id % 5 };
+            Message::new("message", MessageFrom::Assistant)
+                .animate_in(true)
+                .child(div().w_full().h(px(20. * lines as f32)))
+        })
+        .rail(|index| TranscriptEntry::new(MessageFrom::User, format!("Message {index}")))
+        .gap(px(10.))
+        .on_follow_change(move |following, _, _| seen.borrow_mut().following.push(following));
+    div().w(px(400.)).h(px(300.)).child(list).into_any_element()
+}
+
+fn wheel(cx: &mut VisualTestContext, y: f32) {
+    cx.simulate_mouse_move(point(px(100.), px(100.)), None, Modifiers::default());
+    cx.simulate_event(ScrollEvent {
+        position: point(px(100.), px(100.)),
+        delta: ScrollDelta::Pixels(point(px(0.), px(y))),
+        ..Default::default()
+    });
+    frames(cx, 1);
+}
+
+fn drawn(log: &RefCell<Log>) -> Vec<usize> {
+    let mut drawn = std::mem::take(&mut log.borrow_mut().drawn);
+    drawn.sort_unstable();
+    drawn.dedup();
+    drawn
+}
+
+#[gpui::test]
+fn only_messages_near_the_view_are_drawn(cx: &mut TestAppContext) {
+    let (log, cx) = conversation(20_000, cx);
+    cx.update(|window, _| window.refresh());
+    frames(cx, 1);
+    let seen = drawn(&log);
+    assert!(seen.contains(&19_999) && seen.len() < 25, "{seen:?}");
+}
+
+#[gpui::test]
+fn it_follows_until_the_reader_scrolls_up(cx: &mut TestAppContext) {
+    let (log, cx) = conversation(500, cx);
+    cx.update(|_, cx| change::<Chat>(cx, |chat| chat.lines = 40));
+    frames(cx, 60);
+    log.borrow_mut().drawn.clear();
+    cx.update(|window, _| window.refresh());
+    frames(cx, 1);
+    // The last message is higher than the view, so what is over it is out of reach by now.
+    assert_eq!(drawn(&log), [499]);
+    assert!(log.borrow().following.is_empty());
+
+    wheel(cx, 900.);
+    assert_eq!(log.borrow().following, [false]);
+    frames(cx, 1);
+    log.borrow_mut().drawn.clear();
+    cx.update(|_, cx| change::<Chat>(cx, |chat| chat.lines = 80));
+    frames(cx, 60);
+    // It stays where the reader is while the message grows.
+    assert!(drawn(&log).contains(&497));
+
+    wheel(cx, -9_000.);
+    assert_eq!(log.borrow().following, [false, true]);
+}
+
+#[gpui::test]
+fn the_jump_button_returns_to_the_latest_message(cx: &mut TestAppContext) {
+    let (log, cx) = conversation(2_000, cx);
+    wheel(cx, 20_000.);
+    frames(cx, 30);
+    log.borrow_mut().drawn.clear();
+    // The button is centred, 12px over the bottom edge.
+    click(cx, 200., 272.);
+    frames(cx, 90);
+    assert_eq!(log.borrow().following, [false, true]);
+    log.borrow_mut().drawn.clear();
+    cx.update(|window, _| window.refresh());
+    frames(cx, 1);
+    assert!(drawn(&log).contains(&1_999));
+}
+
+#[gpui::test]
+fn an_entrance_does_not_play_again(cx: &mut TestAppContext) {
+    let (log, cx) = conversation(300, cx);
+    frames(cx, 90);
+    log.borrow_mut().entering.clear();
+    wheel(cx, 5_000.);
+    frames(cx, 4);
+    wheel(cx, -5_000.);
+    frames(cx, 4);
+    assert!(log.borrow().entering.is_empty());
+    cx.update(|_, cx| change::<Chat>(cx, |chat| chat.ids.push(300)));
+    frames(cx, 1);
+    assert!(log.borrow().entering.iter().all(|id| *id == 300));
+    assert!(!log.borrow().entering.is_empty());
+}
+
+#[gpui::test]
+fn messages_can_go_away_and_come_back(cx: &mut TestAppContext) {
+    let (log, cx) = conversation(300, cx);
+    wheel(cx, 2_000.);
+    cx.update(|_, cx| change::<Chat>(cx, |chat| chat.ids.clear()));
+    frames(cx, 3);
+    log.borrow_mut().drawn.clear();
+    cx.update(|_, cx| change::<Chat>(cx, |chat| chat.ids = vec![7]));
+    frames(cx, 3);
+    assert_eq!(drawn(&log), [7]);
+}
+
+#[gpui::test]
+fn keys_scroll_the_conversation(cx: &mut TestAppContext) {
+    let (log, cx) = conversation(300, cx);
+    press(cx, "tab home");
+    frames(cx, 90);
+    log.borrow_mut().drawn.clear();
+    cx.update(|window, _| window.refresh());
+    frames(cx, 1);
+    assert!(drawn(&log).contains(&0));
+    assert_eq!(log.borrow().following, [false]);
+    press(cx, "end");
+    frames(cx, 90);
+    assert_eq!(log.borrow().following, [false, true]);
+}

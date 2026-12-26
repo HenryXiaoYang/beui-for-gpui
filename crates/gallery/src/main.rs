@@ -9,6 +9,12 @@
 #[allow(dead_code)] // Only some stories play by themselves.
 mod autoplay;
 mod browser;
+#[cfg(any(
+    feature = "message",
+    feature = "message-bubble",
+    feature = "message-scroller"
+))]
+mod chat_preview;
 mod compare;
 mod photos;
 mod player;

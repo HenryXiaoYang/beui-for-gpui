@@ -3,13 +3,14 @@ use crate::{Transform, prelude::*};
 /// Content that opens with a clip, a fade and a short drop, never an animated height. It takes its
 /// height as soon as it opens and gives it up only once it has closed.
 ///
-/// Closed content isn't rendered, so nothing in it can be reached.
+/// Closed content isn't rendered, unless it is [kept](Self::keep), so nothing in it can be reached.
 #[derive(IntoElement)]
 pub(crate) struct Disclosure {
     id: ElementId,
     open: bool,
     height: Option<Pixels>,
     label: Option<SharedString>,
+    keep: bool,
     child: Option<AnyElement>,
 }
 
@@ -20,6 +21,7 @@ impl Disclosure {
             open,
             height: None,
             label: None,
+            keep: false,
             child: None,
         }
     }
@@ -36,6 +38,12 @@ impl Disclosure {
         self
     }
 
+    /// Lays closed content out unseen, for what moves as it first appears: that is over then.
+    pub(crate) fn keep(mut self) -> Self {
+        self.keep = true;
+        self
+    }
+
     pub(crate) fn child(mut self, child: impl IntoElement) -> Self {
         self.child = Some(child.into_any_element());
         self
@@ -49,6 +57,7 @@ impl RenderOnce for Disclosure {
             open,
             height,
             label,
+            keep,
             child,
         } = self;
         let transition = match (motion::reduced_motion(cx), open) {
@@ -60,7 +69,10 @@ impl RenderOnce for Disclosure {
             animated("shown", f32::from(u8::from(open)), transition, window, cx)
         });
         if shown <= 0. && !open {
-            return div().into_any_element();
+            let hidden = div().h_0().overflow_hidden().invisible();
+            return hidden
+                .when(keep, |this| this.child(div().id(id).children(child)))
+                .into_any_element();
         }
         let content = div()
             .id(id)

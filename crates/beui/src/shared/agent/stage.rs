@@ -16,6 +16,12 @@ impl<S: Clone + Global> Render for Stage<S> {
     }
 }
 
+/// For tests that only need a window.
+#[derive(Clone)]
+pub(crate) struct Blank;
+
+impl Global for Blank {}
+
 /// Shows what `draw` makes of `state`, which is a global from then on.
 pub(crate) fn stage<S: Clone + Global>(
     state: S,
