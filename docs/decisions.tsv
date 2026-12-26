@@ -39,3 +39,8 @@ when	area	decision	why	evidence
 2026-12-26	difference	Refresh Button's arrows come to rest upright when the refresh fails	beUI leaves them at the angle they had	read from the code
 2026-12-26	difference	Returns Calendar and Price Target Fan darken the values in their tooltips on a light page	the chart sets --ink-l for this, but its tooltip is portaled out of the chart, so Chrome shows the bright color	read from the source and the shots
 2026-12-26	difference	Sankey Chart takes its real width at once	in beUI the links start from a 640px layout and spring into place, against its own comment	seen in plain Chrome with a real clock
+2026-12-26	difference	Download Button's stripes run without a jump	beUI restarts them after 16px though they repeat every 11.3px	shots downloading-*
+2026-12-26	difference	Text Morph measures its letters without the scale of what is around it	its comment says so, but beUI includes it, so letters slide in from the wrong place while a button is pressed	shot download-button keyboard-160ms
+2026-12-26	difference	Message Status colors its front badge 0.1s after the back one	beUI wants that, but motion never updates the delay	seen in plain Chrome with a real clock
+2026-12-26	difference	Inline Range Slider keeps its fill under the thumb with reduced motion	beUI's fill lags one step behind	seen in plain Chrome with a real clock
+2026-12-26	difference	Table columns can be made narrower than their content	beUI asks for a fixed layout but its table has no width, so minColumnWidth and truncate do nothing	seen in plain Chrome with a real clock; shot narrower-than-content
