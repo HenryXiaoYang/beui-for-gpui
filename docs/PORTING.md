@@ -85,7 +85,7 @@ Previews with `useAutoplay` use `crate::autoplay::autoplay` of the gallery.
 
 ## Scenarios
 
-`parity/scenarios/<category>/<story>.json`: `size` in CSS pixels (big enough that nothing touches the edge), `themes` (both by default), `reducedMotion`, and `steps`: `wait` ms (rounded up to 16ms frames), `shot` name, `move` [x, y], `down` true or "right", `up`, `click` [x, y], `drag` {to, ms} (after `down`), `scroll` [x, y], `key` ("ArrowDown", "Shift+Tab"), `type` text. Cover the resting state, hover, press, every variant the preview can show, each open or selected state, and at least two frames in the middle of every distinct animation. Six to fifteen shots is usual.
+`parity/scenarios/<category>/<story>.json`: `size` in CSS pixels (big enough that nothing touches the edge), `themes` (both by default), `reducedMotion`, `frameLimit` (`true` for view transitions, which hang while Chrome draws as fast as it can), and `steps`: `wait` ms (rounded up to 16ms frames), `shot` name, `move` [x, y], `down` true or "right", `up`, `click` [x, y], `drag` {to, ms} (after `down`), `scroll` [x, y], `key` ("ArrowDown", "Shift+Tab"), `type` text. Cover the resting state, hover, press, every variant the preview can show, each open or selected state, and at least two frames in the middle of every distinct animation. Six to fifteen shots is usual.
 
 Images and diffs land in `parity/out/<category>/<story>/<theme>/`. Look at them with the Read tool; numbers alone hide things. `parity/zoom.py <path without .chrome.png> x y w h` enlarges a region, `parity/edges.py <path> row|col <position>` prints where edges are.
 

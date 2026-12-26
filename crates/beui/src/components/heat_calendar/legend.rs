@@ -32,7 +32,7 @@ impl Styled for HeatCalendarLegend {
 impl RenderOnce for HeatCalendarLegend {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let model = Model::of_part();
-        let leaving = model.state.clone();
+        let leaving = model.pointed_step.clone();
         let steps: Vec<_> = (0..STEPS.len())
             .map(|index| window.with_id(("step", index), |window| step(&model, index, window, cx)))
             .collect();
@@ -52,8 +52,8 @@ impl RenderOnce for HeatCalendarLegend {
                     .hover_listener_mode(gpui::HoverListenerMode::InputModalityIndependent)
                     .on_hover(move |hovered, _, cx| {
                         if !hovered {
-                            leaving.update(cx, |state, cx| {
-                                state.step = None;
+                            leaving.update(cx, |step, cx| {
+                                *step = None;
                                 cx.notify();
                             });
                         }
@@ -78,10 +78,10 @@ fn step(
 ) -> impl IntoElement + use<> {
     let on = model.step == Some(index);
     let set = {
-        let state = model.state.clone();
+        let pointed = model.pointed_step.clone();
         move |step: Option<usize>, cx: &mut App| {
-            state.update(cx, |state, cx| {
-                state.step = step;
+            pointed.update(cx, |pointed, cx| {
+                *pointed = step;
                 cx.notify();
             });
         }

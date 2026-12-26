@@ -161,6 +161,14 @@ pub(crate) fn focus_first(panel: &FocusHandle, window: &mut Window, cx: &mut App
     }
 }
 
+/// Moves focus that is in the first, or nowhere, to the second. A press elsewhere has moved it
+/// already, and it stays where it landed.
+pub(crate) fn give_back([panel, to]: [FocusHandle; 2], window: &mut Window, cx: &mut App) {
+    if window.focused(cx).is_none() || panel.contains_focused(window, cx) {
+        to.focus(window, cx);
+    }
+}
+
 const EXIT: Transition = Transition::tween(0.12, Ease::OUT);
 /// The panel grows out of its trigger from this scale and distance, and leaves less far.
 const HIDDEN: [f32; 2] = [0.94, 6.];

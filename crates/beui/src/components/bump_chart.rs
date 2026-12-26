@@ -1,1 +1,309 @@
-//! Bump Chart. Not ported yet.
+//! Bump Chart.
+
+mod legend;
+mod model;
+mod plot;
+mod point;
+#[cfg(test)]
+mod tests;
+
+pub use legend::BumpChartLegend;
+pub use model::BumpChartSeries;
+pub use plot::BumpChartPlot;
+
+use crate::{
+    prelude::*,
+    shared::xy::{Inspection, OnActiveChange, context, fill, provide, use_inspection},
+};
+use gpui::{Entity, KeyDownEvent, Role};
+use model::Rankings;
+use std::rc::Rc;
+
+/// The chart's texts, for translation. Names in braces are filled in.
+#[derive(Clone, Debug, PartialEq)]
+pub struct BumpChartLabels {
+    /// Names the chart when it has no [`label`](BumpChart::label).
+    pub label: SharedString,
+    pub empty: SharedString,
+    pub plot: SharedString,
+    pub description: SharedString,
+    pub caption: SharedString,
+    pub series: SharedString,
+    pub no_data: SharedString,
+    pub highlight: SharedString,
+    pub change_unavailable: SharedString,
+    pub unchanged: SharedString,
+    pub no_previous: SharedString,
+    pub no_change: SharedString,
+    pub up_one: SharedString,
+    pub up: SharedString,
+    pub down_one: SharedString,
+    pub down: SharedString,
+    pub previously: SharedString,
+    pub point: SharedString,
+}
+
+impl Default for BumpChartLabels {
+    fn default() -> Self {
+        Self {
+            label: "Rankings over time".into(),
+            empty: "No rankings yet".into(),
+            plot: "{label} plot, scroll horizontally for more periods".into(),
+            description: "Ranks run from best at the top to lowest at the bottom. Use the legend \
+                          to highlight or pin a series. Exact values follow in a table."
+                .into(),
+            caption: "{label}: exact ranks".into(),
+            series: "Series".into(),
+            no_data: "No data".into(),
+            highlight: "Highlight {name}".into(),
+            change_unavailable: "Change unavailable".into(),
+            unchanged: "Unchanged".into(),
+            no_previous: "No previous rank".into(),
+            no_change: "No change".into(),
+            up_one: "Up 1 place".into(),
+            up: "Up {count} places".into(),
+            down_one: "Down 1 place".into(),
+            down: "Down {count} places".into(),
+            previously: "Previously #{rank} in {period}".into(),
+            point: "{name}, {period}: rank {rank}".into(),
+        }
+    }
+}
+
+/// Ranks over time as lines that cross when one passes another. Pointing at a line, a dot or the
+/// legend brings one out, and clicking pins it until it is clicked again or Escape is pressed.
+///
+/// It has a [`BumpChartPlot`] and a [`BumpChartLegend`], unless it is given children.
+///
+/// ```
+/// # use beui::{bump_chart::{BumpChart, BumpChartSeries}, prelude::*};
+/// let series = [
+///     BumpChartSeries::new("studio", "Studio", [2, 1, 1]),
+///     BumpChartSeries::new("canvas", "Canvas", [1, 2, 2]),
+/// ];
+/// BumpChart::new("ranks", series, ["Apr", "May", "Jun"]).label("Product rankings");
+/// ```
+#[derive(IntoElement)]
+pub struct BumpChart {
+    id: ElementId,
+    series: Vec<BumpChartSeries>,
+    periods: Rc<[SharedString]>,
+    active: Option<Option<SharedString>>,
+    default_active: Option<SharedString>,
+    on_active_change: Option<OnActiveChange>,
+    label: Option<SharedString>,
+    labels: BumpChartLabels,
+    children: Vec<AnyElement>,
+    style: StyleRefinement,
+}
+
+impl BumpChart {
+    /// The ranks of `series` go with `periods` by their order.
+    pub fn new<P: Into<SharedString>>(
+        id: impl Into<ElementId>,
+        series: impl IntoIterator<Item = BumpChartSeries>,
+        periods: impl IntoIterator<Item = P>,
+    ) -> Self {
+        Self {
+            id: id.into(),
+            series: series.into_iter().collect(),
+            periods: periods.into_iter().map(Into::into).collect(),
+            active: None,
+            default_active: None,
+            on_active_change: None,
+            label: None,
+            labels: BumpChartLabels::default(),
+            children: Vec::new(),
+            style: StyleRefinement::default(),
+        }
+    }
+
+    /// Makes the pinned series controlled.
+    pub fn active(mut self, id: Option<impl Into<SharedString>>) -> Self {
+        self.active = Some(id.map(Into::into));
+        self
+    }
+
+    /// The series that is pinned at first.
+    pub fn default_active(mut self, id: impl Into<SharedString>) -> Self {
+        self.default_active = Some(id.into());
+        self
+    }
+
+    /// Called with the id of the series that is now pinned.
+    pub fn on_active_change(
+        mut self,
+        handler: impl Fn(Option<&SharedString>, &mut Window, &mut App) + 'static,
+    ) -> Self {
+        self.on_active_change = Some(Rc::new(handler));
+        self
+    }
+
+    /// Names the chart for assistive technology.
+    pub fn label(mut self, label: impl Into<SharedString>) -> Self {
+        self.label = Some(label.into());
+        self
+    }
+
+    pub fn labels(mut self, labels: BumpChartLabels) -> Self {
+        self.labels = labels;
+        self
+    }
+}
+
+impl ParentElement for BumpChart {
+    fn extend(&mut self, elements: impl IntoIterator<Item = AnyElement>) {
+        self.children.extend(elements);
+    }
+}
+
+/// Styles the whole chart.
+impl Styled for BumpChart {
+    fn style(&mut self) -> &mut StyleRefinement {
+        &mut self.style
+    }
+}
+
+/// The series the pointer is on, and the one with the keyboard's focus.
+#[derive(Default)]
+struct State {
+    hovered: Option<SharedString>,
+    focused: Option<SharedString>,
+}
+
+/// What the parts read.
+struct Model {
+    data: Rankings,
+    label: SharedString,
+    labels: BumpChartLabels,
+    /// The pinned series.
+    pinned: Inspection,
+    /// The one that the others step back for.
+    highlighted: Option<SharedString>,
+    state: Entity<State>,
+}
+
+impl Model {
+    fn of_part() -> Rc<Self> {
+        context().expect("the parts of a bump chart go inside a BumpChart")
+    }
+
+    fn is_pinned(&self, id: &SharedString) -> bool {
+        let pinned = (self.pinned.active_index).and_then(|index| self.data.rows.get(index));
+        pinned.is_some_and(|row| row.id == *id)
+    }
+
+    fn is_highlighted(&self, id: &SharedString) -> bool {
+        self.highlighted.as_ref() == Some(id)
+    }
+
+    fn is_dimmed(&self, id: &SharedString) -> bool {
+        self.highlighted.as_ref().is_some_and(|other| other != id)
+    }
+
+    fn toggle(&self, id: &SharedString, window: &mut Window, cx: &mut App) {
+        let next = (!self.is_pinned(id)).then(|| id.clone());
+        self.pinned.set_active(next, window, cx);
+    }
+
+    fn hover(&self, id: Option<SharedString>, cx: &mut App) {
+        self.state.update(cx, |state, cx| {
+            if state.hovered != id {
+                state.hovered = id;
+                cx.notify();
+            }
+        });
+    }
+
+    fn focus(&self, id: Option<SharedString>, cx: &mut App) {
+        self.state.update(cx, |state, cx| {
+            state.focused = id;
+            cx.notify();
+        });
+    }
+
+    fn on_key(&self, event: &KeyDownEvent, window: &mut Window, cx: &mut App) {
+        if event.keystroke.key == "escape" {
+            self.release(window, cx);
+        }
+    }
+
+    /// Highlights nothing, not even what is pinned.
+    fn release(&self, window: &mut Window, cx: &mut App) {
+        self.pinned.set_active(None, window, cx);
+        self.focus(None, cx);
+        self.hover(None, cx);
+    }
+
+    /// How many places a series went up or down, in words.
+    fn change(&self, gain: i64) -> SharedString {
+        let count = gain.unsigned_abs();
+        let labels = &self.labels;
+        let (one, many) = if gain > 0 {
+            (&labels.up_one, &labels.up)
+        } else {
+            (&labels.down_one, &labels.down)
+        };
+        match count {
+            1 => one.clone(),
+            _ => fill(many, &[("count", &count.to_string())]),
+        }
+    }
+}
+
+impl RenderOnce for BumpChart {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let id = self.id.clone();
+        let data = Rankings::new(self.series, self.periods);
+        let ids: Vec<SharedString> = data.rows.iter().map(|row| row.id.clone()).collect();
+        let (pinned, state) = window.with_id(id.clone(), |window| {
+            let pinned = use_inspection(
+                &ids,
+                self.active,
+                self.default_active,
+                self.on_active_change,
+                window,
+                cx,
+            );
+            let state = window.use_keyed_state("state", cx, |_, _| State::default());
+            (pinned, state)
+        });
+        // What has left the data is forgotten, so that it doesn't come back highlighted.
+        let highlighted = state.update(cx, |state, _| {
+            state.hovered = state.hovered.take().filter(|id| ids.contains(id));
+            state.focused = state.focused.take().filter(|id| ids.contains(id));
+            (state.hovered.clone())
+                .or_else(|| state.focused.clone())
+                .or_else(|| pinned.active_index.map(|index| ids[index].clone()))
+        });
+        let label = self.label.unwrap_or_else(|| self.labels.label.clone());
+        let model = Rc::new(Model {
+            data,
+            label: label.clone(),
+            labels: self.labels,
+            pinned,
+            highlighted,
+            state,
+        });
+        let children = if self.children.is_empty() {
+            vec![
+                BumpChartPlot::new().into_any_element(),
+                BumpChartLegend::new().into_any_element(),
+            ]
+        } else {
+            self.children
+        };
+        let mut root = div()
+            .id(id)
+            .role(Role::Region)
+            .aria_label(label)
+            .w_full()
+            .min_w_0()
+            .flex()
+            .flex_col()
+            .gap_5()
+            .children(children);
+        root.style().refine(&self.style);
+        provide(model, root)
+    }
+}

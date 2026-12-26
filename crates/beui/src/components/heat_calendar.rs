@@ -13,7 +13,7 @@ pub use tooltip::{HeatCalendarTooltip, HeatCalendarTooltipData};
 use crate::{
     interaction::BoundsTracker,
     prelude::*,
-    shared::xy::{context, provide},
+    shared::xy::{Cells, Tip, context, provide},
 };
 use gpui::Entity;
 use jiff::{civil::Date, tz::TimeZone};
@@ -183,39 +183,7 @@ impl Styled for HeatCalendar {
     }
 }
 
-/// What the tooltip hangs from. Two visits to a day count as two.
-#[derive(Clone, Copy, PartialEq)]
-enum Tip {
-    Visit(usize),
-    Pinned,
-}
-
-#[derive(Default)]
-struct State {
-    selection: Option<HeatCalendarSelection>,
-    hover: Option<HeatCalendarCell>,
-    /// Counts the times `hover` was set.
-    visits: usize,
-    /// The cell the pointer was over last.
-    entered: Option<HeatCalendarCell>,
-    /// Whether the pointer is over the grid, and over the tooltip, which belongs to it.
-    over: [bool; 2],
-    /// The cell that has the keyboard's focus.
-    focused: Option<HeatCalendarCell>,
-    /// How a press shrinks that cell, which its tooltip follows.
-    tap: Option<(HeatCalendarCell, f32)>,
-    /// The tooltip that Escape or a press outside put away.
-    dismissed: Option<Tip>,
-    /// The only level that isn't dimmed.
-    step: Option<usize>,
-}
-
-impl State {
-    fn set_hover(&mut self, hover: Option<HeatCalendarCell>) {
-        self.hover = hover;
-        self.visits += 1;
-    }
-}
+type State = Cells<HeatCalendarCell, HeatCalendarSelection>;
 
 /// What the parts read.
 struct Model {
@@ -225,7 +193,9 @@ struct Model {
     empty: Hsla,
     selection: Option<HeatCalendarSelection>,
     hover: Option<HeatCalendarCell>,
+    /// The only level that isn't dimmed, and where the legend keeps it.
     step: Option<usize>,
+    pointed_step: Entity<Option<usize>>,
     state: Entity<State>,
     controlled: bool,
     on_selection_change: Option<OnSelectionChange>,
@@ -263,12 +233,7 @@ impl Model {
     /// The cell with the tooltip, and whether it shows.
     fn tip(&self, cx: &App) -> Option<(HeatCalendarCell, Tip, bool)> {
         let state = self.state.read(cx);
-        let (cell, tip) = match (self.range_end(), self.hover, self.pinned()) {
-            (Some(end), ..) => (end, Tip::Pinned),
-            (None, Some(hover), _) => (hover, Tip::Visit(state.visits)),
-            (None, None, pinned) => (pinned?, Tip::Pinned),
-        };
-        Some((cell, tip, state.dismissed != Some(tip)))
+        state.tip(self.range_end(), self.hover, self.pinned())
     }
 
     fn fill(&self, level: usize) -> Hsla {
@@ -282,15 +247,9 @@ impl Model {
         if next == self.selection {
             return;
         }
-        self.state.update(cx, |state, cx| {
-            if state.dismissed == Some(Tip::Pinned) {
-                state.dismissed = None;
-            }
-            if !self.controlled {
-                state.selection = next;
-            }
-            cx.notify();
-        });
+        let controlled = self.controlled;
+        self.state
+            .update(cx, |state, cx| state.select(next, controlled, cx));
         if let Some(on_selection_change) = &self.on_selection_change {
             on_selection_change(next, window, cx);
         }
@@ -318,21 +277,20 @@ impl RenderOnce for HeatCalendar {
         let end = self.end_date.unwrap_or_else(today);
         let days = Days::new(self.weeks, self.values, self.max_count, end);
         let id = self.id.clone();
-        let (state, grid) = window.with_id(id.clone(), |window| {
-            let state = window.use_keyed_state("state", cx, |_, _| State {
-                selection: self.default_selection,
-                ..State::default()
-            });
-            (state, bounds_tracker("grid-bounds", window, cx))
+        let (state, pointed_step, grid) = window.with_id(id.clone(), |window| {
+            let state =
+                window.use_keyed_state("state", cx, |_, _| State::new(self.default_selection));
+            let step = window.use_keyed_state("step", cx, |_, _| None);
+            (state, step, bounds_tracker("grid-bounds", window, cx))
         });
-        let (selection, hover, step) = state.update(cx, |state, _| {
+        let (selection, hover) = state.update(cx, |state, _| {
             state.hover = state.hover.filter(|cell| days.has(*cell));
             state.selection = state.selection.filter(|selection| days.holds(selection));
             let selection = match self.selection {
                 Some(controlled) => controlled.filter(|selection| days.holds(selection)),
                 None => state.selection,
             };
-            (selection, state.hover, state.step)
+            (selection, state.hover)
         });
         let model = Rc::new(Model {
             days,
@@ -341,7 +299,8 @@ impl RenderOnce for HeatCalendar {
             empty: alpha(theme.foreground, 0.06),
             selection,
             hover,
-            step,
+            step: *pointed_step.read(cx),
+            pointed_step,
             state,
             controlled: self.selection.is_some(),
             on_selection_change: self.on_selection_change,

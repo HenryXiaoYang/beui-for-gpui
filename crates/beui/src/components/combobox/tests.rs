@@ -100,6 +100,27 @@ fn typing_in_a_closed_one_adds_to_the_label(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
+fn switching_windows_changes_nothing(cx: &mut TestAppContext) {
+    let cx = stage(fruit, Log::default(), cx);
+    let switch = |cx: &mut gpui::VisualTestContext| {
+        cx.deactivate_window();
+        frames(cx, 2);
+        cx.update(|window, _| window.activate_window());
+        frames(cx, 2);
+    };
+    keys(cx, "tab p");
+    lines(cx);
+    switch(cx);
+    assert_eq!(lines(cx), "", "it is still open, on the same query");
+    keys(cx, "escape");
+    lines(cx);
+    switch(cx);
+    assert_eq!(lines(cx), "", "it is still closed");
+    keys(cx, "tab shift-tab");
+    assert_eq!(lines(cx), "open");
+}
+
+#[gpui::test]
 fn a_disabled_one_does_nothing(cx: &mut TestAppContext) {
     let log = Log {
         disabled: true,

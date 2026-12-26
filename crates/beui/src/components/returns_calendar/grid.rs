@@ -1,16 +1,16 @@
 //! The months and the totals.
 
-use super::{
-    Model, ReturnsCalendarCell, ReturnsCalendarSelection, State, hue, ink, model::Span, signed,
-};
+use super::{Model, ReturnsCalendarCell, ReturnsCalendarSelection, hue, ink, model::Span, signed};
 use crate::{
     format::round,
     interaction::focus_visible,
     prelude::*,
-    shared::xy::{fill, measured},
-    vector::{Placement, Stroke, SvgPath, SvgPathBuilder, drawing},
+    shared::xy::{
+        Fills, Part, appeared, cell_outline, fill, focus_handles, follow_focus, measured, over,
+    },
+    vector::{Placement, drawing},
 };
-use gpui::{Bounds, CursorStyle, Entity, FocusHandle, Role};
+use gpui::{Bounds, CursorStyle, Role};
 use std::rc::Rc;
 
 const GAP: f32 = 4.;
@@ -112,32 +112,6 @@ impl Styled for ReturnsCalendarGrid {
     }
 }
 
-/// The pointer came to or left the grid (0) or its tooltip (1). A cell is let go when it has left
-/// both, and going from one to the other may be told in any order.
-pub(super) fn over(
-    state: &Entity<State>,
-    part: usize,
-    hovered: bool,
-    window: &mut Window,
-    cx: &mut App,
-) {
-    state.update(cx, |state, _| {
-        state.over[part] = hovered;
-        if part == 0 && !hovered {
-            state.entered = None;
-        }
-    });
-    let state = state.clone();
-    window.defer(cx, move |_, cx| {
-        state.update(cx, |state, cx| {
-            if state.over == [false; 2] && state.hover.is_some() {
-                state.set_hover(None);
-                cx.notify();
-            }
-        });
-    });
-}
-
 impl RenderOnce for ReturnsCalendarGrid {
     fn render(self, _: &mut Window, _: &mut App) -> impl IntoElement {
         let model = Model::of_part();
@@ -152,7 +126,7 @@ impl RenderOnce for ReturnsCalendarGrid {
             .w_full()
             .type_ratio(11.)
             .hover_listener_mode(gpui::HoverListenerMode::InputModalityIndependent)
-            .on_hover(move |hovered, window, cx| over(&leaving, 0, *hovered, window, cx))
+            .on_hover(move |hovered, window, cx| over(&leaving, Part::Grid, *hovered, window, cx))
             .child(model.grid.probe())
             .map(|this| match rows {
                 0. => this.h(px(HEADER)),
@@ -203,18 +177,12 @@ fn cells(
     let returns = &model.returns;
     let years = returns.years.len();
     let count = years * 13;
-    let handles = window.use_keyed_state("handles", cx, |_, _| Vec::<FocusHandle>::new());
-    let handles: Vec<_> = handles.update(cx, |handles, cx| {
-        while handles.len() < count {
-            handles.push(cx.focus_handle().tab_stop(true));
-        }
-        handles[..count].to_vec()
-    });
+    let handles = focus_handles(count, window, cx);
     let focused = handles
         .iter()
         .position(|handle| handle.is_focused(window))
         .map(ReturnsCalendarCell::at);
-    follow_focus(model, focused, window, cx);
+    follow_focus(&model.state, focused, window, cx);
 
     // The entrance wave owns the cells until it has landed.
     let wave = (years + 13) as f32 * 0.02 + 0.5;
@@ -233,13 +201,6 @@ fn cells(
     let shown = motion::presence_list("ends", &ends, css, css, window, cx);
     let edges = motion::presence_list("edges", &edged, css, css, window, cx);
     let outlines = motion::presence_list("outlines", &outlined, fade, fade, window, cx);
-    let progress = |list: &[motion::Present<ReturnsCalendarCell>], cell, at_once: bool| {
-        let item = list.iter().find(|item| item.key == cell);
-        item.map_or(0., |item| match item.presence.open {
-            true if item.initial || at_once => 1.,
-            _ => item.presence.progress,
-        })
-    };
     let press = pointer("press", window, cx);
     let pressed: Vec<_> = focused
         .filter(|_| press.pressed && !reduce)
@@ -283,7 +244,7 @@ fn cells(
         let strength = ((value.abs() / RANGE).min(1.)) as f32;
         let ringed = focused == Some(cell) && focus_visible(("ring", index), &handle, window, cx);
         let deep = if cell.is_total() { 0.04 } else { 0.08 };
-        let tap = 1. - deep * progress(&presses, cell, false);
+        let tap = 1. - deep * appeared(&presses, &cell, false);
         if focused == Some(cell) {
             model
                 .state
@@ -320,9 +281,9 @@ fn cells(
                 scale: scale * tap,
                 fill: animated("fill", fill, css, window, cx),
                 opacity: opacity.clamp(0., 1.) * dimmed,
-                end: progress(&shown, cell, false),
-                edge: progress(&edges, cell, false),
-                outline: progress(&outlines, cell, reduce),
+                end: appeared(&shown, &cell, false),
+                edge: appeared(&edges, &cell, false),
+                outline: appeared(&outlines, &cell, reduce),
                 hue: hue(value, cx),
                 focus: ringed.then_some(tap),
             }
@@ -395,15 +356,7 @@ fn cells(
             let cell = layout
                 .cell_at(at.x, at.y)
                 .filter(|cell| moving.returns.has(*cell));
-            moving.state.update(cx, |state, cx| {
-                if state.entered != cell {
-                    state.entered = cell;
-                    if cell.is_some() {
-                        state.set_hover(cell);
-                        cx.notify();
-                    }
-                }
-            });
+            moving.state.update(cx, |state, cx| state.enter(cell, cx));
         })
         .children(names)
         .child(paint(looks, cx).cover())
@@ -499,77 +452,20 @@ fn names(model: &Model, layout: Layout, window: &mut Window, cx: &mut App) -> Ve
     names
 }
 
-/// Points at the cell that the keyboard has reached.
-fn follow_focus(
-    model: &Model,
-    focused: Option<ReturnsCalendarCell>,
-    window: &mut Window,
-    cx: &mut App,
-) {
-    let moved = model.state.update(cx, |state, _| {
-        std::mem::replace(&mut state.focused, focused) != focused
-    });
-    if moved {
-        let state = model.state.clone();
-        window.defer(cx, move |_, cx| {
-            state.update(cx, |state, cx| {
-                state.set_hover(focused);
-                cx.notify();
-            });
-        });
-    }
-}
-
-fn rounded(path: SvgPathBuilder, [x, y, w, h]: [f32; 4], r: f32) -> SvgPathBuilder {
-    let r = r.min(w / 2.).min(h / 2.);
-    path.move_to(x + r, y)
-        .line_to(x + w - r, y)
-        .arc_to(r, r, false, true, [x + w, y + r])
-        .line_to(x + w, y + h - r)
-        .arc_to(r, r, false, true, [x + w - r, y + h])
-        .line_to(x + r, y + h)
-        .arc_to(r, r, false, true, [x, y + h - r])
-        .line_to(x, y + r)
-        .arc_to(r, r, false, true, [x + r, y])
-        .close()
-}
-
-/// `area` grown by `by` on every side and then scaled around its middle.
-fn grown([x, y, w, h]: [f32; 4], by: f32, scale: f32) -> [f32; 4] {
-    let [wide, high] = [w + by * 2., h + by * 2.].map(|length| length * scale);
-    [x + (w - wide) / 2., y + (h - high) / 2., wide, high]
-}
-
 /// Cells of the same color are one path.
 fn paint(looks: Vec<Look>, cx: &App) -> gpui::Canvas<()> {
     let theme = *cx.theme();
     drawing(move |bounds, window, _| {
         let at = Placement::at(bounds.origin, 1.);
-        let mut fills: Vec<(Hsla, SvgPathBuilder)> = Vec::new();
+        let mut fills = Fills::default();
         for look in &looks {
-            let color = look.fill.opacity(look.opacity);
-            let index = match fills.iter().position(|(known, _)| *known == color) {
-                Some(index) => index,
-                None => {
-                    fills.push((color, SvgPath::builder()));
-                    fills.len() - 1
-                }
-            };
-            let path = std::mem::take(&mut fills[index].1);
-            let area = grown(look.area, 0., look.scale);
-            fills[index].1 = rounded(path, area, 4. * look.scale);
+            fills.add(look.area, look.scale, look.fill.opacity(look.opacity));
         }
-        for (color, path) in fills {
-            path.build().fill(at, color, window);
-        }
+        fills.paint(at, window);
         for look in &looks {
             // A line from `from` to `to` pixels outside the cell.
             let mut line = |from: f32, to: f32, color: Hsla, scale: f32| {
-                let middle = (from + to) / 2.;
-                let area = grown(look.area, middle, scale);
-                let path = rounded(SvgPath::builder(), area, (4. + middle) * scale);
-                let stroke = Stroke::new((to - from) * scale);
-                path.build().stroke(stroke, at, color, window);
+                cell_outline(look.area, (from, to), scale, color, at, window);
             };
             if look.edge > 0. {
                 let color = theme.border_strong.opacity(look.edge * look.opacity);

@@ -1,6 +1,11 @@
 //! The panel, revealed from the field's edge by a clip.
 
-use super::{list::List, options::Shown, props::Props, state::State};
+use super::{
+    list::{List, MAX_HEIGHT},
+    options::Shown,
+    props::Props,
+    state::State,
+};
 use crate::{
     interaction::BoundsTracker,
     overlay::{Align, Dismiss, Side, overlay},
@@ -35,6 +40,18 @@ fn side(prefer: Side, anchor: Bounds<Pixels>, height: Pixels, gap: Pixels, view:
     } else {
         Side::Bottom
     }
+}
+
+/// The room for the list where the panel goes, up to as much as it wants.
+fn room(prefer: Option<Side>, anchor: Bounds<Pixels>, gap: Pixels, view: Pixels) -> f32 {
+    let (above, below) = (anchor.top(), view - anchor.bottom());
+    let room = match prefer {
+        Some(Side::Top) => above,
+        Some(_) => below,
+        None => above.max(below),
+    };
+    // Without the panel's border.
+    f32::from(room - gap - VIEWPORT_PADDING - px(2.)).clamp(0., MAX_HEIGHT)
 }
 
 fn left(align: Align, anchor: Bounds<Pixels>, width: Pixels, view: Pixels) -> Pixels {
@@ -81,7 +98,8 @@ impl Panel<'_> {
                 return None;
             }
         }
-        let width = anchor.get(cx)?.size.width;
+        let field = anchor.get(cx)?;
+        let width = field.size.width;
         // The side it is on, which it keeps while it closes.
         let on = window.use_keyed_state("side", cx, |_, _| props.side);
 
@@ -93,6 +111,12 @@ impl Panel<'_> {
             look,
             open,
             label: props.list_label,
+            max_height: room(
+                (!props.avoid_collisions).then_some(props.side),
+                field,
+                props.gap,
+                window.viewport_size().height,
+            ),
         };
         let list = list.render(window, cx);
         let bounds = bounds_tracker("bounds", window, cx);
@@ -207,6 +231,15 @@ mod tests {
         assert_eq!(on(Side::Top, 300., 254.), Side::Top);
         assert_eq!(on(Side::Top, 100., 254.), Side::Bottom);
         assert_eq!(on(Side::Top, 300., 400.), Side::Top, "no more below");
+    }
+
+    #[test]
+    fn a_list_scrolls_in_the_room_there_is() {
+        let at = |prefer, y, view| room(prefer, field(100., y), px(6.), px(view));
+        assert_eq!(at(None, 100., 600.), 256.);
+        assert_eq!(at(None, 80., 300.), 164.);
+        assert_eq!(at(Some(Side::Top), 80., 300.), 64.);
+        assert_eq!(at(Some(Side::Bottom), 80., 90.), 0.);
     }
 
     #[test]

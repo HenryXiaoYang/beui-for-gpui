@@ -14,7 +14,7 @@ const base = process.env.PARITY_URL ?? "http://127.0.0.1:4173";
 // The page's own scale factor below only enlarges. The browser's makes it place boxes on device
 // pixels, as on a Retina screen. The last flag takes the place of Playwright's own list, with which
 // the End key does not move the caret in a text field.
-const launch = () => chromium.launch({ channel: "chrome", args: ["--hide-scrollbars", "--force-color-profile=srgb", "--force-device-scale-factor=2", "--disable-frame-rate-limit", "--disable-gpu-vsync", "--disable-features=ElasticOverscroll"] });
+const launch = () => chromium.launch({ channel: "chrome", args: ["--hide-scrollbars", "--force-color-profile=srgb", "--force-device-scale-factor=2", ...(scenario.frameLimit ? [] : ["--disable-frame-rate-limit", "--disable-gpu-vsync"]), "--disable-features=ElasticOverscroll"] });
 // One browser each, which is quicker, and keeps each short: on some machines Chrome is ended from
 // outside after half a minute. Then it is done again.
 await Promise.all(scenario.themes.map(async (theme) => {

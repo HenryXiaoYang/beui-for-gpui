@@ -140,23 +140,29 @@ pub(crate) fn init(cx: &mut App) {
 impl RenderOnce for Overlay {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let window_id = window.window_handle().window_id();
-        let previous = window.focused(cx);
         let focus = self.focus.clone();
         let layer = window.use_keyed_state(self.id.clone(), cx, |window, cx| {
-            let restore = focus.is_some().then_some(previous).flatten();
-            if let Some(focus) = focus.clone() {
-                // Its element has to be painted before it can take focus.
-                window.on_next_frame(move |window, cx| focus.focus(window, cx));
-            }
             let handle = window.window_handle();
             let this = cx.weak_entity();
+            if let Some(focus) = focus.clone() {
+                let layer = this.clone();
+                // Its element has to be painted before it can take focus. By then a menu that opened
+                // it has given the focus back to where it came from.
+                window.on_next_frame(move |window, cx| {
+                    let previous = window.focused(cx);
+                    layer
+                        .update(cx, |layer: &mut Layer, _| layer.restore = previous)
+                        .ok();
+                    focus.focus(window, cx);
+                });
+            }
             cx.default_global::<Layers>().open.push(this);
             Layer {
                 window: window_id,
                 panel: None,
                 notice: self.notice,
                 on_dismiss: None,
-                restore,
+                restore: None,
                 _released: cx.on_release(move |layer, cx| {
                     let (Some(restore), Some(focus)) = (layer.restore.take(), focus) else {
                         return;

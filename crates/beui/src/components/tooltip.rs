@@ -5,7 +5,7 @@ mod geometry;
 mod state;
 
 use crate::{
-    overlay::{Align, Side, overlay},
+    overlay::{Align, Dismiss, Side, overlay},
     prelude::*,
     vector::{Placement, Stroke, drawing},
 };
@@ -231,11 +231,13 @@ impl RenderOnce for Tooltip {
             let presence = presence("presence", open, enter, exit, window, cx);
             let layer = presence.zip(self.content).map(|(presence, content)| {
                 let tip = Rc::new(Cell::new(None));
+                let bounds = bounds_tracker("surface", window, cx);
                 let mut surface = TooltipSurface::new()
                     .progress(presence.progress)
                     .side(side)
                     .max_w(px(320.).min(window.viewport_size().width - MARGIN * 2.))
-                    .child(content);
+                    .child(content)
+                    .child(div().absolute().inset(px(-1.)).child(bounds.probe()));
                 surface.style.refine(&self.style);
                 surface.tip = self.arrow.then(|| tip.clone());
                 let floating = Floating {
@@ -251,8 +253,11 @@ impl RenderOnce for Tooltip {
                 let layer = overlay("layer", floating);
                 let layer = if presence.open {
                     let state = state.clone();
-                    layer.on_dismiss(move |_, window, cx| {
-                        state.update(cx, |state, cx| state.finish(true, window, cx));
+                    // With a panel, a press on it isn't outside of what the trigger is in.
+                    layer.panel(&bounds).on_dismiss(move |reason, window, cx| {
+                        if reason == Dismiss::Escape {
+                            state.update(cx, |state, cx| state.finish(true, window, cx));
+                        }
                     })
                 } else {
                     layer
@@ -511,3 +516,6 @@ impl Element for TooltipProvider {
         self.child.paint(window, cx);
     }
 }
+
+#[cfg(test)]
+mod tests;

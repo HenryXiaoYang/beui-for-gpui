@@ -1,13 +1,24 @@
 //! Text laid out by Chromium's rules, so that lines break and sit where beUI's do.
 
+use crate::line_break;
 use beui_enhance::without_font_smoothing;
 use gpui::{
     App, Bounds, Element, ElementId, Font, FontFeatures, FontId, FontWeight, GlobalElementId,
     GlyphId, Hsla, InspectorElementId, LayoutId, Pixels, SharedString, Size, Style, TextAlign,
-    TextRun, TextStyle, UnderlineStyle, Window, point, px, size,
+    TextRun, TextStyle, UnderlineStyle, Window, accesskit::Live, point, px, size,
 };
 use std::{cell::RefCell, collections::HashMap, panic::Location, rc::Rc, sync::Arc};
 use unicode_segmentation::UnicodeSegmentation as _;
+
+thread_local! {
+    /// What `aria-live` is for the texts in the element that is being drawn, which `shared::agent`
+    /// provides. AccessKit announces a text only when that changes on the text itself.
+    pub(crate) static LIVE: RefCell<Option<Live>> = const { RefCell::new(None) };
+}
+
+pub(crate) fn live() -> Option<Live> {
+    LIVE.with_borrow(|live| *live)
+}
 
 /// Text in the style of the element around it, like a string child of a `div`. Use this instead
 /// of a bare string everywhere in beUI: GPUI's own text layout rounds differently from Chromium
@@ -225,6 +236,13 @@ impl Text {
             .text_system()
             .shape_line(content.clone().into(), font_size, &runs, None);
         let mut glyphs = Vec::new();
+        // What `x_for_index` answers, for offsets that only grow: a search from the start each time
+        // takes seconds for a line of 10,000 letters.
+        let mut places = line.runs.iter().flat_map(|run| &run.glyphs).peekable();
+        let mut x_at = |offset: usize| {
+            while places.next_if(|glyph| glyph.index < offset).is_some() {}
+            f32::from(places.peek().map_or(line.width, |glyph| glyph.position.x))
+        };
         for run in &line.runs {
             for glyph in &run.glyphs {
                 glyphs.push(Glyph {
@@ -246,27 +264,30 @@ impl Text {
         let mut clusters = Vec::new();
         let mut extra = 0.;
         let mut glyph = 0;
+        let mut next_x = x_at(0);
         for (nth, (start, grapheme)) in content.grapheme_indices(true).enumerate() {
             let end = start + grapheme.len();
             let first = glyph;
             while glyphs.get(glyph).is_some_and(|g| g.index < end) {
                 glyph += 1;
             }
+            let x = next_x;
+            next_x = x_at(end);
             let shift = tracking * nth as f32 + extra;
             let span = paints.partition_point(|paint: &SpanPaint| paint.end <= start);
             if matches!(grapheme, " " | "\u{a0}") && headings[span] {
                 extra += word_spacing;
             }
             if glyphs[first..glyph].iter().any(|glyph| glyph.emoji) {
-                let width = f32::from(line.x_for_index(end) - line.x_for_index(start));
+                let width = next_x - x;
                 extra += emoji_width(grapheme, font_size, &font, window) - width;
             }
             clusters.push(Cluster {
                 start,
                 end,
                 glyphs: (first, glyph),
-                x: f32::from(line.x_for_index(start)) + shift,
-                right: f32::from(line.x_for_index(end)) + tracking * (nth + 1) as f32 + extra,
+                x: x + shift,
+                right: next_x + tracking * (nth + 1) as f32 + extra,
                 shift,
                 blank: grapheme.chars().all(|c| c == ' ' || c == '\t'),
             });
@@ -283,7 +304,7 @@ impl Text {
             break_words: self.break_words,
             clusters,
             glyphs,
-            breaks: break_opportunities(&source),
+            breaks: line_break::opportunities(&source),
             paints,
             font_size,
             line_height,
@@ -392,13 +413,6 @@ pub(crate) struct Line {
     pub end: usize,
     pub width: f32,
     pub ellipsis: bool,
-}
-
-fn break_opportunities(text: &str) -> Vec<(usize, bool)> {
-    unicode_linebreak::linebreaks(text)
-        .filter(|(at, _)| *at < text.len())
-        .map(|(at, kind)| (at, kind == unicode_linebreak::BreakOpportunity::Mandatory))
-        .collect()
 }
 
 /// Chromium measures in 1/64 pixel units and rounds text up to one.
@@ -536,8 +550,8 @@ impl Element for Text {
     fn write_a11y_info(&self, node: &mut gpui::accesskit::Node) {
         let content: String = self.spans.iter().map(|span| span.text.as_ref()).collect();
         node.set_value(content);
-        if self.live {
-            node.set_live(gpui::accesskit::Live::Polite);
+        if let Some(live) = self.live.then_some(Live::Polite).or_else(live) {
+            node.set_live(live);
         }
     }
 

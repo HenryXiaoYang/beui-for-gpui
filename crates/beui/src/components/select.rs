@@ -176,7 +176,9 @@ impl RenderOnce for Select {
         let common = self.common;
         window.with_id(common.id.clone(), |window| {
             let on_open_change = self.on_open_change;
-            let control = common.control(self.open, self.default_open, on_open_change, window, cx);
+            let grows = self.list_height.is_none();
+            let (open, default_open) = (self.open, self.default_open);
+            let control = common.control(open, default_open, on_open_change, grows, window, cx);
             let open = control.open;
             let anchor = bounds_tracker("trigger", window, cx);
             let bounds = bounds_tracker("panel", window, cx);
@@ -239,6 +241,7 @@ impl RenderOnce for Select {
                         common.items,
                         (&highlight, alpha(theme.foreground, 0.07)),
                         common.tabular,
+                        window,
                         cx,
                     ));
                 let list = match self.list_height {

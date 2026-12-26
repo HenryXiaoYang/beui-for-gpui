@@ -42,6 +42,8 @@ pub(crate) struct State {
     /// the list doesn't fill up again as it leaves.
     pub list_query: SharedString,
     pub(super) was_open: bool,
+    /// The window went away while the field had the focus. Coming back to it opens nothing.
+    away: bool,
     pub(super) cursor: Option<Cursor>,
     pub(super) enabled: Vec<(SharedString, Option<OnSelect>)>,
     pub(super) rules: Rules,
@@ -69,9 +71,10 @@ impl State {
                         this.set_query(text, window, cx);
                     }
                     // GPUI is drawing now.
-                    FieldEvent::Focus => cx.defer_in(window, |this, window, cx| {
-                        this.set_open(true, window, cx);
-                    }),
+                    FieldEvent::Focus if !std::mem::take(&mut this.away) => {
+                        cx.defer_in(window, |this, window, cx| this.set_open(true, window, cx))
+                    }
+                    FieldEvent::Blur => this.away = field.read(cx).is_focused(window),
                     _ => {}
                 }
             }),
@@ -93,6 +96,7 @@ impl State {
             query,
             values,
             was_open: false,
+            away: false,
             cursor: None,
             enabled: Vec::new(),
             rules: Rules::default(),

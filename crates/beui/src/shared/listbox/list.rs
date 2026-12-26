@@ -10,7 +10,7 @@ use crate::{prelude::*, shared::menu::item_row};
 use gpui::{Bounds, Entity, Point, ScrollHandle, fill};
 use std::{cell::RefCell, collections::HashMap, ops::Range, rc::Rc};
 
-const MAX_HEIGHT: f32 = 256.;
+pub(super) const MAX_HEIGHT: f32 = 256.;
 const PADDING: f32 = 8.;
 /// Shorter lists are drawn whole.
 const LONG: usize = 100;
@@ -119,6 +119,7 @@ pub(super) struct List {
     pub look: Look,
     pub open: bool,
     pub label: SharedString,
+    pub max_height: f32,
 }
 
 impl List {
@@ -129,6 +130,7 @@ impl List {
             look,
             open,
             label,
+            max_height,
         } = self;
         let theme = *cx.theme();
         let (active, values) = state.update(cx, |state, _| {
@@ -143,7 +145,7 @@ impl List {
         let layout = state.read(cx).scroll.layout.clone();
         let tops = layout.borrow_mut().tops(&shown.lines);
         let total = tops[shown.lines.len()] + PADDING;
-        let height = total.min(MAX_HEIGHT);
+        let height = total.min(max_height);
         let top = state.update(cx, |state, _| {
             let scroll = &mut state.scroll;
             let top = -f32::from(scroll.handle.offset().y);
@@ -244,7 +246,7 @@ impl List {
             .role(gpui::Role::ListBox)
             .aria_label(label)
             .w_full()
-            .max_h(px(MAX_HEIGHT))
+            .max_h(px(max_height))
             .overflow_y_scroll()
             .track_scroll(&handle)
             .child(

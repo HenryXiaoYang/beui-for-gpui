@@ -1,5 +1,6 @@
 {
   "size": [480, 320],
+  "frameLimit": true,
   "steps": [
     {"wait": 200},
     {"shot": "rest"},

@@ -357,6 +357,24 @@ thread_local! {
     static PLAIN_KEY: std::cell::Cell<Option<bool>> = const { std::cell::Cell::new(None) };
 }
 
+/// Whether an address leads to a page or a mail. One that comes from a model or another person can
+/// be of any kind, and others start an app or open a file.
+pub fn is_web_link(url: &str) -> bool {
+    let scheme = url.trim_start().split_once(':').map(|(scheme, _)| scheme);
+    scheme.is_some_and(|scheme| {
+        ["http", "https", "mailto"]
+            .iter()
+            .any(|known| scheme.eq_ignore_ascii_case(known))
+    })
+}
+
+/// Opens an address if it [`is_web_link`].
+pub fn open_web_link(url: &str, cx: &App) {
+    if is_web_link(url) {
+        cx.open_url(url);
+    }
+}
+
 /// Whether a browser would show where the focus is: after a key, but not after a shortcut.
 fn shows_focus(window: &Window) -> bool {
     if !window.last_input_was_keyboard() {

@@ -12,7 +12,7 @@ use crate::{
     color::cap_lightness,
     interaction::BoundsTracker,
     prelude::*,
-    shared::xy::{context, provide},
+    shared::xy::{Cells, Tip, context, provide},
 };
 use gpui::Entity;
 use model::{Returns, Span};
@@ -142,37 +142,7 @@ impl Styled for ReturnsCalendar {
     }
 }
 
-/// What the tooltip hangs from. Two visits to a cell count as two.
-#[derive(Clone, Copy, PartialEq)]
-enum Tip {
-    Visit(usize),
-    Pinned,
-}
-
-#[derive(Default)]
-struct State {
-    selection: Option<ReturnsCalendarSelection>,
-    hover: Option<ReturnsCalendarCell>,
-    /// Counts the times `hover` was set.
-    visits: usize,
-    /// The cell the pointer was over last.
-    entered: Option<ReturnsCalendarCell>,
-    /// Whether the pointer is over the grid, and over the tooltip, which belongs to it.
-    over: [bool; 2],
-    /// The cell that has the keyboard's focus.
-    focused: Option<ReturnsCalendarCell>,
-    /// How a press shrinks that cell, which its tooltip follows.
-    tap: Option<(ReturnsCalendarCell, f32)>,
-    /// The tooltip that Escape or a press outside put away.
-    dismissed: Option<Tip>,
-}
-
-impl State {
-    fn set_hover(&mut self, hover: Option<ReturnsCalendarCell>) {
-        self.hover = hover;
-        self.visits += 1;
-    }
-}
+type State = Cells<ReturnsCalendarCell, ReturnsCalendarSelection>;
 
 /// What the parts read.
 struct Model {
@@ -209,27 +179,16 @@ impl Model {
     /// The cell with the tooltip, and whether it shows.
     fn tip(&self, cx: &App) -> Option<(ReturnsCalendarCell, Tip, bool)> {
         let state = self.state.read(cx);
-        let (cell, tip) = match (self.range_end(), self.hover, self.pinned()) {
-            (Some(end), ..) => (end, Tip::Pinned),
-            (None, Some(hover), _) => (hover, Tip::Visit(state.visits)),
-            (None, None, pinned) => (pinned?, Tip::Pinned),
-        };
-        Some((cell, tip, state.dismissed != Some(tip)))
+        state.tip(self.range_end(), self.hover, self.pinned())
     }
 
     fn select(&self, next: Option<ReturnsCalendarSelection>, window: &mut Window, cx: &mut App) {
         if next == self.selection {
             return;
         }
-        self.state.update(cx, |state, cx| {
-            if state.dismissed == Some(Tip::Pinned) {
-                state.dismissed = None;
-            }
-            if !self.controlled {
-                state.selection = next;
-            }
-            cx.notify();
-        });
+        let controlled = self.controlled;
+        self.state
+            .update(cx, |state, cx| state.select(next, controlled, cx));
         if let Some(on_selection_change) = &self.on_selection_change {
             on_selection_change(next, window, cx);
         }
@@ -267,10 +226,8 @@ impl RenderOnce for ReturnsCalendar {
         let returns = self.returns;
         let id = self.id.clone();
         let (state, grid) = window.with_id(id.clone(), |window| {
-            let state = window.use_keyed_state("state", cx, |_, _| State {
-                selection: self.default_selection,
-                ..State::default()
-            });
+            let state =
+                window.use_keyed_state("state", cx, |_, _| State::new(self.default_selection));
             (state, bounds_tracker("grid-bounds", window, cx))
         });
         let (selection, hover) = state.update(cx, |state, _| {

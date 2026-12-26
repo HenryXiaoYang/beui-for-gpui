@@ -9,6 +9,8 @@ pub mod format;
 mod glide;
 pub mod icon;
 pub mod interaction;
+mod laid_out;
+mod line_break;
 mod modal;
 pub mod motion;
 #[cfg(test)]
@@ -16,6 +18,7 @@ mod motion_reference;
 pub mod overlay;
 pub mod palette;
 mod reveal;
+mod scroll;
 pub mod shadow;
 mod shared;
 pub mod sound;

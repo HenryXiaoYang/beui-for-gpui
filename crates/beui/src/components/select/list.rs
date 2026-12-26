@@ -2,9 +2,11 @@
 
 use crate::{
     prelude::*,
-    shared::menu::{Highlight, Typeahead, item_row, typed},
+    shared::menu::{Highlight, Near, Typeahead, give_back, item_row, stand_in, typed},
 };
-use gpui::{ClickEvent, Div, Entity, FocusHandle, KeyDownEvent, Role, ScrollHandle, Stateful};
+use gpui::{
+    Bounds, ClickEvent, Div, Entity, FocusHandle, KeyDownEvent, Role, ScrollHandle, Stateful,
+};
 use std::rc::Rc;
 
 type OnChange = Rc<dyn Fn(&SharedString, &mut Window, &mut App)>;
@@ -166,13 +168,21 @@ pub(super) struct State {
     active: Option<SharedString>,
     /// The option that was last brought into view.
     in_view: Option<SharedString>,
+    /// Where it was then, if that has to be checked once what is around it has been built.
+    guessed: Option<Pixels>,
+    /// The list has never been there.
+    unopened: bool,
     /// The highlight glides after the pointer, and jumps after a key.
     glide: bool,
     typeahead: Typeahead,
     scroll: ScrollHandle,
+    near: Near,
     trigger: FocusHandle,
     list: FocusHandle,
 }
+
+/// The height of an option that shows one line of text.
+const ROW: f32 = 32.;
 
 /// An option that can be chosen.
 struct Target {
@@ -188,6 +198,8 @@ pub(super) struct Control {
     state: Entity<State>,
     pub(super) open: bool,
     pub(super) value: Option<SharedString>,
+    /// The list is as high as there is room for.
+    grows: bool,
     open_controlled: bool,
     value_controlled: bool,
     sound: bool,
@@ -219,6 +231,7 @@ impl Common {
         open: Option<bool>,
         default_open: bool,
         on_open_change: Option<OnOpenChange>,
+        grows: bool,
         window: &mut Window,
         cx: &mut App,
     ) -> Control {
@@ -230,9 +243,12 @@ impl Common {
             instant: false,
             active: None,
             in_view: None,
+            guessed: None,
+            unopened: true,
             glide: true,
             typeahead: Typeahead::default(),
             scroll: ScrollHandle::new(),
+            near: Near::default(),
             trigger: cx.focus_handle().tab_stop(true),
             list: cx.focus_handle(),
         });
@@ -251,6 +267,7 @@ impl Common {
             open: open.unwrap_or(state.read(cx).open),
             value: self.value.clone().or_else(|| state.read(cx).value.clone()),
             state,
+            grows,
             open_controlled: open.is_some(),
             value_controlled: self.value.is_some(),
             sound: self.sound,
@@ -294,17 +311,34 @@ impl Control {
         };
         let (value, index) = (active.value.clone(), active.index);
         let state = self.state.read(cx);
-        if state.in_view.as_ref() != Some(&value) {
-            // Options come from a little above, which a browser counts when it scrolls to one.
-            let rises = changed && !state.instant && !motion::reduced_motion(cx);
-            let rise = if rises { px(-super::RISE) } else { px(0.) };
-            let scroll = state.scroll.clone();
-            self.state
-                .update(cx, |state, _| state.in_view = Some(value));
-            window.defer(cx, move |window, _| {
-                bring_into_view(&scroll, index, rise, window)
-            });
+        let new = state.in_view.as_ref() != Some(&value);
+        if !new && state.guessed.is_none() {
+            return;
         }
+        let (scroll, guessed) = (state.scroll.clone(), state.guessed.filter(|_| !new));
+        // Options come from a little above, which a browser counts when it scrolls to one.
+        let rises = changed && !motion::reduced_motion(cx);
+        let rise = if rises { px(-super::RISE) } else { px(0.) };
+        let first = self.state.update(cx, |state, _| {
+            state.in_view = Some(value);
+            std::mem::replace(&mut state.unopened, false)
+        });
+        // beUI scrolls before the panel has its height the first time it opens. The option ends up
+        // at the top then, and not in the middle.
+        let flat = first && self.grows;
+        let state = self.state.clone();
+        window.defer(cx, move |window, cx| {
+            let Some(option) = scroll.bounds_for_item(index) else {
+                return;
+            };
+            let top = option.top() - scroll.bounds().top();
+            let moved =
+                guessed != Some(top) && bring_into_view(&scroll, option, rise, flat, window);
+            state.update(cx, |state, _| {
+                // Rows between here and there may turn out higher than they were thought to be.
+                state.guessed = (moved && state.near.is_long()).then_some(top);
+            });
+        });
     }
 
     /// The option the keyboard is on.
@@ -350,6 +384,10 @@ impl Control {
     }
 
     fn commit(&self, open: bool, by_key: bool, window: &mut Window, cx: &mut App) {
+        if !open && !self.open_controlled {
+            // At once, so that a dialog a pick opens finds the focus where it will give it back.
+            give_back([self.list(cx), self.trigger(cx)], window, cx);
+        }
         self.state.update(cx, |state, cx| {
             if open != self.open {
                 state.instant = by_key;
@@ -468,11 +506,22 @@ impl Control {
         items: Vec<SelectItem>,
         (highlight, shade): (&Highlight, Hsla),
         tabular: bool,
-        cx: &App,
+        window: &Window,
+        cx: &mut App,
     ) -> Vec<Stateful<Div>> {
-        let theme = cx.theme();
         let active = self.active_index(cx);
+        self.state.update(cx, |state, _| {
+            let usual = state.near.any_height().unwrap_or(ROW);
+            let State { near, scroll, .. } = state;
+            near.update(items.len(), active, |_| usual, scroll, window);
+        });
+        let theme = cx.theme();
+        let near = &self.state.read(cx).near;
+        let usual = near.any_height().unwrap_or(ROW);
         let row = |(index, item): (usize, SelectItem)| {
+            if !near.builds(index) {
+                return stand_in(near.height(index, |_| usual)).id(index);
+            }
             let selected = self.value.as_ref() == Some(&item.value);
             let id = ElementId::from(item.value.clone());
             let label = item.text();
@@ -520,26 +569,37 @@ impl Control {
 }
 
 /// Scrolls as a browser does for what takes the focus: to the middle if none of the option can be
-/// seen, and just far enough if part of it can.
-fn bring_into_view(scroll: &ScrollHandle, index: usize, shift: Pixels, window: &mut Window) {
-    let (view, mut offset) = (scroll.bounds(), scroll.offset());
-    let Some(option) = scroll.bounds_for_item(index) else {
-        return;
-    };
+/// seen, and just far enough if part of it can. A list that is `flat` has only its padding so far.
+/// Says whether it had to.
+fn bring_into_view(
+    scroll: &ScrollHandle,
+    option: Bounds<Pixels>,
+    shift: Pixels,
+    flat: bool,
+    window: &mut Window,
+) -> bool {
+    let (mut view, mut offset) = (scroll.bounds(), scroll.offset());
+    if flat {
+        view.size.height = px(16.);
+    }
     let (top, bottom) = (
         option.top() + offset.y + shift,
         option.bottom() + offset.y + shift,
     );
+    let (above, below) = (view.top() - top, bottom - view.bottom());
     let by = if bottom <= view.top() || top >= view.bottom() {
         view.center().y - (top + bottom) / 2.
-    } else if top < view.top() {
-        view.top() - top
-    } else if bottom > view.bottom() {
-        view.bottom() - bottom
+    } else if above > px(0.) {
+        above
+    } else if below > px(0.) {
+        // To its top if it is higher than the view.
+        -below.min(-above)
     } else {
-        return;
+        return false;
     };
-    offset.y = (offset.y + by).max(-scroll.max_offset().y).min(px(0.));
+    let before = offset.y;
+    offset.y = (before + by).max(-scroll.max_offset().y).min(px(0.));
     scroll.set_offset(offset);
     window.refresh();
+    offset.y != before
 }

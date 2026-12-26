@@ -153,7 +153,7 @@ fn the_keyboard_opens_moves_and_chooses(cx: &mut TestAppContext) {
     let cx = stage(rows, cx);
     keys(cx, "tab shift-f10 down enter");
     assert_eq!(lines(cx), "open cherry close");
-    assert!(!trigger_focused(cx));
+    assert!(trigger_focused(cx));
     keys(cx, "tab menu m right enter");
     assert_eq!(lines(cx), "open red close");
     keys(cx, "tab shift-f10 escape");

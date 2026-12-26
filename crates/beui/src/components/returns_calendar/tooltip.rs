@@ -5,8 +5,7 @@ use crate::{
     format::{round, to_fixed},
     number::NumberTicker,
     prelude::*,
-    shared::xy::fill,
-    tooltip::Tooltip,
+    shared::xy::{cell_tooltip, fill},
 };
 
 /// The cell or range that a returns calendar's tooltip is about.
@@ -99,7 +98,8 @@ impl Model {
 impl RenderOnce for ReturnsCalendarTooltip {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let model = Model::of_part();
-        let tooltip = model.tip(cx).and_then(|(cell, tip, open)| {
+        let tooltip = model.tip(cx).and_then(|tip| {
+            let cell = tip.0;
             let bounds = model.grid.get(cx)?;
             let data = model.tooltip_data(cell);
             // Every cell has a tooltip of its own, which fades in anew.
@@ -108,51 +108,11 @@ impl RenderOnce for ReturnsCalendarTooltip {
                 Some(content) => content(data, window, cx),
                 None => default_content(data, cx),
             });
-            let tap = match model.state.read(cx).tap {
-                Some((pressed, tap)) if pressed == cell => tap,
-                _ => 1.,
-            };
             let mut anchor = Layout::new(bounds.size.width).button(cell);
             anchor.origin += bounds.origin;
-            let shrunk = anchor.size.map(|length| length * tap);
-            anchor.origin += point(
-                (anchor.size.width - shrunk.width) / 2.,
-                (anchor.size.height - shrunk.height) / 2.,
-            );
-            anchor.size = shrunk;
-            let (dismissing, state) = (model.clone(), model.state.clone());
-            let content = div().relative().child(content).child(
-                div()
-                    .id("surface-hover")
-                    .absolute()
-                    // The surface's padding and border.
-                    .left(px(-13.))
-                    .right(px(-13.))
-                    .top(px(-5.))
-                    .bottom(px(-5.))
-                    .hover_listener_mode(gpui::HoverListenerMode::InputModalityIndependent)
-                    .on_hover(move |hovered, window, cx| {
-                        super::grid::over(&state, 1, *hovered, window, cx);
-                    }),
-            );
-            let mut tooltip = Tooltip::new(id)
-                .anchor(anchor)
-                .open(open)
-                .on_open_change(move |open, window, cx| {
-                    if open {
-                        return;
-                    }
-                    let focused = dismissing.state.update(cx, |state, cx| {
-                        state.dismissed = Some(tip);
-                        cx.notify();
-                        state.focused.is_some()
-                    });
-                    // Escape reaches only the tooltip, but it clears the range as well.
-                    if focused && window.last_input_was_keyboard() && window.is_window_active() {
-                        dismissing.select(None, window, cx);
-                    }
-                })
-                .content(content);
+            let clearing = model.clone();
+            let clear = move |window: &mut Window, cx: &mut App| clearing.select(None, window, cx);
+            let mut tooltip = cell_tooltip(id, &model.state, tip, anchor, content, clear, cx);
             tooltip.style().refine(&self.style);
             Some(tooltip)
         });

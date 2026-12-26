@@ -181,7 +181,7 @@ impl RenderOnce for MorphSelect {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let common = self.common;
         window.with_id(common.id.clone(), |window| {
-            let control = common.control(None, false, None, window, cx);
+            let control = common.control(None, false, None, false, window, cx);
             let open = control.open;
             let anchor = bounds_tracker("trigger", window, cx);
             let bounds = bounds_tracker("panel", window, cx);
@@ -320,7 +320,7 @@ impl Panel<'_> {
         // as the panel leaves only if the highlight has moved since it came.
         let apart = self.moving && (control.open || highlight.moved());
         let rows = if apart { shade.opacity(0.) } else { shade };
-        let rows = control.rows(items, (&highlight, rows), tabular, cx);
+        let rows = control.rows(items, (&highlight, rows), tabular, window, cx);
         let active = control.active_index(cx);
         let mut marked = None;
         let rows: Vec<_> = rows

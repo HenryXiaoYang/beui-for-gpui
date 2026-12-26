@@ -1,9 +1,9 @@
 //! One open panel of rows: the menu itself or a submenu.
 
 use super::{
-    Highlight, MenuTone, Part, Placement, Popup, Typeahead,
+    Highlight, MenuTone, Near, Part, Placement, Popup, Typeahead,
     entries::{Row, RowKind},
-    item_row, placement, step, typed,
+    item_row, placement, stand_in, step, typed,
 };
 use crate::{
     interaction::BoundsTracker,
@@ -79,6 +79,7 @@ pub(crate) struct Level {
     grace: Option<([Point<Pixels>; 3], f64)>,
     typeahead: Typeahead,
     scroll: ScrollHandle,
+    near: Near,
     answered: Option<(usize, Request)>,
     /// Where the panel is.
     pub placement: Option<Placement>,
@@ -99,6 +100,7 @@ impl Level {
             grace: None,
             typeahead: Typeahead::default(),
             scroll: ScrollHandle::new(),
+            near: Near::default(),
             answered: None,
             placement: None,
         })
@@ -202,11 +204,44 @@ impl Body {
         };
         let id = ("highlight", opening);
         let highlight = Highlight::new(id, active.clone(), !glide, window, cx);
+        let heights = entries.iter().map(usual_height).collect::<Vec<_>>();
+        let sub = level.read(cx).sub.clone();
+        level.update(cx, |level, _| {
+            let at = targets
+                .iter()
+                .find(|target| Some(&target.id) == active.as_ref());
+            let at = at.map(|target| target.child);
+            let count = entries.len();
+            level
+                .near
+                .update(count, at, |row| heights[row], &scroll, window);
+        });
+        if level.read(cx).near.is_long() {
+            // The rows to build were chosen before the list scrolls to the active one.
+            let (scrolls, before) = (scroll.clone(), scroll.offset());
+            window.defer(cx, move |window, _| {
+                if scrolls.offset() != before {
+                    window.refresh();
+                }
+            });
+        }
         let rows: Vec<AnyElement> = entries
             .into_iter()
-            .map(|entry| match entry {
+            .enumerate()
+            .map(|(child, entry)| match entry {
+                // A submenu belongs to its row, wherever that has scrolled to.
+                entry
+                    if !level.read(cx).near.builds(child)
+                        && !matches!(&entry, Part::Row(row) if sub.as_ref() == Some(&row.id)) =>
+                {
+                    let height = level.read(cx).near.height(child, |row| heights[row]);
+                    stand_in(height).into_any_element()
+                }
                 Part::Row(row) => {
-                    let choose = targets.iter().find(|target| target.id == row.id);
+                    let choose = targets
+                        .binary_search_by_key(&child, |target| target.child)
+                        .ok()
+                        .map(|at| &targets[at]);
                     let scene = Scene {
                         menu: &menu,
                         level: &level,
@@ -325,6 +360,15 @@ impl Body {
     }
 }
 
+/// How high an entry usually is, until it has been seen.
+fn usual_height(entry: &Part) -> f32 {
+    match entry {
+        Part::Separator(_) => 9.,
+        Part::Label { .. } => 28.,
+        _ => 32.,
+    }
+}
+
 fn target(row: &Row, child: usize, menu: &Rc<Menu>, level: &Entity<Level>) -> Target {
     let sub = matches!(row.kind, RowKind::Sub { .. });
     let choose: ByKey = if sub {
@@ -354,7 +398,8 @@ fn target(row: &Row, child: usize, menu: &Rc<Menu>, level: &Entity<Level>) -> Ta
                 action(window, cx);
             }
             if close {
-                (menu.close)(by_key, window, cx);
+                // How a context menu was opened decides how it goes after a row.
+                (menu.close)(by_key && menu.kind == MenuKind::Dropdown, window, cx);
             }
         })
     };

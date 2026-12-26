@@ -206,7 +206,11 @@ fn a_long_list_scrolls_to_the_chosen_option(cx: &mut TestAppContext) {
     let cx = stage(|_| long().into_any_element(), cx);
     keys(cx, "tab enter");
     frames(cx, 2);
-    // It is in the middle of a list that ends 8px above the end of the window.
+    // It is at the top of the list, which is 48px down, the first time and then in the middle.
+    click(cx, 50., 57. + 16.);
+    assert_eq!(lines(cx), "30");
+    keys(cx, "enter home escape enter");
+    frames(cx, 2);
     click(cx, 50., (48. + 472.) / 2.);
     assert_eq!(lines(cx), "30");
     keys(cx, "enter end");

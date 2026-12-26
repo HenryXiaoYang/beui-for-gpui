@@ -29,6 +29,16 @@ impl Ease {
     pub const TAILWIND: Self = Self(0.4, 0., 0.2, 1.);
 
     pub fn at(self, x: f32) -> f32 {
+        // As often as `motion` does, whose rounding shows in numbers that count up.
+        self.solve(x, 11)
+    }
+
+    /// As the browser works it out, for CSS and for things as large as a window.
+    pub fn exact(self, x: f32) -> f32 {
+        self.solve(x, 24)
+    }
+
+    fn solve(self, x: f32, steps: usize) -> f32 {
         let Self(x1, y1, x2, y2) = self;
         if x <= 0. || x >= 1. || self == Self::LINEAR {
             return x.clamp(0., 1.);
@@ -37,9 +47,8 @@ impl Ease {
             let u = 1. - t;
             3. * u * u * t * a + 3. * u * t * t * b + t * t * t
         };
-        // As often as `motion` does, whose rounding shows in numbers that count up.
         let (mut low, mut high) = (0., 1.);
-        for _ in 0..11 {
+        for _ in 0..steps {
             let middle = (low + high) / 2.;
             if curve(x1, x2, middle) < x {
                 low = middle;
@@ -334,13 +343,19 @@ impl<T: Animatable> Trip<T> {
                 duration,
                 ease,
                 delay,
-                ..
+                css,
             } => {
                 let elapsed = elapsed - delay;
                 if elapsed >= duration {
                     return (1., 0., true);
                 }
-                (ease.at(elapsed / duration), 0., false)
+                let progress = elapsed / duration;
+                let eased = if css {
+                    ease.exact(progress)
+                } else {
+                    ease.at(progress)
+                };
+                (eased, 0., false)
             }
             Transition::Spring {
                 stiffness,

@@ -1,7 +1,11 @@
 //! What the tooltip says.
 
 use super::{GAP, HeatCalendarCell, MONTH_ROW, Model, long_date};
-use crate::{number::NumberTicker, prelude::*, shared::xy::fill, tooltip::Tooltip};
+use crate::{
+    number::NumberTicker,
+    prelude::*,
+    shared::xy::{cell_tooltip, fill},
+};
 use gpui::Bounds;
 use jiff::civil::Date;
 
@@ -82,7 +86,8 @@ impl Model {
 impl RenderOnce for HeatCalendarTooltip {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let model = Model::of_part();
-        let tooltip = model.tip(cx).and_then(|(cell, tip, open)| {
+        let tooltip = model.tip(cx).and_then(|tip| {
+            let cell = tip.0;
             let bounds = model.grid.get(cx)?;
             let data = model.tooltip_data(cell);
             // Every cell has a tooltip of its own, which fades in anew.
@@ -91,50 +96,15 @@ impl RenderOnce for HeatCalendarTooltip {
                 Some(content) => content(data, window, cx),
                 None => default_content(&model, data, cx),
             });
-            let (dismissing, state) = (model.clone(), model.state.clone());
             let pitch = (f32::from(bounds.size.width) + GAP) / model.days.weeks as f32;
             let corner = point(
                 px(cell.week as f32 * pitch - GAP / 2.),
                 px(MONTH_ROW + GAP / 2. + cell.day as f32 * pitch),
             );
-            let tap = match model.state.read(cx).tap {
-                Some((pressed, tap)) if pressed == cell => tap,
-                _ => 1.,
-            };
-            let anchor = Bounds::new(bounds.origin + corner, size(px(pitch), px(pitch)))
-                .dilate(px(pitch * (tap - 1.) / 2.));
-            let content = div().relative().child(content).child(
-                div()
-                    .id("surface-hover")
-                    .absolute()
-                    // The surface's padding and border.
-                    .left(px(-13.))
-                    .right(px(-13.))
-                    .top(px(-5.))
-                    .bottom(px(-5.))
-                    .hover_listener_mode(gpui::HoverListenerMode::InputModalityIndependent)
-                    .on_hover(move |hovered, window, cx| {
-                        super::grid::over(&state, 1, *hovered, window, cx);
-                    }),
-            );
-            let mut tooltip = Tooltip::new(id)
-                .anchor(anchor)
-                .open(open)
-                .on_open_change(move |open, window, cx| {
-                    if open {
-                        return;
-                    }
-                    let focused = dismissing.state.update(cx, |state, cx| {
-                        state.dismissed = Some(tip);
-                        cx.notify();
-                        state.focused.is_some()
-                    });
-                    // Escape reaches only the tooltip, but it clears the range as well.
-                    if focused && window.last_input_was_keyboard() && window.is_window_active() {
-                        dismissing.select(None, window, cx);
-                    }
-                })
-                .content(content);
+            let anchor = Bounds::new(bounds.origin + corner, size(px(pitch), px(pitch)));
+            let clearing = model.clone();
+            let clear = move |window: &mut Window, cx: &mut App| clearing.select(None, window, cx);
+            let mut tooltip = cell_tooltip(id, &model.state, tip, anchor, content, clear, cx);
             tooltip.style().refine(&self.style);
             Some(tooltip)
         });

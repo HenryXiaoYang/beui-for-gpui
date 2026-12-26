@@ -59,6 +59,8 @@ pub(super) struct State {
     /// A press put the tooltip away until the pointer leaves.
     pub(super) suppressed: bool,
     pub(super) keyboard_focus: bool,
+    /// The window went away while the trigger had the focus. Coming back to it shows nothing.
+    away: bool,
     /// The pointer left the window, whose last known position is out of date.
     pub(super) outside_window: bool,
     /// Where the trigger is, and whether it is scrolled out of sight.
@@ -76,7 +78,10 @@ impl State {
         let focus = cx.focus_handle();
         // GPUI tells of focus while it is still drawing, when a change wouldn't be drawn.
         let subscriptions = [
-            cx.on_focus_in(&focus, window, |_, window, cx| {
+            cx.on_focus_in(&focus, window, |this, window, cx| {
+                if std::mem::take(&mut this.away) {
+                    return;
+                }
                 cx.defer_in(window, |this, window, cx| {
                     let external = this.settings.as_ref().is_some_and(|s| s.external);
                     if !external && window.last_input_was_keyboard() {
@@ -85,7 +90,8 @@ impl State {
                     }
                 });
             }),
-            cx.on_focus_out(&focus, window, |_, _, window, cx| {
+            cx.on_focus_out(&focus, window, |this, _, window, cx| {
+                this.away = !window.is_window_active();
                 cx.defer_in(window, |this, window, cx| {
                     let from_keyboard = std::mem::take(&mut this.keyboard_focus);
                     this.finish(from_keyboard, window, cx);
@@ -111,6 +117,7 @@ impl State {
             dragged_in: false,
             suppressed: false,
             keyboard_focus: false,
+            away: false,
             outside_window: false,
             trigger: None,
             surface: None,
@@ -180,7 +187,8 @@ impl State {
         }
         cx.notify();
         if let Some(changed) = settings.on_open_change.clone() {
-            changed(open, window, cx);
+            // This may run while GPUI draws, when what the caller changes would not be drawn.
+            window.defer(cx, move |window, cx| changed(open, window, cx));
         }
     }
 

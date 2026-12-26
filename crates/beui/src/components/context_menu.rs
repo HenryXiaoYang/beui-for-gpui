@@ -6,7 +6,8 @@ use crate::{
     overlay::{Dismiss, Overlay, overlay},
     prelude::*,
     shared::menu::{
-        Body, Focus, Level, Menu, MenuKind, Part, Placed, Request, clamp, floating, mounted,
+        Body, Focus, Level, Menu, MenuKind, Part, Placed, Request, clamp, floating, give_back,
+        mounted,
     },
     vector::drawing,
 };
@@ -33,7 +34,8 @@ const PREPARE: f32 = 0.032;
 
 /// A menu that unfolds from the pointer on a right click, a long press, the menu key or
 /// Shift+F10 on its trigger, with the same rows, highlight and keys as
-/// Dropdown Menu. A key opens and closes it at once.
+/// Dropdown Menu. A key opens and closes it at once. As it closes, the focus goes back to where it
+/// was.
 ///
 /// `Styled` applies to the menu's panel.
 ///
@@ -142,8 +144,8 @@ struct State {
     /// Counts the times it was asked to open, each of which unfolds it anew.
     turn: usize,
     by_key: bool,
-    /// Escape gives focus back to the trigger. Other ways to close the menu drop it.
-    refocus: bool,
+    /// What had the focus before the menu took it, which is the trigger if that takes focus.
+    before: Option<FocusHandle>,
     /// The window's size as the menu opened.
     view: Size<Pixels>,
     trigger: FocusHandle,
@@ -181,11 +183,20 @@ impl Control {
     }
 
     /// A key animates nothing. A menu that a key opened doesn't fold away either.
-    fn close(&self, by_key: bool, refocus: bool, window: &mut Window, cx: &mut App) {
-        self.set(false, window, cx, |state| {
-            state.by_key |= by_key;
-            state.refocus = refocus;
-        });
+    fn close(&self, by_key: bool, window: &mut Window, cx: &mut App) {
+        if !self.controlled {
+            // At once, so that a dialog a row opens finds the focus where it will give it back.
+            give_back(self.state.read(cx).focus(), window, cx);
+        }
+        self.set(false, window, cx, |state| state.by_key |= by_key);
+    }
+}
+
+impl State {
+    /// The panel, and where its focus goes when it closes.
+    fn focus(&self) -> [FocusHandle; 2] {
+        let before = self.before.as_ref().unwrap_or(&self.trigger);
+        [self.panel.clone(), before.clone()]
     }
 }
 
@@ -199,7 +210,7 @@ impl RenderOnce for ContextMenu {
                 point: Point::default(),
                 turn: 0,
                 by_key: false,
-                refocus: false,
+                before: None,
                 view: window.viewport_size(),
                 trigger: cx.focus_handle().tab_stop(true),
                 panel: cx.focus_handle(),
@@ -219,8 +230,7 @@ impl RenderOnce for ContextMenu {
                 kind: MenuKind::Context,
                 close: {
                     let control = control.clone();
-                    // Tab, or a row. How the menu was opened decides how it goes after a row.
-                    Rc::new(move |_, window, cx| control.close(false, false, window, cx))
+                    Rc::new(move |by_key, window, cx| control.close(by_key, window, cx))
                 },
                 tick: None,
                 label: Some(self.label),
@@ -239,8 +249,7 @@ impl RenderOnce for ContextMenu {
                 }
                 let control = control.clone();
                 panel.on_dismiss(move |reason, window, cx| {
-                    let escape = reason == Dismiss::Escape;
-                    control.close(escape, escape, window, cx);
+                    control.close(reason == Dismiss::Escape, window, cx);
                 })
             });
             let content = self.trigger.map(|content| content(&trigger, window, cx));
@@ -256,34 +265,24 @@ impl RenderOnce for ContextMenu {
     }
 }
 
-/// Moves focus as the menu closes, and closes it when the window changes size.
+/// Gives focus back when the menu closes, and closes it when the window changes size.
 fn follow(control: &Control, open: bool, window: &mut Window, cx: &mut App) {
-    let view = window.viewport_size();
-    let (closed, refocus, trigger, panel, resized) = control.state.update(cx, |state, _| {
-        let closed = state.was_open && !open;
-        if open && !state.was_open {
-            state.view = view;
+    let (view, focused) = (window.viewport_size(), window.focused(cx));
+    let (closed, resized, focus) = control.state.update(cx, |state, _| {
+        let (opened, closed) = (open && !state.was_open, state.was_open && !open);
+        if opened {
+            state.before = focused;
         }
         state.was_open = open;
-        let resized = open && state.view != view;
-        let refocus = std::mem::take(&mut state.refocus);
-        let (trigger, panel) = (state.trigger.clone(), state.panel.clone());
-        (closed, refocus, trigger, panel, resized)
+        let resized = std::mem::replace(&mut state.view, view) != view;
+        (closed, resized && open && !opened, state.focus())
     });
-    if closed && (refocus || panel.contains_focused(window, cx)) {
-        window.defer(cx, move |window, cx| {
-            if refocus {
-                trigger.focus(window, cx);
-            } else {
-                window.blur(cx);
-            }
-        });
+    if closed {
+        window.defer(cx, move |window, cx| give_back(focus, window, cx));
     }
     if resized {
         let control = control.clone();
-        window.defer(cx, move |window, cx| {
-            control.close(false, false, window, cx)
-        });
+        window.defer(cx, move |window, cx| control.close(false, window, cx));
     }
 }
 
@@ -293,7 +292,7 @@ fn close_on_scroll(control: Control) -> impl IntoElement {
         // Panels keep the scrolling over them to themselves.
         window.on_mouse_event(move |_: &ScrollEvent, phase, window, cx| {
             if phase == DispatchPhase::Bubble {
-                control.close(false, false, window, cx);
+                control.close(false, window, cx);
             }
         });
     };

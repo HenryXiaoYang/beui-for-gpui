@@ -4,7 +4,7 @@ use crate::{
     interaction::BoundsTracker,
     overlay::{Align, Dismiss, Side},
     prelude::*,
-    shared::menu::{Focus, Menu, MenuKind, Part, Popup, Request},
+    shared::menu::{Focus, Menu, MenuKind, Part, Popup, Request, give_back},
 };
 use gpui::{ClickEvent, Entity, FocusHandle, KeyDownEvent};
 use std::rc::Rc;
@@ -165,6 +165,13 @@ struct State {
     panel: FocusHandle,
 }
 
+impl State {
+    /// The panel, and where its focus goes when it closes.
+    fn focus(&self) -> [FocusHandle; 2] {
+        [self.panel.clone(), self.trigger.clone()]
+    }
+}
+
 /// Opens and closes one menu.
 #[derive(Clone)]
 struct Control {
@@ -177,6 +184,10 @@ struct Control {
 
 impl Control {
     fn set(&self, open: bool, focus: Focus, instant: bool, window: &mut Window, cx: &mut App) {
+        if !open && !self.controlled {
+            // At once, so that a dialog a row opens finds the focus where it will give it back.
+            give_back(self.state.read(cx).focus(), window, cx);
+        }
         if self.sound && open != self.open {
             let sound = if open {
                 crate::sounds::OPEN
@@ -333,16 +344,15 @@ fn trigger_box(
         })
 }
 
-/// Gives focus back to the trigger when the menu closes from inside it, or with nothing focused.
-/// A click elsewhere keeps the focus it landed on.
+/// Gives focus back to the trigger when the menu closes, whoever closed it.
 fn restore_focus(state: &Entity<State>, open: bool, window: &mut Window, cx: &mut App) {
-    let (closed, trigger, panel) = state.update(cx, |state, _| {
+    let (closed, focus) = state.update(cx, |state, _| {
         let closed = state.was_open && !open;
         state.was_open = open;
-        (closed, state.trigger.clone(), state.panel.clone())
+        (closed, state.focus())
     });
-    if closed && (window.focused(cx).is_none() || panel.contains_focused(window, cx)) {
-        window.defer(cx, move |window, cx| trigger.focus(window, cx));
+    if closed {
+        window.defer(cx, move |window, cx| give_back(focus, window, cx));
     }
 }
 
