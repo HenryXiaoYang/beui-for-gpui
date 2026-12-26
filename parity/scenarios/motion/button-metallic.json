@@ -1,0 +1,30 @@
+{
+  "size": [360, 160],
+  "steps": [
+    { "shot": "start" },
+    { "wait": 1600 },
+    { "shot": "drift-1600ms" },
+    { "wait": 2400 },
+    { "shot": "drift-4000ms" },
+    { "move": [100, 80] },
+    { "wait": 64 },
+    { "shot": "hover-64ms" },
+    { "wait": 96 },
+    { "shot": "sweep-160ms" },
+    { "wait": 1200 },
+    { "shot": "hovered" },
+    { "down": true },
+    { "wait": 300 },
+    { "shot": "pressed" },
+    { "up": true },
+    { "move": [303, 80] },
+    { "wait": 112 },
+    { "shot": "icon-sweep-112ms" },
+    { "move": [180, 150] },
+    { "wait": 64 },
+    { "shot": "leave-64ms" },
+    { "key": "Tab" },
+    { "wait": 300 },
+    { "shot": "focus" }
+  ]
+}

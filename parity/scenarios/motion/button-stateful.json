@@ -1,0 +1,33 @@
+{
+  "size": [360, 200],
+  "steps": [
+    { "wait": 400 },
+    { "shot": "rest" },
+    { "click": [170, 74] },
+    { "wait": 64 },
+    { "shot": "to-loading-64ms" },
+    { "wait": 96 },
+    { "shot": "to-loading-160ms" },
+    { "click": [170, 126] },
+    { "wait": 160 },
+    { "shot": "submitting-160ms" },
+    { "wait": 700 },
+    { "shot": "loading" },
+    { "wait": 480 },
+    { "shot": "to-success" },
+    { "wait": 80 },
+    { "shot": "to-success-80ms" },
+    { "wait": 160 },
+    { "shot": "to-error" },
+    { "wait": 800 },
+    { "shot": "settled" },
+    { "wait": 736 },
+    { "shot": "to-idle" },
+    { "wait": 64 },
+    { "shot": "to-idle-64ms" },
+    { "wait": 112 },
+    { "shot": "to-idle-176ms" },
+    { "wait": 1000 },
+    { "shot": "idle" }
+  ]
+}

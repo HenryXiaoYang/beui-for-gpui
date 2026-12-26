@@ -1,0 +1,19 @@
+{
+  "size": [480, 320],
+  "steps": [
+    { "wait": 400 },
+    { "shot": "rest" },
+    { "click": [240, 150] },
+    { "wait": 64 },
+    { "shot": "glide-64ms" },
+    { "wait": 400 },
+    { "shot": "schedule" },
+    { "click": [240, 200] },
+    { "wait": 64 },
+    { "shot": "glide-again-64ms" },
+    { "wait": 400 },
+    { "move": [240, 240] },
+    { "wait": 304 },
+    { "shot": "disabled-hover" }
+  ]
+}

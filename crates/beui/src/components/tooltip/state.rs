@@ -54,6 +54,8 @@ pub(super) struct State {
     pub(super) over_surface: bool,
     /// The pointer came with a button down, so it isn't resting here.
     pub(super) dragged_in: bool,
+    /// An external anchor was pressed, and keeps the pointer to itself until it is released.
+    pub(super) held: bool,
     /// A press put the tooltip away until the pointer leaves.
     pub(super) suppressed: bool,
     pub(super) keyboard_focus: bool,
@@ -105,6 +107,7 @@ impl State {
             grace: None,
             over_trigger: false,
             over_surface: false,
+            held: false,
             dragged_in: false,
             suppressed: false,
             keyboard_focus: false,
@@ -294,7 +297,8 @@ impl State {
         else {
             return;
         };
-        if follow_cursor && over_trigger && self.cursor != Some(at) {
+        self.held &= pressed;
+        if follow_cursor && (over_trigger || self.held) && self.cursor != Some(at) {
             self.cursor = Some(at);
             if self.open {
                 cx.notify();
@@ -352,6 +356,9 @@ impl State {
 
     pub(super) fn pointer_left_window(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.outside_window = true;
+        if self.held {
+            return;
+        }
         if !self.over_trigger && !self.over_surface && self.grace.is_none() {
             return;
         }
@@ -372,6 +379,7 @@ impl State {
         cx: &mut Context<Self>,
     ) {
         let external = self.settings.as_ref().is_some_and(|s| s.external);
+        self.held = over_trigger && external;
         if over_surface || (over_trigger && external) {
             return;
         }

@@ -1,5 +1,30 @@
 //! Buttons.
 
+/// Gives a component around a [`Button`] some of the button's own methods.
+macro_rules! forward {
+    ($name:ident: $($method:ident($($arg:ident: $type:ty)?)),* $(,)?) => {
+        impl $name {
+            $(
+                #[doc = concat!("See [`Button::", stringify!($method), "`].")]
+                pub fn $method(mut self $(, $arg: $type)?) -> Self {
+                    self.button = self.button.$method($($arg)?);
+                    self
+                }
+            )*
+        }
+    };
+}
+
+mod link;
+pub(crate) mod magnetic;
+mod metallic;
+mod stateful;
+
+pub use link::ButtonLink;
+pub use magnetic::MagneticButton;
+pub use metallic::MetallicButton;
+pub use stateful::{ButtonState, StatefulButton};
+
 use crate::prelude::*;
 use gpui::{ClickEvent, CursorStyle, FocusHandle};
 
@@ -34,6 +59,7 @@ type OnClick = Box<dyn Fn(&ClickEvent, &mut Window, &mut App)>;
 #[derive(IntoElement)]
 pub struct Button {
     id: ElementId,
+    role: gpui::Role,
     variant: ButtonVariant,
     size: ButtonSize,
     press_scale: f32,
@@ -51,6 +77,7 @@ impl Button {
     pub fn new(id: impl Into<ElementId>) -> Self {
         Self {
             id: id.into(),
+            role: gpui::Role::Button,
             variant: ButtonVariant::default(),
             size: ButtonSize::default(),
             press_scale: 0.97,
@@ -208,7 +235,7 @@ impl RenderOnce for Button {
                 .rounded_full()
                 .bg(background)
                 .text_color(color)
-                .role(gpui::Role::Button)
+                .role(self.role)
                 .when_some(self.aria_label, |this, label| this.aria_label(label))
                 .map(|this| match self.size {
                     ButtonSize::Sm => this.h_8().px_3().type_xs().gap_1p5(),
@@ -217,16 +244,35 @@ impl RenderOnce for Button {
                     ButtonSize::Icon => this.size_8(),
                 })
                 .when_some(border, |this, border| this.border_1().border_color(border));
-            button = match &self.focus {
-                Some(focus) => button.track_focus(&focus.clone().tab_stop(!self.disabled)),
-                None => button.focusable(),
-            };
+            let focus = self.focus.clone().unwrap_or_else(|| {
+                window
+                    .use_keyed_state("focus", cx, |_, cx| cx.focus_handle())
+                    .read(cx)
+                    .clone()
+            });
+            let ringed =
+                crate::interaction::focus_visible("ring", &focus, window, cx) && !self.disabled;
+            button = button
+                .relative()
+                .track_focus(&focus.tab_index(0).tab_stop(!self.disabled));
+            // An absolute button keeps its place, and is positioned all the same.
             button.style().refine(&self.style);
+            if ringed {
+                let corners = &self.style.corner_radii;
+                let radius = |corner: Option<gpui::AbsoluteLength>| {
+                    corner.map_or(px(9999.), |corner| corner.to_pixels(window.rem_size()))
+                };
+                let radii = gpui::Corners {
+                    top_left: radius(corners.top_left),
+                    top_right: radius(corners.top_right),
+                    bottom_right: radius(corners.bottom_right),
+                    bottom_left: radius(corners.bottom_left),
+                };
+                let border = if border.is_some() { 1. } else { 0. };
+                button = button.child(crate::shadow::browser_ring(radii, border));
+            }
             if !self.disabled {
-                button = pointer
-                    .track(button)
-                    .tab_index(0)
-                    .cursor(CursorStyle::PointingHand);
+                button = pointer.track(button).cursor(CursorStyle::PointingHand);
                 if self.sound {
                     button = button.on_mouse_down(gpui::MouseButton::Left, |_, _, cx| {
                         crate::sounds::PRESS.play(cx)
@@ -333,3 +379,6 @@ impl Ripples {
             })
     }
 }
+
+#[cfg(test)]
+mod tests;

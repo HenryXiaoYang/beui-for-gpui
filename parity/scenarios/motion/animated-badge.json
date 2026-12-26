@@ -1,0 +1,31 @@
+{
+  "size": [640, 280],
+  "steps": [
+    { "wait": 400 },
+    { "shot": "loading" },
+    { "wait": 400 },
+    { "shot": "loading-later" },
+    { "wait": 832 },
+    { "shot": "to-synced-32ms" },
+    { "wait": 32 },
+    { "shot": "to-synced-64ms" },
+    { "wait": 64 },
+    { "shot": "to-synced-128ms" },
+    { "wait": 128 },
+    { "shot": "to-synced-256ms" },
+    { "wait": 700 },
+    { "shot": "synced" },
+    { "wait": 700 },
+    { "shot": "to-review" },
+    { "wait": 800 },
+    { "shot": "review" },
+    { "wait": 832 },
+    { "shot": "to-failed" },
+    { "wait": 800 },
+    { "shot": "failed" },
+    { "wait": 816 },
+    { "shot": "to-loading" },
+    { "wait": 96 },
+    { "shot": "to-loading-later" }
+  ]
+}

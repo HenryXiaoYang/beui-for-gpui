@@ -1,0 +1,15 @@
+{
+  "size": [480, 240],
+  "steps": [
+    { "wait": 64 },
+    { "shot": "count-64ms" },
+    { "wait": 96 },
+    { "shot": "count-160ms" },
+    { "wait": 160 },
+    { "shot": "count-320ms" },
+    { "wait": 320 },
+    { "shot": "count-640ms" },
+    { "wait": 1200 },
+    { "shot": "rest" }
+  ]
+}

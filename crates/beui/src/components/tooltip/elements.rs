@@ -122,7 +122,7 @@ impl Element for Trigger {
             window.defer(cx, move |window, cx| {
                 let at = window.mouse_position();
                 state.update(cx, |state, cx| {
-                    state.pointer_moved(at, now.0, now.1, false, window, cx)
+                    state.pointer_moved(at, now.0, now.1, state.held, window, cx)
                 });
             });
         }

@@ -1,0 +1,19 @@
+{
+  "size": [480, 240],
+  "steps": [
+    { "wait": 64 },
+    { "shot": "roll-64ms" },
+    { "wait": 128 },
+    { "shot": "roll-192ms" },
+    { "wait": 208 },
+    { "shot": "roll-400ms" },
+    { "wait": 1600 },
+    { "shot": "rest" },
+    { "wait": 608 },
+    { "shot": "update-early" },
+    { "wait": 96 },
+    { "shot": "update-middle" },
+    { "wait": 1200 },
+    { "shot": "updated" }
+  ]
+}

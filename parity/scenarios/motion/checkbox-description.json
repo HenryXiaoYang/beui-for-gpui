@@ -1,0 +1,31 @@
+{
+  "size": [480, 320],
+  "steps": [
+    { "wait": 400 },
+    { "shot": "rest" },
+    { "key": "Tab" },
+    { "wait": 96 },
+    { "shot": "first-tab" },
+    { "click": [240, 180] },
+    { "wait": 80 },
+    { "shot": "check-80ms" },
+    { "wait": 400 },
+    { "shot": "checked" },
+    { "click": [240, 120] },
+    { "wait": 80 },
+    { "shot": "uncheck-80ms" },
+    { "wait": 400 },
+    { "shot": "unchecked" },
+    { "move": [240, 240] },
+    { "wait": 304 },
+    { "shot": "disabled-hover" },
+    { "move": [134, 185] },
+    { "wait": 304 },
+    { "click": [134, 185] },
+    { "wait": 400 },
+    { "shot": "hover-before-key" },
+    { "key": "Shift+Tab" },
+    { "wait": 304 },
+    { "shot": "hover-after-key" }
+  ]
+}

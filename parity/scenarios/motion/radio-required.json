@@ -1,0 +1,30 @@
+{
+  "size": [480, 360],
+  "steps": [
+    { "wait": 400 },
+    { "shot": "rest" },
+    { "click": [150, 228] },
+    { "wait": 304 },
+    { "shot": "missing" },
+    { "key": "Space" },
+    { "wait": 48 },
+    { "shot": "starter-48ms" },
+    { "wait": 400 },
+    { "shot": "starter" },
+    { "key": "ArrowDown" },
+    { "wait": 400 },
+    { "key": "Tab" },
+    { "wait": 200 },
+    { "key": "Enter" },
+    { "wait": 304 },
+    { "shot": "saved" },
+    { "click": [224, 228] },
+    { "wait": 304 },
+    { "shot": "reset" },
+    { "click": [150, 186] },
+    { "wait": 48 },
+    { "shot": "team-after-reset-48ms" },
+    { "wait": 400 },
+    { "shot": "team" }
+  ]
+}
