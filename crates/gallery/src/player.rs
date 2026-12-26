@@ -184,14 +184,6 @@ pub fn measure(story: &'static Story) -> Result<()> {
             shown = now;
         }
     }
-    // The clock above is not the real one, by which unused textures are released.
-    std::thread::sleep(Duration::from_millis(2100));
-    #[cfg(target_os = "macos")]
-    let graphics = objc2_metal::MTLCreateSystemDefaultDevice().map_or(0., |device| {
-        objc2_metal::MTLDevice::currentAllocatedSize(&*device) as f64 / 1e6
-    });
-    #[cfg(not(target_os = "macos"))]
-    let graphics = 0.;
     let mut times = Vec::new();
     let before = crate::ALLOCATED.load(std::sync::atomic::Ordering::Relaxed);
     for _ in 0..DRAWS {
@@ -206,6 +198,15 @@ pub fn measure(story: &'static Story) -> Result<()> {
     let allocations =
         (crate::ALLOCATED.load(std::sync::atomic::Ordering::Relaxed) - before) / DRAWS;
     times.sort_by(f64::total_cmp);
+    // The clock above is not the real one, by which unused textures are released. Waiting
+    // slows the processor down, so this comes after the timing.
+    std::thread::sleep(Duration::from_millis(2100));
+    #[cfg(target_os = "macos")]
+    let graphics = objc2_metal::MTLCreateSystemDefaultDevice().map_or(0., |device| {
+        objc2_metal::MTLDevice::currentAllocatedSize(&*device) as f64 / 1e6
+    });
+    #[cfg(not(target_os = "macos"))]
+    let graphics = 0.;
     println!(
         "{}\t{idle}\t{wasted}\t{:.0}\t{:.0}\t{allocations}\t{first:.1}\t{:.1}\t{graphics:.1}",
         story.key,
