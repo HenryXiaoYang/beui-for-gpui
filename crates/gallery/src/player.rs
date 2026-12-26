@@ -1,4 +1,4 @@
-//! Plays a scenario against a story without a window. parity/chrome.mjs plays the same file
+//! Plays a scenario against a story without a window. parity/chrome/player.mjs plays the same file
 //! against beUI, step for step.
 
 use crate::{Story, parity};

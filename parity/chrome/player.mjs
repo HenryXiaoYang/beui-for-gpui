@@ -1,4 +1,4 @@
-// Plays a scenario against beUI in Chrome: node parity/chrome.mjs <story> [out dir]
+// Plays a scenario against beUI in Chrome: node parity/chrome/player.mjs <story> [out dir]
 // The page's clock is frozen and moves in 16ms steps, the same ones the GPUI player takes.
 import { chromium } from "playwright-core";
 import { existsSync, mkdirSync, readFileSync, realpathSync, renameSync, statSync, writeFileSync } from "node:fs";
@@ -226,7 +226,7 @@ async function play(browser, theme) {
     if (new URL(request.url).origin !== new URL(base).origin) loading.add(answer);
   });
   await network.send("Fetch.enable", { patterns: [{ urlPattern: "http*" }] });
-  let custom = join(import.meta.dirname, "stories", `${story}.tsx`);
+  let custom = join(import.meta.dirname, "../stories", `${story}.tsx`);
   // The server keeps what it has read, so the address changes with the file.
   custom = existsSync(custom) ? `${realpathSync(custom)}?at=${Math.round(statSync(custom).mtimeMs)}` : null;
   const query = new URLSearchParams({ story, theme, ...(custom && { custom }) });

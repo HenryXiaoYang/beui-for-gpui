@@ -10,20 +10,15 @@ For each unit `<slug>` (module name is the slug with underscores):
 - `crates/gallery/src/stories/<story>.rs` for each of its stories: the same content as beUI's preview file.
 - `parity/scenarios/<category>/<story>.json`, and `parity/stories/<category>/<story>.tsx` only when the preview can't reach a state worth checking (style it with classes beUI already uses, or inline).
 
-Do not edit anything else. Not the core modules in `crates/beui/src/*.rs`, not `crates/enhance`, not the generated files (`components.rs`, `stories.rs`, Cargo features), not `parity/*.mjs|sh|py`, not another unit. Other agents work in this same tree at the same time. If the core lacks something or has a bug, write the smallest workaround inside your own module, and report the gap with evidence. Do not run git commands that change anything (no add, commit, stash, checkout, restore). Do not start `cargo` without your lane.
+Do not edit anything else. Not the core modules in `crates/beui/src/*.rs`, not `crates/enhance`, not the generated files (`components.rs`, `stories.rs`, Cargo features), not the scripts in `parity`, not another unit. Other agents work in this same tree at the same time. If the core lacks something or has a bug, write the smallest workaround inside your own module, and report the gap with evidence. Do not run git commands that change anything (no add, commit, stash, checkout, restore). Do not start `cargo` without your lane.
 
-## Your lane
-
-Your brief gives you a lane number. Use it for every cargo command, or you will block others and overwrite their binary:
+## Build and compare
 
 ```sh
-export CARGO_TARGET_DIR=$PWD/target/lanes/<n>
 parity/check.sh <slug> <category>/<story>     # build, play in Chrome and GPUI, compare
 ```
 
-The scratchpad is shared by all agents too. Keep your helper files in a folder of your own there, `lane<n>`, and delete nothing outside it.
-
-The build turns on only your unit's feature and what it depends on, so another unit's broken file can't break you.
+If several people or agents build at once, give each a `CARGO_TARGET_DIR` of its own. The build turns on only your unit's feature and what it depends on, so another unit's broken file can't break you.
 
 ## Read first
 
@@ -99,11 +94,11 @@ Previews with `useAutoplay` use `crate::autoplay::autoplay` of the gallery.
 
 `parity/scenarios/<category>/<story>.json`: `size` in CSS pixels (big enough that nothing touches the edge), `themes` (both by default), `reducedMotion`, `frameLimit` (`true` for view transitions, which hang while Chrome draws as fast as it can), and `steps`: `wait` ms (rounded up to 16ms frames), `shot` name, `move` [x, y], `down` true or "right", `up`, `click` [x, y], `drag` {to, ms} (after `down`), `scroll` [x, y], `key` ("ArrowDown", "Shift+Tab"), `type` text. Cover the resting state, hover, press, every variant the preview can show, each open or selected state, and at least two frames in the middle of every distinct animation. Six to fifteen shots is usual.
 
-Images and diffs land in `parity/out/<category>/<story>/<theme>/`. Look at them with the Read tool; numbers alone hide things. `parity/zoom.py <path without .chrome.png> x y w h` enlarges a region, `parity/edges.py <path> row|col <position>` prints where edges are.
+Images and diffs land in `parity/out/<category>/<story>/<theme>/`. Look at them with the Read tool; numbers alone hide things. `parity/zoom.py <path without .chrome.png> x y w h` enlarges a region.
 
 Both players start at the same clock time with the same random seed, and step 16ms frames, so any frame may be compared. The first render of a story is at time zero.
 
-A page's smooth scrolls (`scrollTo` and the like) run on Chrome's own clock, so `parity/chrome.mjs` steps them itself along the curve it measured in Chrome. Scrolls by key and wheel are still Chrome's, at least as far along as the clock says. One difference is left: a key pressed in the middle of a smooth scroll goes on from where that is, in Chrome from where it was heading.
+A page's smooth scrolls (`scrollTo` and the like) run on Chrome's own clock, so `parity/chrome/player.mjs` steps them itself along the curve it measured in Chrome. Scrolls by key and wheel are still Chrome's, at least as far along as the clock says. One difference is left: a key pressed in the middle of a smooth scroll goes on from where that is, in Chrome from where it was heading.
 
 Previews that load pictures from the web work in both players: `gpui::img("https://..")` with the URL beUI uses gives the same file Chrome gets, from `parity/photos` (filled on first use, not committed), and it is there in the first frame. Photos measure a `mean` around 1 where they are scaled or centred, because the two resample differently. Look at the image instead of the number there.
 

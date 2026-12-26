@@ -1,5 +1,5 @@
 // Renders every beUI sound with Chrome's Web Audio, and compares the Rust engine with it sample by
-// sample: node parity/sounds.mjs   (needs parity/serve.mjs, CARGO_TARGET_DIR as for check.sh)
+// sample: node parity/sounds.mjs   (needs parity/chrome/serve.mjs, CARGO_TARGET_DIR as for check.sh)
 // Both sides draw the same random numbers, so nothing is left to chance.
 import { chromium } from "playwright-core";
 import { spawnSync } from "node:child_process";

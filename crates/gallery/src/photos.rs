@@ -1,5 +1,5 @@
 //! Pictures from the web for the stories, kept on disk so that Chrome and GPUI show the same bytes.
-//! `parity/chrome.mjs` reads and fills the same folder.
+//! `parity/chrome/player.mjs` reads and fills the same folder.
 
 use anyhow::{Context as _, Result, ensure};
 use gpui::http_client::{AsyncBody, HttpClient, Request, Response, Url, http::HeaderValue};
@@ -52,7 +52,7 @@ fn load(url: &str) -> Result<Vec<u8>> {
     Ok(fs::read(&file)?)
 }
 
-/// The same rule as in `parity/chrome.mjs`.
+/// The same rule as in `parity/chrome/player.mjs`.
 fn file_name(url: &str) -> String {
     url.replace(|c: char| !c.is_ascii_alphanumeric(), "_")
 }

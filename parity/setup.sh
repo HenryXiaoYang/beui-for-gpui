@@ -8,5 +8,5 @@ if [ ! -d upstream ]; then
   git -C upstream checkout -q "$commit"
 fi
 (cd upstream && bun install --frozen-lockfile --ignore-scripts)
-ln -sfn ../upstream/node_modules web/node_modules
+ln -sfn ../../upstream/node_modules chrome/web/node_modules
 npm install --silent

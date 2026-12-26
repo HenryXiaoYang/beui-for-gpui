@@ -72,7 +72,7 @@ async function make(unit) {
   writeFileSync(join(work, "scenarios", `${story}.json`), JSON.stringify({ size, time, reducedMotion, frameLimit, themes: ["light"], steps }));
   const env = { ...process.env, PARITY_ROOT: work };
   const options = { env, maxBuffer: 1 << 26 };
-  await Promise.all([run("node", [join(here, "chrome.mjs"), story], options), run(gallery, ["play", story], options)]);
+  await Promise.all([run("node", [join(here, "chrome/player.mjs"), story], options), run(gallery, ["play", story], options)]);
   const { stdout } = await run(gallery, ["compare", story], options);
 
   const out = join(work, "out", story, "light");
