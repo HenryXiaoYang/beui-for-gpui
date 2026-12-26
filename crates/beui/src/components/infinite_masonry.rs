@@ -6,7 +6,8 @@ mod lanes;
 mod tests;
 
 use crate::{
-    Transform, interaction::focus_visible, motion::SPRING_PANEL, prelude::*, shadow::browser_ring,
+    Transform, in_sight::in_sight, interaction::focus_visible, motion::SPRING_PANEL, prelude::*,
+    shadow::browser_ring,
 };
 use feed::{Estimate, Feed, FeedState, Key, OnLoadMore, Reach, placeholder_height};
 use gpui::{ClickEvent, Entity};
@@ -495,10 +496,11 @@ impl RenderOnce for LoadingItem {
         const PULSE: f32 = 2.;
         const EASE: Ease = Ease(0.4, 0., 0.6, 1.);
         let theme = *cx.theme();
-        let opacity = if motion::reduced_motion(cx) {
+        let still = motion::reduced_motion(cx);
+        let opacity = if still {
             1.
         } else {
-            let time = motion::elapsed("pulse", (), None, window, cx);
+            let time = motion::elapsed("pulse", (), Some(0.), window, cx);
             motion::keyframes(&[1., 0.5, 1.], &[], EASE, time / PULSE % 1.)
         };
         let bar = |width: f32| {
@@ -507,7 +509,7 @@ impl RenderOnce for LoadingItem {
                 .rounded_full()
                 .bg(theme.muted)
         };
-        effect(
+        let card = effect(
             div()
                 .w_full()
                 .min_h(px(placeholder_height(self.0)))
@@ -520,7 +522,8 @@ impl RenderOnce for LoadingItem {
                 .child(bar(1.).mt_3().h_2())
                 .child(bar(0.8).mt_2().h_2()),
         )
-        .opacity(opacity)
+        .opacity(opacity);
+        in_sight(!still, card)
     }
 }
 

@@ -9,6 +9,7 @@ use crate::prelude::*;
 use crate::{
     Transform,
     field::field,
+    in_sight::in_sight,
     interaction::{PointerTracker, focus_visible},
     overlay,
     reveal::reveal,
@@ -235,15 +236,14 @@ pub(super) fn token_dot(token: &Token, chain: &Chain, size: f32, cx: &App) -> Di
 
 /// Turns once a second. It stands still with reduced motion.
 fn spinner(size: f32, window: &mut Window, cx: &mut App) -> impl IntoElement + use<> {
-    let turns = if motion::reduced_motion(cx) {
+    let still = motion::reduced_motion(cx);
+    let turns = if still {
         0.
     } else {
-        motion::elapsed("spinner", (), None, window, cx) % 1.
+        motion::elapsed("spinner", (), Some(0.), window, cx) % 1.
     };
-    lucide::LOADER_CIRCLE
-        .px(size)
-        .rotate(360. * turns)
-        .text_color(cx.theme().muted_foreground)
+    let icon = lucide::LOADER_CIRCLE.px(size).rotate(360. * turns);
+    in_sight(!still, icon.text_color(cx.theme().muted_foreground))
 }
 
 /// `AnimatePresence mode="wait"`: shows `now` once what was there before has faded out. Returns

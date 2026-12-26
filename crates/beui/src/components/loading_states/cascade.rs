@@ -1,6 +1,7 @@
 //! Phrases that take turns letter by letter.
 
 use crate::{
+    in_sight::in_sight,
     motion::{Present, SPRING_SWAP, presence_list},
     prelude::*,
     shared::shimmer::Shimmer,
@@ -117,7 +118,7 @@ pub(super) fn cascade(
             };
             let from = if initial { 1. } else { 0. };
             let lit = animated_from("lit", from, to, transition, window, cx);
-            let elapsed = motion::elapsed("sweep", (), None, window, cx);
+            let elapsed = motion::elapsed("sweep", (), Some(0.), window, cx);
             let gradient = Shimmer::Highlight.gradient(Some((elapsed, duration)), cx);
             let shape = div()
                 .size_full()
@@ -126,13 +127,13 @@ pub(super) fn cascade(
             let highlight = effect(div().cover().child(gradient.element().cover()))
                 .mask(shape)
                 .opacity(lit);
-            div()
+            let line = div()
                 .relative()
                 .w(px(letters.width))
                 .h(px(letters.line))
                 .child(letters.draw(looks))
-                .child(highlight)
-                .into_any_element()
+                .child(highlight);
+            in_sight(true, line).into_any_element()
         })
     };
     phrases.into_iter().map(draw).collect()

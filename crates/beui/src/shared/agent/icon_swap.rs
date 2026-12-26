@@ -1,4 +1,4 @@
-use crate::{Effect, Transform, motion::SPRING_SWAP, prelude::*};
+use crate::{Effect, Transform, in_sight::in_sight, motion::SPRING_SWAP, prelude::*};
 use gpui::{Bounds, Element, Entity, GlobalElementId, InspectorElementId, LayoutId};
 use std::panic::Location;
 
@@ -128,10 +128,11 @@ impl Element for Placed {
 
 /// Lucide's `LoaderCircle`, turning once a second. It stands still with reduced motion.
 pub(crate) fn spinner(size: f32, window: &mut Window, cx: &mut App) -> impl IntoElement + use<> {
-    let turns = if motion::reduced_motion(cx) {
+    let still = motion::reduced_motion(cx);
+    let turns = if still {
         0.
     } else {
-        motion::elapsed("spinner", (), None, window, cx) % 1.
+        motion::elapsed("spinner", (), Some(0.), window, cx) % 1.
     };
-    lucide::LOADER_CIRCLE.px(size).rotate(360. * turns)
+    in_sight(!still, lucide::LOADER_CIRCLE.px(size).rotate(360. * turns))
 }

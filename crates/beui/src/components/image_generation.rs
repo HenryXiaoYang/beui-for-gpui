@@ -3,8 +3,8 @@
 mod dither;
 
 use crate::{
-    Filter, Transform, interaction::focus_visible, motion::SPRING_PRESS, prelude::*,
-    shared::agent::icon_swap,
+    Filter, Transform, in_sight::in_sight, interaction::focus_visible, motion::SPRING_PRESS,
+    prelude::*, shared::agent::icon_swap,
 };
 use dither::Dither;
 use gpui::Role;
@@ -450,10 +450,11 @@ impl ImageGeneration {
 
 /// Four squares that make a turn every 2.4 seconds.
 fn turning(window: &mut Window, cx: &mut App) -> impl IntoElement + use<> {
-    let turn = if motion::reduced_motion(cx) {
+    let still = motion::reduced_motion(cx);
+    let turn = if still {
         0.
     } else {
-        let seconds = motion::elapsed("turn", (), None, window, cx);
+        let seconds = motion::elapsed("turn", (), Some(0.), window, cx);
         Ease::IN_OUT.at(seconds / 2.4 % 1.)
     };
     let color = cx.theme().foreground;
@@ -473,7 +474,10 @@ fn turning(window: &mut Window, cx: &mut App) -> impl IntoElement + use<> {
         .child(square(9., 1., 0.55))
         .child(square(1., 9., 0.55))
         .child(square(9., 9., 1.));
-    effect(squares).transform(Transform::new().rotate(360. * turn))
+    in_sight(
+        !still,
+        effect(squares).transform(Transform::new().rotate(360. * turn)),
+    )
 }
 
 fn retry(

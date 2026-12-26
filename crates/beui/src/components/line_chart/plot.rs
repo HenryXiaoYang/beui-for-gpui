@@ -7,6 +7,7 @@
 
 use super::{LineChartVariant, Model};
 use crate::{
+    in_sight::in_sight,
     prelude::*,
     shared::xy::{
         Area, Axis, Inspector, LAST, PathPoint, Reactions, Snap, Way, XYCurve, XYSeries,
@@ -433,7 +434,7 @@ impl Frame {
                 window,
                 cx,
             );
-            let time = motion::elapsed("pulse", (), None, window, cx);
+            let time = motion::elapsed("pulse", (), Some(0.), window, cx);
             let pulse = if motion::reduced_motion(cx) {
                 let at = (time % 1.8) / 1.8;
                 let base = motion::keyframes(&[FAINT, 0.45, FAINT], &[], Ease::IN_OUT, at);
@@ -460,7 +461,10 @@ impl Frame {
             .left_0()
             .right_0()
             .h(px(self.look.height));
-            Some(effect(layer).shader(VEIL, [veil[0], veil[1], pulse]))
+            Some(in_sight(
+                true,
+                effect(layer).shader(VEIL, [veil[0], veil[1], pulse]),
+            ))
         })
     }
 

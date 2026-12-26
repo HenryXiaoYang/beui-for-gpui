@@ -9,7 +9,7 @@ pub use crate::message_bubble::{
 };
 pub use crate::message_scroller::{MessageFrom, MessageScroller, TranscriptEntry};
 
-use crate::{Transform, prelude::*, shared::agent};
+use crate::{Transform, in_sight::in_sight, prelude::*, shared::agent};
 use gpui::{ImageSource, ObjectFit, Role, img};
 
 /// A sent row rises from the live edge without moving what is around it.
@@ -435,7 +435,7 @@ impl RenderOnce for MessageTyping {
             0.
         } else {
             window.with_id(self.id.clone(), |window| {
-                motion::elapsed("bob", (), None, window, cx)
+                motion::elapsed("bob", (), Some(0.), window, cx)
             })
         };
         let dots = (0..3).map(|index| {
@@ -451,7 +451,7 @@ impl RenderOnce for MessageTyping {
                 .rounded_full()
                 .bg(alpha(color, opacity))
         });
-        div()
+        let row = div()
             .id(self.id)
             .role(Role::Image)
             .aria_label(self.label)
@@ -461,6 +461,7 @@ impl RenderOnce for MessageTyping {
             // Chrome stands the row of dots on the baseline of its line of text.
             .pt(px(5.))
             .gap_1()
-            .children(dots)
+            .children(dots);
+        in_sight(!still, row)
     }
 }

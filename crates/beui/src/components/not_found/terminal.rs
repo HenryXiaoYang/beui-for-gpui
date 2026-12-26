@@ -2,6 +2,7 @@ use super::page::page;
 use crate::{
     Transform,
     color::oklch,
+    in_sight::in_sight,
     prelude::*,
     text_animation::{TextReveal, TextRevealSplit},
 };
@@ -113,10 +114,11 @@ impl RenderOnce for NotFoundTerminal {
 
 /// A block that fades in and out like Tailwind's `animate-pulse`.
 fn caret(color: Hsla, window: &mut Window, cx: &mut App) -> impl IntoElement {
-    let opacity = if motion::reduced_motion(cx) {
+    let still = motion::reduced_motion(cx);
+    let opacity = if still {
         1.
     } else {
-        let elapsed = motion::elapsed("pulse", (), None, window, cx);
+        let elapsed = motion::elapsed("pulse", (), Some(0.), window, cx);
         let ease = Ease(0.4, 0., 0.6, 1.);
         motion::keyframes(&[1., 0.5, 1.], &[], ease, (elapsed / 2.).fract())
     };
@@ -130,7 +132,8 @@ fn caret(color: Hsla, window: &mut Window, cx: &mut App) -> impl IntoElement {
         .h(px(1.1 * SIZE))
         .w(digit.unwrap_or(px(0.6 * SIZE)) * 0.55)
         .bg(color);
-    effect(caret)
+    let caret = effect(caret)
         .transform(Transform::new().translate(0., 0.12 * SIZE))
-        .opacity(opacity)
+        .opacity(opacity);
+    in_sight(!still, caret)
 }

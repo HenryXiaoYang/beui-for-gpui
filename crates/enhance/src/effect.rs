@@ -7,7 +7,7 @@ use gpui::{
     AnyElement, App, AvailableSpace, Bounds, Corners, Element, ElementId, GlobalElementId, Hsla,
     InspectorElementId, IntoElement, LayoutId, Pixels, SharedString, Window,
 };
-use std::{panic::Location, rc::Rc};
+use std::{cell::Cell, panic::Location, rc::Rc};
 
 /// A CSS filter function. Lengths are CSS pixels, and `Blur` takes the CSS radius, which is the
 /// Gaussian's standard deviation.
@@ -63,6 +63,16 @@ pub enum BlendMode {
     Difference,
     Exclusion,
     PlusLighter,
+}
+
+thread_local! {
+    static DISPLACED: Cell<bool> = const { Cell::new(false) };
+}
+
+/// Whether an effect around what is being prepainted moves it, so that its bounds don't tell where
+/// it shows.
+pub fn displaced() -> bool {
+    DISPLACED.get()
 }
 
 /// A layer as the renderer sees it, in device pixels.
@@ -323,7 +333,9 @@ impl Element for Effect {
         window: &mut Window,
         cx: &mut App,
     ) {
+        let outside = DISPLACED.replace(displaced() || !self.transform.is_identity());
         self.child.prepaint(window, cx);
+        DISPLACED.set(outside);
         if let Some(mask) = &mut self.mask {
             mask.prepaint_as_root(
                 bounds.origin,

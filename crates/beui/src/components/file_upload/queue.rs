@@ -8,8 +8,8 @@ use super::{
     turn::turn,
 };
 use crate::{
-    Transform, aria::spoken, icon::IconElement, palette, prelude::*, tooltip::Tooltip,
-    vector::dashed_border,
+    Transform, aria::spoken, icon::IconElement, in_sight::in_sight, palette, prelude::*,
+    tooltip::Tooltip, vector::dashed_border,
 };
 use gpui::{CursorStyle, Entity, Role};
 use std::{path::PathBuf, rc::Rc};
@@ -961,7 +961,7 @@ fn status_icon(
         FileUploadStatus::Uploading => {
             let angle = match reduce {
                 true => 0.,
-                false => motion::elapsed("spin", (), None, window, cx) % 1. * 360.,
+                false => motion::elapsed("spin", (), Some(0.), window, cx) % 1. * 360.,
             };
             (
                 lucide::LOADER_CIRCLE.size_4().rotate(angle),
@@ -990,7 +990,10 @@ fn status_icon(
         .justify_center()
         .size_6()
         .text_color(color)
-        .child(icon);
+        .child(in_sight(
+            !reduce && turn.shown == FileUploadStatus::Uploading,
+            icon,
+        ));
     effect(icon)
         .transform(Transform::new().translate(0., y))
         .opacity(turn.progress)

@@ -1,6 +1,6 @@
 //! Animated badge.
 
-use crate::{Transform, palette, prelude::*};
+use crate::{Transform, in_sight::in_sight, palette, prelude::*};
 use gpui::{AvailableSpace, Bounds};
 
 /// What a badge reports. Sets its colors and its icon.
@@ -216,7 +216,7 @@ impl RenderOnce for AnimatedBadge {
                 .unwrap_or(self.status == AnimatedBadgeStatus::Loading);
             let pulse = (pulse && !reduce).then(|| {
                 let seconds = window.with_id("pulse", |window| {
-                    motion::elapsed("breath", (), None, window, cx)
+                    motion::elapsed("breath", (), Some(0.), window, cx)
                 });
                 let breath = (seconds / 1.6).fract();
                 let opacity = motion::keyframes(
@@ -316,7 +316,7 @@ impl RenderOnce for AnimatedBadge {
                 .child(div().w(px(natural)))
                 .child(morph.cover());
             root.style().refine(&self.style);
-            root
+            in_sight(pulse.is_some(), root)
         })
     }
 }
@@ -378,14 +378,15 @@ impl AnimatedBadge {
             let icon = window.with_id(("icon", status as usize), |window| {
                 let open = item.presence.open;
                 let roll = Roll::new(item.initial, open, reduce, window, cx);
-                let spins = status == AnimatedBadgeStatus::Loading && self.icon.is_none();
-                let turn = if spins && !reduce {
-                    360. * motion::elapsed("spin", (), None, window, cx).fract()
+                let spins =
+                    status == AnimatedBadgeStatus::Loading && self.icon.is_none() && !reduce;
+                let turn = if spins {
+                    360. * motion::elapsed("spin", (), Some(0.), window, cx).fract()
                 } else {
                     0.
                 };
                 let icon = self.icon.unwrap_or(status.icon());
-                roll.apply(icon.px(metrics.icon).rotate(turn), 12.)
+                in_sight(spins, roll.apply(icon.px(metrics.icon).rotate(turn), 12.))
             });
             slot = slot.child(div().cover().child(icon));
         }

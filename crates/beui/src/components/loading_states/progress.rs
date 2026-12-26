@@ -1,4 +1,5 @@
 use crate::{
+    in_sight::in_sight,
     prelude::*,
     vector::{Placement, SvgPath, drawing},
 };
@@ -125,7 +126,7 @@ impl RenderOnce for AgentProgress {
         let name = self.aria_label;
         let name = name.unwrap_or_else(|| format!("{}, in progress", self.label).into());
         window.with_id(self.id.clone(), |window| {
-            let clock = motion::elapsed("clock", (), None, window, cx);
+            let clock = motion::elapsed("clock", (), Some(0.), window, cx);
             let now = motion::now(cx);
             let elapsed = self.elapsed.unwrap_or_else(|| {
                 let timer = window.use_keyed_state("timer", cx, |_, _| Timer {
@@ -145,7 +146,8 @@ impl RenderOnce for AgentProgress {
                 .type_sm()
                 .text_color(theme.muted_foreground);
             root.style().refine(&self.style);
-            root.child(grid(clock, motion::reduced_motion(cx)))
+            let root = root
+                .child(grid(clock, motion::reduced_motion(cx)))
                 .child(
                     div()
                         .flex_none()
@@ -158,7 +160,8 @@ impl RenderOnce for AgentProgress {
                         .flex_none()
                         .text_color(alpha(theme.muted_foreground, 0.7))
                         .child(text(format(elapsed)).tabular().nowrap()),
-                )
+                );
+            in_sight(true, root)
         })
     }
 }

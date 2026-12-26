@@ -5,6 +5,7 @@ use crate::{
     action_swap::ActionSwapText,
     aria::announcement,
     format::NumberFormat,
+    in_sight::in_sight,
     interaction::focus_visible,
     motion::{SPRING_LAYOUT, SPRING_LAYOUT_FROM_REST, SPRING_SWAP},
     palette,
@@ -476,8 +477,9 @@ fn status_icon(
     let arc = if active { arc } else { 0. };
     let arc = animated("arc", arc, ring, window, cx);
     let ring = animated("ring", is(TodoItemStatus::InProgress), ring, window, cx);
-    let turn = if active && progress.is_none() && !motion::reduced_motion(cx) {
-        motion::elapsed("turn", (), None, window, cx) / 1.1 % 1.
+    let turns = active && progress.is_none() && !motion::reduced_motion(cx);
+    let turn = if turns {
+        motion::elapsed("turn", (), Some(0.), window, cx) / 1.1 % 1.
     } else {
         0.
     };
@@ -489,7 +491,7 @@ fn status_icon(
     let check = animated("check", done, draw, window, cx);
     let draw = tween(0.2, cx);
     let cross = animated("cross", is(TodoItemStatus::Cancelled), draw, window, cx);
-    drawing(move |bounds, window, _| {
+    let mark = drawing(move |bounds, window, _| {
         // Most tasks of a long plan are out of sight.
         if !bounds.intersects(&window.content_mask().bounds) {
             return;
@@ -517,7 +519,8 @@ fn status_icon(
     })
     .flex_none()
     .mx_0p5()
-    .size_5()
+    .size_5();
+    in_sight(turns, mark)
 }
 
 fn tasks(

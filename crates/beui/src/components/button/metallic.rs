@@ -1,5 +1,5 @@
 use super::{Button, ButtonSize, ButtonVariant};
-use crate::{prelude::*, shader};
+use crate::{in_sight::in_sight, prelude::*, shader};
 use gpui::{ClickEvent, FocusHandle};
 
 /// The rim's gradient and the reflection that sweeps over it, inside a pill.
@@ -146,7 +146,7 @@ impl RenderOnce for MetallicButton {
             let drift = if still {
                 0.
             } else {
-                let cycle = motion::elapsed("drift", (), None, window, cx) / DRIFT;
+                let cycle = motion::elapsed("drift", (), Some(0.), window, cx) / DRIFT;
                 motion::keyframes(&[0., 0.13, 0.], &[], Ease::IN_OUT, cycle.fract())
             };
             let (swept, transition) = if hovered && !still {
@@ -176,10 +176,11 @@ impl RenderOnce for MetallicButton {
             button.browser_ring = false;
             button.children([
                 box_shadow(px(9999.), rings.chain([glow])).into_any_element(),
-                shader(CHROME)
-                    .uniforms([[drift, sweep, 0., 0.]])
-                    .cover()
-                    .into_any_element(),
+                in_sight(
+                    !still,
+                    shader(CHROME).uniforms([[drift, sweep, 0., 0.]]).cover(),
+                )
+                .into_any_element(),
                 div()
                     .absolute()
                     .inset(px(2.))

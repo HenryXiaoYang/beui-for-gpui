@@ -4,6 +4,7 @@ use super::{
 };
 use crate::{
     Transform,
+    in_sight::in_sight,
     interaction::{focus_visible, is_web_link, open_web_link},
     motion::SPRING_LAYOUT,
     palette,
@@ -246,12 +247,12 @@ fn step(item: &AgentActivityStep, window: &mut Window, cx: &mut App) -> AnyEleme
     let mark = icon_swap("mark", key, window, cx, |key, window, cx| match key {
         "complete" => lucide::CHECK.size_4().stroke_width(1.8).into_any_element(),
         "active" => {
-            let t = motion::elapsed("pulse", (), None, window, cx);
+            let t = motion::elapsed("pulse", (), Some(0.), window, cx);
             let pulse = [0.35, 0.8, 0.35];
             // Browsers ease a fade once from end to end.
             let eased = Ease::CSS_IN_OUT.at((t / 1.5).fract());
             let pulse = motion::keyframes(&pulse, &[], Ease::LINEAR, eased);
-            div()
+            let mark = div()
                 .flex()
                 .items_center()
                 .justify_center()
@@ -263,8 +264,8 @@ fn step(item: &AgentActivityStep, window: &mut Window, cx: &mut App) -> AnyEleme
                         .size_1p5()
                         .rounded_full()
                         .bg(alpha(theme.foreground, 0.6)),
-                )
-                .into_any_element()
+                );
+            in_sight(true, mark).into_any_element()
         }
         _ => lucide::CIRCLE.size_3().stroke_width(1.5).into_any_element(),
     });

@@ -1,6 +1,7 @@
 use super::{Button, ButtonSize, ButtonVariant};
 use crate::{
     aria::announcement,
+    in_sight::in_sight,
     motion::{Present, SPRING_SWAP, presence_list},
     prelude::*,
     text::{Shaped, paint_line},
@@ -188,19 +189,21 @@ impl RenderOnce for Content {
             .then(|| icon_look(("lead", nth), busy, nth == 0, window, cx))
             .flatten()
             .map(|look| {
-                let icon = match shown {
-                    ButtonState::Success => lucide::CHECK.size_4(),
-                    ButtonState::Error => lucide::X.size_4(),
+                let still = motion::reduced_motion(cx);
+                let (spins, icon) = match shown {
+                    ButtonState::Success => (false, lucide::CHECK.size_4()),
+                    ButtonState::Error => (false, lucide::X.size_4()),
                     _ => {
-                        let turns = if motion::reduced_motion(cx) {
+                        let turns = if still {
                             0.
                         } else {
-                            motion::elapsed(("spin", nth), (), None, window, cx)
+                            motion::elapsed(("spin", nth), (), Some(0.), window, cx)
                         };
-                        lucide::LOADER_CIRCLE.size_4().rotate(turns.fract() * 360.)
+                        let icon = lucide::LOADER_CIRCLE.size_4();
+                        (!still, icon.rotate(turns.fract() * 360.))
                     }
                 };
-                look.show(icon)
+                look.show(in_sight(spins, icon))
             });
         let trail = icon.and_then(|icon| {
             let look = icon_look("trail", !busy, !busy, window, cx)?;

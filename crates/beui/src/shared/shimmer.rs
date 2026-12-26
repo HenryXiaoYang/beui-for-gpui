@@ -138,7 +138,8 @@ impl Shimmer {
     }
 
     /// Fills `text` with a highlight that sweeps over it once every `duration` seconds, for as
-    /// long as it is drawn with this id. It stands still with reduced motion.
+    /// long as it is drawn with this id. It stands still with reduced motion,
+    /// and unless it is [`in_sight`](crate::in_sight::in_sight).
     pub(crate) fn fill(
         self,
         id: impl Into<ElementId>,
@@ -148,7 +149,7 @@ impl Shimmer {
         cx: &mut App,
     ) -> Effect {
         let elapsed = (!motion::reduced_motion(cx))
-            .then(|| (motion::elapsed(id, (), None, window, cx), duration));
+            .then(|| (motion::elapsed(id, (), Some(0.), window, cx), duration));
         self.gradient(elapsed, cx).clip_to(text)
     }
 }

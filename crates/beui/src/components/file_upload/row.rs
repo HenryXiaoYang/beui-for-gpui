@@ -10,6 +10,7 @@ use super::{
 };
 use crate::{
     Transform,
+    in_sight::in_sight,
     interaction::{is_web_link, open_web_link},
     palette,
     prelude::*,
@@ -305,7 +306,7 @@ fn audio(
     // In beUI they only pulse in rows that came later: `initial={false}` stills what is in the others.
     let pulsing = if playing && !reduce { 1. } else { 0. };
     let pulsing = animated("pulsing", pulsing, ITEM, window, cx);
-    let seconds = (pulsing > 0.).then(|| motion::elapsed("pulse", (), None, window, cx));
+    let seconds = (pulsing > 0.).then(|| motion::elapsed("pulse", (), Some(0.), window, cx));
     let wave = drawing(move |bounds, window, _| {
         for (index, height) in BARS.into_iter().enumerate() {
             let scale = seconds.map_or(1., |seconds| pulse(index, seconds));
@@ -369,7 +370,7 @@ fn audio(
                 .min_w_0()
                 .h_11()
                 .overflow_hidden()
-                .child(wave.size_full()),
+                .child(in_sight(seconds.is_some(), wave.size_full())),
         )
         .child(time("length", item.duration.as_secs_f32()).text_right())
         .child(button)
@@ -500,11 +501,12 @@ struct Spinner;
 
 impl RenderOnce for Spinner {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
-        let angle = match motion::reduced_motion(cx) {
+        let still = motion::reduced_motion(cx);
+        let angle = match still {
             true => 0.,
-            false => motion::elapsed("spin", (), None, window, cx) / 0.7 % 1. * 360.,
+            false => motion::elapsed("spin", (), Some(0.), window, cx) / 0.7 % 1. * 360.,
         };
-        lucide::LOADER_CIRCLE.size_4().rotate(angle)
+        in_sight(!still, lucide::LOADER_CIRCLE.size_4().rotate(angle))
     }
 }
 

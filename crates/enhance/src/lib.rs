@@ -20,7 +20,7 @@ mod shader;
 mod snapshot;
 mod transform;
 
-pub use effect::{BlendMode, Effect, Filter, effect};
+pub use effect::{BlendMode, Effect, Filter, displaced, effect};
 pub use marker::effects_available;
 pub use platform::{
     GlyphMask, application, emoji_image, glyph_mask, platform, without_font_smoothing,

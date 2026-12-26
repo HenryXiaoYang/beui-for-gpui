@@ -10,7 +10,10 @@ pub use chromatic::ChromaticTextReveal;
 pub use reveal::{TextReveal, TextRevealSplit};
 pub use scramble::TextScramble;
 
-use crate::{action_swap::ActionSwapText, aria::spoken, prelude::*, shared::shimmer::Shimmer};
+use crate::{
+    action_swap::ActionSwapText, aria::spoken, in_sight::in_sight, prelude::*,
+    shared::shimmer::Shimmer,
+};
 use std::time::Duration;
 
 /// Muted text with a highlight that keeps sweeping over it, for something that is loading.
@@ -66,7 +69,8 @@ impl RenderOnce for TextShimmer {
         root.style().refine(&self.style);
         window.with_id(self.id, |window| {
             let label = || text(self.text.clone()).tracking(self.tracking);
-            root.child(Shimmer::Text.fill("sweep", self.duration, label, window, cx))
+            let filled = Shimmer::Text.fill("sweep", self.duration, label, window, cx);
+            root.child(in_sight(!motion::reduced_motion(cx), filled))
         })
     }
 }

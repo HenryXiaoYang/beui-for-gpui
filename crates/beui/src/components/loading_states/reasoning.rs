@@ -1,5 +1,6 @@
 use super::cascade::cascade;
 use crate::{
+    in_sight::in_sight,
     loader::{Loader, LoaderVariant},
     prelude::*,
     shared::shimmer::Shimmer,
@@ -225,7 +226,7 @@ impl ReasoningText {
                 let shown = Scramble::default().show("shown", phrase, window, cx);
                 let label = move || text(shown.clone()).tabular().nowrap();
                 let filled = Shimmer::Text.fill("sweep", duration, label, window, cx);
-                vec![filled.into_any_element()]
+                vec![in_sight(!reduce, filled).into_any_element()]
             }
             ReasoningTextVariant::Swap => {
                 let swap = Transition::tween(if reduce { 0.12 } else { 0.2 }, Ease::OUT);
@@ -238,10 +239,10 @@ impl ReasoningText {
                     };
                     let away = if present.presence.open { 3. } else { -3. };
                     let y = if reduce { 0. } else { away * (1. - shown) };
-                    shimmer(present.key.clone().into(), present.key, window, cx)
+                    let filled = shimmer(present.key.clone().into(), present.key, window, cx)
                         .opacity(shown)
-                        .transform(crate::Transform::new().translate(0., y))
-                        .into_any_element()
+                        .transform(crate::Transform::new().translate(0., y));
+                    in_sight(!reduce, filled).into_any_element()
                 });
                 phrases.collect()
             }

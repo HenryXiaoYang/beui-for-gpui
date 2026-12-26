@@ -10,6 +10,7 @@ use super::{
 use crate::{
     checkbox::Checkbox,
     field::{Field, FieldEvent, field},
+    in_sight::in_sight,
     prelude::*,
 };
 use gpui::{
@@ -177,12 +178,14 @@ pub(super) fn body<T: 'static>(
         .into_iter()
         .map(|index| row(&this, index, &mut hovered, &mut focusable, window, cx))
         .collect();
+    let still = motion::reduced_motion(cx);
     let pulse = (skeletons > 0).then(|| pulse(window, cx));
     let skeleton_rows: Vec<AnyElement> = pulse
         .iter()
         .flat_map(|pulse| {
             (first.max(count)..lines.min(last + 1))
                 .map(|index| skeleton(&this, index, alpha(theme.muted, *pulse)))
+                .map(|row| in_sight(!still, row).into_any_element())
         })
         .collect();
     state.update(cx, |state, _| state.focusable = focusable);
@@ -608,7 +611,7 @@ fn pulse(window: &mut Window, cx: &mut App) -> f32 {
     if motion::reduced_motion(cx) {
         return 1.;
     }
-    let time = motion::elapsed("pulse", (), None, window, cx);
+    let time = motion::elapsed("pulse", (), Some(0.), window, cx);
     motion::keyframes(&[1., 0.5, 1.], &[], EASE, time / SECONDS % 1.)
 }
 

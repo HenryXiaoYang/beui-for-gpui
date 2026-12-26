@@ -16,6 +16,7 @@ pub mod field;
 pub mod format;
 mod glide;
 pub mod icon;
+mod in_sight;
 pub mod interaction;
 mod laid_out;
 mod line_break;
