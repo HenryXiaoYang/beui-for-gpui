@@ -70,3 +70,16 @@ when	area	decision	why	evidence
 2026-12-26	difference	Message Scroller marks the last tick after "jump to latest", and keeps the place of the reader	beUI leaves the old tick marked; there, rows that grow above the view push what is being read, and fast output outruns the scroll	seen in Chrome with reduced motion and read from the code
 2026-12-26	difference	Attachment Upload's playing recordings pulse and its removing rows spin from the start	in beUI both stand still in rows that were there at first	seen in plain Chrome with a real clock
 2026-12-26	difference	Card Folder shows its whole number beside a long title	beUI cuts off the last digits	read from the code
+2026-12-26	difference	Heat Calendar keeps its tooltip when a range is locked	beUI's fades in and counts again, against its own comment that the number stays	read from the code, shot lock-80ms
+2026-12-26	difference	Swipe Deck puts the third card in its place at once	in beUI it sits one slot too high for about 300ms after a drag and then jumps, against its own comment	seen in plain Chrome with a real clock
+2026-12-26	difference	A tooltip stays when its button is pressed by keyboard	in beUI, Enter on a button with whileTap counts as a tap and closes it, against its own comment	swipe-deck undo-by-key, availability-scheduler
+2026-12-26	difference	Wheel Picker, Color Picker thumbs and presets show their focus	beUI hides it	added shots
+2026-12-26	difference	Arc Picker and Timeline go on after being caught, and Wheel Picker and Timeline go back when the app refuses a value	beUI leaves them between two choices	read from the code, tests
+2026-12-26	difference	Wallet Card draws account pictures itself	beUI sends every account id to dicebear.com	test in wallet_card
+2026-12-26	difference	Wallet Card keeps its last change when the balance is hidden, ignores changes below a cent, and long names leave its icons free	beUI goes back to the first change, shows +$0.00 and covers the icons	tests in wallet_card
+2026-12-26	difference	Swap and Prediction Market read decimal commas, Swap's Max types every digit	in beUI 1,5 becomes 15 and 1e-7 becomes 17	tests in swap and prediction_market
+2026-12-26	difference	Prediction Market shows the selected outcome in the color its code asks for, and Max never exceeds the shares held	beUI's tabs cover that color, and rounding can exceed them	shots of prediction-ticket, tests
+2026-12-26	difference	Knockout Bracket moves the focus to the other arrow when one goes away	beUI drops it	test in knockout_bracket
+2026-12-26	difference	Code Block wraps with wrap	in beUI min-w-max keeps the lines long, against its own description	seen in the player
+2026-12-26	difference	Select can be used by keyboard with reduced motion	in beUI the focus never reaches its list	seen in plain Chrome
+2026-12-26	difference	Mines and Plinko let the app decide the result	beUI decides by chance in the browser; that stays the default	tests in mines and plinko
