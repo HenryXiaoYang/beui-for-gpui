@@ -189,11 +189,20 @@ impl Hop {
     }
 }
 
-/// Where the dot goes, given where the active item wants it.
-fn dot(value: SharedString, y: f32, window: &mut Window, cx: &mut App) -> [f32; 2] {
+/// Where the dot goes, given where the active item wants it. That is unknown in the first frame of
+/// an item, for which the dot stays where it is.
+fn dot(value: SharedString, y: Option<f32>, window: &mut Window, cx: &mut App) -> Option<[f32; 2]> {
     let reduced = motion::reduced_motion(cx);
-    let hop = window.use_keyed_state("dot", cx, |_, _| Hop::still(value.clone(), y));
+    let hop = window.use_keyed_state("dot", cx, |_, _| None::<Hop>);
     let now = hop.update(cx, |hop, _| {
+        let Some(hop) = hop else {
+            *hop = y.map(|y| Hop::still(value, y));
+            return hop.clone();
+        };
+        let y = y.unwrap_or_else(|| {
+            hop.value = value.clone();
+            hop.at[1]
+        });
         if hop.value != value && !reduced {
             *hop = hop.next(value, y);
         } else if hop.value != value || hop.to != y {
@@ -203,13 +212,13 @@ fn dot(value: SharedString, y: f32, window: &mut Window, cx: &mut App) -> [f32; 
                 ..Hop::still(value, y)
             };
         }
-        hop.clone()
-    });
+        Some(hop.clone())
+    })?;
     let start = if now.nth == 0 { 1000. } else { 0. };
     let progress = animated_from(("hop", now.nth), start, 1000., now.spring, window, cx) / 1000.;
     let at = now.point(progress);
-    hop.update(cx, |hop, _| hop.at = at);
-    at
+    hop.update(cx, |hop, _| *hop = Some(Hop { at, ..now }));
+    Some(at)
 }
 
 impl RenderOnce for BounceSidebar {
@@ -225,7 +234,9 @@ impl RenderOnce for BounceSidebar {
             style,
         } = self;
         window.with_id(id.clone(), |window| {
-            let own = window.use_keyed_state("value", cx, |_, _| default_value.unwrap_or_default());
+            let first = items.first().map(|item| item.id.clone());
+            let seed = default_value.or(first).unwrap_or_default();
+            let own = window.use_keyed_state("value", cx, |_, _| seed);
             let controlled = value.is_some();
             let value = value.unwrap_or_else(|| own.read(cx).clone());
             let active = items.iter().position(|item| item.id == value).unwrap_or(0);
@@ -262,11 +273,12 @@ impl RenderOnce for BounceSidebar {
                 }
                 rows.push(row);
             }
-            // Unknown until the first frame has been laid out.
             let mark = place.and_then(|(value, row)| {
-                let (row, list) = (row?, list.get(cx)?);
-                let y = row.origin.y - list.origin.y + (row.size.height - px(DOT)) / 2.;
-                let [x, y] = dot(value, y.into(), window, cx);
+                let y = row.zip(list.get(cx)).map(|(row, list)| {
+                    let y = row.origin.y - list.origin.y + (row.size.height - px(DOT)) / 2.;
+                    f32::from(y)
+                });
+                let [x, y] = dot(value, y, window, cx)?;
                 Some(
                     div()
                         .absolute()

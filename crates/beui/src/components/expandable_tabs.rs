@@ -243,9 +243,11 @@ impl ExpandableTabs {
             .items_center()
             .justify_between()
             .gap_1();
-        for item in self.items {
+        let count = self.items.len();
+        for (index, item) in self.items.into_iter().enumerate() {
             let is_active = active.as_ref() == Some(&item.id);
-            bar = bar.child(tab(item, is_active, set.clone(), window, cx));
+            let place = [index + 1, count];
+            bar = bar.child(tab(item, place, is_active, set.clone(), window, cx));
         }
 
         let mut root = div()
@@ -356,6 +358,7 @@ fn scoped(prefix: &str, id: &SharedString) -> ElementId {
 
 fn tab(
     item: ExpandableTabsItem,
+    [position, count]: [usize; 2],
     active: bool,
     set: OnChange,
     window: &mut Window,
@@ -453,6 +456,9 @@ fn tab(
             .role(Role::Tab)
             .aria_label(item.label.clone())
             .aria_selected(active)
+            .aria_position_in_set(position)
+            .aria_size_of_set(count)
+            .cursor_pointer()
             .track_focus(&focus)
             .on_click(move |_, window, cx| set((!active).then_some(&id), window, cx))
             .when(active, |this| this.child(pill))
@@ -476,19 +482,4 @@ fn tab(
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn the_shell_fits_the_bar_and_the_largest_panel() {
-        let closed = closed_size(5);
-        assert_eq!(closed, [194., 54.]);
-        assert_eq!(closed_size(0), [18., 54.]);
-        assert_eq!(open_size([], closed), closed);
-        assert_eq!(
-            open_size([[274., 168.], [100., 200.]], closed),
-            [292., 266.]
-        );
-        assert_eq!(open_size([[50., 10.]], closed)[0], 194.);
-    }
-}
+mod tests;

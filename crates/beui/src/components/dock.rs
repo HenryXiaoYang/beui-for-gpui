@@ -1,8 +1,11 @@
 //! A dock of icon buttons.
 
-// Shared through the file because this component's feature doesn't turn that one on.
-use crate::glide::{Glide, glide};
-use crate::{Filter, interaction::focus_visible, prelude::*};
+use crate::{
+    Filter,
+    glide::{Glide, glide},
+    interaction::focus_visible,
+    prelude::*,
+};
 use gpui::{ClickEvent, Role, Toggled};
 
 /// A translucent bar of round items, with a highlight that glides to the active one.
@@ -113,7 +116,7 @@ type OnClick = Box<dyn Fn(&ClickEvent, &mut Window, &mut App)>;
 /// a link or button of your own.
 pub struct DockItem {
     id: ElementId,
-    active: bool,
+    active: Option<bool>,
     aria_label: Option<SharedString>,
     on_click: Option<OnClick>,
     children: Vec<AnyElement>,
@@ -125,7 +128,7 @@ impl DockItem {
     pub fn new(id: impl Into<ElementId>) -> Self {
         Self {
             id: id.into(),
-            active: false,
+            active: None,
             aria_label: None,
             on_click: None,
             children: Vec::new(),
@@ -133,9 +136,10 @@ impl DockItem {
         }
     }
 
-    /// Moves the dock's highlight here.
+    /// Whether the dock's highlight is here. A button with this is announced as one that stays
+    /// pressed.
     pub fn active(mut self, active: bool) -> Self {
-        self.active = active;
+        self.active = Some(active);
         self
     }
 
@@ -155,9 +159,8 @@ impl DockItem {
 
     fn render(self, size: f32, glide: &Glide, window: &mut Window, cx: &mut App) -> AnyElement {
         let theme = *cx.theme();
-        let target = self
-            .active
-            .then(|| glide.target(self.id.clone()).inset(px(2.)));
+        let target =
+            (self.active == Some(true)).then(|| glide.target(self.id.clone()).inset(px(2.)));
         let mut item = div()
             .id(self.id.clone())
             .relative()
@@ -180,10 +183,12 @@ impl DockItem {
                 .track_focus(&focus)
                 .cursor_pointer()
                 .role(Role::Button)
-                .aria_toggled(if self.active {
-                    Toggled::True
-                } else {
-                    Toggled::False
+                .when_some(self.active, |this, active| {
+                    this.aria_toggled(if active {
+                        Toggled::True
+                    } else {
+                        Toggled::False
+                    })
                 })
                 .when_some(self.aria_label, |this, label| this.aria_label(label))
                 .when(ring_shown, |this| {

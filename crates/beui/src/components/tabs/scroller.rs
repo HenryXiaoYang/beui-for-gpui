@@ -1,6 +1,6 @@
 //! The scrolling viewport of a tab list that is too wide for its place.
 
-use super::focus_handle;
+use super::{TabsLabels, focus_handle};
 use crate::{
     Filter,
     interaction::{BoundsTracker, focus_visible},
@@ -112,6 +112,7 @@ pub(super) struct Scroller {
     pub focused: Option<usize>,
     /// What shows through the faded ends, if the list has a surface.
     pub surface: Option<Hsla>,
+    pub labels: TabsLabels,
 }
 
 pub(super) fn scroller(window: &mut Window, cx: &mut App) -> Scroller {
@@ -126,6 +127,7 @@ pub(super) fn scroller(window: &mut Window, cx: &mut App) -> Scroller {
         selected: None,
         focused: None,
         surface: None,
+        labels: TabsLabels::default(),
     }
 }
 
@@ -235,8 +237,22 @@ impl Scroller {
         if !edges.overflow {
             return root.child(viewport).child(measure);
         }
-        let (left, left_face) = arrow(-1., edges.left, &self.state, window, cx);
-        let (right, right_face) = arrow(1., edges.right, &self.state, window, cx);
+        let (left, left_face) = arrow(
+            -1.,
+            self.labels.scroll_left,
+            edges.left,
+            &self.state,
+            window,
+            cx,
+        );
+        let (right, right_face) = arrow(
+            1.,
+            self.labels.scroll_right,
+            edges.right,
+            &self.state,
+            window,
+            cx,
+        );
         root.when_some(self.surface, |root, surface| {
             root.rounded(round).bg(surface)
         })
@@ -307,16 +323,17 @@ fn blur(left: bool) -> impl IntoElement {
 /// order of painting, in which the left one comes first but has to be drawn last.
 fn arrow(
     direction: f32,
+    label: SharedString,
     enabled: bool,
     state: &Entity<State>,
     window: &mut Window,
     cx: &mut App,
 ) -> (Option<AnyElement>, AnyElement) {
     let theme = *cx.theme();
-    let (id, label, path) = if direction < 0. {
-        ("scroll-left", "Scroll tabs left", "m15 18-6-6 6-6")
+    let (id, path) = if direction < 0. {
+        ("scroll-left", "m15 18-6-6 6-6")
     } else {
-        ("scroll-right", "Scroll tabs right", "m9 18 6-6-6-6")
+        ("scroll-right", "m9 18 6-6-6-6")
     };
     window.with_id(id, |window| {
         let pointer = pointer("pointer", window, cx);
@@ -379,6 +396,7 @@ fn arrow(
             .map(|this| pointer.track(this))
             .when(enabled, |this| {
                 this.occlude()
+                    .cursor_pointer()
                     .on_mouse_down(gpui::MouseButton::Left, move |_, window, cx| {
                         focus.focus(window, cx);
                         window.prevent_default();

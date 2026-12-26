@@ -149,3 +149,28 @@ fn gaps_become_ellipses_and_the_length_stays() {
         assert!(items(page, 20, 1, 1).contains(&Item::Page(page)));
     }
 }
+
+#[gpui::test]
+fn the_focus_goes_on_from_an_arrow_that_has_no_further_page(cx: &mut TestAppContext) {
+    let cx = stage(
+        || {
+            Pagination::new("pages", 3)
+                .default_page(2)
+                .on_page_change(|page, _, cx| log(cx, page))
+                .into_any_element()
+        },
+        cx,
+    );
+    key(cx, "shift-tab");
+    key(cx, "enter");
+    key(cx, "enter");
+    assert_eq!(lines(cx), "3");
+    key(cx, "shift-tab");
+    key(cx, "shift-tab");
+    key(cx, "enter");
+    assert_eq!(lines(cx), "2");
+    frames(cx, 120);
+    cx.executor().advance_clock(Duration::from_millis(16));
+    let waiting = cx.update(|window, cx| window.simulate_next_frame(cx));
+    assert_eq!(waiting, 0, "at rest");
+}

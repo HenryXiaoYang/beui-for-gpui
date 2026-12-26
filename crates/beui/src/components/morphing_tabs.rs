@@ -5,14 +5,14 @@ mod state;
 
 use crate::{
     Transform,
-    interaction::{DragPhase, PointerTracker, draggable, focus_visible},
+    interaction::{DragPhase, PointerTracker, Roving, draggable, focus_visible},
     motion::presence_list,
     prelude::*,
     text::tracking,
     vector::{Placement, drawing},
 };
 use geometry::{INSET, PANEL_RADIUS, RAIL_HEIGHT, Slots, TAB_HEIGHT, outline, shifted};
-use gpui::{Div, Entity, FocusHandle, MouseButton, Orientation, Role, Stateful, black, white};
+use gpui::{Axis, Div, Entity, MouseButton, Orientation, Role, Stateful, black, white};
 use state::State;
 use std::{collections::HashMap, rc::Rc};
 
@@ -187,27 +187,6 @@ const PATIENCE: f64 = 0.5;
 const SETTLE: f32 = 0.3;
 const PAPER: u32 = 0xfafaf8;
 
-/// `motion`'s `useSpring`, which sets off a frame after its value is set.
-fn follow(target: f32, window: &mut Window, cx: &mut App) -> f32 {
-    if motion::reduced_motion(cx) {
-        return target;
-    }
-    let now = motion::now(cx);
-    // The target, when it was set, and the one before.
-    let state = window.use_keyed_state("heading", cx, |_, _| (target, now, target));
-    let (set, before) = state.update(cx, |state, _| {
-        if state.0 != target {
-            *state = (target, now, state.0);
-        }
-        (state.1, state.2)
-    });
-    let heading = if now > set { target } else { before };
-    if heading != target {
-        window.request_animation_frame();
-    }
-    animated("left", heading, motion::SPRING_GLIDE, window, cx)
-}
-
 impl RenderOnce for MorphingTabs {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let id = self.id.clone();
@@ -219,8 +198,8 @@ impl RenderOnce for MorphingTabs {
 struct Rail {
     state: Entity<State>,
     slots: Slots,
-    /// Ids in order with their focus, for the arrow keys. `None` is a disabled tab.
-    stops: Rc<Vec<(SharedString, Option<FocusHandle>)>>,
+    ids: Rc<[SharedString]>,
+    focus: Roving,
     pick: OnTab,
     on_order_change: Option<OnOrder>,
     on_close: Option<OnTab>,
@@ -279,7 +258,7 @@ impl MorphingTabs {
         let Some(active_id) = self.tabs.get(active).map(|tab| tab.id.clone()) else {
             return gpui::Empty.into_any_element();
         };
-        let missing = (present.is_none() && current.as_ref() != Some(&active_id))
+        let missing = (present.is_none() && !self.tabs[active].disabled)
             .then(|| (current, active_id.clone()));
         let report = missing.is_some() && state.read(cx).replaced != missing;
         state.update(cx, |state, _| state.replaced = missing);
@@ -305,7 +284,11 @@ impl MorphingTabs {
             let target = slots.left(shifted(index, shift));
             lefts.push(window.with_id(tab.id.clone(), |window| {
                 window.with_id(("spring", drops.unwrap_or(0)), |window| {
-                    follow(target, window, cx)
+                    if reduce {
+                        target
+                    } else {
+                        motion::follow("left", target, motion::SPRING_GLIDE, window, cx)
+                    }
                 })
             }));
         }
@@ -370,15 +353,17 @@ impl MorphingTabs {
         }
         let panel = panel(&state, active_id, label, reduce, window, cx);
 
-        let stops = self.tabs.iter().map(|tab| {
+        let focus = self.tabs.iter().map(|tab| {
             let focus = window.with_id(tab.id.clone(), |window| {
                 let focus = window.use_keyed_state("focus", cx, |_, cx| cx.focus_handle());
                 focus.read(cx).clone()
             });
-            (tab.id.clone(), (!tab.disabled).then_some(focus))
+            (focus, !tab.disabled)
         });
+        let focus = Roving::new(focus.collect::<Vec<_>>(), Some(active));
         let rail = Rail {
-            stops: Rc::new(stops.collect()),
+            ids: order.into(),
+            focus,
             state,
             slots,
             pick,
@@ -576,10 +561,11 @@ impl Rail {
             alpha(white(), 0.7)
         };
         let color = animated("color", color, Transition::CSS, window, cx);
-        let focus = self.stops[index].1.clone();
-        let ringed = focus
-            .as_ref()
-            .is_some_and(|focus| focus_visible("ring", focus, window, cx));
+        // The tabs are painted in another order than they are in, and each is followed by its close
+        // button.
+        let focus = self.focus.handle(index).clone();
+        let focus = focus.tab_index(2 * index as isize);
+        let ringed = focus_visible("ring", &focus, window, cx) && !tab.disabled;
         let ring = if ringed { 1. } else { 0. };
         let ring = animated("ring-opacity", ring, Transition::CSS, window, cx);
         let ring = (ring > 0.).then(|| {
@@ -617,10 +603,11 @@ impl Rail {
             .when(!active, |this| this.pb_2())
             .text_color(color)
             .role(Role::Tab)
+            .track_focus(&focus)
             .aria_label(tab.label.clone())
             .aria_selected(active)
             .aria_position_in_set(index + 1)
-            .aria_size_of_set(self.stops.len())
+            .aria_size_of_set(self.ids.len())
             .children(ring)
             .children(icon)
             .child(
@@ -631,37 +618,37 @@ impl Rail {
                     .medium()
                     .child(text(tab.label).tracking(tracking::TIGHT).truncate()),
             );
-        let Some(focus) = focus else {
+        if tab.disabled {
             return button;
-        };
+        }
         let (state, pick, id) = (self.state.clone(), self.pick.clone(), tab.id.clone());
-        let button = button
-            .track_focus(&focus.tab_index(2 * index as isize).tab_stop(active))
-            .when(!held, |this| this.cursor_pointer())
-            .on_click(move |_, window, cx| {
-                // The release at the end of a drag is no click.
-                let dragged = state.read(cx).drag.as_ref();
-                if dragged.is_none_or(|drag| drag.id != id || !drag.moved) {
-                    pick(&id, window, cx);
-                }
-            });
-        let (state, pick, stops) = (self.state.clone(), self.pick.clone(), self.stops.clone());
+        let button =
+            button
+                .when(!held, |this| this.cursor_pointer())
+                .on_click(move |_, window, cx| {
+                    // The release at the end of a drag is no click.
+                    let dragged = state.read(cx).drag.as_ref();
+                    if dragged.is_none_or(|drag| drag.id != id || !drag.moved) {
+                        pick(&id, window, cx);
+                    }
+                });
+        let (state, pick) = (self.state.clone(), self.pick.clone());
+        let (focus, ids) = (self.focus.clone(), self.ids.clone());
         let id = tab.id;
         let on_order_change = self.on_order_change.clone();
         button.on_key_down(move |event, window, cx| {
+            if !event.keystroke.modifiers.alt {
+                if let Some(next) = focus.arrow(index, Some(Axis::Horizontal), event, window, cx) {
+                    pick(&ids[next], window, cx);
+                }
+                return;
+            }
             let right = match event.keystroke.key.as_str() {
                 "left" => false,
                 "right" => true,
                 _ => return,
             };
             cx.stop_propagation();
-            if !event.keystroke.modifiers.alt {
-                if let Some((id, focus)) = neighbour(&stops, index, right) {
-                    pick(id, window, cx);
-                    focus.focus(window, cx);
-                }
-                return;
-            }
             let order = state.update(cx, |state, cx| {
                 cx.notify();
                 state.step(&id, right)
@@ -671,20 +658,6 @@ impl Rail {
             }
         })
     }
-}
-
-/// The next enabled tab to one side, going round.
-fn neighbour<T>(
-    stops: &[(SharedString, Option<T>)],
-    from: usize,
-    right: bool,
-) -> Option<(&SharedString, &T)> {
-    let count = stops.len();
-    (1..count).find_map(|step| {
-        let step = if right { step } else { count - step };
-        let (id, stop) = &stops[(from + step) % count];
-        stop.as_ref().map(|stop| (id, stop))
-    })
 }
 
 fn close_button(

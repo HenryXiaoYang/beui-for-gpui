@@ -5,7 +5,7 @@ use crate::{
     motion::{SPRING_LAYOUT, SPRING_LAYOUT_FROM_REST},
     prelude::*,
 };
-use gpui::{CursorStyle, FontWeight, Role};
+use gpui::{FontWeight, Role};
 use std::rc::Rc;
 
 /// One thing to press between the arrows.
@@ -240,7 +240,7 @@ impl Row {
             .use_keyed_state("focus", cx, |_, cx| cx.focus_handle())
             .read(cx)
             .clone();
-        let ringed = focus_visible("focus-visible", &focus, window, cx);
+        let ringed = focus_visible("focus-visible", &focus, window, cx) && control.enabled;
         let hovered = pointer.hovered && control.enabled;
         let ink = if control.current {
             theme.primary_foreground
@@ -257,7 +257,9 @@ impl Row {
         };
         let tint = animated("tint", tint, CSS, window, cx);
         let content = content(hovered || ringed, window, cx);
-        let mut button = div()
+        // An arrow without a further page is still tracked, so that Tab goes on from there and its
+        // hover is up to date when it has one again.
+        let button = div()
             .id("control")
             .relative()
             .flex()
@@ -273,15 +275,14 @@ impl Row {
             .text_color(ink)
             .role(Role::Button)
             .aria_label(control.label)
-            .aria_selected(control.current);
-        if control.enabled {
-            let (go, target) = (self.go.clone(), control.target);
-            button = pointer
-                .track(button)
-                .track_focus(&focus.tab_stop(true))
-                .cursor(CursorStyle::PointingHand)
-                .on_click(move |_, window, cx| go(target, window, cx));
-        }
+            .aria_selected(control.current)
+            .track_focus(&focus.tab_stop(control.enabled))
+            .when(control.enabled, |this| {
+                let (go, target) = (self.go.clone(), control.target);
+                this.cursor_pointer()
+                    .on_click(move |_, window, cx| go(target, window, cx))
+            });
+        let button = pointer.track(button);
         let pressed = pointer.pressed && control.enabled && !motion::reduced_motion(cx);
         effect(
             button

@@ -131,3 +131,39 @@ fn an_interrupted_hop_goes_on_from_where_the_dot_is() {
     assert_eq!(back.point(0.), hop.at);
     assert_eq!(back.point(1.), [0., 0.]);
 }
+
+struct Growing(Vec<&'static str>);
+
+impl Render for Growing {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        let items = self.0.iter().map(|&id| BounceSidebarItem::new(id, id));
+        BounceSidebar::new("sections")
+            .items(items)
+            .on_change(|id, _, cx| log(cx, id))
+            .w(px(200.))
+    }
+}
+
+#[gpui::test]
+fn items_may_come_and_go(cx: &mut TestAppContext) {
+    cx.update(|cx| {
+        crate::init(cx);
+        cx.set_global(Log::default());
+    });
+    let (stage, cx) = cx.add_window_view(|_, _| Growing(vec!["a", "b"]));
+    frames(cx, 2);
+    press(cx, 100., 60.);
+    release(cx, 100., 60.);
+    // Halfway through a hop.
+    for items in [vec!["c", "a", "b"], vec!["c", "a"], vec![], vec!["d"]] {
+        stage.update(cx, |stage, cx| {
+            stage.0 = items;
+            cx.notify();
+        });
+        frames(cx, 3);
+    }
+    frames(cx, 90);
+    cx.executor().advance_clock(Duration::from_millis(16));
+    let waiting = cx.update(|window, cx| window.simulate_next_frame(cx));
+    assert_eq!((waiting, lines(cx).as_str()), (0, "b"));
+}

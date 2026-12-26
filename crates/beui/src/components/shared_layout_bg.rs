@@ -1,13 +1,10 @@
 //! A highlight that glides between hovered rows.
 
-// Other components include this file too, because their features don't turn this one on.
-use crate::prelude::*;
+use crate::{glide::glide, prelude::*};
 use gpui::{
     Bounds, Element, FocusHandle, GlobalElementId, HoverListenerMode, InspectorElementId, LayoutId,
     Role,
 };
-
-use crate::glide::glide;
 
 /// A list with one highlight that fades in behind the row under the pointer or the keyboard focus,
 /// and glides along as either moves.
@@ -110,11 +107,13 @@ impl Highlight {
         self.activate(row);
     }
 
-    /// The pointer left the list. A focused row keeps the highlight where it is.
+    /// The pointer left the list. The highlight goes back to the focused row, where beUI's stays on
+    /// the row the pointer was on.
     fn leave(&mut self) {
         self.hovering = false;
-        if self.focused.is_none() {
-            self.active = None;
+        match self.focused {
+            Some(row) => self.activate(row),
+            None => self.active = None,
         }
     }
 
@@ -291,17 +290,56 @@ impl Element for FocusWithin {
 
 #[cfg(test)]
 mod tests {
-    use super::Highlight;
+    use super::*;
+    use gpui::{Modifiers, TestAppContext, VisualTestContext};
+    use std::time::Duration;
+
+    struct Stage(usize);
+
+    impl gpui::Render for Stage {
+        fn render(&mut self, _: &mut Window, _: &mut gpui::Context<Self>) -> impl IntoElement {
+            let rows = (0..self.0).map(|_| div().h(px(20.)));
+            SharedLayoutBg::new("list").children(rows)
+        }
+    }
+
+    fn at_rest(cx: &mut VisualTestContext) -> bool {
+        for _ in 0..120 {
+            cx.executor().advance_clock(Duration::from_millis(16));
+            if cx.update(|window, cx| window.simulate_next_frame(cx)) == 0 {
+                return true;
+            }
+            cx.run_until_parked();
+        }
+        false
+    }
+
+    #[gpui::test]
+    fn rows_may_go_while_one_is_highlighted(cx: &mut TestAppContext) {
+        cx.update(crate::init);
+        let (stage, cx) = cx.add_window_view(|_, _| Stage(1000));
+        for y in [5., 45., 65.] {
+            cx.simulate_mouse_move(point(px(50.), px(y)), None, Modifiers::default());
+        }
+        for rows in [2, 0, 4] {
+            stage.update(cx, |stage, cx| {
+                stage.0 = rows;
+                cx.notify();
+            });
+            cx.run_until_parked();
+            assert!(at_rest(cx));
+        }
+    }
 
     #[test]
-    fn focus_keeps_the_highlight_after_the_pointer_leaves() {
+    fn the_highlight_returns_to_the_focused_row() {
         let mut highlight = Highlight::default();
         highlight.focus(Some(0));
         highlight.enter(2);
         highlight.leave();
-        assert_eq!(highlight.active, Some(2));
+        assert_eq!(highlight.active, Some(0));
         highlight.focus(None);
-        assert_eq!((highlight.active, highlight.shown), (None, 2));
+        assert_eq!((highlight.active, highlight.shown), (None, 0));
     }
 
     #[test]

@@ -1,15 +1,14 @@
 //! Tabs whose selection glides from one to the next.
 
-// Shared through the file because this component's feature doesn't turn that one on.
 mod scroller;
 
-use crate::glide::{Glide, glide};
 use crate::{
     Transform,
-    interaction::{BoundsTracker, focus_visible},
+    glide::{Glide, glide},
+    interaction::{BoundsTracker, Roving, focus_visible},
     prelude::*,
 };
-use gpui::{FocusHandle, Role};
+use gpui::{Axis, FocusHandle, Role};
 use std::rc::Rc;
 
 /// How the selected tab is marked.
@@ -29,6 +28,22 @@ pub enum TabsIcons {
     Always,
     /// The icon springs open on the selected tab and folds away on the others.
     Selected,
+}
+
+/// The words of [`Tabs`] that no one sees, for screen readers.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct TabsLabels {
+    pub scroll_left: SharedString,
+    pub scroll_right: SharedString,
+}
+
+impl Default for TabsLabels {
+    fn default() -> Self {
+        Self {
+            scroll_left: "Scroll tabs left".into(),
+            scroll_right: "Scroll tabs right".into(),
+        }
+    }
 }
 
 type OnChange = Rc<dyn Fn(&SharedString, &mut Window, &mut App)>;
@@ -56,6 +71,7 @@ pub struct Tabs {
     icons: TabsIcons,
     sound: bool,
     aria_label: Option<SharedString>,
+    labels: TabsLabels,
     indicator_height: f32,
     tabs: Vec<Tab>,
     contents: Vec<(SharedString, AnyElement)>,
@@ -74,6 +90,7 @@ impl Tabs {
             icons: TabsIcons::default(),
             sound: false,
             aria_label: None,
+            labels: TabsLabels::default(),
             indicator_height: 1.,
             tabs: Vec::new(),
             contents: Vec::new(),
@@ -123,6 +140,11 @@ impl Tabs {
     /// Names the row of tabs.
     pub fn aria_label(mut self, label: impl Into<SharedString>) -> Self {
         self.aria_label = Some(label.into());
+        self
+    }
+
+    pub fn labels(mut self, labels: TabsLabels) -> Self {
+        self.labels = labels;
         self
     }
 
@@ -325,10 +347,6 @@ impl Tabs {
             }
         });
 
-        // Tab reaches only the selected tab, or the first one if that can't be focused.
-        let tab_stop = selected
-            .filter(|&at| !self.tabs[at].disabled)
-            .or_else(|| self.tabs.iter().position(|tab| !tab.disabled));
         let parts: Vec<TabParts> = self
             .tabs
             .iter()
@@ -348,11 +366,18 @@ impl Tabs {
                         fold,
                         natural,
                         bounds: bounds_tracker("bounds", window, cx),
-                        focus: focus.tab_stop(tab_stop == Some(index)),
+                        focus,
                     }
                 })
             })
             .collect();
+        let focus = Roving::new(
+            self.tabs
+                .iter()
+                .zip(&parts)
+                .map(|(tab, part)| (part.focus.clone(), !tab.disabled)),
+            selected,
+        );
         let focused = parts.iter().position(|part| part.focus.is_focused(window));
 
         let transition = if reduced { Transition::NONE } else { GLIDE };
@@ -391,7 +416,7 @@ impl Tabs {
             } else {
                 let hover =
                     window.with_id(tab.value.clone(), |window| pointer("hover", window, cx));
-                let color = if hover.hovered && !tab.disabled {
+                let color = if hover.hovered {
                     theme.foreground
                 } else {
                     tab.style.text.color.unwrap_or(theme.muted_foreground)
@@ -406,11 +431,12 @@ impl Tabs {
                 .aria_selected(active)
                 .aria_position_in_set(index + 1)
                 .aria_size_of_set(self.tabs.len())
+                .track_focus(focus.handle(index))
                 .when(!tab.disabled, |this| {
-                    this.track_focus(&part.focus)
+                    this.cursor_pointer()
                         .on_click(move |_, window, cx| pick(&value, window, cx))
                 })
-                .when(part.ring_shown, |this| {
+                .when(part.ring_shown && !tab.disabled, |this| {
                     let outline = div()
                         .cover()
                         .border_2()
@@ -458,12 +484,10 @@ impl Tabs {
             glide = glide.over(row(false).size_full().children(labels));
         }
 
-        let keys: Vec<_> = self
+        let tabs: Vec<_> = self
             .tabs
             .iter()
-            .zip(&parts)
-            .filter(|(tab, _)| !tab.disabled)
-            .map(|(tab, part)| (tab.value.clone(), part.focus.clone()))
+            .map(|tab| (tab.value.clone(), !tab.disabled))
             .collect();
         let list = row(true)
             .id("list")
@@ -472,17 +496,24 @@ impl Tabs {
                 this.aria_label(label)
             })
             .on_key_down(move |event, window, cx| {
-                if event.keystroke.modifiers.modified() {
-                    return;
-                }
-                let Some(at) = keys.iter().position(|(_, focus)| focus.is_focused(window)) else {
+                let Some(at) = focused else {
                     return;
                 };
-                if let Some(next) = next_tab(&event.keystroke.key, at, keys.len()) {
-                    let (value, focus) = &keys[next];
-                    focus.focus(window, cx);
-                    pick(value, window, cx);
+                let mut enabled = (0..tabs.len()).filter(|&at| tabs[at].1);
+                let end = match event.keystroke.key.as_str() {
+                    _ if event.keystroke.modifiers.modified() => None,
+                    "home" => enabled.next(),
+                    "end" => enabled.next_back(),
+                    _ => None,
+                };
+                if let Some(end) = end {
+                    window.focus(focus.handle(end), cx);
                     cx.stop_propagation();
+                }
+                let next =
+                    end.or_else(|| focus.arrow(at, Some(Axis::Horizontal), event, window, cx));
+                if let Some(next) = next {
+                    pick(&tabs[next].0, window, cx);
                 }
             });
         let list = glide.fill(list, pill, items);
@@ -490,6 +521,7 @@ impl Tabs {
         let mut scroller = scroller::scroller(window, cx);
         scroller.selected = selected;
         scroller.focused = focused;
+        scroller.labels = self.labels;
         scroller.surface = (!underline).then_some(theme.card);
         let bounds = parts.iter().map(|part| part.bounds.clone()).collect();
         let list = scroller.wrap(list, bounds, window, cx);
@@ -498,7 +530,10 @@ impl Tabs {
             .contents
             .into_iter()
             .find(|(value, _)| *value == current)
-            .map(|(value, content)| panel(value, content, window, cx));
+            .map(|(value, content)| {
+                let label = selected.map(|at| self.tabs[at].label.clone());
+                panel(value, label, content, window, cx)
+            });
         let mut root = div().child(list).children(content);
         root.style().refine(&self.style);
         root
@@ -531,17 +566,6 @@ impl Tabs {
 fn focus_handle(window: &mut Window, cx: &mut App) -> FocusHandle {
     let handle = window.use_keyed_state("focus", cx, |_, cx| cx.focus_handle());
     handle.read(cx).clone()
-}
-
-/// The tab that a key moves to from the enabled tab `at` of `count`.
-fn next_tab(key: &str, at: usize, count: usize) -> Option<usize> {
-    match key {
-        "right" => Some((at + 1) % count),
-        "left" => Some((at + count - 1) % count),
-        "home" => Some(0),
-        "end" => Some(count - 1),
-        _ => None,
-    }
 }
 
 fn icon_and_label(
@@ -587,7 +611,7 @@ fn underline_tab(
         let pointer = pointer("pointer", window, cx);
         let color = if active {
             tab.selected_color.unwrap_or(theme.foreground)
-        } else if pointer.hovered && !tab.disabled {
+        } else if pointer.hovered {
             theme.foreground
         } else {
             theme.muted_foreground
@@ -614,7 +638,13 @@ fn underline_tab(
     })
 }
 
-fn panel(value: SharedString, content: AnyElement, window: &mut Window, cx: &mut App) -> gpui::Div {
+fn panel(
+    value: SharedString,
+    label: Option<SharedString>,
+    content: AnyElement,
+    window: &mut Window,
+    cx: &mut App,
+) -> gpui::Div {
     let ring_color = alpha(cx.theme().ring, 0.4);
     let rise = if motion::reduced_motion(cx) { 0. } else { 4. };
     let id = ElementId::from(SharedString::from(format!("panel-{value}")));
@@ -628,7 +658,7 @@ fn panel(value: SharedString, content: AnyElement, window: &mut Window, cx: &mut
             .relative()
             .rounded(px(6.))
             .role(Role::TabPanel)
-            .aria_label(value)
+            .when_some(label, |this, label| this.aria_label(label))
             .track_focus(&focus)
             .when(ring_shown, |this| {
                 this.child(box_shadow(px(6.), [ring(2., ring_color)]))
@@ -643,16 +673,4 @@ fn panel(value: SharedString, content: AnyElement, window: &mut Window, cx: &mut
 }
 
 #[cfg(test)]
-mod tests {
-    use super::next_tab;
-
-    #[test]
-    fn keys_wrap_around_the_ends() {
-        assert_eq!(next_tab("right", 2, 3), Some(0));
-        assert_eq!(next_tab("left", 0, 3), Some(2));
-        assert_eq!(next_tab("home", 2, 3), Some(0));
-        assert_eq!(next_tab("end", 0, 3), Some(2));
-        assert_eq!(next_tab("down", 0, 3), None);
-        assert_eq!(next_tab("right", 0, 1), Some(0));
-    }
-}
+mod tests;

@@ -45,6 +45,8 @@ impl State {
                 self.order.push(tab.id.clone());
             }
         }
+        self.drops
+            .retain(|id, _| tabs.iter().any(|tab| tab.id == *id));
         // A tab that goes, or comes, while another is held would shift the slots under it.
         if let Some(drag) = &self.drag
             && self.order.get(drag.from) != Some(&drag.id)

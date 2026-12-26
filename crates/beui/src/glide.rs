@@ -47,7 +47,9 @@ struct State {
 }
 
 /// One glide. Boxes are `x, y, width, height` inside the container, so scrolling and window
-/// layout don't show as movement.
+/// layout don't show as movement. `motion` goes by the page, where a pill whose row is moved by
+/// something else leaves the row and comes back. beUI's Tabs try to prevent that with
+/// `layoutRoot`, which doesn't work.
 struct Trip {
     key: ElementId,
     count: usize,

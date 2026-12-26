@@ -181,3 +181,17 @@ fn a_tab_that_goes_while_it_is_held_ends_the_drag(cx: &mut TestAppContext) {
     });
     frames(cx, 2);
 }
+
+#[gpui::test]
+fn a_disabled_tab_never_takes_over(cx: &mut TestAppContext) {
+    let cx = stage("c", cx);
+    // Closes the first two.
+    click(cx, 16. + 176. - 20.);
+    frames(cx, 60);
+    click(cx, 16. + 176. - 20.);
+    frames(cx, 60);
+    assert_eq!(heard(cx).0, "b");
+    cx.executor().advance_clock(Duration::from_millis(16));
+    let waiting = cx.update(|window, cx| window.simulate_next_frame(cx));
+    assert_eq!(waiting, 0, "at rest");
+}
