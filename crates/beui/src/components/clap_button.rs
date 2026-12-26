@@ -726,7 +726,7 @@ fn hands(pose: Pose, clapped: f32, palm: f32, spark: Hsla) -> impl IntoElement {
 /// Five short lines flying off, `progress` of the way.
 fn rays(progress: f32, centre: gpui::Point<Pixels>, color: Hsla, window: &mut Window) {
     let out = Ease::OUT.at(progress);
-    let opacity = motion::keyframes(&[0., 1., 0.], &[], Ease::OUT, progress);
+    let opacity = motion::keyframes(&[0., 1., 0.], &[], Ease::LINEAR, Ease::OUT.at(progress));
     let distance = 9. + 6. * out;
     // Half of what lies between the round ends.
     let half = 2.5 * (0.4 + 0.6 * out) - 0.75;

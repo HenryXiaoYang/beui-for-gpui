@@ -500,7 +500,12 @@ impl RenderOnce for PullToRefresh {
                 };
                 let (orbit, eyes) = if reduce { (0., 1.) } else { (pose[3], pose[4]) };
                 let opacity = if reduce && status == Status::Refreshing {
-                    keyframes(&[0.55, 1., 0.55], &[], Ease::IN_OUT, pulse.fract())
+                    keyframes(
+                        &[0.55, 1., 0.55],
+                        &[],
+                        Ease::LINEAR,
+                        Ease::IN_OUT.at(pulse.fract()),
+                    )
                 } else {
                     1.
                 };

@@ -521,7 +521,7 @@ fn sparks(burst: Burst, size: f32, window: &mut Window, cx: &mut App) -> Option<
     let reach = size * Ease::OUT.at(t);
     let color = alpha(
         AMBER_400,
-        motion::keyframes(&[0., 1., 0.], &[], Ease::OUT, t),
+        motion::keyframes(&[0., 1., 0.], &[], Ease::LINEAR, Ease::OUT.at(t)),
     );
     let sparks = drawing(move |bounds, window, _| {
         let center = bounds.center();

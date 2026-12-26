@@ -304,7 +304,7 @@ impl Bell {
                 let times = [0., 0.35, 1.];
                 bell.waves = Some((
                     Ease::OUT.at(t / 0.3),
-                    motion::keyframes(&[0., 0.8, 0.], &times, Ease::OUT, progress),
+                    motion::keyframes(&[0., 0.8, 0.], &times, Ease::LINEAR, Ease::OUT.at(progress)),
                     1.5 * Ease::OUT.at(progress),
                 ));
             }

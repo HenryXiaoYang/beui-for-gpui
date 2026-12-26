@@ -52,6 +52,7 @@ The build turns on only your unit's feature and what it depends on, so another u
 ## Things that differ between Chrome and GPUI
 
 - `motion` defaults: with `transition={{ duration }}` and no `ease` it is `Ease::CSS_OUT`. With no transition at all it is `spring(500, 25, 1)` for x/y/rotate, `spring(550, 30, 1)` for scale, `tween(0.3, Ease(0.25, 0.1, 0.35, 1.))` for opacity and colors, and 0.8s keyframes for more than two values. `{ type: "spring", duration, bounce }` is `Transition::spring_for`; `visualDuration` is `spring_visual`.
+- Keyframes of three or more values: `motion` gives `opacity`, `filter`, `clipPath`, `backgroundColor` and a whole `transform` to the browser, which applies the ease once to the whole timeline: `keyframes(frames, times, Ease::LINEAR, ease.at(t))`. Everything else (`x`, `y`, `scale`, `rotate`, SVG attributes) is eased from step to step: `keyframes(frames, times, ease, t)`.
 - Tailwind `transition-*` is `Transition::CSS` (150ms). `transition-* duration-200` is `Transition::css(0.2, Ease::TAILWIND)`. Use `css` for everything CSS moves and `tween` for what `motion` moves: only CSS shortens a transition that is reversed halfway. `ease-out` in Tailwind here is `Ease::OUT` only if `globals.css` redefines it; look it up.
 - GPUI flex children shrink like CSS ones. Text in a row usually needs `.flex_none()` or `.nowrap()`.
 - `border` in CSS with `box-sizing: border-box` is what GPUI does too. Absolute children are placed inside the border.

@@ -1040,7 +1040,7 @@ fn sparks(seconds: f32, color: Hsla) -> impl IntoElement {
             let t = ((seconds - delay) / SPARK_SECONDS).clamp(0., 1.);
             let angle = std::f32::consts::TAU * index as f32 / 8.;
             let reach = distance * Ease::OUT.at(t);
-            let opacity = motion::keyframes(&[0., 1., 0.], &[], Ease::OUT, t);
+            let opacity = motion::keyframes(&[0., 1., 0.], &[], Ease::LINEAR, Ease::OUT.at(t));
             let middle = bounds.center() + point(px(angle.cos() * reach), px(angle.sin() * reach));
             SvgPath::parse("M-1 0a1 1 0 1 0 2 0a1 1 0 1 0-2 0Z").fill(
                 Placement::at(middle, size / 2.),

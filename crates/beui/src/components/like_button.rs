@@ -302,7 +302,7 @@ fn burst(nth: usize, color: Hsla, window: &mut Window, cx: &mut App) -> Option<A
         let t = ((seconds - delay) / SPARK_SECONDS).clamp(0., 1.);
         let angle = std::f32::consts::TAU * index as f32 / 8. - std::f32::consts::FRAC_PI_2;
         let reach = distance * Ease::OUT.at(t);
-        let opacity = motion::keyframes(&[0., 1., 0.], &[], Ease::OUT, t);
+        let opacity = motion::keyframes(&[0., 1., 0.], &[], Ease::LINEAR, Ease::OUT.at(t));
         (
             angle.cos() * reach,
             angle.sin() * reach,

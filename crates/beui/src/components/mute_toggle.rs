@@ -331,7 +331,7 @@ fn ripple(nth: usize, window: &mut Window, cx: &mut App) -> Option<[f32; 2]> {
         let t = t.max(0.);
         [
             Ease::OUT.at(t),
-            keyframes(&[0., 0.5, 0.], &[], Ease::OUT, t),
+            keyframes(&[0., 0.5, 0.], &[], Ease::LINEAR, Ease::OUT.at(t)),
         ]
     })
 }

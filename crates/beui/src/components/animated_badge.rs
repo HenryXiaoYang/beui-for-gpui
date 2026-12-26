@@ -206,7 +206,12 @@ impl RenderOnce for AnimatedBadge {
                     motion::elapsed("breath", (), None, window, cx)
                 });
                 let breath = (seconds / 1.6).fract();
-                let opacity = motion::keyframes(&[0.06, 0.18, 0.06], &[], Ease::IN_OUT, breath);
+                let opacity = motion::keyframes(
+                    &[0.06, 0.18, 0.06],
+                    &[],
+                    Ease::LINEAR,
+                    Ease::IN_OUT.at(breath),
+                );
                 alpha(color, opacity)
             });
 

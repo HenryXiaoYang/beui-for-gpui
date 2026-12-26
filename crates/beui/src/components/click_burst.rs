@@ -275,7 +275,7 @@ fn paint(origin: Point<Pixels>, pieces: &[Piece], seconds: f32, window: &mut Win
     for piece in pieces {
         let t = ((seconds - piece.delay) / FLY_SECONDS).clamp(0., 1.);
         let out = Ease::OUT.at(t);
-        let opacity = motion::keyframes(&[0., 1., 0.], &[], Ease::OUT, t);
+        let opacity = motion::keyframes(&[0., 1., 0.], &[], Ease::LINEAR, Ease::OUT.at(t));
         if opacity <= 0. {
             continue;
         }

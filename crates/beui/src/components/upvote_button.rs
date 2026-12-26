@@ -387,7 +387,8 @@ fn plus_one(
                 let last = window.use_keyed_state("opacity", cx, |_, _| 0.);
                 let opacity = if item.presence.open {
                     let progress = seconds / FLOAT_SECONDS;
-                    let opacity = motion::keyframes(&[0., 1., 0.], &[], Ease::OUT, progress);
+                    let opacity =
+                        motion::keyframes(&[0., 1., 0.], &[], Ease::LINEAR, Ease::OUT.at(progress));
                     last.update(cx, |last, _| *last = opacity);
                     opacity
                 } else {
