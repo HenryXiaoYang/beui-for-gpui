@@ -4,10 +4,10 @@ use super::{
     InsertPosition,
     body::Context,
     labels,
-    state::{Action, State},
+    state::{Action, Shown, State},
 };
 use crate::{overlay::overlay, palette, prelude::*};
-use gpui::{CursorStyle, Entity, FocusHandle, Role, deferred};
+use gpui::{CursorStyle, Entity, FocusHandle, Role, accesskit, deferred};
 use std::rc::Rc;
 
 pub(super) use super::state::MenuOf;
@@ -36,7 +36,7 @@ impl<'a, T: 'static> Handle<'a, T> {
     /// Follows the pointer from `row` or `column` to the handle and builds what is to be seen.
     pub fn build(
         self,
-        row: Option<(SharedString, usize)>,
+        row: Option<Shown>,
         column: Option<SharedString>,
         window: &mut Window,
         cx: &mut App,
@@ -65,10 +65,7 @@ impl<'a, T: 'static> Handle<'a, T> {
             // The middle of the edge that the handle sits on, from the corner of the table.
             let (label, size, at, icon) = match of {
                 MenuOf::Row => {
-                    let (row, index) = state.row.active.as_ref()?;
-                    if state.ids.get(*state.order.get(*index)?) != Some(row) {
-                        return None;
-                    }
+                    let (_, index) = state.row.active.as_ref()?;
                     (
                         labels::fill(&this.table.labels.row_options, Some(*index), ""),
                         size(px(8.), px(24.)),
@@ -128,6 +125,7 @@ impl<'a, T: 'static> Handle<'a, T> {
                 .role(Role::Button)
                 .aria_label(label)
                 .aria_expanded(open.is_some())
+                .aria(|node| node.set_has_popup(accesskit::HasPopup::Menu))
                 .on_click(move |_, _, cx| {
                     toggled.update(cx, |state, cx| {
                         state.menu = match state.menu {

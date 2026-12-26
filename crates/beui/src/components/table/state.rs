@@ -5,6 +5,9 @@ use super::{
 use gpui::{App, FocusHandle, Pixels, Point, ScrollHandle, SharedString, point, px};
 use std::{collections::HashSet, rc::Rc};
 
+/// The id of a row and where it is shown.
+pub(super) type Shown = (SharedString, usize);
+
 /// What a table keeps between frames.
 pub(super) struct State<T> {
     rows: Rc<[T]>,
@@ -27,15 +30,16 @@ pub(super) struct State<T> {
     pub end_reached: bool,
     loading: bool,
     /// What can take focus in each row that was drawn.
-    pub focusable: Vec<(usize, FocusHandle)>,
-    pub focused_row: Option<usize>,
+    pub focusable: Vec<(Shown, FocusHandle)>,
+    /// The id of the row that was last scrolled into view because it has the focus.
+    pub revealed: Option<SharedString>,
 
     /// The left edge of each column and the right edge of the last, in window coordinates.
     pub edges: Vec<f32>,
     /// The column that is being dragged, and where it would go.
     pub dragged: Option<(SharedString, Option<usize>)>,
     pub resizing: Option<Resize>,
-    pub row: Hovered<(SharedString, usize)>,
+    pub row: Hovered<Shown>,
     pub column: Hovered<SharedString>,
     /// The open menu of the hovered row or column, and its corner in the window.
     pub menu: Option<(MenuOf, Point<Pixels>)>,
@@ -161,7 +165,7 @@ impl<T: 'static> State<T> {
             end_reached: false,
             loading: false,
             focusable: Vec::new(),
-            focused_row: None,
+            revealed: None,
             edges: Vec::new(),
             dragged: None,
             resizing: None,
@@ -187,11 +191,24 @@ impl<T: 'static> State<T> {
                 self.end_reached = false;
             }
         }
+        let has = |key: &SharedString| table.columns.iter().any(|column| column.key == *key);
         let sort = table.sort.as_ref().unwrap_or(&self.sort);
-        if new_rows || self.ordered_by != *sort {
-            self.order = ordered(&self.rows, &table.columns, sort.as_ref());
-            self.ordered_by = sort.clone();
+        let sort = sort.as_ref().filter(|sort| has(&sort.key));
+        if new_rows || self.ordered_by.as_ref() != sort {
+            self.order = ordered(&self.rows, &table.columns, sort, &self.order);
+            self.ordered_by = sort.cloned();
+            self.row.active = self.row.active.take().and_then(|row| self.find(&row));
         }
+        // What the user was busy with may be gone.
+        self.dragged
+            .take_if(|(key, _)| !table.reorderable || !has(key));
+        self.resizing
+            .take_if(|resize| !table.resizable || !has(&resize.key));
+        self.column.active.take_if(|key| !has(key));
+        self.menu.take_if(|(of, _)| match of {
+            MenuOf::Row => self.row.active.is_none(),
+            MenuOf::Column => self.column.active.is_none(),
+        });
         let selected = table.selected.as_ref().unwrap_or(&self.selected);
         self.selection.sync(selected, &self.ids);
         if self.loading && !table.loading {
@@ -204,30 +221,45 @@ impl<T: 'static> State<T> {
         self.ordered_by.as_ref()
     }
 
+    /// Where a row is shown by now, unless it is gone.
+    pub fn find(&self, (id, at): &Shown) -> Option<Shown> {
+        let is = |row: &usize| self.ids[*row] == *id;
+        let at = match self.order.get(*at) {
+            Some(row) if is(row) => *at,
+            _ => self.order.iter().position(is)?,
+        };
+        Some((id.clone(), at))
+    }
+
     pub fn shown_ids(&self) -> impl Iterator<Item = SharedString> + '_ {
         self.order.iter().map(|row| self.ids[*row].clone())
     }
 }
 
+/// The rows sorted, as positions in the data. `before` is how they were, which is nearly right after
+/// most changes and then takes one pass instead of a sort.
 fn ordered<T: 'static>(
     rows: &[T],
     columns: &[TableColumn<T>],
     sort: Option<&TableSort>,
+    before: &[usize],
 ) -> Rc<[usize]> {
-    let mut order: Vec<usize> = (0..rows.len()).collect();
-    if let Some(sort) = sort
-        && let Some(column) = columns.iter().find(|column| column.key == sort.key)
-    {
-        let values: Vec<_> = rows.iter().map(|row| column.value(row)).collect();
+    let column = sort.and_then(|sort| Some((sort, columns.iter().find(|c| c.key == sort.key)?)));
+    let Some((sort, column)) = column else {
+        return (0..rows.len()).collect();
+    };
+    let keys: Vec<_> = rows.iter().map(|row| column.sort_key(row)).collect();
+    let known = before.iter().copied().filter(|row| *row < rows.len());
+    let mut order: Vec<usize> = known.chain(before.len()..rows.len()).collect();
+    order.sort_by(|a, b| {
+        let ascending = keys[*a].compare(&keys[*b]);
+        let compared = match sort.direction {
+            super::SortDirection::Ascending => ascending,
+            super::SortDirection::Descending => ascending.reverse(),
+        };
         // Both ways leave equal rows in the order of the data.
-        order.sort_by(|a, b| {
-            let ascending = values[*a].compare(&values[*b]);
-            match sort.direction {
-                super::SortDirection::Ascending => ascending,
-                super::SortDirection::Descending => ascending.reverse(),
-            }
-        });
-    }
+        compared.then(a.cmp(b))
+    });
     order.into()
 }
 
@@ -272,9 +304,13 @@ mod tests {
         };
         let up = sort(SortDirection::Ascending);
         let down = sort(SortDirection::Descending);
-        assert_eq!(*ordered(&rows, &columns, Some(&up)), [1, 3, 0, 2]);
-        assert_eq!(*ordered(&rows, &columns, Some(&down)), [0, 2, 1, 3]);
-        assert_eq!(*ordered(&rows, &columns, None), [0, 1, 2, 3]);
+        // Whatever was there before.
+        for before in [&[] as &[usize], &[1, 0], &[4, 2, 0, 1, 3, 5]] {
+            let sorted = |sort| ordered(&rows, &columns, sort, before);
+            assert_eq!(*sorted(Some(&up)), [1, 3, 0, 2]);
+            assert_eq!(*sorted(Some(&down)), [0, 2, 1, 3]);
+            assert_eq!(*sorted(None), [0, 1, 2, 3]);
+        }
     }
 
     #[test]

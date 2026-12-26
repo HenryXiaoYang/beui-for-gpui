@@ -356,8 +356,9 @@ impl RenderOnce for AnimatedSidebarMenuSub {
                 .child(
                     div()
                         .absolute()
-                        .top_0()
-                        .left_0()
+                        // `popLayout` counts the margins of what leaves twice.
+                        .top_1()
+                        .left_5()
                         .map(|this| match width {
                             Some(width) => this.w(width),
                             None => this.w_full(),

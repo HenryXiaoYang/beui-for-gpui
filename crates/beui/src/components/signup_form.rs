@@ -17,7 +17,7 @@ use crate::{
     text::tracking,
 };
 use form::{Form, FormField};
-use gpui::{CursorStyle, Entity, Role, Task};
+use gpui::{CursorStyle, Entity, Role, Task, accesskit::Live};
 use rules::counted;
 use std::rc::Rc;
 
@@ -350,7 +350,7 @@ impl RenderOnce for SignUpForm {
                         div()
                             .type_sm()
                             .text_color(theme.muted_foreground)
-                            .child(text(description))
+                            .child(text(description).id("description"))
                     }))
             });
             let submit = StatefulButton::new("submit")
@@ -518,12 +518,9 @@ fn meter(
                     .child(div().flex().gap_1p5().children(bars))
                     .child(
                         div()
-                            .id("strength")
-                            .role(Role::Status)
-                            .aria_label(words.clone())
                             .type_xs()
                             .text_color(theme.muted_foreground)
-                            .child(text(words)),
+                            .child(text(words).id("strength").live()),
                     ),
             )
             .opacity(shown)
@@ -544,7 +541,12 @@ struct Note {
 impl Note {
     fn show(self, build: impl FnOnce(crate::text::Text) -> gpui::Div) -> impl IntoElement {
         let note = build(text(self.message.clone()));
-        let note = note.id(self.id).role(Role::Alert).aria_label(self.message);
+        let note = note
+            .id(self.id)
+            .role(Role::Alert)
+            .aria_label(self.message)
+            // The role alone has nothing read out.
+            .aria(|node| node.set_live(Live::Assertive));
         effect(note)
             .opacity(self.shown)
             .blur(self.blur)

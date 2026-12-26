@@ -12,7 +12,7 @@ use crate::{
     interaction::{DragPhase, draggable},
     prelude::*,
 };
-use gpui::{CursorStyle, Entity, Focusable as _, MouseButton, Role};
+use gpui::{CursorStyle, Entity, Focusable as _, MouseButton, Role, accesskit};
 use std::rc::Rc;
 
 const GRIP: f32 = 24.;
@@ -159,6 +159,12 @@ fn cell<T: 'static>(
             .w_0p5()
             .bg(theme.primary)
     };
+    let sorted = this.state.read(cx).sorted_by();
+    let sorted = sorted.filter(|sort| sort.key == key);
+    let sorted = sorted.map(|sort| match sort.direction {
+        SortDirection::Ascending => accesskit::SortDirection::Ascending,
+        SortDirection::Descending => accesskit::SortDirection::Descending,
+    });
     let last = index + 1 == this.columns.len();
     let resizer = table.resizable.then(|| resizer(this, &key, window, cx));
     pointer
@@ -173,6 +179,9 @@ fn cell<T: 'static>(
         .role(Role::ColumnHeader)
         .aria_label(column.title.clone())
         .aria_column_index(index + usize::from(table.selectable) + 1)
+        .when_some(sorted, |this, sorted| {
+            this.aria(move |node| node.set_sort_direction(sorted))
+        })
         .when(active, |this| {
             let line = div().absolute().top_0().left_0().w_full().h(px(1.));
             this.child(line.bg(theme.primary))

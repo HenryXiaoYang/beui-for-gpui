@@ -1,6 +1,7 @@
 //! Data tables.
 
 mod body;
+mod collate;
 mod column;
 mod header;
 mod labels;
@@ -12,7 +13,7 @@ pub use labels::TableLabels;
 
 use crate::prelude::*;
 use column::Widths;
-use gpui::{AbsoluteLength, Role, canvas};
+use gpui::{AbsoluteLength, Length, Role, canvas};
 use state::State;
 use std::rc::Rc;
 
@@ -69,8 +70,11 @@ type OnEnd = Rc<dyn Fn(&mut Window, &mut App)>;
 /// selected and its columns resized and reordered, each only if you turn it on.
 ///
 /// It only draws the rows in view, so it scrolls through tens of thousands as smoothly as through
-/// ten. All rows are [`row_height`](Self::row_height) high for that. Keep the rows of a large table
-/// in an `Rc<[T]>` and pass a clone: the table sorts them again whenever it gets another one.
+/// ten. All rows are [`row_height`](Self::row_height) high for that.
+///
+/// Keep the rows in an `Rc<[T]>` and pass a clone, which costs nothing. The table goes through all
+/// of them again when it gets another one, so don't make one from a `Vec` on every render. To
+/// change some, use `Rc::make_mut(&mut rows)`.
 ///
 /// It keeps its sorting, selection, column widths and column order itself, starting from
 /// `default_*`. Pass the value without `default_` to keep it yourself: it then only changes when
@@ -127,7 +131,7 @@ pub struct Table<T: 'static> {
     on_insert_column: Option<OnInsert>,
     on_delete_column: Option<OnDelete>,
     row_height: Pixels,
-    height: Pixels,
+    height: Length,
     overscan: usize,
     on_end_reached: Option<OnEnd>,
     loading: bool,
@@ -139,10 +143,10 @@ pub struct Table<T: 'static> {
 }
 
 impl<T: 'static> Table<T> {
-    pub fn new(id: impl Into<ElementId>, rows: impl Into<Rc<[T]>>) -> Self {
+    pub fn new(id: impl Into<ElementId>, rows: Rc<[T]>) -> Self {
         Self {
             id: id.into(),
-            rows: rows.into(),
+            rows,
             columns: Vec::new(),
             row_id: None,
             selectable: false,
@@ -169,7 +173,7 @@ impl<T: 'static> Table<T> {
             on_insert_column: None,
             on_delete_column: None,
             row_height: px(48.),
-            height: px(440.),
+            height: px(440.).into(),
             overscan: 10,
             on_end_reached: None,
             loading: false,
@@ -384,8 +388,9 @@ impl<T: 'static> Table<T> {
         self
     }
 
-    /// The height of the part that scrolls, with the header, 440px by default.
-    pub fn height(mut self, height: impl Into<Pixels>) -> Self {
+    /// The height of the part that scrolls, with the header, 440px by default. For a table that
+    /// fills its parent use `.height(relative(1.)).h_full()`.
+    pub fn height(mut self, height: impl Into<Length>) -> Self {
         self.height = height.into();
         self
     }
@@ -398,7 +403,8 @@ impl<T: 'static> Table<T> {
     }
 
     /// Called once when the user scrolls near the end, and not again until there are other rows or
-    /// [`loading`](Self::loading) is over. For loading the next page.
+    /// [`loading`](Self::loading) is over. For loading the next page. The first one has to be longer
+    /// than the table is high, or there is nothing to scroll.
     pub fn on_end_reached(mut self, handler: impl Fn(&mut Window, &mut App) + 'static) -> Self {
         self.on_end_reached = Some(Rc::new(handler));
         self
@@ -491,13 +497,12 @@ impl<T: 'static> RenderOnce for Table<T> {
                 },
                 |_, mut content, window, cx| content.paint(window, cx),
             )
-            .w_full()
-            .h(height);
-            let round = corners.max() > px(0.);
-            root.child(if round {
-                effect(content).rounded(corners).clip().into_any_element()
+            .size_full();
+            let frame = div().w_full().h(height);
+            root.child(if corners.max() > px(0.) {
+                frame.child(effect(content).rounded(corners).clip())
             } else {
-                div().overflow_hidden().child(content).into_any_element()
+                frame.overflow_hidden().child(content)
             })
         })
     }

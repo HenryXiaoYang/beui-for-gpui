@@ -158,7 +158,13 @@ impl AnimatedSidebar {
         let theme = *cx.theme();
         let reduced = motion::reduced_motion(cx);
         let shared = context.shared();
-        shared.variant.set(self.variant);
+        if shared.variant.replace(self.variant) != self.variant {
+            // The page may have been built already, before the sidebar on its right.
+            window.request_animation_frame();
+        }
+        let _ = shared
+            .state
+            .update(cx, |state, _| state.variant = self.variant);
         let right = self.side == SidebarSide::Right;
         let collapsed = self.collapsible != SidebarCollapsible::None && !shared.open;
         let gone = collapsed && self.collapsible == SidebarCollapsible::Offcanvas;

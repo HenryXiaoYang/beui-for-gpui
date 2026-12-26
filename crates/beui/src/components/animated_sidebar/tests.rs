@@ -174,3 +174,26 @@ fn every_shape_is_drawn(cx: &mut TestAppContext) {
         }
     }
 }
+
+#[gpui::test]
+fn the_page_is_a_card_on_either_side(cx: &mut TestAppContext) {
+    for right in [false, true] {
+        let cx = stage(cx, 900., move || {
+            let side = [SidebarSide::Left, SidebarSide::Right][usize::from(right)];
+            let sidebar = AnimatedSidebar::new()
+                .side(side)
+                .variant(SidebarVariant::Inset)
+                .into_any_element();
+            let page = AnimatedSidebarInset::new()
+                .child(div().debug_selector(|| "page".into()).size_full())
+                .into_any_element();
+            let mut parts = [sidebar, page];
+            if right {
+                parts.reverse();
+            }
+            AnimatedSidebarProvider::new("app").children(parts)
+        });
+        let page = cx.debug_bounds("page").expect("the page is drawn");
+        assert_eq!(page.top(), px(8.));
+    }
+}

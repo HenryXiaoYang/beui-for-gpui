@@ -53,7 +53,7 @@ pub(super) struct Shared {
     pub icon_width: Pixels,
     pub mobile_width: Pixels,
     pub labels: AnimatedSidebarLabels,
-    /// Of the sidebar before the page, which the page's shape depends on.
+    /// Of the sidebar, which the page's shape depends on.
     pub variant: Cell<SidebarVariant>,
     pub state: WeakEntity<State>,
 }
@@ -63,6 +63,8 @@ pub(super) struct State {
     pub open_mobile: bool,
     /// For the shortcut.
     pub latest: Option<AnimatedSidebarContext>,
+    /// For a page that comes before its sidebar.
+    pub variant: SidebarVariant,
     pub pill: Option<Pill>,
     /// Whether a button has drawn the pill in this frame.
     claimed: bool,
@@ -102,6 +104,7 @@ impl State {
             open,
             open_mobile,
             latest: None,
+            variant: SidebarVariant::default(),
             pill: None,
             claimed: false,
             _shortcut: shortcut,

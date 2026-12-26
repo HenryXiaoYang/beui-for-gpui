@@ -190,7 +190,7 @@ impl RenderOnce for AnimatedSidebarProvider {
                 icon_width: self.icon_width,
                 mobile_width: self.mobile_width,
                 labels: self.labels,
-                variant: Default::default(),
+                variant: now.variant.into(),
                 state: state.downgrade(),
             }));
             state.update(cx, |state, _| state.latest = Some(context.clone()));

@@ -63,11 +63,10 @@ impl Sheet {
     }
 
     fn edit(&mut self, id: &SharedString, key: &SharedString, value: &str) {
-        let mut rows = self.rows.to_vec();
+        let rows = Rc::make_mut(&mut self.rows);
         if let Some(row) = rows.iter_mut().find(|row| row.id == *id) {
             row.set(key, value.to_string().into());
         }
-        self.rows = rows.into();
     }
 
     fn insert_row(&mut self, index: usize, position: InsertPosition) {

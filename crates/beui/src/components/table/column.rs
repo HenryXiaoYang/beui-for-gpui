@@ -1,3 +1,4 @@
+use super::collate;
 use gpui::{AnyElement, App, DefiniteLength, IntoElement, Pixels, SharedString, TextAlign, Window};
 use std::{cmp::Ordering, rc::Rc};
 
@@ -86,7 +87,8 @@ impl<T: 'static> TableColumn<T> {
         self
     }
 
-    /// The value to sort by. Numbers sort as numbers, everything else as text.
+    /// The value to sort by. Numbers sort by size, and before text. Text sorts as a reader expects,
+    /// so that É is next to E.
     pub fn sort_by<V: Into<SortValue>>(mut self, value: impl Fn(&T) -> V + 'static) -> Self {
         self.sort_value = Some(Box::new(move |row| value(row).into()));
         self
@@ -114,11 +116,11 @@ impl<T: 'static> TableColumn<T> {
         self.editable && self.cell.is_none()
     }
 
-    pub(super) fn value(&self, row: &T) -> SortValue {
+    pub(super) fn sort_key(&self, row: &T) -> SortKey {
         match (&self.sort_value, &self.text) {
-            (Some(value), _) => value(row),
-            (_, Some(text)) => text(row).into(),
-            _ => SortValue::Number(0.),
+            (Some(value), _) => value(row).into(),
+            (_, Some(text)) => SortValue::from(text(row)).into(),
+            _ => SortKey::Number(0.),
         }
     }
 }
@@ -139,7 +141,7 @@ macro_rules! numbers {
         })*
     };
 }
-numbers!(f32 f64 i32 i64 u32 u64 usize);
+numbers!(f32 f64 i8 i16 i32 i64 isize u8 u16 u32 u64 usize);
 
 macro_rules! texts {
     ($($text:ty)*) => {
@@ -152,30 +154,32 @@ macro_rules! texts {
 }
 texts!(&'static str String SharedString);
 
-impl SortValue {
-    pub(super) fn compare(&self, other: &Self) -> Ordering {
-        match (self, other) {
-            (Self::Number(a), Self::Number(b)) => a.total_cmp(b),
-            (Self::Text(a), Self::Text(b)) => compare_text(a, b),
-            (Self::Number(a), Self::Text(b)) => compare_text(&a.to_string(), b),
-            (Self::Text(a), Self::Number(b)) => compare_text(a, &b.to_string()),
+/// What rows are sorted by, worked out once for each.
+#[derive(Clone, Debug, PartialEq)]
+pub(super) enum SortKey {
+    Number(f64),
+    Text(String),
+}
+
+impl From<SortValue> for SortKey {
+    fn from(value: SortValue) -> Self {
+        match value {
+            SortValue::Number(number) => Self::Number(number),
+            SortValue::Text(text) => Self::Text(collate::key(&text)),
         }
     }
 }
 
-/// As `localeCompare` puts plain text: marks, then digits, then letters, whatever their case, and
-/// lower case first between words that are otherwise the same.
-// shortcut: accents sort after z, take a collation crate when a table needs a language's own order.
-fn compare_text(a: &str, b: &str) -> Ordering {
-    let rank = |c: char| (c.is_alphabetic(), c.is_numeric());
-    let folded = |text: &str| -> Vec<_> {
-        let lower = text.chars().flat_map(char::to_lowercase);
-        lower.map(|c| (rank(c), c)).collect()
-    };
-    let case = |text: &str| -> Vec<_> { text.chars().map(char::is_uppercase).collect() };
-    folded(a)
-        .cmp(&folded(b))
-        .then_with(|| case(a).cmp(&case(b)))
+impl SortKey {
+    pub fn compare(&self, other: &Self) -> Ordering {
+        match (self, other) {
+            (Self::Number(a), Self::Number(b)) => a.total_cmp(b),
+            (Self::Text(a), Self::Text(b)) => a.cmp(b),
+            // Such as "n/a" where a number is missing.
+            (Self::Number(_), Self::Text(_)) => Ordering::Less,
+            (Self::Text(_), Self::Number(_)) => Ordering::Greater,
+        }
+    }
 }
 
 /// How wide a column wants to be.
@@ -314,12 +318,12 @@ mod tests {
     }
 
     #[test]
-    fn values_compare_as_in_a_browser() {
-        let mut values = ["b", "Zoe", "a", "B", "10", "2", "-", "Ava", "ava"];
-        values.sort_by(|a, b| compare_text(a, b));
-        assert_eq!(values, ["-", "10", "2", "a", "ava", "Ava", "b", "B", "Zoe"]);
-        let (two, ten) = (SortValue::from(2), SortValue::from(10));
+    fn values_compare() {
+        let key = |value: SortValue| SortKey::from(value);
+        let (two, ten) = (key(2.into()), key(10.into()));
         assert_eq!(two.compare(&ten), Ordering::Less);
-        assert_eq!(two.compare(&"10".into()), Ordering::Greater);
+        assert_eq!(key("10".into()).compare(&key("2".into())), Ordering::Less);
+        assert_eq!(ten.compare(&key("-".into())), Ordering::Less);
+        assert_eq!(key(f64::NAN.into()).compare(&ten), Ordering::Greater);
     }
 }

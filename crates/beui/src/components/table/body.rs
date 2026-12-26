@@ -5,7 +5,7 @@ use super::{
     column::Want,
     header, labels,
     menu::{self, Handle},
-    state::State,
+    state::{Shown, State},
 };
 use crate::{
     checkbox::Checkbox,
@@ -101,19 +101,19 @@ pub(super) fn body<T: 'static>(
     if lines > 0 {
         y = y.min(total - height).max(0.);
     }
-    let focused_row = {
-        let focusable = &state.read(cx).focusable;
-        let focused = focusable.iter().find(|(_, focus)| focus.is_focused(window));
-        focused.map(|(row, _)| *row).filter(|row| *row < count)
-    };
-    let last_focused = state.update(cx, |state, _| {
-        std::mem::replace(&mut state.focused_row, focused_row)
+    let (focused_row, reveal) = state.update(cx, |state, _| {
+        let mut focusable = state.focusable.iter();
+        let focused = focusable.find(|(_, focus)| focus.is_focused(window));
+        let (id, row) = focused.and_then(|(row, _)| state.find(row)).unzip();
+        let reveal = state.revealed != id;
+        state.revealed = id;
+        (row, reveal)
     });
     if let Some(row) = focused_row
-        && last_focused != focused_row
+        && reveal
         && window.last_input_was_keyboard()
     {
-        // As a browser, which scrolls just far enough to show what Tab reaches.
+        // As a browser, which scrolls just far enough to show what Tab reaches or what is typed in.
         let top = row as f32 * row_height;
         y = y.min(top).max(top + 2. * row_height + 0.5 - height);
     }
@@ -361,8 +361,8 @@ pub(super) fn justify<E: Styled>(element: E, align: TextAlign) -> E {
 fn row<T: 'static>(
     this: &Context<T>,
     index: usize,
-    hovered: &mut Option<(SharedString, usize)>,
-    focusable: &mut Vec<(usize, gpui::FocusHandle)>,
+    hovered: &mut Option<Shown>,
+    focusable: &mut Vec<(Shown, gpui::FocusHandle)>,
     window: &mut Window,
     cx: &mut App,
 ) -> AnyElement {
@@ -400,7 +400,7 @@ fn row<T: 'static>(
             let checkbox = table.selectable.then(|| {
                 let focus = window.use_keyed_state("focus", cx, |_, cx| cx.focus_handle());
                 let focus = focus.read(cx).clone();
-                focusable.push((index, focus.clone()));
+                focusable.push(((id.clone(), index), focus.clone()));
                 let (table, state, id) = (table.clone(), this.state.clone(), id.clone());
                 div()
                     .absolute()
@@ -426,7 +426,7 @@ fn row<T: 'static>(
                     let column = this.column(at);
                     let content = if column.is_field() {
                         let field = cell_field(this, index, &id, column, window, cx);
-                        focusable.push((index, field.0));
+                        focusable.push(((id.clone(), index), field.0));
                         field.1
                     } else {
                         let data = &table.rows[row];
@@ -504,13 +504,16 @@ fn cell_field<T: 'static>(
     let table = &this.table;
     let data = &table.rows[this.state.read(cx).order[index]];
     let value = column.text.as_ref().map(|text| text(data));
-    let (edit, row, key) = (table.clone(), row.clone(), column.key.clone());
+    let (edit, state) = (table.clone(), this.state.clone());
+    let (row, key) = (row.clone(), column.key.clone());
     let label = labels::fill(&table.labels.cell_label, Some(index), &column.key);
     window.with_id(column.key.clone(), |window| {
         let editor = editor(
             value.unwrap_or_default(),
             table.labels.cell_placeholder.clone(),
             move |value, window, cx| {
+                // The table goes along if this sorts the row to another place.
+                state.update(cx, |state, _| state.revealed = None);
                 if let Some(handler) = &edit.on_cell_edit {
                     handler(&row, &key, value, window, cx);
                 }

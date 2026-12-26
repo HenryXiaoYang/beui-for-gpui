@@ -6,7 +6,10 @@ use crate::{
     motion::Animatable as _,
     prelude::*,
 };
-use gpui::{AbsoluteLength, Bounds, CursorStyle, FocusHandle, Role, Stateful, WeakEntity};
+use gpui::{
+    AbsoluteLength, Bounds, CursorStyle, FocusHandle, Role, Stateful, WeakEntity,
+    accesskit::AriaCurrent,
+};
 
 type OnSelect = Box<dyn Fn(&mut Window, &mut App)>;
 
@@ -195,6 +198,7 @@ fn row(
     let link = item.href.is_some();
     let close = item.close_on_select.unwrap_or(expanded.is_none());
     let (href, on_select) = (item.href, item.on_select);
+    let (active, disabled) = (item.active, item.disabled);
     let button: Stateful<gpui::Div> = feel
         .pointer
         .track(div().id(item.id))
@@ -204,6 +208,14 @@ fn row(
         .rounded(radius)
         .role(if link { Role::Link } else { Role::Button })
         .aria_label(item.label)
+        .aria(move |node| {
+            if active {
+                node.set_aria_current(AriaCurrent::Page);
+            }
+            if disabled {
+                node.set_disabled();
+            }
+        })
         .when_some(expanded, |this, expanded| this.aria_expanded(expanded))
         .when(feel.ringed, |this| {
             this.child(box_shadow(radius, [ring(2., theme.ring)]))

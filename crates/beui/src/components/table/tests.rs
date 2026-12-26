@@ -1,7 +1,7 @@
 use super::*;
 use gpui::{
     Context, Global, KeyUpEvent, Keystroke, Modifiers, MouseButton, Point, Render, ScrollDelta,
-    ScrollEvent, TestAppContext, VisualTestContext,
+    ScrollEvent, TestAppContext, VisualTestContext, relative,
 };
 use std::time::Duration;
 
@@ -97,7 +97,7 @@ fn scroll(cx: &mut VisualTestContext, by: f32) {
 
 /// Rows of 50px, and columns at 48, 248 and 448.
 fn table(rows: impl Into<Rc<[Row]>>) -> Table<Row> {
-    Table::new("table", rows)
+    Table::new("table", rows.into())
         .column(
             TableColumn::new("name", "Name")
                 .width(px(200.))
@@ -237,5 +237,129 @@ fn survives_odd_data(cx: &mut TestAppContext) {
             });
             scroll(empty, 500.);
         }
+    }
+}
+
+type Shared = Rc<std::cell::RefCell<Rc<[Row]>>>;
+
+/// A stage whose rows can be changed.
+fn live(
+    cx: &mut TestAppContext,
+    rows: Vec<Row>,
+    build: impl Fn(Table<Row>) -> Table<Row> + 'static,
+) -> (Shared, &mut VisualTestContext) {
+    let data: Shared = Rc::new(std::cell::RefCell::new(rows.into()));
+    let shown = data.clone();
+    let cx = stage(cx, move |_| build(table(shown.borrow().clone())));
+    (data, cx)
+}
+
+fn change(cx: &mut VisualTestContext, data: &Shared, rows: Vec<Row>) {
+    *data.borrow_mut() = rows.into();
+    cx.update(|window, _| window.refresh());
+    frames(cx, 1);
+}
+
+#[gpui::test]
+fn typing_goes_on_while_rows_come_and_go(cx: &mut TestAppContext) {
+    let rows = |from: usize| -> Vec<Row> { (from..1_000).map(|n| (n, "row")).collect() };
+    let (data, cx) = live(cx, rows(500), |table| {
+        table
+            .column(
+                TableColumn::new("note", "Note")
+                    .text(|_: &Row| "")
+                    .editable(true),
+            )
+            .on_cell_edit(|row, _, value, _, cx| log(cx, format!("{row}:{value}")))
+    });
+    click(cx, 550., 75.);
+    cx.simulate_input("a");
+    assert_eq!(lines(cx), "500:a");
+    // 500 rows arrive above it, which takes it far out of view.
+    change(cx, &data, rows(0));
+    cx.simulate_input("b");
+    frames(cx, 1);
+    assert_eq!(lines(cx), "500:b");
+    // Typing has brought it back, to the bottom.
+    click(cx, 24., 275.);
+    assert_eq!(lines(cx), r#"["500"]"#);
+    // It goes away with what is typed in.
+    click(cx, 550., 275.);
+    change(cx, &data, rows(700));
+    cx.simulate_input("c");
+    frames(cx, 1);
+    assert_eq!(lines(cx), "");
+}
+
+#[gpui::test]
+fn what_the_user_holds_may_go_away(cx: &mut TestAppContext) {
+    let none = Modifiers::default();
+    let (data, cx) = live(cx, ROWS.to_vec(), |table| {
+        table
+            .reorderable()
+            .on_column_order_change(|keys, _, cx| log(cx, format!("{keys:?}")))
+            .on_delete_row(|row, index, _, cx| log(cx, format!("delete:{row}@{index}")))
+    });
+    // The menu of the second row, which moves up while it is open.
+    cx.simulate_mouse_move(at(300., 125.), None, none);
+    frames(cx, 1);
+    click(cx, 1., 125.);
+    change(cx, &data, ROWS[1..].to_vec());
+    click(cx, 40., 164.);
+    assert_eq!(lines(cx), "delete:9@0");
+    // A row that goes takes its menu along, and the others still have theirs.
+    cx.simulate_mouse_move(at(300., 75.), None, none);
+    frames(cx, 1);
+    click(cx, 1., 75.);
+    change(cx, &data, ROWS.to_vec());
+    change(cx, &data, vec![ROWS[0], ROWS[2]]);
+    cx.simulate_mouse_move(at(300., 75.), None, none);
+    frames(cx, 1);
+    click(cx, 1., 75.);
+    click(cx, 40., 114.);
+    assert_eq!(lines(cx), "delete:10@0");
+}
+
+#[gpui::test]
+fn a_column_may_go_while_it_is_dragged(cx: &mut TestAppContext) {
+    let gone = Rc::new(std::cell::Cell::new(false));
+    let (now, none) = (gone.clone(), Modifiers::default());
+    let cx = stage(cx, move |_| {
+        let mut table = table(ROWS)
+            .reorderable()
+            .default_sort(TableSort::ascending("name"))
+            .on_column_order_change(|keys, _, cx| log(cx, format!("{keys:?}")));
+        if now.get() {
+            table.columns.remove(0);
+        }
+        table
+    });
+    cx.simulate_mouse_move(at(60., 25.), None, none);
+    frames(cx, 1);
+    cx.simulate_mouse_down(at(60., 25.), MouseButton::Left, none);
+    cx.simulate_mouse_move(at(400., 25.), MouseButton::Left, none);
+    frames(cx, 1);
+    gone.set(true);
+    cx.update(|window, _| window.refresh());
+    frames(cx, 1);
+    cx.simulate_mouse_up(at(400., 25.), MouseButton::Left, none);
+    frames(cx, 1);
+    // Without its column the sort doesn't count either.
+    click(cx, 24., 75.);
+    assert_eq!(lines(cx), r#"["10"]"#);
+}
+
+#[gpui::test]
+fn fills_its_parent(cx: &mut TestAppContext) {
+    let rows: Rc<[Row]> = (0..100).map(|n| (n, "row")).collect();
+    for radius in [0., 16.] {
+        let rows = rows.clone();
+        let cx = stage(cx, move |_| {
+            let table = table(rows.clone()).height(relative(1.)).h_full();
+            table.rounded(px(radius))
+        });
+        scroll(cx, 1e9);
+        click(cx, 24., 575.);
+        assert_eq!(lines(cx), r#"["99"]"#);
     }
 }
