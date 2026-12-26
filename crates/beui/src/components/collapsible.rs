@@ -1,6 +1,6 @@
 //! Content that opens and closes under a trigger.
 
-use crate::{interaction::focus_visible, prelude::*, reveal::reveal};
+use crate::{interaction::focus_visible, modal::inert, prelude::*, reveal::reveal};
 use gpui::{Entity, FocusHandle};
 use std::rc::Rc;
 
@@ -90,6 +90,8 @@ impl Collapsible {
         self
     }
 
+    /// What the trigger shows and hides. For a button in it that closes it, keep the state yourself
+    /// with [`open`](Self::open).
     pub fn content(mut self, content: CollapsibleContent) -> Self {
         self.content = Some(content);
         self
@@ -199,7 +201,7 @@ impl CollapsibleTrigger {
         };
         let degrees = if state.open { 180. } else { 0. };
         let degrees = animated("indicator", degrees, turn, window, cx);
-        let focused = focus_visible("focus-ring", &state.focus, window, cx);
+        let focused = focus_visible("focus-ring", &state.focus, window, cx) && !disabled;
         let mut row = div()
             .id("trigger")
             .relative()
@@ -220,15 +222,17 @@ impl CollapsibleTrigger {
             .when(focused, |this| {
                 this.child(box_shadow(px(16.), [ring(2., theme.ring)]))
             })
-            .when(disabled, |this| this.opacity(0.5));
+            // Disabled with the focus, it keeps its place for Tab.
+            .track_focus(&state.focus.clone().tab_stop(!disabled));
         row.style().refine(&self.style);
-        if !disabled {
-            let state = state.clone();
-            row = pointer
-                .track(row)
-                .track_focus(&state.focus)
-                .on_click(move |_, window, cx| state.toggle(window, cx));
-        }
+        let row = pointer.track(row).map(|this| {
+            if disabled {
+                this.opacity(0.5).aria(|node| node.set_disabled())
+            } else {
+                let state = state.clone();
+                this.on_click(move |_, window, cx| state.toggle(window, cx))
+            }
+        });
         row.children(self.children)
             .when_some(self.indicator, |this, icon| {
                 this.child(
@@ -321,6 +325,7 @@ impl RenderOnce for Collapsible {
                     .when_some(label, |this, label| this.aria_label(label));
                 region.style().refine(&content.style);
                 let region = effect(region.children(content.children)).opacity(opacity);
+                let region = inert(region, !open);
                 let transition = if motion::reduced_motion(cx) {
                     Transition::NONE
                 } else {
@@ -332,5 +337,164 @@ impl RenderOnce for Collapsible {
             root.style().refine(&self.style);
             root.children(trigger).children(content)
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use gpui::{Context, Render, TestAppContext, VisualTestContext};
+    use std::{
+        cell::{Cell, RefCell},
+        time::Duration,
+    };
+
+    struct Page(Rc<dyn Fn() -> AnyElement>);
+
+    impl Render for Page {
+        fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+            let page = div().size_full().child((self.0)());
+            crate::interaction::browser_focus(page, window, cx)
+        }
+    }
+
+    fn stage(
+        cx: &mut TestAppContext,
+        draw: impl Fn() -> AnyElement + 'static,
+    ) -> &mut VisualTestContext {
+        cx.update(crate::init);
+        let (_, cx) = cx.add_window_view(move |_, _| Page(Rc::new(draw)));
+        cx.simulate_resize(size(px(400.), px(400.)));
+        cx.update(|window, _| window.activate_window());
+        frames(cx, 2);
+        cx
+    }
+
+    /// Lets frames of 16ms pass, and says how many asked for another one.
+    fn frames(cx: &mut VisualTestContext, count: usize) -> usize {
+        (0..count)
+            .filter(|_| {
+                cx.executor().advance_clock(Duration::from_millis(16));
+                let asked = cx.update(|window, cx| window.simulate_next_frame(cx));
+                cx.run_until_parked();
+                asked > 0
+            })
+            .count()
+    }
+
+    fn click(cx: &mut VisualTestContext, x: f32, y: f32) {
+        cx.simulate_click(point(px(x), px(y)), gpui::Modifiers::default());
+        frames(cx, 1);
+    }
+
+    fn key(cx: &mut VisualTestContext, key: &'static str) {
+        cx.simulate_keystrokes(key);
+        let keystroke = gpui::Keystroke::parse(key).expect("a key");
+        cx.simulate_event(gpui::KeyUpEvent { keystroke });
+        frames(cx, 1);
+    }
+
+    fn focused(cx: &mut VisualTestContext) -> Option<FocusHandle> {
+        cx.update(|window, cx| window.focused(cx))
+    }
+
+    type Log = Rc<RefCell<Vec<String>>>;
+
+    fn lines(log: &Log) -> String {
+        log.take().join(" ")
+    }
+
+    /// A collapsible with something to press in it, both 40px high, and a place to tab to after it.
+    fn details(
+        state: Rc<Cell<usize>>,
+        log: &Log,
+        cx: &mut TestAppContext,
+    ) -> impl Fn() -> AnyElement + use<> {
+        let [inside, after] = [0, 1].map(|_| cx.update(|cx| cx.focus_handle().tab_stop(true)));
+        let log = log.clone();
+        move || {
+            let (opened, pressed) = (log.clone(), log.clone());
+            let inside = div().id("inside").h(px(40.)).track_focus(&inside);
+            let inside = inside.on_click(move |_, _, _| pressed.borrow_mut().push("inside".into()));
+            let details = Collapsible::new("details")
+                .disabled(state.get() == 1)
+                .map(|this| {
+                    if state.get() == 2 {
+                        this.open(true)
+                    } else {
+                        this
+                    }
+                })
+                .on_open_change(move |open, _, _| opened.borrow_mut().push(open.to_string()))
+                .trigger(CollapsibleTrigger::new().label("Details").indicator())
+                .content(CollapsibleContent::new().child(inside));
+            let after = div().id("after").h(px(40.)).track_focus(&after);
+            div().child(details).child(after).into_any_element()
+        }
+    }
+
+    #[gpui::test]
+    fn content_only_takes_input_while_open(cx: &mut TestAppContext) {
+        let log = Log::default();
+        let page = details(Rc::default(), &log, cx);
+        let cx = stage(cx, page);
+        click(cx, 20., 20.);
+        assert!(frames(cx, 120) < 119, "it comes to rest");
+        click(cx, 20., 60.);
+        assert_eq!(lines(&log), "true inside");
+        click(cx, 20., 20.);
+        // Still on its way out.
+        click(cx, 20., 50.);
+        assert_eq!(lines(&log), "false");
+    }
+
+    #[gpui::test]
+    fn focus_goes_to_the_trigger_as_the_content_closes(cx: &mut TestAppContext) {
+        let log = Log::default();
+        let page = details(Rc::default(), &log, cx);
+        let cx = stage(cx, page);
+        key(cx, "tab");
+        let trigger = focused(cx);
+        key(cx, "enter");
+        frames(cx, 60);
+        key(cx, "tab");
+        assert_ne!(focused(cx), trigger);
+        click(cx, 20., 20.);
+        frames(cx, 2);
+        assert_eq!(focused(cx), trigger);
+        assert_eq!(lines(&log), "true false");
+    }
+
+    #[gpui::test]
+    fn disabled_with_the_focus_it_keeps_its_place(cx: &mut TestAppContext) {
+        let (log, state) = (Log::default(), Rc::new(Cell::new(0)));
+        let page = details(state.clone(), &log, cx);
+        let cx = stage(cx, page);
+        key(cx, "tab");
+        let trigger = focused(cx);
+        state.set(1);
+        redraw(cx);
+        key(cx, "enter");
+        click(cx, 20., 20.);
+        assert_eq!((focused(cx), lines(&log)), (trigger.clone(), String::new()));
+        key(cx, "tab");
+        assert_ne!(focused(cx), trigger);
+        key(cx, "tab");
+        assert_ne!(focused(cx), trigger);
+    }
+
+    #[gpui::test]
+    fn the_app_can_keep_it_open(cx: &mut TestAppContext) {
+        let (log, state) = (Log::default(), Rc::new(Cell::new(2)));
+        let page = details(state, &log, cx);
+        let cx = stage(cx, page);
+        click(cx, 20., 20.);
+        click(cx, 20., 60.);
+        assert_eq!(lines(&log), "false inside");
+    }
+
+    fn redraw(cx: &mut VisualTestContext) {
+        cx.update(|window, _| window.refresh());
+        frames(cx, 1);
     }
 }

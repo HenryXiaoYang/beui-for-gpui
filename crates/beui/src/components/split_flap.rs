@@ -21,6 +21,9 @@ type OnSettled = Rc<dyn Fn(&mut Window, &mut App)>;
 /// A row of tiles whose flaps turn forward through the alphabet until they show the text, one
 /// tile after another. The tiles scale with the text size.
 ///
+/// The lower half keeps the old letter until the new flap comes down on it. In beUI it shows the
+/// new one for a moment while the upper half falls.
+///
 /// ```
 /// # use beui::{prelude::*, split_flap::SplitFlap};
 /// SplitFlap::new("destination", "Lisbon").length(8).initial_value("").type_lg();
@@ -186,6 +189,17 @@ fn next_character(from: char, to: char, drum: &[char], max_flips: usize) -> char
         // An unknown letter counts as the one before the first.
         drum[current.map_or(0, |current| current + 1) % size]
     }
+}
+
+/// `characters` without repeats, on which a tile would go round for ever.
+fn letters(characters: &str) -> Vec<char> {
+    let mut letters = Vec::new();
+    for letter in characters.chars() {
+        if !letters.contains(&letter) {
+            letters.push(letter);
+        }
+    }
+    letters
 }
 
 /// How tiles turn, the same for all of a board.
@@ -424,7 +438,7 @@ impl RenderOnce for SplitFlap {
         let initial = self.initial_value.as_ref().unwrap_or(&self.value);
         let initial = layout(initial, length, self.align);
         let drum = Drum {
-            letters: self.characters.chars().collect(),
+            letters: letters(&self.characters),
             max_flips: self.max_flips,
             flip_duration: f64::from(self.flip_duration.max(0.)),
             still: motion::reduced_motion(cx),
@@ -613,6 +627,8 @@ fn draw(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use gpui::{Context, Render, TestAppContext, VisualTestContext};
+    use std::{cell::Cell, time::Duration};
 
     fn drum(max_flips: usize) -> Drum {
         Drum {
@@ -708,5 +724,75 @@ mod tests {
             assert!(degrees.abs() < 1e-3 && shade.abs() < 1e-3);
         }
         assert!((landing(0.75, true).0 - BOUNCE).abs() < 1e-3);
+    }
+
+    #[test]
+    fn repeated_letters_do_not_trap_a_tile() {
+        let mut tile = Tile::new(0, 'A');
+        let drum = Drum {
+            letters: letters("ABAC"),
+            flip_duration: 0.,
+            ..drum(10)
+        };
+        run(&mut tile, 'C', &drum, 0., 1.);
+        assert_eq!(tile.shown, 'C');
+    }
+
+    struct Page(Rc<dyn Fn() -> AnyElement>);
+
+    impl Render for Page {
+        fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+            let page = div().size_full().child((self.0)());
+            crate::interaction::browser_focus(page, window, cx)
+        }
+    }
+
+    fn stage(
+        cx: &mut TestAppContext,
+        draw: impl Fn() -> AnyElement + 'static,
+    ) -> &mut VisualTestContext {
+        cx.update(crate::init);
+        let (_, cx) = cx.add_window_view(move |_, _| Page(Rc::new(draw)));
+        cx.simulate_resize(size(px(400.), px(400.)));
+        cx.update(|window, _| window.activate_window());
+        frames(cx, 2);
+        cx
+    }
+
+    /// Lets frames of 16ms pass, and says how many asked for another one.
+    fn frames(cx: &mut VisualTestContext, count: usize) -> usize {
+        (0..count)
+            .filter(|_| {
+                cx.executor().advance_clock(Duration::from_millis(16));
+                let asked = cx.update(|window, cx| window.simulate_next_frame(cx));
+                cx.run_until_parked();
+                asked > 0
+            })
+            .count()
+    }
+
+    #[gpui::test]
+    fn it_settles_once_for_each_text(cx: &mut TestAppContext) {
+        let text = Rc::new(Cell::new("a"));
+        let settled = Rc::new(Cell::new(0));
+        let (now, count) = (text.clone(), settled.clone());
+        let cx = stage(cx, move || {
+            let count = count.clone();
+            SplitFlap::new("board", now.get())
+                .on_settled(move |_, _| count.set(count.get() + 1))
+                .into_any_element()
+        });
+        let show = |next, wait, cx: &mut VisualTestContext| {
+            text.set(next);
+            cx.update(|window, _| window.refresh());
+            frames(cx, wait)
+        };
+        assert_eq!((show("a", 60, cx), settled.get()), (0, 0));
+        // Longer, then something else on the way, then nothing at all.
+        show("departures", 10, cx);
+        assert!(show("OSLO", 200, cx) < 199, "it comes to rest");
+        assert_eq!(settled.get(), 1);
+        show("", 10, cx);
+        assert_eq!((show("", 10, cx), settled.get()), (0, 2));
     }
 }

@@ -2,6 +2,7 @@
 
 use crate::{
     interaction::focus_visible,
+    modal::inert,
     prelude::*,
     reveal::{Reveal, reveal},
 };
@@ -33,7 +34,8 @@ pub struct BouncyAccordion {
 /// A row of a [`BouncyAccordion`].
 pub struct BouncyAccordionItem {
     id: SharedString,
-    title: SharedString,
+    label: SharedString,
+    title: Option<AnyElement>,
     description: Option<AnyElement>,
     icon: Option<AnyElement>,
     disabled: bool,
@@ -45,11 +47,19 @@ impl BouncyAccordionItem {
     pub fn new(id: impl Into<SharedString>, title: impl Into<SharedString>) -> Self {
         Self {
             id: id.into(),
-            title: title.into(),
+            label: title.into(),
+            title: None,
             description: None,
             icon: None,
             disabled: false,
         }
+    }
+
+    /// Shows this in place of the title's text, for a badge or an icon in it. The text still names
+    /// the row for assistive technology.
+    pub fn title(mut self, title: impl IntoElement) -> Self {
+        self.title = Some(title.into_any_element());
+        self
     }
 
     /// What the row shows when it opens.
@@ -257,7 +267,8 @@ impl RenderOnce for BouncyAccordion {
 /// One row while it is being put together.
 struct Row {
     id: SharedString,
-    title: SharedString,
+    label: SharedString,
+    title: Option<AnyElement>,
     icon: Option<AnyElement>,
     disabled: bool,
     place: Place,
@@ -296,13 +307,13 @@ impl Row {
                 .id("content")
                 .track_focus(&inside)
                 .role(gpui::Role::Region)
-                .aria_label(item.title.clone())
+                .aria_label(item.label.clone())
                 .px_5()
                 .pb_5()
                 .type_px(14., 24.)
                 .text_color(muted)
                 .child(description);
-            effect(content).opacity(opacity)
+            inert(effect(content).opacity(opacity), !place.open)
         });
         // beUI keeps a closed panel a pixel high.
         let closed = px(if has_panel { 1. } else { 0. });
@@ -312,6 +323,7 @@ impl Row {
         let degrees = if place.open { 180. } else { 0. };
         Self {
             id: item.id,
+            label: item.label,
             title: item.title,
             icon: item.icon,
             disabled: item.disabled,
@@ -337,8 +349,8 @@ impl Row {
     ) -> impl IntoElement {
         let theme = *cx.theme();
         let height = self.height();
-        let focused = focus_visible("focus-ring", &self.focus, window, cx);
-        let mut header = div()
+        let focused = focus_visible("focus-ring", &self.focus, window, cx) && !self.disabled;
+        let header = div()
             .id(self.id)
             .relative()
             .flex()
@@ -348,14 +360,17 @@ impl Row {
             .gap_4()
             .px_5()
             .role(gpui::Role::Button)
-            .aria_label(self.title.clone())
-            .aria_expanded(self.place.open);
-        if !self.disabled {
-            header = header
-                .track_focus(&self.focus)
-                .on_click(move |_, window, cx| toggle(window, cx));
-        }
-        let header = header
+            .aria_label(self.label.clone())
+            .aria_expanded(self.place.open)
+            // Disabled with the focus, it keeps its place for Tab.
+            .track_focus(&self.focus.clone().tab_stop(!self.disabled))
+            .map(|this| {
+                if self.disabled {
+                    this.aria(|node| node.set_disabled())
+                } else {
+                    this.on_click(move |_, window, cx| toggle(window, cx))
+                }
+            })
             .children(self.icon.map(|icon| {
                 div()
                     .size_7()
@@ -373,7 +388,10 @@ impl Row {
                     .type_base()
                     .medium()
                     .text_color(theme.foreground)
-                    .child(text(self.title).truncate()),
+                    .map(|this| match self.title {
+                        Some(title) => this.overflow_hidden().child(title),
+                        None => this.child(text(self.label).truncate()),
+                    }),
             )
             .child(
                 div()
@@ -427,6 +445,11 @@ impl Row {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use gpui::{Context, Render, TestAppContext, VisualTestContext};
+    use std::{
+        cell::{Cell, RefCell},
+        time::Duration,
+    };
 
     #[test]
     fn the_open_row_parts_from_its_neighbours() {
@@ -447,5 +470,148 @@ mod tests {
         assert_eq!((first.starts_group, first.ends_group), (true, false));
         assert_eq!((last.starts_group, last.ends_group), (false, true));
         assert_eq!(place(1, 3, None).margin, 0.);
+    }
+
+    struct Page(Rc<dyn Fn() -> AnyElement>);
+
+    impl Render for Page {
+        fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+            let page = div().size_full().child((self.0)());
+            crate::interaction::browser_focus(page, window, cx)
+        }
+    }
+
+    fn stage(
+        cx: &mut TestAppContext,
+        draw: impl Fn() -> AnyElement + 'static,
+    ) -> &mut VisualTestContext {
+        cx.update(crate::init);
+        let (_, cx) = cx.add_window_view(move |_, _| Page(Rc::new(draw)));
+        cx.simulate_resize(size(px(400.), px(400.)));
+        cx.update(|window, _| window.activate_window());
+        frames(cx, 2);
+        cx
+    }
+
+    /// Lets frames of 16ms pass, and says how many asked for another one.
+    fn frames(cx: &mut VisualTestContext, count: usize) -> usize {
+        (0..count)
+            .filter(|_| {
+                cx.executor().advance_clock(Duration::from_millis(16));
+                let asked = cx.update(|window, cx| window.simulate_next_frame(cx));
+                cx.run_until_parked();
+                asked > 0
+            })
+            .count()
+    }
+
+    fn click(cx: &mut VisualTestContext, x: f32, y: f32) {
+        cx.simulate_click(point(px(x), px(y)), gpui::Modifiers::default());
+        frames(cx, 1);
+    }
+
+    fn key(cx: &mut VisualTestContext, key: &'static str) {
+        cx.simulate_keystrokes(key);
+        let keystroke = gpui::Keystroke::parse(key).expect("a key");
+        cx.simulate_event(gpui::KeyUpEvent { keystroke });
+        frames(cx, 1);
+    }
+
+    fn focused(cx: &mut VisualTestContext) -> Option<FocusHandle> {
+        cx.update(|window, cx| window.focused(cx))
+    }
+
+    type Log = Rc<RefCell<Vec<String>>>;
+
+    fn lines(log: &Log) -> String {
+        log.take().join(" ")
+    }
+
+    /// Rows "0" and up, 54px high while closed. What is in one is 40px high and can be pressed.
+    fn rows(state: Rc<Cell<usize>>, log: &Log, count: usize) -> impl Fn() -> AnyElement + use<> {
+        let log = log.clone();
+        move || {
+            let rows = (0..count).map(|row| {
+                let pressed = log.clone();
+                let inside = div().id("inside").h(px(40.));
+                let inside = inside.on_click(move |_, _, _| {
+                    pressed.borrow_mut().push(format!("inside {row}"));
+                });
+                let title = "A title that is far too long ".repeat(9);
+                let item = BouncyAccordionItem::new(row.to_string(), title)
+                    .disabled(row == 0 && state.get() == 1)
+                    .description(inside);
+                if row == 1 {
+                    item.title(text("A title with a badge"))
+                } else {
+                    item
+                }
+            });
+            let changed = log.clone();
+            BouncyAccordion::new("rows")
+                .items(rows)
+                .collapsible(state.get() != 2)
+                .on_change(move |open, _, _| {
+                    let open = open.map_or("none".into(), ToString::to_string);
+                    changed.borrow_mut().push(open);
+                })
+                .into_any_element()
+        }
+    }
+
+    #[gpui::test]
+    fn one_row_at_a_time_is_open(cx: &mut TestAppContext) {
+        let (log, state) = (Log::default(), Rc::new(Cell::new(0)));
+        let cx = stage(cx, rows(state.clone(), &log, 3));
+        click(cx, 20., 20.);
+        assert!(frames(cx, 120) < 119, "it comes to rest");
+        click(cx, 20., 70.);
+        assert_eq!(lines(&log), "0 inside 0");
+        // Under 114px of the open row and a gap of 12.
+        click(cx, 20., 150.);
+        click(cx, 20., 70.);
+        assert_eq!(lines(&log), "1", "a closing row takes no input");
+        frames(cx, 120);
+        click(cx, 20., 90.);
+        assert_eq!(lines(&log), "none");
+        state.set(2);
+        redraw(cx);
+        frames(cx, 120);
+        click(cx, 20., 20.);
+        click(cx, 20., 20.);
+        assert_eq!(lines(&log), "0");
+    }
+
+    #[gpui::test]
+    fn disabled_with_the_focus_it_keeps_its_place(cx: &mut TestAppContext) {
+        let (log, state) = (Log::default(), Rc::new(Cell::new(0)));
+        let cx = stage(cx, rows(state.clone(), &log, 2));
+        key(cx, "tab");
+        let first = focused(cx);
+        state.set(1);
+        redraw(cx);
+        key(cx, "enter");
+        assert_eq!((focused(cx), lines(&log)), (first.clone(), String::new()));
+        key(cx, "tab");
+        key(cx, "enter");
+        assert_ne!(focused(cx), first);
+        assert_eq!(lines(&log), "1");
+    }
+
+    #[gpui::test]
+    fn rows_can_be_many_or_none(cx: &mut TestAppContext) {
+        let log = Log::default();
+        let page = rows(Rc::default(), &log, 0);
+        let more = rows(Rc::default(), &log, 1000);
+        let cx = stage(cx, move || {
+            div().child(page()).child(more()).into_any_element()
+        });
+        click(cx, 20., 70.);
+        assert_eq!(lines(&log), "1");
+    }
+
+    fn redraw(cx: &mut VisualTestContext) {
+        cx.update(|window, _| window.refresh());
+        frames(cx, 1);
     }
 }

@@ -5,8 +5,11 @@ use crate::{
     prelude::*,
     vector::{Placement, Stroke, SvgPath, SvgPathBuilder, drawing},
 };
-use gpui::{Bounds, Point};
-use std::f32::consts::{PI, TAU};
+use gpui::{Bounds, Point, Task};
+use std::{
+    f32::consts::{PI, TAU},
+    time::Duration,
+};
 
 /// Which animation a [`Loader`] shows.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -53,6 +56,9 @@ impl LoaderVariant {
 }
 
 /// An endless loading indicator in the text color. With reduced motion it only pulses.
+///
+/// Every frame of it draws the window again, except that the variants made of text only do so when
+/// the text changes. Scrolled out of sight or in a covered window it draws nothing.
 ///
 /// ```
 /// # use beui::{loader::{Loader, LoaderVariant}, prelude::*};
@@ -128,11 +134,59 @@ impl RenderOnce for Loader {
             color,
             t: 0.,
         };
+        // Browsers drop fractions of a millisecond from an interval.
+        let every = match self.variant {
+            LoaderVariant::Percent => Some(PERCENT_TICK),
+            LoaderVariant::Scramble => {
+                let letters = self.word.chars().count().max(1);
+                Some(part.speed / letters as f32 * 0.55 * 1000.)
+            }
+            variant => variant.glyphs().map(|glyphs| {
+                let cycle = if part.reduce { 2.5 } else { 1. } * part.speed;
+                cycle / glyphs.len() as f32 * 1000.
+            }),
+        };
+        let every = every.map(|every| (f64::from(every) + 1e-3).floor().max(1.));
+        let still = part.reduce
+            && matches!(
+                self.variant,
+                LoaderVariant::Newton | LoaderVariant::Scramble
+            );
         let id = self.id.clone();
         window.with_id(id.clone(), |window| {
             let restart = (self.variant, part.speed, part.reduce);
-            let t = motion::elapsed("clock", restart, None, window, cx);
+            let now = motion::now(cx);
+            let clock = window.use_keyed_state("clock", cx, |_, _| (restart, now));
+            let t = clock.update(cx, |clock, _| {
+                if clock.0 != restart {
+                    *clock = (restart, now);
+                }
+                now - clock.1
+            });
             let part = Part { t, ..part };
+            let tick = every.map_or(0, |every| ticks(t, every));
+            let timer = window.use_keyed_state("timer", cx, |_, _| None::<Task<()>>);
+            let sight = gpui::canvas(
+                move |bounds: Bounds<Pixels>, window, cx| {
+                    // Dots and balls leave the box a little.
+                    let bounds = bounds.dilate(px(part.size / 2.));
+                    if still || bounds.intersect(&window.content_mask().bounds).is_empty() {
+                        return;
+                    }
+                    let Some(every) = every else {
+                        return window.request_animation_frame();
+                    };
+                    let wait = (every * (tick + 1) as f64 / 1000. - t).max(0.001);
+                    let view = window.current_view();
+                    let task = cx.spawn(async move |cx| {
+                        let wait = Duration::from_secs_f64(wait);
+                        cx.background_executor().timer(wait).await;
+                        cx.update(|cx| cx.notify(view));
+                    });
+                    timer.update(cx, |timer, _| *timer = Some(task));
+                },
+                |_, _, _, _| {},
+            );
             let content = match self.variant {
                 LoaderVariant::Spinner => part.spinner().into_any_element(),
                 LoaderVariant::Dots => part.dots().into_any_element(),
@@ -141,26 +195,30 @@ impl RenderOnce for Loader {
                 LoaderVariant::Dither => part.dither().into_any_element(),
                 LoaderVariant::Morph => part.morph().into_any_element(),
                 LoaderVariant::Comet => part.comet().into_any_element(),
-                LoaderVariant::Scramble => part.scramble(self.word, window, cx).into_any_element(),
+                LoaderVariant::Scramble => part
+                    .scramble(self.word, tick, window, cx)
+                    .into_any_element(),
                 LoaderVariant::Metaballs => part.metaballs().into_any_element(),
                 LoaderVariant::Newton => part.newton().into_any_element(),
                 LoaderVariant::Helix => part.helix().into_any_element(),
-                LoaderVariant::Percent => part.percent().into_any_element(),
+                LoaderVariant::Percent => part.percent(tick).into_any_element(),
                 variant => part
-                    .ascii(variant.glyphs().unwrap_or(&[" "]))
+                    .ascii(variant.glyphs().unwrap_or(&[" "]), tick)
                     .into_any_element(),
             };
             let mut root = div()
                 .id(id)
+                .relative()
                 .flex()
                 .flex_none()
                 .items_center()
                 .justify_center()
                 .text_color(color)
                 .role(gpui::Role::Status)
-                .aria_label(self.label);
+                .aria_label(self.label)
+                .aria(|node| node.set_live(gpui::accesskit::Live::Polite));
             root.style().refine(&self.style);
-            root.child(content)
+            root.child(sight.cover()).child(content)
         })
     }
 }
@@ -172,17 +230,21 @@ struct Part {
     reduce: bool,
     color: Hsla,
     /// Seconds since the loop began.
-    t: f32,
+    t: f64,
 }
 
 /// Progress through an endless loop that starts after `delay`.
-fn cycle(t: f32, duration: f32, delay: f32) -> f32 {
-    ((t - delay).max(0.) / duration).fract()
+fn cycle(t: f64, duration: f32, delay: f32) -> f32 {
+    ((t - f64::from(delay)).max(0.) / f64::from(duration)).fract() as f32
 }
 
-/// How often a timer that fires every `seconds` has fired. Forgives rounding just before a tick.
-fn ticks(t: f32, seconds: f32) -> usize {
-    (t / seconds + 1e-3) as usize
+/// Milliseconds between two numbers of [`LoaderVariant::Percent`].
+const PERCENT_TICK: f32 = 40.;
+
+/// How often a timer that fires `every` so many milliseconds has fired after `t` seconds. Forgives
+/// rounding just before a tick.
+fn ticks(t: f64, every: f64) -> usize {
+    (t * 1000. / every + 1e-3) as usize
 }
 
 /// A `width` by `height` ellipse with its centre at the origin.
@@ -498,22 +560,22 @@ impl Part {
         })
     }
 
-    fn ascii(self, glyphs: &'static [&'static str]) -> impl IntoElement {
-        let cycle = if self.reduce { 2.5 } else { 1. } * self.speed;
-        let frame = ticks(self.t, cycle / glyphs.len() as f32) % glyphs.len();
+    fn ascii(self, glyphs: &'static [&'static str], tick: usize) -> impl IntoElement {
         div()
             .mono()
             .type_px(self.size, self.size)
-            .child(text(glyphs[frame]).tabular().nowrap())
+            .child(text(glyphs[tick % glyphs.len()]).tabular().nowrap())
     }
 
-    fn scramble(self, word: SharedString, window: &mut Window, cx: &mut App) -> impl IntoElement {
+    fn scramble(
+        self,
+        word: SharedString,
+        tick: usize,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> impl IntoElement {
         let letters = word.chars().count();
-        let due = if self.reduce || letters == 0 {
-            0
-        } else {
-            ticks(self.t, self.speed / letters as f32 * 0.55)
-        };
+        let due = if self.reduce { 0 } else { tick };
         let state = window.use_keyed_state("scramble", cx, |_, _| (0, word.clone()));
         let (shown, mut now) = state.read(cx).clone();
         if due == 0 {
@@ -529,11 +591,8 @@ impl Part {
             .child(text(now).tracking(0.2).tabular().nowrap())
     }
 
-    fn percent(self) -> impl IntoElement {
-        let percent = percent_at(
-            ticks(self.t, 0.04),
-            self.speed * if self.reduce { 2. } else { 1. },
-        );
+    fn percent(self, tick: usize) -> impl IntoElement {
+        let percent = percent_at(tick, self.speed * if self.reduce { 2. } else { 1. });
         let label = self.size * 0.42;
         div()
             .flex()
@@ -624,6 +683,8 @@ impl Outline {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use gpui::{Context, Render, TestAppContext, VisualTestContext};
+    use std::{cell::Cell, rc::Rc, time::Duration};
 
     #[test]
     fn percent_reaches_100_and_starts_over() {
@@ -650,8 +711,92 @@ mod tests {
     #[test]
     fn timers_fire_on_time() {
         for tick in 0..200 {
-            assert_eq!(ticks(tick as f32 * 0.04, 0.04), tick);
+            assert_eq!(ticks(tick as f64 * 0.04, 40.), tick);
         }
-        assert_eq!(ticks(0.079, 0.04), 1);
+        assert_eq!(ticks(0.079, 40.), 1);
+    }
+
+    struct Page(Rc<dyn Fn() -> AnyElement>);
+
+    impl Render for Page {
+        fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+            let page = div().size_full().child((self.0)());
+            crate::interaction::browser_focus(page, window, cx)
+        }
+    }
+
+    fn stage(
+        cx: &mut TestAppContext,
+        draw: impl Fn() -> AnyElement + 'static,
+    ) -> &mut VisualTestContext {
+        cx.update(crate::init);
+        let (_, cx) = cx.add_window_view(move |_, _| Page(Rc::new(draw)));
+        cx.simulate_resize(size(px(400.), px(400.)));
+        cx.update(|window, _| window.activate_window());
+        frames(cx, 2);
+        cx
+    }
+
+    /// Lets frames of 16ms pass, and says how many asked for another one.
+    fn frames(cx: &mut VisualTestContext, count: usize) -> usize {
+        (0..count)
+            .filter(|_| {
+                cx.executor().advance_clock(Duration::from_millis(16));
+                let asked = cx.update(|window, cx| window.simulate_next_frame(cx));
+                cx.run_until_parked();
+                asked > 0
+            })
+            .count()
+    }
+
+    /// Draws a loader at this height and counts how often.
+    fn loader(
+        cx: &mut TestAppContext,
+        variant: LoaderVariant,
+        top: f32,
+    ) -> (&mut VisualTestContext, Rc<Cell<usize>>) {
+        let drawn = Rc::new(Cell::new(0));
+        let count = drawn.clone();
+        let cx = stage(cx, move || {
+            count.set(count.get() + 1);
+            let loader = Loader::new("loader").variant(variant);
+            div().pt(px(top)).child(loader).into_any_element()
+        });
+        // The window was larger at first.
+        frames(cx, 10);
+        drawn.set(0);
+        (cx, drawn)
+    }
+
+    #[gpui::test]
+    fn it_moves_in_every_frame_while_in_sight(cx: &mut TestAppContext) {
+        let (cx, drawn) = loader(cx, LoaderVariant::Spinner, 0.);
+        assert_eq!(frames(cx, 10), 10);
+        assert_eq!(drawn.get(), 10);
+    }
+
+    #[gpui::test]
+    fn out_of_sight_it_rests(cx: &mut TestAppContext) {
+        for variant in [LoaderVariant::Spinner, LoaderVariant::Percent] {
+            let (cx, drawn) = loader(cx, variant, 900.);
+            assert_eq!((frames(cx, 30), drawn.get()), (0, 0), "{variant:?}");
+        }
+    }
+
+    #[gpui::test]
+    fn text_is_only_drawn_when_it_changes(cx: &mut TestAppContext) {
+        let (cx, drawn) = loader(cx, LoaderVariant::AsciiLine, 0.);
+        // A second, in which four glyphs show.
+        assert_eq!(frames(cx, 63), 0);
+        assert_eq!(drawn.get(), 4);
+    }
+
+    #[gpui::test]
+    fn an_empty_word_is_nothing(cx: &mut TestAppContext) {
+        let cx = stage(cx, || {
+            let loader = Loader::new("loader").variant(LoaderVariant::Scramble);
+            loader.word("").size(0.).speed(0.).into_any_element()
+        });
+        frames(cx, 10);
     }
 }

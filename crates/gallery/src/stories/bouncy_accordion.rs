@@ -39,7 +39,34 @@ const ITEMS: [(&str, &str, &str, Icon); 6] = [
     ),
 ];
 
-pub fn story(_: &mut Window, _: &mut App) -> AnyElement {
+pub fn story(_: &mut Window, cx: &mut App) -> AnyElement {
+    let theme = *cx.theme();
+    let badge = div()
+        .rounded_full()
+        .bg(theme.primary)
+        .px_2()
+        .type_xs()
+        .medium()
+        .text_color(theme.primary_foreground)
+        .child(text("New"));
+    let title = div().flex().items_center().gap_2();
+    let kinds = BouncyAccordion::new("kinds")
+        .item(
+            BouncyAccordionItem::new("badge", "Updates")
+                .title(title.child(text("Updates")).child(badge))
+                .description(text("What changed.")),
+        )
+        .item(
+            BouncyAccordionItem::new("disabled", "Disabled")
+                .description(text("Never seen."))
+                .disabled(true),
+        )
+        .item(
+            BouncyAccordionItem::new("long", "A title too long for its row")
+                .description(text("Cut off above.")),
+        )
+        .item(BouncyAccordionItem::new("bare", "Nothing in it"))
+        .default_value(Some("long".into()));
     let items = ITEMS.map(|(id, title, description, icon)| {
         BouncyAccordionItem::new(id, title)
             .description(text(description))
@@ -47,10 +74,10 @@ pub fn story(_: &mut Window, _: &mut App) -> AnyElement {
     });
     div()
         .flex()
-        .min_h_96()
-        .w_full()
+        .size_full()
         .items_center()
         .justify_center()
+        .child(div().absolute().top_10().left_4().w(px(240.)).child(kinds))
         .child(
             div().w_full().max_w(px(384.)).h(px(480.)).child(
                 BouncyAccordion::new("accordion")

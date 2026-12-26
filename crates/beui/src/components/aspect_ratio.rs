@@ -315,6 +315,8 @@ impl RenderOnce for AspectRatio {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use gpui::{Context, Render, TestAppContext, VisualTestContext};
+    use std::{cell::Cell, rc::Rc, time::Duration};
 
     #[test]
     fn a_picture_covers_its_box_from_the_middle() {
@@ -349,5 +351,62 @@ mod tests {
         morph.retarget(shape(2.), point(px(30.), px(20.)));
         assert_eq!(morph.count, 1);
         assert_eq!(morph.from, [[22., -10., 80., 80.], [20., -10., 90., 80.]]);
+    }
+
+    struct Page(Rc<dyn Fn() -> AnyElement>);
+
+    impl Render for Page {
+        fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+            let page = div().size_full().child((self.0)());
+            crate::interaction::browser_focus(page, window, cx)
+        }
+    }
+
+    fn stage(
+        cx: &mut TestAppContext,
+        draw: impl Fn() -> AnyElement + 'static,
+    ) -> &mut VisualTestContext {
+        cx.update(crate::init);
+        let (_, cx) = cx.add_window_view(move |_, _| Page(Rc::new(draw)));
+        cx.simulate_resize(size(px(400.), px(400.)));
+        cx.update(|window, _| window.activate_window());
+        frames(cx, 2);
+        cx
+    }
+
+    /// Lets frames of 16ms pass, and says how many asked for another one.
+    fn frames(cx: &mut VisualTestContext, count: usize) -> usize {
+        (0..count)
+            .filter(|_| {
+                cx.executor().advance_clock(Duration::from_millis(16));
+                let asked = cx.update(|window, cx| window.simulate_next_frame(cx));
+                cx.run_until_parked();
+                asked > 0
+            })
+            .count()
+    }
+
+    #[gpui::test]
+    fn its_children_can_be_pressed_after_it_has_morphed(cx: &mut TestAppContext) {
+        let (ratio, presses) = (Rc::new(Cell::new(1.)), Rc::new(Cell::new(0)));
+        let (now, count) = (ratio.clone(), presses.clone());
+        let cx = stage(cx, move || {
+            let count = count.clone();
+            let child = div().id("child").size_full();
+            AspectRatio::new("box")
+                .ratio(now.get())
+                .child(child.on_click(move |_, _, _| count.set(count.get() + 1)))
+                .into_any_element()
+        });
+        let press = |y: f32, cx: &mut VisualTestContext| {
+            cx.simulate_click(point(px(200.), px(y)), gpui::Modifiers::default());
+            frames(cx, 1);
+            presses.get()
+        };
+        assert_eq!(press(350., cx), 1);
+        ratio.set(2.);
+        cx.update(|window, _| window.refresh());
+        assert!(frames(cx, 120) < 119, "it comes to rest");
+        assert_eq!((press(150., cx), press(350., cx)), (2, 2));
     }
 }

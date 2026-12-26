@@ -17,6 +17,8 @@
     { "shot": "drain-120ms" },
     { "wait": 400 },
     { "key": "Tab" },
+    { "shot": "read-only-focus" },
+    { "key": "Tab" },
     { "wait": 200 },
     { "shot": "focus" },
     { "key": "ArrowRight" },

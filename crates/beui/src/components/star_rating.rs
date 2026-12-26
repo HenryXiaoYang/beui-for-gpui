@@ -165,7 +165,7 @@ impl Sweep {
     }
 
     fn start(self) -> usize {
-        self.to.min(self.from + 1)
+        self.to.min(self.from.saturating_add(1))
     }
 }
 
@@ -211,7 +211,7 @@ impl State {
         if reduce || change.to == 0 {
             return;
         }
-        for (star, delay) in change.hops() {
+        for (star, delay) in change.hops().take(self.faces.len()) {
             if let Some(face) = self.faces.get_mut(star - 1) {
                 face.hop = Some((id, delay));
                 face.popped_last = false;
@@ -262,7 +262,8 @@ impl RenderOnce for StarRating {
                 .map(|star| {
                     let handle =
                         window.use_keyed_state(("focus", star), cx, |_, cx| cx.focus_handle());
-                    handle.read(cx).clone().tab_stop(star == tab_stop)
+                    let tabbed = star == tab_stop && !self.disabled;
+                    handle.read(cx).clone().tab_stop(tabbed)
                 })
                 .collect();
 
@@ -273,6 +274,12 @@ impl RenderOnce for StarRating {
                 if !interactive {
                     return;
                 }
+                // Two clicks can arrive before the next frame.
+                let value = if controlled {
+                    value
+                } else {
+                    chosen.read(cx).own
+                };
                 if sound {
                     // About a semitone per star, so that the rating can be heard.
                     let pitch = 2f32.powf((next - 1) as f32 / 12.);
@@ -327,7 +334,7 @@ impl RenderOnce for StarRating {
                         .filter(|burst| burst.star == star && !reduce)
                         .and_then(|burst| sparks(burst, self.size, window, cx));
                     let focus = handles[star - 1].clone();
-                    let ringed = focus_visible("ringed", &focus, window, cx);
+                    let ringed = focus_visible("ringed", &focus, window, cx) && !self.disabled;
                     let label = (self.labels.1)
                         .replace("{value}", &star.to_string())
                         .replace("{max}", &max.to_string());
@@ -353,14 +360,15 @@ impl RenderOnce for StarRating {
                                 .size(px(self.size))
                                 .child(star_face(pose, self.size, fill, color, &theme)),
                         );
+                    // Disabled with the focus, it keeps its place for Tab.
+                    let button = button.track_focus(&focus);
                     if self.disabled {
-                        return button;
+                        return button.aria(|node| node.set_disabled());
                     }
                     let (click, handles) = (select.clone(), handles.clone());
                     let select = select.clone();
                     let hovering = state.clone();
                     button
-                        .track_focus(&focus)
                         .on_key_down(move |event, window, cx| {
                             let next = match event.keystroke.key.as_str() {
                                 "right" | "up" => star + 1,
@@ -400,6 +408,14 @@ impl RenderOnce for StarRating {
                 .items_center()
                 .role(Role::RadioGroup)
                 .aria_label(self.labels.0)
+                .aria(move |node| {
+                    if self.disabled {
+                        node.set_disabled();
+                    }
+                    if self.read_only {
+                        node.set_read_only();
+                    }
+                })
                 .hover_listener_mode(gpui::HoverListenerMode::InputModalityIndependent)
                 .on_hover(move |hovered, _, cx| {
                     if !hovered {
@@ -546,6 +562,11 @@ fn sparks(burst: Burst, size: f32, window: &mut Window, cx: &mut App) -> Option<
 #[cfg(test)]
 mod tests {
     use super::*;
+    use gpui::{Context, Render, TestAppContext, VisualTestContext};
+    use std::{
+        cell::{Cell, RefCell},
+        time::Duration,
+    };
 
     #[test]
     fn a_rating_waves_up_and_drains_down() {
@@ -583,5 +604,109 @@ mod tests {
         assert_eq!(hops(4, 2), (vec![], 0.));
         assert_eq!(hops(2, 2), (vec![], 0.));
         assert_eq!(hops(3, 0), (vec![], 0.));
+    }
+
+    struct Page(Rc<dyn Fn() -> AnyElement>);
+
+    impl Render for Page {
+        fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+            let page = div().size_full().child((self.0)());
+            crate::interaction::browser_focus(page, window, cx)
+        }
+    }
+
+    fn stage(
+        cx: &mut TestAppContext,
+        draw: impl Fn() -> AnyElement + 'static,
+    ) -> &mut VisualTestContext {
+        cx.update(crate::init);
+        let (_, cx) = cx.add_window_view(move |_, _| Page(Rc::new(draw)));
+        cx.simulate_resize(size(px(400.), px(400.)));
+        cx.update(|window, _| window.activate_window());
+        frames(cx, 2);
+        cx
+    }
+
+    /// Lets frames of 16ms pass, and says how many asked for another one.
+    fn frames(cx: &mut VisualTestContext, count: usize) -> usize {
+        (0..count)
+            .filter(|_| {
+                cx.executor().advance_clock(Duration::from_millis(16));
+                let asked = cx.update(|window, cx| window.simulate_next_frame(cx));
+                cx.run_until_parked();
+                asked > 0
+            })
+            .count()
+    }
+
+    fn click(cx: &mut VisualTestContext, x: f32, y: f32) {
+        cx.simulate_click(point(px(x), px(y)), gpui::Modifiers::default());
+        frames(cx, 1);
+    }
+
+    #[gpui::test]
+    fn picking_reports_each_change_once(cx: &mut TestAppContext) {
+        let log = Rc::new(RefCell::new(Vec::new()));
+        let seen = log.clone();
+        let cx = stage(cx, move || {
+            let log = log.clone();
+            let stars = StarRating::new("stars").default_value(2);
+            let stars = stars.on_value_change(move |value, _, _| log.borrow_mut().push(value));
+            div().flex().child(stars).into_any_element()
+        });
+        // Each is 24px wide.
+        let at = point(px(84.), px(12.));
+        for _ in 0..2 {
+            cx.simulate_click(at, gpui::Modifiers::default());
+        }
+        frames(cx, 1);
+        cx.simulate_keystrokes("right right left home");
+        assert_eq!(*seen.borrow(), [4, 5, 4, 1]);
+        assert!(frames(cx, 120) < 119, "it comes to rest");
+    }
+
+    #[gpui::test]
+    fn disabled_with_the_focus_it_keeps_its_place(cx: &mut TestAppContext) {
+        let disabled = Rc::new(Cell::new(false));
+        let now = disabled.clone();
+        let cx = stage(cx, move || {
+            let stars = |id: &'static str| StarRating::new(id).default_value(3);
+            let row = div().flex().child(stars("one"));
+            row.child(stars("two").disabled(now.get()))
+                .child(stars("three"))
+                .into_any_element()
+        });
+        cx.simulate_keystrokes("tab tab");
+        let before = cx.update(|window, cx| window.focused(cx));
+        disabled.set(true);
+        redraw(cx);
+        assert!(before.is_some());
+        assert_eq!(cx.update(|window, cx| window.focused(cx)), before);
+        cx.simulate_keystrokes("tab");
+        let third = cx.update(|window, cx| window.focused(cx));
+        cx.simulate_keystrokes("shift-tab");
+        assert_ne!(cx.update(|window, cx| window.focused(cx)), third);
+        assert_ne!(cx.update(|window, cx| window.focused(cx)), before);
+    }
+
+    #[gpui::test]
+    fn values_beyond_the_stars_do_no_harm(cx: &mut TestAppContext) {
+        let value = Rc::new(Cell::new(usize::MAX));
+        let now = value.clone();
+        let cx = stage(cx, move || {
+            let stars = StarRating::new("stars").value(now.get()).max(3);
+            let none = StarRating::new("none").value(now.get()).max(0);
+            div().flex().child(stars).child(none).into_any_element()
+        });
+        for next in [0, usize::MAX, 2, 7] {
+            value.set(next);
+            redraw(cx);
+            click(cx, 12., 12.);
+        }
+    }
+
+    fn redraw(cx: &mut VisualTestContext) {
+        cx.update(|window, _| window.refresh());
+        frames(cx, 1);
     }
 }
