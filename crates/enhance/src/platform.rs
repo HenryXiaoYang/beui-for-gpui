@@ -190,6 +190,15 @@ pub(crate) struct EffectsWindow {
     inner: Box<dyn PlatformWindow>,
     #[cfg(target_os = "macos")]
     renderer: RefCell<MetalRenderer>,
+    #[cfg(target_os = "macos")]
+    id: gpui::WindowId,
+}
+
+#[cfg(target_os = "macos")]
+impl Drop for EffectsWindow {
+    fn drop(&mut self) {
+        crate::marker::window_closed(self.id);
+    }
 }
 
 impl EffectsPlatform {
@@ -203,7 +212,11 @@ impl EffectsPlatform {
         {
             let renderer = RefCell::new(MetalRenderer::for_window_layer(metal_layer(&*inner)?)?);
             crate::marker::renderer_installed();
-            Ok(Box::new(EffectsWindow { inner, renderer }))
+            Ok(Box::new(EffectsWindow {
+                inner,
+                renderer,
+                id: handle.window_id(),
+            }))
         }
         #[cfg(not(target_os = "macos"))]
         Ok(inner)

@@ -142,6 +142,56 @@ pub(crate) fn collect_garbage(used: &HashSet<u32>) {
     });
 }
 
+/// Frees every slot of a window. While it is open its own frames do that.
+pub(crate) fn window_closed(window: WindowId) {
+    REGISTRY.with_borrow_mut(|Registry { slots, free, .. }| {
+        for (index, slot) in slots.iter_mut().enumerate() {
+            if slot.live.take_if(|(of, _)| *of == window).is_some() {
+                free.push(index as u32);
+            }
+        }
+    });
+}
+
 pub(crate) fn is_marker_texture(texture: AtlasTextureId) -> bool {
     texture.index == MARKER_TEXTURE
+}
+
+#[cfg(all(test, target_os = "macos", feature = "test-support"))]
+mod tests {
+    use super::*;
+    use crate::{Transform, effect};
+    use gpui::{Context, IntoElement, ParentElement as _, Render, div, prelude::*};
+
+    struct Moved;
+
+    impl Render for Moved {
+        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            let moved = effect(div().size_full()).transform(Transform::new().translate(1., 0.));
+            div().size_full().child(moved)
+        }
+    }
+
+    fn live(window: WindowId) -> usize {
+        REGISTRY.with_borrow(|registry| {
+            let live = registry.slots.iter().filter_map(|slot| slot.live.as_ref());
+            live.filter(|(of, _)| *of == window).count()
+        })
+    }
+
+    #[test]
+    fn a_closed_window_leaves_no_markers() {
+        let mut cx = crate::headless_app(Arc::new(()));
+        let mut open = || {
+            let bounds = size(gpui::px(100.), gpui::px(100.));
+            let window = cx.open_window(bounds, |_, cx| cx.new(|_| Moved)).unwrap();
+            cx.run_until_parked();
+            window.window_id()
+        };
+        let [closed, other] = [open(), open()];
+        let kept = live(other);
+        assert!(live(closed) > 0 && kept > 0);
+        window_closed(closed);
+        assert_eq!((live(closed), live(other)), (0, kept));
+    }
 }
