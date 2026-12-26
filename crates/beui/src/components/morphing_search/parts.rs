@@ -40,7 +40,7 @@ impl List<'_> {
             .take(self.active)
             .map(|(_, height)| height)
             .sum();
-        let [top, height] = highlight(&rows, self.active, 0., window, cx);
+        let [top, height] = highlight(&rows, self.active, 0., false, window, cx);
         let highlight = [top - start, height];
         // Tab has to find the next row, so some past the edges are there too.
         let top = -f32::from(state.read(cx).scroll.offset().y);

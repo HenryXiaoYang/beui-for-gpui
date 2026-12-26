@@ -58,10 +58,14 @@ fn glide_from<const N: usize>(
 
 /// Where the highlight of a list is, as its top and height, on its way to the active one of `rows`,
 /// which have an id and a height. `top` is where the list is on the page.
+///
+/// In a list whose rows `close_up` it sets off from where it has moved to as rows above it went, as
+/// Chrome shows it for the chips. In the plain search it sets off from where it was.
 pub(super) fn highlight(
     rows: &[(SharedString, f32)],
     active: usize,
     top: f32,
+    close_up: bool,
     window: &mut Window,
     cx: &mut App,
 ) -> [f32; 2] {
@@ -69,7 +73,11 @@ pub(super) fn highlight(
         (Vec::<(SharedString, f32)>::new(), 0)
     });
     let shift = last.update(cx, |last, _| {
-        let shift = removed_above(last, rows, active);
+        let shift = if close_up {
+            removed_above(last, rows, active)
+        } else {
+            0.
+        };
         if last.0 != rows || last.1 != active {
             *last = (rows.to_vec(), active);
         }

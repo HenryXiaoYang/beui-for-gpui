@@ -295,7 +295,7 @@ impl Panel<'_> {
             -self.height
         };
         let heights: Vec<_> = ids.into_iter().map(|id| (id, ROW)).collect();
-        let [top, _] = highlight(&heights, active, list_top, window, cx);
+        let [top, _] = highlight(&heights, active, list_top, true, window, cx);
         let mut list = div().flex().flex_col();
         for (nth, row) in rows.iter().enumerate() {
             let id = ElementId::from(row.id.clone());

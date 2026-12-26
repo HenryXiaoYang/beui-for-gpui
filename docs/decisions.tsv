@@ -94,3 +94,6 @@ when	area	decision	why	evidence
 2026-12-26	difference	File Tree rows jump along when the app moves the tree itself	beUI lets them glide to the new place	seen on a stage that centres the tree
 2026-12-26	difference	Context Meter shows no label again after compacting while the pointer rests on the button	beUI shows it again	clip context-meter
 2026-12-26	difference	Returns Calendar keeps its tooltip when a range is locked, and its focus ring at full strength on a dimmed month	beUI fades the tooltip in again and dims the ring with the month	clip returns-calendar
+2026-12-26	difference	Wallet Card's arrow stays turned while its list is open	beUI's jumps back once the list has opened, although its code asks for half a turn	clip wallet-card
+2026-12-26	difference	Knockout Bracket shows the label of an arrow that slides under a resting pointer only once the pointer moves	beUI shows it at once	clip knockout-bracket
+2026-12-26	difference	Command Palette keeps its rows while it closes with a search typed	beUI empties the list in the same moment, visible for about two frames	clip command-palette
