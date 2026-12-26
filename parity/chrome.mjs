@@ -75,8 +75,30 @@ async function play(browser, theme) {
   await page.clock.pauseAt(time);
   await page.addInitScript((seed) => {
     // `motion` hands work to the browser's own animations when it can, which no fake clock
-    // reaches. Without this method it animates from requestAnimationFrame.
-    delete Element.prototype.animate;
+    // reaches. They are stepped by hand below, from the moment they start.
+    const animate = Element.prototype.animate;
+    Element.prototype.animate = function (...options) {
+      const animation = animate.apply(this, options);
+      const { pause, play } = animation;
+      pause.call(animation);
+      animation.currentTime = 0;
+      const clock = (animation.__clock = { since: performance.now(), held: false });
+      // Setting the real one would let the animation run on the real clock.
+      Object.defineProperty(animation, "startTime", {
+        get: () => clock.since,
+        set: (time) => (clock.since = time),
+      });
+      animation.pause = () => {
+        clock.held = true;
+      };
+      animation.play = () => {
+        // One that follows the scroll position needs no clock.
+        if (animation.timeline !== document.timeline) return play.call(animation);
+        clock.held = false;
+        clock.since = performance.now() - Number(animation.currentTime ?? 0);
+      };
+      return animation;
+    };
     // Same generator as beui's `random` in the GPUI player.
     let state = seed;
     window.__reseed = () => {
@@ -119,14 +141,14 @@ async function play(browser, theme) {
   await page.evaluate(() => Promise.all([...document.fonts].map((font) => font.load())));
 
   let pointer = [0, 0];
-  const settle = async () => {
-    await react();
+  const settle = async (frame = false) => {
+    await react(frame);
     while (loading.size) {
       await Promise.all(loading);
       await react();
     }
   };
-  const react = () => page.evaluate(async () => {
+  const react = (frame = false) => page.evaluate(async (frame) => {
     const turns = async () => {
       // React schedules work on a message channel, which stays real.
       for (let i = 0; i < 4; i++) {
@@ -158,32 +180,54 @@ async function play(browser, theme) {
       await turns();
       if (!window.__observers.fired) break;
     }
-  });
-  // CSS transitions and animations run on the browser's timeline, so they are stepped by hand.
-  const css = (ms) => page.evaluate((ms) => {
-    const seen = (window.__css ??= new WeakSet());
-    for (const animation of document.getAnimations()) {
-      if (!seen.has(animation)) {
-        seen.add(animation);
-        // With reduced motion beUI's stylesheet makes every transition 0.01ms long. Held at its
-        // start, one would hide whatever `motion` writes.
-        if (Number(animation.effect?.getComputedTiming().endTime) < 1) {
+    if (frame) {
+      await new Promise((done) => window.__realFrame(done));
+      await turns();
+    }
+  }, frame);
+  // CSS transitions and animations run on the browser's timeline, so they are stepped by hand, and
+  // so are the browser animations that `motion` starts.
+  const css = async (ms) => {
+    const finished = await page.evaluate((ms) => {
+      const seen = (window.__css ??= new WeakSet());
+      let finished = 0;
+      const move = (animation, time) => {
+        const end = Number(animation.effect?.getComputedTiming().endTime ?? 0);
+        if (time < end) {
+          animation.currentTime = time;
+        } else if (animation.playState !== "finished") {
           animation.finish();
+          finished++;
+        }
+      };
+      for (const animation of document.getAnimations()) {
+        if (animation.__clock) {
+          const { since, held } = animation.__clock;
+          if (!held && animation.timeline === document.timeline) move(animation, performance.now() - since);
           continue;
         }
-        animation.pause();
-        animation.currentTime = 0;
-        continue;
+        if (!seen.has(animation)) {
+          seen.add(animation);
+          // With reduced motion beUI's stylesheet makes every transition 0.01ms long. Held at its
+          // start, one would hide whatever `motion` writes.
+          if (Number(animation.effect?.getComputedTiming().endTime) < 1) {
+            animation.finish();
+            continue;
+          }
+          animation.pause();
+          animation.currentTime = 0;
+          continue;
+        }
+        // Every animation is paused here, so whether the stylesheet pauses it has to be asked.
+        const { target, pseudoElement } = animation.effect ?? {};
+        if (animation instanceof CSSAnimation && getComputedStyle(target, pseudoElement).animationPlayState.includes("paused")) continue;
+        move(animation, Number(animation.currentTime ?? 0) + ms);
       }
-      // Every animation is paused here, so whether the stylesheet pauses it has to be asked.
-      const { target, pseudoElement } = animation.effect ?? {};
-      if (animation instanceof CSSAnimation && getComputedStyle(target, pseudoElement).animationPlayState.includes("paused")) continue;
-      const end = animation.effect?.getComputedTiming().endTime ?? 0;
-      const next = Number(animation.currentTime ?? 0) + ms;
-      if (next >= end) animation.finish();
-      else animation.currentTime = next;
-    }
-  }, ms);
+      return finished;
+    }, ms);
+    // The browser tells `motion` in its next real frame.
+    if (finished) await settle(true);
+  };
   // A millisecond at a time, so that React answers a timer when it fires and not a frame later.
   const tick = () => page.evaluate(async (step) => {
     for (let i = 0; i < step; i++) {
