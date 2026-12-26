@@ -10,6 +10,59 @@ source components, with the same look, motion and sounds.
 This library is on the left, the original beUI in Chrome on the right.
 
 <!-- clips -->
+**Dynamic Island** (difference 0.40, at worst 0.62)
+
+<img src="https://raw.githubusercontent.com/HenryXiaoYang/beui-for-gpui/media/blocks/dynamic-island.webp" width="640" alt="Dynamic Island, this library on the left and beUI in Chrome on the right">
+
+**Tabs** (difference 0.06, at worst 0.12)
+
+<img src="https://raw.githubusercontent.com/HenryXiaoYang/beui-for-gpui/media/motion/tabs.webp" width="640" alt="Tabs, this library on the left and beUI in Chrome on the right">
+
+**Drawer** (difference 0.07, at worst 0.27)
+
+<img src="https://raw.githubusercontent.com/HenryXiaoYang/beui-for-gpui/media/motion/drawer.webp" width="640" alt="Drawer, this library on the left and beUI in Chrome on the right">
+
+**Line Chart** (difference 0.59, at worst 0.76)
+
+<img src="https://raw.githubusercontent.com/HenryXiaoYang/beui-for-gpui/media/charts/line-chart.webp" width="640" alt="Line Chart, this library on the left and beUI in Chrome on the right">
+
+**Prompt Input** (difference 0.06, at worst 1.27)
+
+<img src="https://raw.githubusercontent.com/HenryXiaoYang/beui-for-gpui/media/agents/prompt-input.webp" width="640" alt="Prompt Input, this library on the left and beUI in Chrome on the right">
+
+**Bookshelf** (difference 0.34, at worst 0.48)
+
+<img src="https://raw.githubusercontent.com/HenryXiaoYang/beui-for-gpui/media/motion/bookshelf.webp" width="640" alt="Bookshelf, this library on the left and beUI in Chrome on the right">
+
+All 161 components:
+
+| Page | Components |
+| --- | --- |
+| [Motion](docs/components/motion.md) | 63 |
+| [Micro interactions](docs/components/micro-interactions.md) | 28 |
+| [Blocks](docs/components/blocks.md) | 27 |
+| [Agents and chat](docs/components/agents.md) | 20 |
+| [Charts](docs/components/charts.md) | 18 |
+| [Casino](docs/components/casino.md) | 4 |
+| [Sounds](docs/components/sounds.md) | 1 |
+
+### How close it is
+
+Both sides play the same clicks, drags and keys on a clock that moves in steps of 16 ms, and are
+photographed every 32 ms. The numbers are the difference between the two pictures before they are
+compressed, averaged over all pixels, on a scale from 0 to 255. The first is a typical moment of the clip, the
+second its worst.
+
+The typical difference of the middle component is 0.14. In 123 of 161 clips even the worst
+moment stays within 1. These are furthest apart:
+
+| Component | Typical | Worst |
+| --- | --- | --- |
+| [Infinite Masonry](docs/components/blocks.md#infinite-masonry) | 1.50 | 16.20 |
+| [Particle Morph](docs/components/motion.md#particle-morph) | 1.68 | 12.99 |
+| [Chat App](docs/components/agents.md#chat-app) | 0.31 | 10.81 |
+| [Funnel Chart](docs/components/charts.md#funnel-chart) | 0.36 | 8.36 |
+| [Animated Avatar Group](docs/components/motion.md#animated-avatar-group) | 0.20 | 5.04 |
 <!-- /clips -->
 
 Some differences are on purpose. Where beUI does something else than its own code or comments say,

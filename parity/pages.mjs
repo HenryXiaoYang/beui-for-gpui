@@ -26,10 +26,10 @@ const named = (text) => byLength.filter(({ name }) => {
 });
 for (const line of readFileSync(join(root, "docs/decisions.tsv"), "utf8").trim().split("\n")) {
   const [, kind, what, why] = line.split("\t");
-  if (kind === "difference") for (const unit of named(what)) (unit.differences ??= []).push(`${what}. In beUI: ${why.replace(/^(in )?beUI('s)? /i, "")}.`);
+  if (kind === "difference") for (const unit of named(what)) (unit.differences ??= []).push(`${what}. ${why[0] === "b" ? why : why[0].toUpperCase() + why.slice(1)}.`);
 }
 
-const apart = ({ clip }) => `${clip.median.toFixed(2)} apart, ${clip.worst.toFixed(2)} at most`;
+const apart = ({ clip }) => `difference ${clip.median.toFixed(2)}, at worst ${clip.worst.toFixed(2)}`;
 const size = (bytes) => `${(bytes / 1e6).toFixed(1)} MB`;
 const sum = (of, what) => of.reduce((sum, unit) => sum + unit.clip[what], 0);
 const check = (name, bytes, limit) => {
