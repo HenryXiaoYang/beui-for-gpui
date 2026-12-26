@@ -68,8 +68,8 @@ async function make(unit) {
   rmSync(work, { recursive: true, force: true });
   mkdirSync(join(work, "scenarios", story, ".."), { recursive: true });
   symlinkSync(join(film, "photos"), join(work, "photos"));
-  const { size = [640, 480], time, reducedMotion } = recipe;
-  writeFileSync(join(work, "scenarios", `${story}.json`), JSON.stringify({ size, time, reducedMotion, themes: ["light"], steps }));
+  const { size = [640, 480], time, reducedMotion, frameLimit } = recipe;
+  writeFileSync(join(work, "scenarios", `${story}.json`), JSON.stringify({ size, time, reducedMotion, frameLimit, themes: ["light"], steps }));
   const env = { ...process.env, PARITY_ROOT: work };
   const options = { env, maxBuffer: 1 << 26 };
   await Promise.all([run("node", [join(here, "chrome.mjs"), story], options), run(gallery, ["play", story], options)]);
