@@ -85,3 +85,4 @@ when	area	decision	why	evidence
 2026-12-26	difference	Mines and Plinko let the app decide the result	beUI decides by chance in the browser; that stays the default	tests in mines and plinko
 2026-12-26	difference	Chat App's page and sidebar are as high as the chat	in beUI they are as high as the window unless the app restyles them, which pushes the prompt out of a smaller chat	test in chat_app
 2026-12-26	difference	Animated Sidebar's sheet in a narrow window is 288px wide	beUI says so too, but moves the sheet out of the element that holds its width, so there it is only as wide as its content	seen in the player with agents/chat-app at 390 and 700px
+2026-12-26	difference	Task Check takes one press of Tab	in beUI the label is a stop of its own, probably because of its press animation, and shows the browser outline before the checkbox shows the ring written for it	shot micro-interactions/task-check tab, cause read from the code
