@@ -3,7 +3,7 @@
 [beUI](https://beui.dev) in Rust, for apps built with [GPUI](https://gpui.rs). It has all 161 open
 source components, with the same look, motion and sounds.
 
-[Compare](#side-by-side) · [Use it](#use-it) · [How it works](#how-it-works) · [Platforms](#platforms) · [Licence](#licence)
+[Compare](#side-by-side) · [Use it](#use-it) · [How it works](#how-it-works) · [Platforms](#platforms) · [License](#license)
 
 ## Side by side
 
@@ -220,8 +220,8 @@ beui = { git = "https://github.com/HenryXiaoYang/beui-for-gpui", default-feature
 
 ### Find a component
 
-Each has a module of its own with an example. `cargo doc -p beui --open` shows them all. The gallery
-shows them running:
+The [component pages](docs/components/motion.md) show each one with its code. `cargo doc -p beui --open`
+has every option. The gallery shows them running:
 
 ```sh
 cargo run -p beui-gallery                  # all of them
@@ -279,15 +279,14 @@ parts that are drawn by shaders, such as the sliders, don't show. Nobody has tes
   `parity/audit.sh all` finds elements that would confuse a screen reader.
 - `node parity/film.mjs` films the clips and `node parity/pages.mjs` writes the pages with them.
 
-## Licence
+## License
 
-beUI is MIT licensed, and so is what is ported from it. Parts come from other projects under their own
-licences, which are included next to them:
+[MIT](LICENSE), like beUI. Some files come from other projects and stay under their own licenses, which
+are next to them:
 
-| Part | Licence |
+| Part | License |
 | --- | --- |
-| `crates/beui`, ported from beUI | MIT, `crates/beui/LICENSE-MIT-beui` |
-| `crates/enhance`, partly based on GPUI | Apache 2.0, `crates/enhance/LICENSE-APACHE` |
+| Metal renderer in `crates/enhance`, derived from GPUI | Apache 2.0, `crates/enhance/LICENSE-APACHE` |
 | Paper Shaders | Apache 2.0, `LICENSE` and `NOTICE` in `crates/beui/src/components/shader_background/paper` |
 | Fonts Inter, JetBrains Mono, Plus Jakarta Sans | OFL 1.1, `crates/beui/assets/fonts` |
 | Lucide icons | ISC, `crates/beui/src/icon/LICENSE-lucide` |
