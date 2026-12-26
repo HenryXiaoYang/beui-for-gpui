@@ -6,17 +6,36 @@ pub fn story(window: &mut Window, cx: &mut App) -> AnyElement {
     if tick {
         locked.update(cx, |locked, _| *locked = !*locked);
     }
-    stage
+    let preview = stage.child(
+        LockToggle::new("locked")
+            .sound()
+            .locked(*locked.read(cx))
+            .on_locked_change(move |next, _, cx| {
+                locked.update(cx, |locked, cx| {
+                    *locked = next;
+                    cx.notify();
+                })
+            }),
+    );
+    // The variants that the preview doesn't show.
+    let variants = div()
+        .absolute()
+        .left_2()
+        .top(px(160.))
+        .flex()
+        .gap_2()
+        .child(LockToggle::new("icon").icon_only())
         .child(
-            LockToggle::new("locked")
-                .sound()
-                .locked(*locked.read(cx))
-                .on_locked_change(move |next, _, cx| {
-                    locked.update(cx, |locked, cx| {
-                        *locked = next;
-                        cx.notify();
-                    })
-                }),
-        )
+            LockToggle::new("disabled")
+                .disabled(true)
+                .default_locked(false),
+        );
+    div()
+        .size_full()
+        .flex()
+        .items_center()
+        .justify_center()
+        .child(preview)
+        .child(variants)
         .into_any_element()
 }

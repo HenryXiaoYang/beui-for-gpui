@@ -209,7 +209,7 @@ impl RenderOnce for PasswordReveal {
                     let rings = [ring(2., theme.background), ring(4., theme.ring)];
                     this.child(box_shadow(px(18.), rings).border(1.))
                 })
-                .child(field(&self.field))
+                .child(field(&self.field).aria_label(self.labels.password.clone()))
                 .children(layer);
             let input = if self.disabled {
                 input.cursor(CursorStyle::OperationNotAllowed)
@@ -232,8 +232,6 @@ impl RenderOnce for PasswordReveal {
                 .id(id)
                 .relative()
                 .w_full()
-                .role(Role::Group)
-                .aria_label(self.labels.password)
                 .child(effect(input).opacity(if self.disabled { 0.5 } else { 1. }))
                 .child(
                     div()
@@ -331,5 +329,89 @@ impl PasswordReveal {
             self.labels.show.clone()
         };
         Tooltip::new("tooltip").label(label).child(button)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use gpui::{Context, Modifiers, Render, TestAppContext, VisualTestContext};
+    use std::{cell::Cell, time::Duration};
+
+    struct Form {
+        password: Entity<Field>,
+        visible: Option<bool>,
+        asked: Rc<Cell<Option<bool>>>,
+    }
+
+    impl Render for Form {
+        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            let asked = self.asked.clone();
+            let mut password = PasswordReveal::new(&self.password)
+                .on_visible_change(move |visible, _, _| asked.set(Some(visible)));
+            password.visible = self.visible;
+            div().w(px(256.)).child(password)
+        }
+    }
+
+    fn open<'a>(
+        text: &str,
+        visible: Option<bool>,
+        cx: &'a mut TestAppContext,
+    ) -> (Entity<Form>, &'a mut VisualTestContext) {
+        cx.update(crate::init);
+        let text = text.to_string();
+        let (form, cx) = cx.add_window_view(|window, cx| Form {
+            password: cx.new(|cx| Field::new(window, cx).with_text(text)),
+            visible,
+            asked: Rc::default(),
+        });
+        pass(100, cx);
+        (form, cx)
+    }
+
+    /// Runs the clock for `ms`, a frame at a time. Returns whether it still moves.
+    fn pass(ms: u64, cx: &mut VisualTestContext) -> bool {
+        let mut callbacks = 0;
+        for _ in 0..ms.div_ceil(16) {
+            cx.executor().advance_clock(Duration::from_millis(16));
+            callbacks = cx.update(|window, cx| window.simulate_next_frame(cx));
+            cx.run_until_parked();
+        }
+        callbacks > 0
+    }
+
+    /// Presses the eye. Returns the state it asked for.
+    fn press(form: &Entity<Form>, cx: &mut VisualTestContext) -> Option<bool> {
+        cx.simulate_click(point(px(238.), px(18.)), Modifiers::default());
+        form.read_with(cx, |form, _| form.asked.take())
+    }
+
+    #[gpui::test]
+    fn keeps_its_own_state_unless_told(cx: &mut TestAppContext) {
+        let (form, cx) = open("secret", None, cx);
+        assert_eq!(press(&form, cx), Some(true));
+        assert_eq!(press(&form, cx), Some(false));
+        form.update(cx, |form, cx| {
+            form.visible = Some(true);
+            cx.notify();
+        });
+        cx.run_until_parked();
+        assert_eq!(press(&form, cx), Some(false));
+        assert_eq!(press(&form, cx), Some(false));
+    }
+
+    #[gpui::test]
+    fn rests_after_an_edit_and_quick_presses(cx: &mut TestAppContext) {
+        for text in ["", "secret", &"long ".repeat(400), "naïve"] {
+            let (form, cx) = open(text, None, cx);
+            for _ in 0..5 {
+                press(&form, cx);
+                pass(48, cx);
+            }
+            let password = form.read_with(cx, |form, _| form.password.clone());
+            password.update(cx, |field, cx| field.insert("x", cx));
+            assert!(!pass(3000, cx), "{} letters", text.len());
+        }
     }
 }

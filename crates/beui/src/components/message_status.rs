@@ -298,3 +298,46 @@ impl Badge {
         div().size_full().relative().children(ring).children(disc)
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use gpui::{Context, Render, TestAppContext, VisualTestContext};
+    use std::time::Duration;
+
+    struct Chat(MessageStatusValue);
+
+    impl Render for Chat {
+        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            MessageStatus::new("status", self.0).show_label()
+        }
+    }
+
+    /// Runs the clock for `ms`, a frame at a time. Returns whether it still moves.
+    fn pass(ms: u64, cx: &mut VisualTestContext) -> bool {
+        let mut callbacks = 0;
+        for _ in 0..ms.div_ceil(16) {
+            cx.executor().advance_clock(Duration::from_millis(16));
+            callbacks = cx.update(|window, cx| window.simulate_next_frame(cx));
+            cx.run_until_parked();
+        }
+        callbacks > 0
+    }
+
+    #[gpui::test]
+    fn only_a_change_moves_it_and_then_it_rests(cx: &mut TestAppContext) {
+        use MessageStatusValue::{Delivered, Read, Sending, Sent};
+        cx.update(crate::init);
+        let (chat, cx) = cx.add_window_view(|_, _| Chat(Read));
+        // It was read before it was shown, so only the ring closes, under the badge.
+        assert!(!pass(200, cx));
+        for status in [Sending, Read, Sent, Delivered, Sending, Sent, Read] {
+            chat.update(cx, |chat, cx| {
+                chat.0 = status;
+                cx.notify();
+            });
+            assert!(pass(48, cx), "{status:?}");
+        }
+        assert!(!pass(3000, cx));
+    }
+}

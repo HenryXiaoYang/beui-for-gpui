@@ -13,13 +13,23 @@ const SEQUENCE: [(Status, &str); 7] = [
     (Status::Error, "Could not reach the server"),
     (Status::Idle, "Waiting for changes"),
 ];
-/// Seconds.
-const INTERVAL: f32 = 1.9;
+const CLICKED: [Status; 7] = [
+    Status::Idle,
+    Status::Syncing,
+    Status::Error,
+    Status::Syncing,
+    Status::Success,
+    Status::Idle,
+    Status::Warning,
+];
 
 pub fn story(window: &mut Window, cx: &mut App) -> AnyElement {
-    let pointer = pointer("stage", window, cx);
-    let step = autoplay(pointer.hovered, window, cx);
-    let (status, text) = SEQUENCE[step % SEQUENCE.len()];
+    let (tick, stage) = crate::autoplay::autoplay(1.9, window, cx);
+    let step = window.use_keyed_state("step", cx, |_, _| 0);
+    let (status, text) = step.update(cx, |step, _| {
+        *step = (*step + usize::from(tick)) % SEQUENCE.len();
+        SEQUENCE[*step]
+    });
     let row = div()
         .flex()
         .flex_none()
@@ -49,21 +59,41 @@ pub fn story(window: &mut Window, cx: &mut App) -> AnyElement {
     // them. Past the row's width there is nothing to show.
     let ends = animated("ends", width, spring, window, cx);
     let shown = if from > width { ends } else { ends.min(width) };
-    pointer
-        .track(div().id("stage"))
-        .child(
-            div()
-                .flex()
-                .justify_center()
-                // Whole pixels, or centring would put it between two.
-                .w((shown + px(2.)).round())
-                .overflow_hidden()
-                .rounded_full()
-                .border_1()
-                .border_color(cx.theme().border)
-                .bg(cx.theme().background)
-                .child(row.relative().w(width.round()).left((width - ends) / 2.)),
-        )
+    let preview = stage.child(
+        div()
+            .flex()
+            .justify_center()
+            // Whole pixels, or centring would put it between two.
+            .w((shown + px(2.)).round())
+            .overflow_hidden()
+            .rounded_full()
+            .border_1()
+            .border_color(cx.theme().border)
+            .bg(cx.theme().background)
+            .child(row.relative().w(width.round()).left((width - ends) / 2.)),
+    );
+    // In the corner is a larger one that a click moves on, also halfway.
+    let clicks = window.use_keyed_state("clicks", cx, |_, _| 0);
+    let clicked = CLICKED[*clicks.read(cx) % CLICKED.len()];
+    let corner = div()
+        .id("corner")
+        .absolute()
+        .left_2()
+        .top_2()
+        .on_click(move |_, _, cx| {
+            clicks.update(cx, |clicks, cx| {
+                *clicks += 1;
+                cx.notify();
+            })
+        })
+        .child(StatusIcon::new("clicked", clicked).size(32.));
+    div()
+        .size_full()
+        .flex()
+        .items_center()
+        .justify_center()
+        .child(preview)
+        .child(corner)
         .into_any_element()
 }
 
@@ -77,20 +107,4 @@ fn text_width(text: &'static str, window: &mut Window) -> Pixels {
         .text_system()
         .shape_line(text.into(), px(14.), &[run], None);
     line.width()
-}
-
-/// Counts intervals, except while paused or with reduced motion.
-fn autoplay(paused: bool, window: &mut Window, cx: &mut App) -> usize {
-    let paused = paused || motion::reduced_motion(cx);
-    let run_for = paused.then_some(0.);
-    let elapsed = motion::elapsed("since", paused, run_for, window, cx);
-    let steps = window.use_keyed_state("steps", cx, |_, _| (0, 0));
-    steps.update(cx, |(before, now), _| {
-        if paused {
-            *before = *now;
-        } else {
-            *now = *before + (elapsed / INTERVAL + 1e-3) as usize;
-        }
-        *now
-    })
 }

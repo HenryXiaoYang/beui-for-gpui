@@ -132,6 +132,8 @@ struct Wheel {
     length: f32,
     /// The length as the phase began.
     length_from: f32,
+    /// Whether it is still in the phase that it began with.
+    fresh: bool,
     /// When it started breathing.
     breathing: Option<f64>,
 }
@@ -153,6 +155,7 @@ impl Wheel {
             coast: 0.,
             length,
             length_from: length,
+            fresh: true,
             breathing: (phase == Phase::Syncing).then_some(now),
         }
     }
@@ -163,15 +166,24 @@ impl Wheel {
         if phase == self.phase {
             return moving;
         }
-        self.phase = phase;
+        let spinning = std::mem::replace(&mut self.phase, phase) == Phase::Syncing;
         self.since = now;
         self.length_from = self.length;
         self.breathing = None;
+        self.fresh = false;
         if phase == Phase::Syncing {
             self.from = self.speed;
+            // An arc that is short already doesn't have to open first.
+            self.breathing = (self.length == ARC_SHORT).then_some(now);
         } else {
             self.from = self.angle;
-            self.coast = self.speed * COAST_S / 2.;
+            // Only a wheel that was driven coasts. One that coasts already stops where it is,
+            // which its closed ring hides.
+            self.coast = if spinning {
+                self.speed * COAST_S / 2.
+            } else {
+                0.
+            };
         }
         true
     }
@@ -184,8 +196,11 @@ impl Wheel {
             let Transition::Tween { duration, ease, .. } = SPIN_UP else {
                 return true;
             };
+            let before = self.speed;
             self.speed = self.from + (SPEED - self.from) * ease.at(t / duration);
-            self.angle += self.speed * frame.min(MAX_FRAME);
+            // beUI turns the wheel before it speeds it up, except the first time.
+            let speed = if self.fresh { self.speed } else { before };
+            self.angle += speed * frame.min(MAX_FRAME);
             if self.breathing.is_none() && t >= OPEN {
                 self.breathing = Some(now);
             }

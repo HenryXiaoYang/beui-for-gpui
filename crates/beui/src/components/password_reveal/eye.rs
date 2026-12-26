@@ -86,8 +86,8 @@ pub fn eye(
         }
         gaze.at
     });
-    let x = animated("look x", at[0], SPRING_MOUSE, window, cx);
-    let y = animated("look y", at[1], SPRING_MOUSE, window, cx);
+    let x = motion::follow("look x", at[0], SPRING_MOUSE, window, cx);
+    let y = motion::follow("look y", at[1], SPRING_MOUSE, window, cx);
 
     let open = f32::from(u8::from(visible));
     let lid = if still { Transition::NONE } else { LID };

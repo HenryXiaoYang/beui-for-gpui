@@ -34,6 +34,22 @@
     { "wait": 64 },
     { "shot": "again-112ms" },
     { "wait": 500 },
-    { "shot": "again-612ms" }
+    { "shot": "again-612ms" },
+    { "click": [20, 18] },
+    { "wait": 496 },
+    { "click": [20, 18] },
+    { "wait": 96 },
+    { "click": [20, 18] },
+    { "wait": 64 },
+    { "shot": "hurried-delivered-64ms" },
+    { "wait": 160 },
+    { "shot": "hurried-delivered-224ms" },
+    { "click": [20, 18] },
+    { "wait": 160 },
+    { "click": [20, 18] },
+    { "wait": 48 },
+    { "shot": "read-to-sending-48ms" },
+    { "wait": 400 },
+    { "shot": "read-to-sending-448ms" }
   ]
 }

@@ -179,9 +179,33 @@ fn scroll(
     [-handle.offset().y, handle.max_offset().y].map(f32::from)
 }
 
+/// `flag` as it was a frame ago, `false` at first: beUI hears of a scroll once it is on screen.
+fn a_frame_late(id: &'static str, flag: bool, window: &mut Window, cx: &mut App) -> bool {
+    let now = motion::now(cx);
+    let state = window.use_keyed_state(id, cx, |_, _| (false, false, now));
+    let shown = state.update(cx, |(shown, coming, since), _| {
+        if *coming != flag {
+            (*coming, *since) = (flag, now);
+        }
+        if now > *since {
+            *shown = flag;
+        }
+        *shown
+    });
+    if shown != flag {
+        window.request_animation_frame();
+    }
+    shown
+}
+
 impl RenderOnce for BackToTop {
-    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+    fn render(mut self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let id = self.id.clone();
+        // Where the caller puts it is up to the outermost element.
+        let mut place = div();
+        place.style().position = self.style.position.take();
+        place.style().inset = std::mem::take(&mut self.style.inset);
+        place.style().margin = std::mem::take(&mut self.style.margin);
         window.with_id(id.clone(), |window| {
             let state = window.use_keyed_state("state", cx, |_, _| State::default());
             let [scrolled, length] = scroll(&self.scroll, &state, window, cx);
@@ -202,15 +226,11 @@ impl RenderOnce for BackToTop {
             };
 
             let open = scrolled > f32::from(self.threshold);
+            let open = a_frame_late("open", open, window, cx);
             let presence = presence("presence", open, FADE, EXIT, window, cx);
-            if presence.is_none()
-                && let Some(handle) = &self.handle
-            {
-                handle.set(None);
-            }
             let button =
                 presence.map(|presence| self.button(presence, progress, &state, window, cx));
-            div().children(button).child(watch)
+            place.children(button).child(watch)
         })
     }
 }
@@ -241,11 +261,8 @@ impl BackToTop {
             theme.muted_foreground
         };
         let recolor = Transition::css(0.2, Ease::TAILWIND);
-        let tint = if progress >= DONE_AT {
-            theme.primary
-        } else {
-            color
-        };
+        let done = a_frame_late("done", progress >= DONE_AT, window, cx);
+        let tint = if done { theme.primary } else { color };
         let tint = animated("tint", tint, recolor, window, cx);
         let color = animated("color", color, recolor, window, cx);
         let pressed = pointer.pressed && usable && !still;
@@ -260,7 +277,6 @@ impl BackToTop {
         let y = animated_from("y", rise, y, spring, window, cx);
         let ringed = focus_visible("ringed", &focus, window, cx);
 
-        let done = progress >= DONE_AT;
         let arrow = window.use_keyed_state("arrow", cx, |_, _| Arrow::default());
         arrow.update(cx, |arrow, _| {
             if done && !arrow.done && !still {
@@ -317,9 +333,9 @@ impl BackToTop {
             })
             .child(ring_drawing(progress, theme.border, theme.primary))
             .child(icon);
+        button = pointer.track(button);
         if usable {
-            button = pointer
-                .track(button)
+            button = button
                 .track_focus(&focus.tab_stop(true))
                 .cursor(CursorStyle::PointingHand)
                 .on_click(move |_, window, cx| press(window, cx));
@@ -431,6 +447,84 @@ fn icon(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use gpui::{Context, Modifiers, Render, TestAppContext, VisualTestContext};
+    use std::time::Duration;
+
+    struct Page(ScrollHandle);
+
+    impl Render for Page {
+        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            let content = div().w_full().h(px(5000.)).flex_none();
+            let page = div()
+                .id("page")
+                .size_full()
+                .overflow_y_scroll()
+                .track_scroll(&self.0)
+                .child(content);
+            let button = BackToTop::new("top", &self.0).absolute().top_3().right_3();
+            div()
+                .relative()
+                .flex()
+                .size(px(200.))
+                .child(page)
+                .child(button)
+        }
+    }
+
+    fn open(scrolled: f32, cx: &mut TestAppContext) -> (ScrollHandle, &mut VisualTestContext) {
+        cx.update(crate::init);
+        let scroll = ScrollHandle::new();
+        let (page, cx) = cx.add_window_view(|_, _| Page(scroll.clone()));
+        scroll.set_offset(point(px(0.), px(-scrolled)));
+        page.update(cx, |_, cx| cx.notify());
+        pass(1000, cx);
+        (scroll, cx)
+    }
+
+    /// Runs the clock for `ms`, a frame at a time. Returns whether it still moves.
+    fn pass(ms: u64, cx: &mut VisualTestContext) -> bool {
+        let mut callbacks = 0;
+        for _ in 0..ms.div_ceil(16) {
+            cx.executor().advance_clock(Duration::from_millis(16));
+            callbacks = cx.update(|window, cx| window.simulate_next_frame(cx));
+            cx.run_until_parked();
+        }
+        callbacks > 0
+    }
+
+    /// In the corner that the page puts the button in.
+    fn click(cx: &mut VisualTestContext) {
+        cx.simulate_click(point(px(168.), px(32.)), Modifiers::default());
+    }
+
+    #[gpui::test]
+    fn a_press_scrolls_to_the_top_and_then_it_rests(cx: &mut TestAppContext) {
+        let (scroll, cx) = open(2000., cx);
+        click(cx);
+        assert!(pass(160, cx));
+        assert!(scroll.offset().y > px(-2000.) && scroll.offset().y < px(0.));
+        assert!(!pass(3000, cx));
+        assert_eq!(scroll.offset().y, px(0.));
+    }
+
+    #[gpui::test]
+    fn it_only_shows_past_the_threshold(cx: &mut TestAppContext) {
+        let (scroll, cx) = open(300., cx);
+        click(cx);
+        pass(1000, cx);
+        assert_eq!(scroll.offset().y, px(-300.));
+    }
+
+    #[gpui::test]
+    fn the_user_can_stop_it_by_scrolling(cx: &mut TestAppContext) {
+        let (scroll, cx) = open(2000., cx);
+        click(cx);
+        pass(160, cx);
+        let stopped = scroll.offset().y - px(50.);
+        scroll.set_offset(point(px(0.), stopped));
+        assert!(!pass(3000, cx));
+        assert_eq!(scroll.offset().y, stopped);
+    }
 
     #[test]
     fn a_glide_ends_at_the_top_and_long_ones_take_no_longer() {

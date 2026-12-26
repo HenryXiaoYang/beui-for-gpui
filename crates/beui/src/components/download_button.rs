@@ -228,8 +228,10 @@ fn download(
 }
 
 impl RenderOnce for DownloadButton {
-    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+    fn render(mut self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let theme = *cx.theme();
+        // The fill and the badge depend on the width it moves between.
+        self.pill.style.size.width = None;
         let id = self.pill.id.clone();
         window.with_id(id, |window| {
             let state = window.use_keyed_state("state", cx, |_, _| State::default());
@@ -506,7 +508,7 @@ fn tray(phase: Phase, window: &mut Window, cx: &mut App) -> impl IntoElement + u
     let (y, opacity, transition) = if dropping {
         (
             keyframes(&[-12., 0., 3.], &DROP_TIMES, Ease::IN, t),
-            keyframes(&[0., 1., 0.], &DROP_TIMES, Ease::IN, t),
+            keyframes(&[0., 1., 0.], &DROP_TIMES, Ease::LINEAR, Ease::IN.at(t)),
             Transition::NONE,
         )
     } else {
@@ -573,27 +575,33 @@ mod tests {
         /// How long the work takes, and whether it fails.
         work: (u64, bool),
         starts: usize,
+        ends: usize,
+        shown: bool,
     }
 
     impl Render for Stage {
         fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
             let this = cx.entity();
-            DownloadButton::new("button")
+            let button = DownloadButton::new("button")
                 .handle(&self.handle)
-                .on_download(move |_, _, cx| {
+                .on_download(move |progress, _, cx| {
                     let (takes, fails) = this.update(cx, |this, _| {
                         this.starts += 1;
                         this.work
                     });
                     let work = cx.background_executor().timer(Duration::from_millis(takes));
-                    cx.spawn(async move |_| {
+                    let this = this.clone();
+                    cx.spawn(async move |cx| {
                         work.await;
+                        progress.report(0.9, cx);
+                        this.update(cx, |this, _| this.ends += 1);
                         if fails {
                             return Err(std::io::Error::other("no").into());
                         }
                         Ok(())
                     })
-                })
+                });
+            gpui::div().children(self.shown.then_some(button))
         }
     }
 
@@ -606,6 +614,8 @@ mod tests {
             handle: handle.clone(),
             work,
             starts: 0,
+            ends: 0,
+            shown: true,
         });
         cx.update(|window, cx| {
             for _ in 0..3 {
@@ -638,6 +648,27 @@ mod tests {
     #[gpui::test]
     fn a_failed_download_can_be_repeated_at_once(cx: &mut TestAppContext) {
         assert_eq!(press((100, true), 150, cx), (true, 1));
+    }
+
+    #[gpui::test]
+    fn the_work_goes_on_without_the_button(cx: &mut TestAppContext) {
+        cx.update(crate::init);
+        let handle = DownloadButtonHandle::default();
+        let (stage, cx) = cx.add_window_view(|_, _| Stage {
+            handle: handle.clone(),
+            work: (500, false),
+            starts: 0,
+            ends: 0,
+            shown: true,
+        });
+        cx.update(|window, cx| handle.press(window, cx));
+        pass(100, cx);
+        stage.update(cx, |stage, cx| {
+            stage.shown = false;
+            cx.notify();
+        });
+        pass(1000, cx);
+        assert_eq!(stage.read_with(cx, |stage, _| stage.ends), 1);
     }
 
     #[gpui::test]

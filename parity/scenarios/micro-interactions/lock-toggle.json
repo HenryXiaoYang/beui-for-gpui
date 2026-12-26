@@ -1,5 +1,5 @@
 {
-  "size": [240, 120],
+  "size": [240, 220],
   "steps": [
     { "wait": 400 },
     { "shot": "rest" },
@@ -26,10 +26,10 @@
     { "wait": 64 },
     { "shot": "lock-528ms" },
     { "wait": 400 },
-    { "move": [120, 60] },
+    { "move": [120, 110] },
     { "wait": 300 },
     { "shot": "hover-locked" },
-    { "click": [120, 60] },
+    { "click": [120, 110] },
     { "wait": 700 },
     { "shot": "hover" },
     { "down": true },
@@ -37,7 +37,7 @@
     { "shot": "press-48ms" },
     { "up": true },
     { "wait": 160 },
-    { "click": [120, 60] },
+    { "click": [120, 110] },
     { "wait": 80 },
     { "shot": "reversed-80ms" },
     { "wait": 600 },
@@ -48,6 +48,12 @@
     { "shot": "focus" },
     { "key": "Space" },
     { "wait": 320 },
-    { "shot": "keyboard-320ms" }
+    { "shot": "keyboard-320ms" },
+    { "click": [26, 178] },
+    { "wait": 300 },
+    { "shot": "icon-only-unlock-300ms" },
+    { "click": [80, 178] },
+    { "wait": 300 },
+    { "shot": "disabled-pressed" }
   ]
 }

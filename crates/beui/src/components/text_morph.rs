@@ -413,6 +413,45 @@ impl RenderOnce for TextMorph {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use gpui::{Context, Render, TestAppContext};
+    use std::time::Duration;
+
+    struct Stage(SharedString);
+
+    impl Render for Stage {
+        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            TextMorph::new("morph", self.0.clone())
+        }
+    }
+
+    #[gpui::test]
+    fn rests_after_changes_that_interrupt_each_other(cx: &mut TestAppContext) {
+        cx.update(crate::init);
+        let (stage, cx) = cx.add_window_view(|_, _| Stage("Save".into()));
+        let long = "long ".repeat(60);
+        let mut frame = |text: Option<&str>| {
+            if let Some(text) = text {
+                let text = text.to_string().into();
+                stage.update(cx, |stage, cx| {
+                    stage.0 = text;
+                    cx.notify();
+                });
+            }
+            cx.executor().advance_clock(Duration::from_millis(16));
+            let callbacks = cx.update(|window, cx| window.simulate_next_frame(cx));
+            cx.run_until_parked();
+            callbacks
+        };
+        for text in ["Saving", "", "Saved 👩‍👩‍👧", &long, "Save"].repeat(5) {
+            frame(Some(text));
+        }
+        assert!(frame(None) > 0);
+        // Three hundred letters leave 20ms apart.
+        for _ in 0..450 {
+            frame(None);
+        }
+        assert_eq!(frame(None), 0);
+    }
 
     /// Ten pixels per letter.
     fn change(morph: &mut Morph, text: &str) -> HashMap<usize, f32> {

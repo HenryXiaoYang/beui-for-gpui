@@ -6,7 +6,7 @@ use gpui::Task;
 use std::time::Duration;
 
 const DEMO_SECONDS: f64 = 2.4;
-const FRAME: f64 = 0.016;
+const FRAME: u64 = 16;
 
 pub fn story(window: &mut Window, cx: &mut App) -> AnyElement {
     let handle = window.use_keyed_state("handle", cx, |_, _| DownloadButtonHandle::default());
@@ -32,8 +32,11 @@ fn pretend(progress: DownloadProgress, _: &mut Window, cx: &mut App) -> Task<gpu
         let mut now = start;
         while now - start < DEMO_SECONDS - 1e-6 {
             // On every frame of a 16ms clock, as `requestAnimationFrame` would.
-            let frame = FRAME - (now + 1e-6) % FRAME;
-            let frame = Duration::from_secs_f64(frame + 1e-6);
+            let clock = cx
+                .update(|cx| beui::env::now(cx))
+                .timestamp()
+                .as_millisecond();
+            let frame = Duration::from_millis(FRAME - clock.rem_euclid(FRAME as i64) as u64);
             cx.background_executor().timer(frame).await;
             now = cx.update(|cx| motion::now(cx));
             let t = ((now - start) / DEMO_SECONDS) as f32;
