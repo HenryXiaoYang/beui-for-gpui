@@ -12,7 +12,7 @@ An add to cart button that morphs into a quantity stepper: the pill resizes, min
 
 [<img src="https://raw.githubusercontent.com/HenryXiaoYang/beui-for-gpui/media/micro-interactions/add-to-cart.still.webp" width="640" alt="Add to Cart, this library on the left and beUI in Chrome on the right">](https://raw.githubusercontent.com/HenryXiaoYang/beui-for-gpui/media/micro-interactions/add-to-cart.webp)
 
-[Play](https://raw.githubusercontent.com/HenryXiaoYang/beui-for-gpui/media/micro-interactions/add-to-cart.webp) · `beui::add_to_cart` · feature `add-to-cart` · difference 0.28, at worst 2.78
+[Play](https://raw.githubusercontent.com/HenryXiaoYang/beui-for-gpui/media/micro-interactions/add-to-cart.webp) · `beui::add_to_cart` · feature `add-to-cart` · difference 0.28, at worst 2.79
 
 > Add to Cart, Resend Button and Reaction Picker leave out beUI bugs. The first resize jumps; the first cooldown is full from the start; the reaction's name is cut off; sparks play twice.
 

@@ -430,7 +430,7 @@ Composable select primitives whose panel unfolds out of the trigger on one sprin
 
 [<img src="https://raw.githubusercontent.com/HenryXiaoYang/beui-for-gpui/media/motion/select.still.webp" width="640" alt="Select, this library on the left and beUI in Chrome on the right">](https://raw.githubusercontent.com/HenryXiaoYang/beui-for-gpui/media/motion/select.webp)
 
-[Play](https://raw.githubusercontent.com/HenryXiaoYang/beui-for-gpui/media/motion/select.webp) · `beui::select` · feature `select` · difference 0.01, at worst 0.42
+[Play](https://raw.githubusercontent.com/HenryXiaoYang/beui-for-gpui/media/motion/select.webp) · `beui::select` · feature `select` · difference 0.01, at worst 0.43
 
 > Popover and Select leave out three beUI bugs. A hover popover reopens on Escape; the closed panel swallows the hover of its trigger; a list's highlight flies in from the corner on first opening.
 
@@ -558,7 +558,7 @@ iOS-style picker wheel: a 3D drum on native momentum scroll that snaps to the ne
 
 [<img src="https://raw.githubusercontent.com/HenryXiaoYang/beui-for-gpui/media/motion/wheel-picker.still.webp" width="640" alt="Wheel Picker, this library on the left and beUI in Chrome on the right">](https://raw.githubusercontent.com/HenryXiaoYang/beui-for-gpui/media/motion/wheel-picker.webp)
 
-[Play](https://raw.githubusercontent.com/HenryXiaoYang/beui-for-gpui/media/motion/wheel-picker.webp) · `beui::wheel_picker` · feature `wheel-picker` · difference 0.11, at worst 0.12
+[Play](https://raw.githubusercontent.com/HenryXiaoYang/beui-for-gpui/media/motion/wheel-picker.webp) · `beui::wheel_picker` · feature `wheel-picker` · difference 0.13, at worst 0.13
 
 > Wheel Picker, Color Picker thumbs and presets show their focus. beUI hides it.
 

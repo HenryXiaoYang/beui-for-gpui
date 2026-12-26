@@ -99,23 +99,31 @@ async function make(unit) {
   const encodeStill = (width) => (quality) => run("cwebp", ["-quiet", "-m", "6", "-q", quality, "-resize", String(width), "0", shown.file, "-o", still]);
   await squeeze(still, LIMIT.still, [80, 70, 60], encodeStill(width * DENSITY)).catch(() => squeeze(still, LIMIT.still, [80, 70, 60, 50, 40], encodeStill(width)));
 
-  // Lossy frames leave traces of those before them, most of all in soft shadows, so they are for
-  // photos only, and what comes out is looked at.
-  const encode = (options) => run("img2webp", ["-loop", "0", "-min_size", ...options.split(" "), "-m", "4", ...composed.flatMap(({ file, ms }) => ["-d", ms, file]), "-o", clip]);
-  const plain = ["-near_lossless 60 -lossless", "-near_lossless 40 -lossless"], photo = ["-lossy -q 95", "-lossy -q 90"];
-  const quality = await squeeze(clip, LIMIT.clip, plain, encode).catch(async () => {
-    await Promise.all(composed.map(async ({ file }) => {
-      await run("ffmpeg", ["-loglevel", "error", "-y", "-i", file, "-vf", "scale=iw/2:-1:flags=lanczos", `${file}.half.png`]);
-      renameSync(`${file}.half.png`, file);
-    }));
-    return squeeze(clip, LIMIT.clip, [...plain, ...photo], encode).catch(() => {
-      // Moving photos: half as many pictures rather than bad ones.
-      for (let i = 0; i + 1 < composed.length; i++) composed[i].ms += composed.splice(i + 1, 1)[0].ms;
-      return squeeze(clip, LIMIT.clip, [...photo, "-lossy -q 85"], encode).then((quality) => `${quality}, half as many`);
-    }).then((quality) => `${quality}, half size`);
-  });
-  const wrong = await residue(clip, composed.at(-1).file);
-  if (wrong > 0.02) throw new Error(`${(wrong * 100).toFixed(1)}% of the last frame isn't what was filmed, at ${quality}`);
+  // Lossy frames leave traces of those before them, most of all in soft shadows, so what comes out is
+  // looked at. The first that is small and clean enough wins.
+  const clean = (quality) => `-near_lossless ${quality} -lossless`, lossy = (quality) => `-lossy -q ${quality}`;
+  // Every picture by itself, for clips in which everything moves.
+  const whole = (quality) => `-kmax 0 -lossy -q ${quality}`;
+  const half = composed.map(({ file, ms }) => ({ file: file.replace(".png", ".half.png"), ms }));
+  const thin = half.flatMap(({ file, ms }, i) => (i % 2 ? [] : [{ file, ms: ms + (half[i + 1]?.ms ?? 0) }]));
+  let quality, wrong;
+  for (const [name, pictures, options] of [
+    ["sharp", composed, [clean(60), clean(40)]],
+    ["half size", half, [clean(60), clean(40), lossy(95), lossy(90)]],
+    ["half size, half as many", thin, [clean(60), clean(40), clean(20), lossy(95), lossy(90), lossy(85), ...[85, 75, 65].map(whole)]],
+  ]) {
+    if (pictures === half) await Promise.all(composed.map(({ file }, i) => run("ffmpeg", ["-loglevel", "error", "-y", "-i", file, "-vf", "scale=iw/2:-1:flags=lanczos", half[i].file])));
+    for (const option of options) {
+      await run("img2webp", ["-loop", "0", "-min_size", ...option.split(" "), "-m", "4", ...pictures.flatMap(({ file, ms }) => ["-d", ms, file]), "-o", clip]);
+      if (statSync(clip).size > LIMIT.clip) continue;
+      // Nothing is left over in whole pictures.
+      wrong = option.startsWith("-kmax 0") ? 0 : await residue(clip, pictures.at(-1).file);
+      if (wrong <= 0.02) quality = `${name}, ${option.replace(/^-| -lossless/g, "")}`;
+      if (quality) break;
+    }
+    if (quality) break;
+  }
+  if (!quality) throw new Error(`not small and clean at once, traces ${wrong === undefined ? "unknown" : `${(wrong * 100).toFixed(1)}%`}: crop or shorten`);
   mkdirSync(join(film, "sheets"), { recursive: true });
   const every = Math.max(1, Math.floor(composed.length / 8));
   await run("ffmpeg", ["-loglevel", "error", "-y", "-i", join(work, "composed/%04d.png"), "-vf", `select=not(mod(n\\,${every})),tile=2x4:padding=8`, "-frames:v", "1", join(film, "sheets", `${unit.slug}.png`)]);
@@ -124,7 +132,7 @@ async function make(unit) {
   const facts = { story, ms, frames: frames.length, median: means[means.length >> 1], worst: means.at(-1), bytes: statSync(clip).size, still: statSync(still).size };
   writeFileSync(join(folder, `${unit.slug}.json`), `${JSON.stringify(facts)}\n`);
   if (!process.env.KEEP) rmSync(work, { recursive: true, force: true });
-  return `${unit.slug.padEnd(24)} ${(ms / 1000).toFixed(1)}s  ${Math.round(facts.bytes / 1000)} KB (${quality.replace(/^-|less| -lossless/g, "")}), still ${Math.round(facts.still / 1000)} KB  traces ${(wrong * 100).toFixed(1)}%  apart ${facts.median} (worst ${facts.worst})`;
+  return `${unit.slug.padEnd(24)} ${(ms / 1000).toFixed(1)}s  ${Math.round(facts.bytes / 1000)} KB (${quality}), still ${Math.round(facts.still / 1000)} KB  traces ${(wrong * 100).toFixed(1)}%  apart ${facts.median} (worst ${facts.worst})`;
 }
 
 function hash(bytes) {
