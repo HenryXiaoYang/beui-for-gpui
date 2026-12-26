@@ -4,6 +4,7 @@ use crate::{
     effect::{Filter, LayerParams},
     marker::{self, Marker},
     shader::ShaderParams,
+    snapshot::Picture,
 };
 use gpui::{
     Bounds, ContentMask, Primitive, PrimitiveBatch, ScaledPixels, Scene, TransformationMatrix,
@@ -22,6 +23,10 @@ pub(crate) enum Item {
     Layer(Layer),
     Shader {
         params: Rc<ShaderParams>,
+        clip: Extent,
+    },
+    Picture {
+        picture: Rc<Picture>,
         clip: Extent,
     },
 }
@@ -201,6 +206,12 @@ pub(crate) fn split(scene: &Scene) -> Option<Vec<Item>> {
                             let index = open.innermost(&clip);
                             open.0[index].items.push(Item::Shader { params, clip });
                         }
+                        Some(Marker::Picture(picture)) => {
+                            if let Some(picture) = picture.upgrade() {
+                                let index = open.innermost(&clip);
+                                open.0[index].items.push(Item::Picture { picture, clip });
+                            }
+                        }
                         None => log::error!("an effect marker lost its parameters"),
                     }
                 }
@@ -296,6 +307,10 @@ pub(crate) fn extent(items: &[Item]) -> Extent {
                 let [x, y, w, h] = params.bounds;
                 intersect(&[x, y, x + w, y + h], clip)
             }
+            Item::Picture { picture, clip } => {
+                let [w, h] = picture.size;
+                intersect(&[0., 0., w, h], clip)
+            }
             Item::Layer(layer) => layer.shown_extent(),
         };
         union(&all, &extent)
@@ -303,9 +318,17 @@ pub(crate) fn extent(items: &[Item]) -> Extent {
 }
 
 impl Layer {
+    fn shape_extent(&self) -> Extent {
+        let [x, y, w, h] = self.params.shape;
+        [x, y, x + w, y + h]
+    }
+
     /// What the layer's texture has to hold: its content plus the reach of its filters.
     pub fn content_extent(&self) -> Extent {
-        let content = extent(&self.items);
+        let mut content = extent(&self.items);
+        if self.params.shader.is_some() {
+            content = union(&content, &self.shape_extent());
+        }
         if is_empty(&content) {
             return content;
         }
@@ -319,15 +342,19 @@ impl Layer {
         dilate(&content, reach + 1.)
     }
 
+    /// What the layer draws, before its transform: its content and the box of its backdrop.
+    pub fn drawn_extent(&self) -> Extent {
+        let content = self.content_extent();
+        if self.params.backdrop.is_empty() {
+            return content;
+        }
+        union(&content, &dilate(&self.shape_extent(), 1.))
+    }
+
     /// The part of the parent the layer draws to.
     pub fn shown_extent(&self) -> Extent {
-        let mut source = self.content_extent();
-        if !self.params.backdrop.is_empty() {
-            let [x, y, w, h] = self.params.shape;
-            source = union(&source, &[x, y, x + w, y + h]);
-        }
         intersect(
-            &transform_extent(&self.params.transform, &source),
+            &transform_extent(&self.params.transform, &self.drawn_extent()),
             &self.clip,
         )
     }

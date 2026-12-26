@@ -1,10 +1,11 @@
 //! Renders real scenes and checks pixels, so these need a GPU.
 #![cfg(all(target_os = "macos", feature = "test-support"))]
 
-use beui_enhance::{BlendMode, Filter, Transform, effect, shader};
+use beui_enhance::{BlendMode, Filter, Snapshot, Transform, effect, shader, snapshot};
 use gpui::{
-    AnyElement, Context, Div, IntoElement, ParentElement as _, Render, Styled as _,
-    Window, black, div, prelude::*, px, rgb, size, transparent_black, white,
+    AnyElement, Context, Div, HeadlessAppContext, IntoElement, ParentElement as _, Render,
+    Styled as _, Window, WindowHandle, black, deferred, div, prelude::*, px, rgb, size,
+    transparent_black, white,
 };
 use std::sync::Arc;
 
@@ -22,7 +23,9 @@ impl Render for Root {
 fn render(build: impl Fn() -> AnyElement + 'static) -> image::RgbaImage {
     let mut cx = beui_enhance::headless_app(Arc::new(()));
     let window = cx
-        .open_window(size(px(100.), px(100.)), |_, cx| cx.new(|_| Root(Box::new(build))))
+        .open_window(size(px(100.), px(100.)), |_, cx| {
+            cx.new(|_| Root(Box::new(build)))
+        })
         .unwrap();
     cx.simulate_window_scale_factor_change(window.into(), 1.);
     cx.run_until_parked();
@@ -30,15 +33,27 @@ fn render(build: impl Fn() -> AnyElement + 'static) -> image::RgbaImage {
 }
 
 fn square(x: f32, y: f32, side: f32, color: u32) -> Div {
-    div().absolute().left(px(x)).top(px(y)).size(px(side)).bg(rgb(color))
+    div()
+        .absolute()
+        .left(px(x))
+        .top(px(y))
+        .size(px(side))
+        .bg(rgb(color))
 }
 
 #[track_caller]
 fn assert_pixel(image: &image::RgbaImage, x: u32, y: u32, color: u32) {
     let [r, g, b, _] = image.get_pixel(x, y).0;
     let expected = [color >> 16, color >> 8, color].map(|c| c as u8);
-    let close = [r, g, b].iter().zip(expected).all(|(a, b)| a.abs_diff(b) <= 2);
-    assert!(close, "({x}, {y}) is {:02x?}, not {expected:02x?}", [r, g, b]);
+    let close = [r, g, b]
+        .iter()
+        .zip(expected)
+        .all(|(a, b)| a.abs_diff(b) <= 2);
+    assert!(
+        close,
+        "({x}, {y}) is {:02x?}, not {expected:02x?}",
+        [r, g, b]
+    );
 }
 
 #[test]
@@ -76,7 +91,10 @@ fn separate_layers_keep_their_own_content() {
                 .overflow_hidden()
                 .child(effect(square(10., 10., 20., color)).opacity(0.5))
         };
-        div().child(half(0., 0xff0000)).child(half(50., 0x0000ff)).into_any_element()
+        div()
+            .child(half(0., 0xff0000))
+            .child(half(50., 0x0000ff))
+            .into_any_element()
     });
     assert_pixel(&image, 20, 20, 0xff8080);
     assert_pixel(&image, 70, 20, 0x8080ff);
@@ -88,9 +106,10 @@ fn layers_nest_and_keep_paint_order() {
         div()
             .child(square(0., 0., 60., 0x00ff00))
             .child(
-                effect(square(10., 10., 40., 0xff0000).child(
-                    effect(square(10., 10., 20., 0x0000ff)).opacity(0.5),
-                ))
+                effect(
+                    square(10., 10., 40., 0xff0000)
+                        .child(effect(square(10., 10., 20., 0x0000ff)).opacity(0.5)),
+                )
                 .transform(Transform::new().translate(5., 0.)),
             )
             .child(square(40., 40., 10., 0x000000))
@@ -125,12 +144,29 @@ fn clip_rounds_children() {
     assert_pixel(&image, 2, 2, 0xffffff);
 }
 
+/// The way around `overflow_hidden`, which cuts the panel first so that its blur fades out at 50.
+#[test]
+fn clip_cuts_a_blurred_child_after_the_blur() {
+    let image = render(|| {
+        let panel = effect(square(20., 0., 80., 0x000000)).blur(4.);
+        effect(div().size(px(50.)).child(panel))
+            .clip()
+            .into_any_element()
+    });
+    assert_pixel(&image, 48, 40, 0x000000);
+    assert_pixel(&image, 49, 40, 0x000000);
+    assert_pixel(&image, 50, 40, 0xffffff);
+}
+
 #[test]
 fn backdrop_filters_what_is_behind_only() {
     let image = render(|| {
         div()
             .child(square(0., 0., 100., 0xff0000))
-            .child(effect(square(20., 20., 40., 0xffffff).bg(transparent_black())).backdrop(Filter::Invert(1.)))
+            .child(
+                effect(square(20., 20., 40., 0xffffff).bg(transparent_black()))
+                    .backdrop(Filter::Invert(1.)),
+            )
             .into_any_element()
     });
     assert_pixel(&image, 40, 40, 0x00ffff);
@@ -151,11 +187,21 @@ fn blend_mode_mixes_with_what_is_behind() {
 /// Wide blurs run at a lower resolution, which must not shift or dim them.
 #[test]
 fn a_wide_blur_stays_centred() {
-    let image = render(|| effect(square(20., 20., 60., 0x000000)).blur(20.).into_any_element());
+    let image = render(|| {
+        effect(square(20., 20., 60., 0x000000))
+            .blur(20.)
+            .into_any_element()
+    });
     let at = |x, y| image.get_pixel(x, y).0[0] as i32;
     for d in [5, 15, 30] {
-        assert!((at(d, 50) - at(99 - d, 50)).abs() <= 3, "asymmetric across at {d}");
-        assert!((at(50, d) - at(50, 99 - d)).abs() <= 3, "asymmetric down at {d}");
+        assert!(
+            (at(d, 50) - at(99 - d, 50)).abs() <= 3,
+            "asymmetric across at {d}"
+        );
+        assert!(
+            (at(50, d) - at(50, 99 - d)).abs() <= 3,
+            "asymmetric down at {d}"
+        );
     }
     // Two standard normal integrals: erf(30 / (20 * sqrt 2))^2 = 0.7506 of black.
     assert!((at(50, 50) - 64).abs() <= 4, "centre is {}", at(50, 50));
@@ -175,4 +221,165 @@ fn shader_fills_its_box_in_css_pixels() {
     assert_pixel(&image, 10, 10, 0xff0000);
     assert_pixel(&image, 30, 10, 0x0000ff);
     assert_pixel(&image, 50, 10, 0xffffff);
+}
+
+/// Red moves by one uniform and blue by another, as in an SVG `feDisplacementMap` per channel.
+#[test]
+fn a_layer_shader_reads_the_child_anywhere() {
+    const SPLIT: &str = "fn pixel(p: vec2<f32>, size: vec2<f32>) -> vec4<f32> {
+        let red = sample(p - uniforms[0].xy);
+        let blue = sample(p - uniforms[0].zw);
+        return vec4<f32>(red.r, 0.0, blue.b, max(red.a, blue.a));
+    }";
+    let image = render(|| {
+        effect(div().size(px(80.)).child(square(20., 20., 20., 0xffffff)))
+            .shader(SPLIT, [[10., 0., 0., 30.]])
+            .into_any_element()
+    });
+    assert_pixel(&image, 25, 30, 0xffffff);
+    assert_pixel(&image, 35, 30, 0xff0000);
+    assert_pixel(&image, 25, 60, 0x0000ff);
+    assert_pixel(&image, 95, 95, 0xffffff);
+}
+
+#[test]
+fn a_layer_shader_that_samples_in_place_changes_nothing() {
+    const SAME: &str = "fn pixel(p: vec2<f32>, size: vec2<f32>) -> vec4<f32> { return sample(p); }";
+    let content = || square(10.3, 10.6, 30.5, 0x3366cc).rounded(px(7.));
+    let plain = render(move || content().into_any_element());
+    let shaded = render(move || effect(content()).shader(SAME, []).into_any_element());
+    for (x, y, pixel) in plain.enumerate_pixels() {
+        let [r, g, b, _] = pixel.0.map(u32::from);
+        assert_pixel(&shaded, x, y, r << 16 | g << 8 | b);
+    }
+}
+
+#[test]
+fn a_layer_shader_samples_between_pixels_and_nothing_outside() {
+    // The left half of the box shows the child's left edge, the right half what is beyond it.
+    const EDGES: &str = "fn pixel(p: vec2<f32>, size: vec2<f32>) -> vec4<f32> {
+        if p.x < 0.0 || p.x > size.x { return vec4<f32>(0.0); }
+        return sample(vec2<f32>(select(-900.0, 0.0, p.x < size.x * 0.5), size.y * 0.5));
+    }";
+    let image = render(|| {
+        effect(square(20., 20., 40., 0x000000))
+            .shader(EDGES, [])
+            .into_any_element()
+    });
+    assert_pixel(&image, 30, 40, 0x808080);
+    assert_pixel(&image, 50, 40, 0xffffff);
+}
+
+#[test]
+fn a_broken_layer_shader_leaves_the_child() {
+    let image = render(|| {
+        effect(square(0., 0., 40., 0xff0000))
+            .shader("nonsense", [])
+            .into_any_element()
+    });
+    assert_pixel(&image, 20, 20, 0xff0000);
+}
+
+/// The mask has to cover the backdrop, which is all there is to see here.
+#[test]
+fn a_mask_applies_to_the_backdrop_of_an_empty_child() {
+    let image = render(|| {
+        div()
+            .child(square(0., 0., 100., 0xff0000))
+            .child(
+                effect(div().absolute().left(px(60.)).top(px(60.)).size(px(40.)))
+                    .backdrop(Filter::Invert(1.))
+                    .mask(div().w(px(20.)).h_full().bg(black())),
+            )
+            .into_any_element()
+    });
+    assert_pixel(&image, 70, 90, 0x00ffff);
+    assert_pixel(&image, 90, 90, 0xff0000);
+    assert_pixel(&image, 50, 90, 0xff0000);
+}
+
+/// A window that shows its old frame through a mask after it changed.
+struct Page {
+    color: u32,
+    old: Option<Snapshot>,
+}
+
+impl Render for Page {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        // The picture's box starts at (20, 20), and the picture still lines up with the window.
+        let old = self.old.as_ref().map(|old| {
+            let corner = old.picture().absolute().left(px(20.)).top(px(20.));
+            effect(corner).mask(div().w(px(40.)).h_full().bg(black()))
+        });
+        div()
+            .size_full()
+            .bg(rgb(self.color))
+            .child(square(30., 30., 10., self.color ^ 0xffffff))
+            .children(old.map(deferred))
+    }
+}
+
+/// Opens a red page, then turns it blue and keeps the red one as a picture.
+fn changed_page() -> (HeadlessAppContext, WindowHandle<Page>) {
+    let mut cx = beui_enhance::headless_app(Arc::new(()));
+    let page = Page {
+        color: 0xff0000,
+        old: None,
+    };
+    let window = cx
+        .open_window(size(px(100.), px(100.)), |_, cx| cx.new(|_| page))
+        .unwrap();
+    cx.simulate_window_scale_factor_change(window.into(), 1.);
+    cx.run_until_parked();
+    cx.update_window(window.into(), |view, window, cx| {
+        view.downcast::<Page>().unwrap().update(cx, |page, cx| {
+            page.old = Some(snapshot(window));
+            page.color = 0x0000ff;
+            cx.notify();
+        });
+    })
+    .unwrap();
+    cx.run_until_parked();
+    (cx, window)
+}
+
+#[test]
+fn a_snapshot_shows_the_frame_before_a_change() {
+    let (mut cx, window) = changed_page();
+    let image = cx.capture_screenshot(window.into()).unwrap();
+    assert_pixel(&image, 10, 50, 0x0000ff);
+    assert_pixel(&image, 25, 25, 0xff0000);
+    assert_pixel(&image, 30, 30, 0x00ffff);
+    assert_pixel(&image, 39, 39, 0x00ffff);
+    assert_pixel(&image, 40, 40, 0xff0000);
+    assert_pixel(&image, 59, 99, 0xff0000);
+    assert_pixel(&image, 60, 99, 0x0000ff);
+}
+
+#[test]
+fn a_dropped_snapshot_disappears() {
+    let (mut cx, window) = changed_page();
+    cx.update_window(window.into(), |view, _, cx| {
+        view.downcast::<Page>()
+            .unwrap()
+            .update(cx, |page, _| page.old = None);
+    })
+    .unwrap();
+    let image = cx.capture_screenshot(window.into()).unwrap();
+    assert_pixel(&image, 25, 25, 0x0000ff);
+}
+
+#[test]
+fn a_snapshot_ends_when_the_window_is_resized() {
+    let (mut cx, window) = changed_page();
+    cx.update_window(window.into(), |_, window, _| {
+        window.resize(size(px(120.), px(100.)));
+    })
+    .unwrap();
+    // The test window tells GPUI about its size only with this.
+    cx.simulate_window_scale_factor_change(window.into(), 1.);
+    cx.run_until_parked();
+    let image = cx.capture_screenshot(window.into()).unwrap();
+    assert_eq!(image.width(), 120);
+    assert_pixel(&image, 25, 25, 0x0000ff);
 }

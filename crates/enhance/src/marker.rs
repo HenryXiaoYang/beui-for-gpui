@@ -11,7 +11,7 @@
 //! Parameters stay in a side table keyed by the marker's image, because GPUI replays the sprites
 //! of cached views without running their paint code again.
 
-use crate::{effect::LayerParams, shader::ShaderParams};
+use crate::{effect::LayerParams, shader::ShaderParams, snapshot::Picture};
 use gpui::{
     AtlasTextureId, AtlasTextureKind, AtlasTile, Bounds, Corners, DevicePixels, ImageId,
     RenderImage, TileId, Window, WindowId, point, size,
@@ -19,7 +19,7 @@ use gpui::{
 use std::{
     cell::{Cell, RefCell},
     collections::{HashMap, HashSet},
-    rc::Rc,
+    rc::{Rc, Weak},
     sync::Arc,
 };
 
@@ -30,6 +30,8 @@ pub(crate) enum Marker {
     Mask,
     End,
     Shader(Rc<ShaderParams>),
+    /// Weak, because a marker lives on until the window's next frame with markers.
+    Picture(Weak<Picture>),
 }
 
 struct Slot {

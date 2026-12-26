@@ -21,6 +21,40 @@ pub fn mix(a: impl Into<Hsla>, b: impl Into<Hsla>, t: f32) -> Hsla {
     from_oklab([channel(0), channel(1), channel(2)], alpha).into()
 }
 
+/// How a CSS transition mixes two colors. Browsers do it in plain sRGB if the stylesheet has both in
+/// the older notations, and in Oklab otherwise.
+// shortcut: goes by the values beUI's stylesheet writes as hex or rgb(), so an app's own theme
+// colors mix in Oklab; let `Theme` say it if someone sees the difference.
+pub(crate) fn transition(a: Hsla, b: Hsla, t: f32) -> Hsla {
+    let older = |color: Rgba| {
+        let [r, g, b] = [color.r, color.g, color.b].map(|c| (c * 255.).round() as u8);
+        // `transparent` is black.
+        if color.a == 0. {
+            return [r, g, b] == [0; 3];
+        }
+        r == g
+            && g == b
+            && matches!(r, 0x15 | 0x17 | 0x1c | 0xf5 | 0xfa | 0xff)
+            && (color.a == 1. || r == 0xff)
+    };
+    let (from, to) = (Rgba::from(a), Rgba::from(b));
+    if !older(from) || !older(to) {
+        return mix(a, b, t);
+    }
+    let alpha = from.a + (to.a - from.a) * t;
+    if alpha <= 0. {
+        return Rgba { a: 0., ..to }.into();
+    }
+    let channel = |a: f32, b: f32| (a * from.a * (1. - t) + b * to.a * t) / alpha;
+    Rgba {
+        r: channel(from.r, to.r),
+        g: channel(from.g, to.g),
+        b: channel(from.b, to.b),
+        a: alpha,
+    }
+    .into()
+}
+
 /// `color` at a fraction of its own opacity, like Tailwind's `bg-foreground/10`.
 pub fn alpha(color: impl Into<Hsla>, fraction: f32) -> Hsla {
     color.into().opacity(fraction)
@@ -68,6 +102,17 @@ fn from_oklab([lightness, a, b]: [f32; 3], alpha: f32) -> Rgba {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// 80ms into beUI's 200ms transition from its dark primary to its dark background, read from
+    /// Chrome.
+    #[test]
+    fn colors_written_as_hex_change_in_srgb() {
+        let gray = |level: u32| Hsla::from(gpui::rgb(level * 0x010101));
+        let t = crate::motion::Ease::TAILWIND.at(0.4);
+        let red = |color: Hsla| (Rgba::from(color).r * 255.).round();
+        assert_eq!(red(transition(gray(0xf5), gray(0x15), t)), 108.);
+        assert_eq!(red(mix(gray(0xf5), gray(0x15), t)), 98.);
+    }
     use gpui::rgb;
 
     fn bytes(color: impl Into<Hsla>) -> [u8; 3] {

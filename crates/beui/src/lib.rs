@@ -5,8 +5,10 @@ mod components;
 pub mod env;
 pub mod field;
 pub mod format;
+mod glide;
 pub mod icon;
 pub mod interaction;
+mod modal;
 pub mod motion;
 #[cfg(test)]
 mod motion_reference;

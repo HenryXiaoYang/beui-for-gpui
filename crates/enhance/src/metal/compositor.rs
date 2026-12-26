@@ -1,12 +1,16 @@
 //! Draws a scene split into layers: each layer's content goes to a texture of its own, through
 //! its filters, and onto its parent.
 
-use super::{super::wgsl, Frame, MetalRenderer};
+use super::{
+    super::{Texture, wgsl},
+    Frame, MetalRenderer,
+};
 use crate::{
     Transform,
     effect::{Filter, LayerParams},
     scene_tree::{self, Extent, Item, Layer, intersect, is_empty},
     shader::{MAX_UNIFORMS, ShaderParams},
+    snapshot::Picture,
 };
 use anyhow::{Context as _, Result};
 use bytemuck::{Pod, Zeroable};
@@ -23,7 +27,6 @@ use objc2_metal::{
 };
 use std::{collections::HashMap, ptr::NonNull};
 
-type Texture = Retained<ProtocolObject<dyn MTLTexture>>;
 type Pipeline = Retained<ProtocolObject<dyn MTLRenderPipelineState>>;
 
 /// Texture sizes are rounded up to this, so that a layer that grows a little every frame keeps
@@ -39,7 +42,7 @@ pub(super) struct Compositor {
     sampler: Retained<ProtocolObject<dyn MTLSamplerState>>,
     pipelines: HashMap<(&'static str, bool), Pipeline>,
     /// `None` for a shader that failed to compile, so that it is reported once.
-    custom: HashMap<SharedString, Option<Pipeline>>,
+    custom: HashMap<(SharedString, bool), Option<Pipeline>>,
     free: Vec<Texture>,
 }
 
@@ -91,6 +94,7 @@ struct PassUniforms {
 struct CustomUniforms {
     bounds: [f32; 4],
     scale: [f32; 4],
+    source: [f32; 4],
 }
 
 struct Draw<'a> {
@@ -143,14 +147,16 @@ impl Compositor {
         &mut self,
         device: &ProtocolObject<dyn MTLDevice>,
         source: &SharedString,
+        reads_layer: bool,
     ) -> Option<Pipeline> {
-        if let Some(pipeline) = self.custom.get(source) {
+        let key = (source.clone(), reads_layer);
+        if let Some(pipeline) = self.custom.get(&key) {
             return pipeline.clone();
         }
         let compile = || -> Result<Pipeline> {
             let library = device
                 .newLibraryWithSource_options_error(
-                    &NSString::from_str(&wgsl::custom(source)?),
+                    &NSString::from_str(&wgsl::custom(source, reads_layer)?),
                     None,
                 )
                 .map_err(|error| anyhow::anyhow!("{error}"))?;
@@ -159,7 +165,7 @@ impl Compositor {
         let pipeline = compile()
             .inspect_err(|error| log::error!("custom shader: {error:#}"))
             .ok();
-        self.custom.insert(source.clone(), pipeline.clone());
+        self.custom.insert(key, pipeline.clone());
         pipeline
     }
 
@@ -459,7 +465,10 @@ impl MetalRenderer {
                 Item::Layer(layer) if layer.is_invisible() => {}
                 Item::Layer(layer) => self.draw_layer(compositor, frame, layer, target)?,
                 Item::Shader { params, clip } => {
-                    self.draw_custom(compositor, frame, params, clip, target)?;
+                    self.draw_custom(compositor, frame, params, None, Some(*clip), target)?;
+                }
+                Item::Picture { picture, clip } => {
+                    self.draw_picture(compositor, frame, picture, clip, target)?;
                 }
             }
         }
@@ -480,25 +489,31 @@ impl MetalRenderer {
         for filter in &params.filters {
             content = self.filter(compositor, frame, content, filter, false)?;
         }
+        if let Some(shader) = &params.shader {
+            let shaded = compositor.texture(&self.device, content_rect)?;
+            if self.draw_custom(compositor, frame, shader, Some(&content), None, &shaded)? {
+                compositor.recycle(std::mem::replace(&mut content, shaded));
+            } else {
+                compositor.recycle(shaded);
+            }
+        }
 
+        let drawn = whole_pixels(&layer.drawn_extent());
         let mask = match &layer.mask {
             Some(items) => {
-                let mask = compositor.texture(&self.device, content_rect)?;
+                let mask = compositor.texture(&self.device, drawn)?;
                 self.draw_items(compositor, frame, items, &mask, 0.)?;
                 Some(mask)
             }
             None => None,
         };
 
-        let mut drawn = scene_tree::union(&layer.content_extent(), &[0.; 4]);
         let backdrop = if layer.reads_parent() {
             let [x, y, w, h] = params.shape;
             let area = if params.backdrop.is_empty() {
                 layer.shown_extent()
             } else {
-                let shape = [x, y, x + w, y + h];
-                drawn = scene_tree::union(&drawn, &[x - 1., y - 1., x + w + 1., y + h + 1.]);
-                scene_tree::transform_extent(&params.transform, &shape)
+                scene_tree::transform_extent(&params.transform, &[x, y, x + w, y + h])
             };
             self.backdrop(compositor, frame, params, &area, target)?
         } else {
@@ -527,14 +542,13 @@ impl MetalRenderer {
             ..Default::default()
         };
         let pipeline = compositor.pipeline(&self.device, "composite", true)?;
-        let rect = whole_pixels(&drawn);
         self.draw_quad(
             compositor,
             frame,
             target,
             Draw {
                 pipeline: &pipeline,
-                quad: quad(&params.transform, rect, target_rect(target)),
+                quad: quad(&params.transform, drawn, target_rect(target)),
                 uniforms: [bytemuck::bytes_of(&uniforms), &[]],
                 textures: [
                     Some(&content.texture),
@@ -780,20 +794,59 @@ impl MetalRenderer {
         Ok(out)
     }
 
+    /// Draws a snapshot of the window where it was taken.
+    fn draw_picture(
+        &mut self,
+        compositor: &mut Compositor,
+        frame: &mut Frame,
+        picture: &Picture,
+        clip: &Extent,
+        target: &Tile,
+    ) -> Result<()> {
+        let [width, height] = picture.size;
+        let rect = [0., 0., width, height];
+        let uniforms = PassUniforms {
+            source: rect,
+            layer: [1., 0., 0., 0.],
+            ..Default::default()
+        };
+        let pipeline = compositor.pipeline(&self.device, "composite", true)?;
+        self.draw_quad(
+            compositor,
+            frame,
+            target,
+            Draw {
+                pipeline: &pipeline,
+                quad: quad(&Transform::IDENTITY, rect, target_rect(target)),
+                uniforms: [bytemuck::bytes_of(&uniforms), &[]],
+                textures: [Some(&picture.texture), None, None],
+                scissor: Some(*clip),
+                clear: false,
+            },
+        )
+    }
+
+    /// Runs a custom shader over its box, or over the whole of `source` if it reads that. Returns
+    /// `false` if the shader doesn't compile, and then nothing was drawn.
     fn draw_custom(
         &mut self,
         compositor: &mut Compositor,
         frame: &mut Frame,
         params: &ShaderParams,
-        clip: &Extent,
+        source: Option<&Tile>,
+        scissor: Option<Extent>,
         target: &Tile,
-    ) -> Result<()> {
-        let Some(pipeline) = compositor.custom_pipeline(&self.device, &params.source) else {
-            return Ok(());
+    ) -> Result<bool> {
+        let Some(pipeline) =
+            compositor.custom_pipeline(&self.device, &params.source, source.is_some())
+        else {
+            return Ok(false);
         };
+        let rect = source.map_or(params.bounds, |tile| tile.rect);
         let uniforms = CustomUniforms {
             bounds: params.bounds,
             scale: [params.scale, 0., 0., 0.],
+            source: rect,
         };
         let mut values = [[0f32; 4]; MAX_UNIFORMS];
         values[..params.uniforms.len()].copy_from_slice(&params.uniforms);
@@ -803,13 +856,14 @@ impl MetalRenderer {
             target,
             Draw {
                 pipeline: &pipeline,
-                quad: quad(&Transform::IDENTITY, params.bounds, target_rect(target)),
+                quad: quad(&Transform::IDENTITY, rect, target_rect(target)),
                 uniforms: [bytemuck::bytes_of(&uniforms), bytemuck::bytes_of(&values)],
-                textures: [None, None, None],
-                scissor: Some(*clip),
-                clear: false,
+                textures: [source.map(|tile| &*tile.texture), None, None],
+                scissor,
+                clear: source.is_some(),
             },
-        )
+        )?;
+        Ok(true)
     }
 
     fn draw_quad(

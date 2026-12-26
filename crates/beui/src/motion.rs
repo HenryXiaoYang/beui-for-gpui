@@ -221,6 +221,11 @@ pub trait Animatable: Clone + PartialEq + 'static {
     /// The value `t` of the way to `to`. Springs overshoot, so `t` can leave 0 to 1.
     fn between(&self, to: &Self, t: f32) -> Self;
 
+    /// The same for a CSS transition, where browsers mix some colors differently.
+    fn between_css(&self, to: &Self, t: f32) -> Self {
+        self.between(to, t)
+    }
+
     /// How far away `to` is, in units where 1 is clearly visible. Decides when a spring stops.
     fn distance(&self, to: &Self) -> f32;
 }
@@ -249,6 +254,10 @@ impl Animatable for Pixels {
 impl Animatable for Hsla {
     fn between(&self, to: &Self, t: f32) -> Self {
         mix(*self, *to, t.clamp(0., 1.))
+    }
+
+    fn between_css(&self, to: &Self, t: f32) -> Self {
+        crate::color::transition(*self, *to, t.clamp(0., 1.))
     }
 
     fn distance(&self, _: &Self) -> f32 {
@@ -299,6 +308,14 @@ impl<T: Clone> Trip<T> {
 }
 
 impl<T: Animatable> Trip<T> {
+    fn value(&self, progress: f32) -> T {
+        if matches!(self.transition, Transition::Tween { css: true, .. }) {
+            self.from.between_css(&self.to, progress)
+        } else {
+            self.from.between(&self.to, progress)
+        }
+    }
+
     /// Progress towards the target and its speed, and whether it has arrived.
     fn at(&self, now: f32) -> (f32, f32, bool) {
         let elapsed = now - self.since;
@@ -426,10 +443,7 @@ pub fn animated_from<T: Animatable>(
         Transition::Tween { css: true, .. } => (transition, crate::env::frame_time(now, cx)),
         _ => (transition, now),
     };
-    let state = window.use_keyed_state(id, cx, |_, _| Animated {
-        epoch: now,
-        trip: Trip::at_rest(initial),
-    });
+    let state = window.use_keyed_state(id, cx, |_, _| Animated::new(initial, now));
     // Nothing observes this entity, and the caller is rendering already, so no notification.
     let (value, arrived) = state.update(cx, |state, _| state.step(target, transition, now));
     if !arrived {
@@ -438,13 +452,75 @@ pub fn animated_from<T: Animatable>(
     value
 }
 
+/// `target`, chased by a spring that is meant for targets that keep moving, such as the pointer:
+/// `useSpring`. As there, it sets off a frame after its target moves, and takes over its own exact
+/// speed where [`animated`] goes by the last frame.
+pub fn follow<T: Animatable>(
+    id: impl Into<ElementId>,
+    target: T,
+    spring: Transition,
+    window: &mut Window,
+    cx: &mut App,
+) -> T {
+    let now = now(cx);
+    let state = window.use_keyed_state(id, cx, |_, _| Follow::new(target.clone(), now));
+    let (value, arrived) = state.update(cx, |state, _| state.step(target, spring, now));
+    if !arrived {
+        window.request_animation_frame();
+    }
+    value
+}
+
+struct Follow<T> {
+    animated: Animated<T>,
+    target: T,
+    since: f64,
+}
+
+impl<T: Animatable> Follow<T> {
+    fn new(at: T, now: f64) -> Self {
+        let mut animated = Animated::new(at.clone(), now);
+        animated.exact = true;
+        Self {
+            animated,
+            target: at,
+            since: now,
+        }
+    }
+
+    fn step(&mut self, target: T, spring: Transition, now: f64) -> (T, bool) {
+        let heading = if now > self.since {
+            self.target.clone()
+        } else {
+            self.animated.trip.to.clone()
+        };
+        let waits = heading != target;
+        let (value, arrived) = self.animated.step(heading, spring, now);
+        if self.target != target {
+            self.target = target;
+            self.since = now;
+        }
+        (value, arrived && !waits)
+    }
+}
+
 struct Animated<T> {
     /// Times are kept relative to this, because `f32` seconds lose precision in a long session.
     epoch: f64,
     trip: Trip<T>,
+    /// Whether springs hand over their exact speed.
+    exact: bool,
 }
 
 impl<T: Animatable> Animated<T> {
+    fn new(at: T, now: f64) -> Self {
+        Self {
+            epoch: now,
+            trip: Trip::at_rest(at),
+            exact: false,
+        }
+    }
+
     /// What `motion` takes for the speed when a spring takes over from any animation of its own:
     /// how far the value came in the last frame.
     fn speed(&self, clock: f32, progress: f32) -> f32 {
@@ -457,19 +533,19 @@ impl<T: Animatable> Animated<T> {
 
     fn step(&mut self, target: T, transition: Transition, now: f64) -> (T, bool) {
         let clock = (now - self.epoch) as f32;
-        let (progress, _, arrived) = self.trip.at(clock);
+        let (progress, exact, arrived) = self.trip.at(clock);
         if self.trip.to != target {
             let current = if arrived {
                 self.trip.to.clone()
             } else {
-                self.trip.from.between(&self.trip.to, progress)
+                self.trip.value(progress)
             };
             let interrupts =
                 !arrived && matches!(transition, Transition::Spring { cutoff: None, .. });
-            let speed = if interrupts {
-                self.speed(clock, progress)
-            } else {
-                0.
+            let speed = match (interrupts, self.exact) {
+                (false, _) => 0.,
+                (true, false) => self.speed(clock, progress),
+                (true, true) => exact,
             };
             let velocity = self.carried_speed(&current, &target, speed);
             let mut transition = transition;
@@ -504,7 +580,7 @@ impl<T: Animatable> Animated<T> {
         if arrived {
             (self.trip.to.clone(), true)
         } else {
-            (self.trip.from.between(&self.trip.to, progress), false)
+            (self.trip.value(progress), false)
         }
     }
 
@@ -642,10 +718,7 @@ pub fn presence_list<K: Clone + PartialEq + 'static>(
             merged.push(known.unwrap_or_else(|| Item {
                 key: key.clone(),
                 initial,
-                animated: Animated {
-                    epoch: now,
-                    trip: Trip::at_rest(0.),
-                },
+                animated: Animated::new(0., now),
             }));
         }
         merged.extend(rest);
@@ -685,10 +758,7 @@ mod tests {
     use super::*;
 
     fn trip(transition: Transition) -> Animated<f32> {
-        let mut animated = Animated {
-            epoch: 0.,
-            trip: Trip::at_rest(0.),
-        };
+        let mut animated = Animated::new(0., 0.);
         animated.step(100., transition, 0.);
         animated
     }
@@ -744,6 +814,33 @@ mod tests {
             let (at, _) = animated.step(0., SPRING_PANEL, 0.1);
             let (after, _) = animated.step(0., SPRING_PANEL, 0.104);
             assert_eq!(after > at, moves_on, "{old:?}: {at} to {after}");
+        }
+    }
+
+    /// The positions of a `useSpring({ stiffness: 245, damping: 36, mass: 1.2 })` from its formula.
+    #[test]
+    fn following_sets_off_a_frame_late_and_keeps_its_speed() {
+        let spring = Transition::spring(245., 36., 1.2);
+        let mut follow = Follow::new(60., 0.);
+        let mut target = 60.;
+        for frame in 0..=12 {
+            let now = f64::from(frame) * 0.016;
+            let (at, _) = follow.step(target, spring, now);
+            let expected = [(1, 60.), (2, 61.58), (6, 79.82), (12, 134.77)];
+            if let Some((_, expected)) = expected.iter().find(|(nth, _)| *nth == frame) {
+                assert!(
+                    (at - expected).abs() < 0.05,
+                    "{at} at frame {frame}, not {expected}"
+                );
+            }
+            // Each new target is set just after its frame was drawn.
+            target = match frame {
+                0 => 131.,
+                1 => 198.,
+                2 | 3 => 60.,
+                _ => 198.,
+            };
+            follow.step(target, spring, now);
         }
     }
 

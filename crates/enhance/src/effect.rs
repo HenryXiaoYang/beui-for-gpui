@@ -1,7 +1,11 @@
-use crate::{Transform, marker, marker::Marker};
+use crate::{
+    Transform, marker,
+    marker::Marker,
+    shader::{ShaderParams, checked_uniforms},
+};
 use gpui::{
     AnyElement, App, AvailableSpace, Bounds, Corners, Element, ElementId, GlobalElementId, Hsla,
-    InspectorElementId, IntoElement, LayoutId, Pixels, Window,
+    InspectorElementId, IntoElement, LayoutId, Pixels, SharedString, Window,
 };
 use std::{panic::Location, rc::Rc};
 
@@ -54,6 +58,7 @@ pub(crate) struct LayerParams {
     pub transform: Transform,
     pub opacity: f32,
     pub filters: Vec<Filter>,
+    pub shader: Option<ShaderParams>,
     pub backdrop: Vec<Filter>,
     pub blend: BlendMode,
     /// The element's box as `x, y, width, height`.
@@ -75,6 +80,7 @@ pub fn effect(child: impl IntoElement) -> Effect {
         origin: (0.5, 0.5),
         opacity: 1.,
         filters: Vec::new(),
+        shader: None,
         backdrop: Vec::new(),
         blend: BlendMode::Normal,
         radii: Corners::default(),
@@ -90,6 +96,7 @@ pub struct Effect {
     origin: (f32, f32),
     opacity: f32,
     filters: Vec<Filter>,
+    shader: Option<(SharedString, Vec<[f32; 4]>)>,
     backdrop: Vec<Filter>,
     blend: BlendMode,
     radii: Corners<Pixels>,
@@ -118,6 +125,10 @@ impl Effect {
     }
 
     /// Appends a filter, as in a CSS `filter` list.
+    ///
+    /// GPUI's `overflow_hidden` on an ancestor, and the window's edge, cut the child before it is
+    /// filtered, so a blurred panel that crosses such an edge fades out there. CSS cuts the
+    /// result. For that, use [`clip`](Self::clip) on the ancestor in place of `overflow_hidden`.
     pub fn filter(mut self, filter: Filter) -> Self {
         self.filters.push(filter);
         self
@@ -125,6 +136,29 @@ impl Effect {
 
     pub fn blur(self, radius: f32) -> Self {
         self.filter(Filter::Blur(radius))
+    }
+
+    /// Redraws the layer through a WGSL function, after its filters. It is written as for
+    /// [`shader`](crate::shader), with at most 200 `uniforms`, and can read the layer with
+    ///
+    /// ```wgsl
+    /// fn sample(p: vec2<f32>) -> vec4<f32>
+    /// ```
+    ///
+    /// which takes a position like the one passed to `pixel` and returns premultiplied color,
+    /// interpolated between device pixels and transparent outside the layer. So
+    /// `return sample(p);` changes nothing, and `return sample(p + d);` displaces the layer.
+    ///
+    /// `pixel` runs for the box and for what the child and its filters paint around it, where `p`
+    /// is negative or larger than `size`. Pad the child if the shader needs more room than that.
+    /// The child shows unchanged if the shader doesn't compile, which is logged.
+    pub fn shader(
+        mut self,
+        source: impl Into<SharedString>,
+        uniforms: impl IntoIterator<Item = [f32; 4]>,
+    ) -> Self {
+        self.shader = Some((source.into(), checked_uniforms(uniforms)));
+        self
     }
 
     /// Appends a filter for what is behind the box, as in a CSS `backdrop-filter` list.
@@ -141,6 +175,11 @@ impl Effect {
 
     /// Clips the child to the rounded box, like CSS `overflow: hidden`. GPUI's own overflow
     /// clipping is always rectangular.
+    ///
+    /// Unlike GPUI's `overflow_hidden`, this cuts effects inside the child after they are drawn,
+    /// as CSS does: blurred and transformed content reaches the edge whole. The child must not
+    /// have `overflow_hidden` itself then. It only cuts what is painted, so content outside the
+    /// box still takes the pointer.
     pub fn clip(mut self) -> Self {
         self.clip = true;
         self
@@ -170,6 +209,7 @@ impl Effect {
             && self.transform.is_identity()
             && self.opacity == 1.
             && self.filters.iter().all(is_noop_filter)
+            && self.shader.is_none()
             && self.backdrop.is_empty()
             && self.blend == BlendMode::Normal
             && !self.clip
@@ -205,6 +245,9 @@ impl Effect {
             transform: self.transform.around(origin_x, origin_y, scale),
             opacity: self.opacity,
             filters: to_device(&self.filters),
+            shader: self.shader.as_ref().map(|(source, uniforms)| {
+                ShaderParams::new(source.clone(), uniforms.clone(), bounds, scale)
+            }),
             backdrop: to_device(&self.backdrop),
             blend: self.blend,
             shape: [x, y, w, h].map(|v| (v * scale).round()),

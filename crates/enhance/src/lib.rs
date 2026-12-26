@@ -15,6 +15,7 @@ mod metal;
 mod platform;
 mod scene_tree;
 mod shader;
+mod snapshot;
 mod transform;
 
 pub use effect::{BlendMode, Effect, Filter, effect};
@@ -25,4 +26,5 @@ pub use platform::{
 #[cfg(feature = "test-support")]
 pub use platform::{headless_app, headless_renderer};
 pub use shader::{ShaderElement, shader};
+pub use snapshot::{Snapshot, snapshot};
 pub use transform::Transform;

@@ -17,6 +17,38 @@ pub(crate) struct ShaderParams {
     pub scale: f32,
 }
 
+impl ShaderParams {
+    pub fn new(
+        source: SharedString,
+        uniforms: Vec<[f32; 4]>,
+        bounds: Bounds<Pixels>,
+        scale: f32,
+    ) -> Self {
+        let bounds = [
+            bounds.origin.x,
+            bounds.origin.y,
+            bounds.size.width,
+            bounds.size.height,
+        ]
+        .map(|v| f32::from(v) * scale);
+        Self {
+            source,
+            uniforms,
+            bounds,
+            scale,
+        }
+    }
+}
+
+pub(crate) fn checked_uniforms(uniforms: impl IntoIterator<Item = [f32; 4]>) -> Vec<[f32; 4]> {
+    let uniforms: Vec<_> = uniforms.into_iter().collect();
+    assert!(
+        uniforms.len() <= MAX_UNIFORMS,
+        "a shader takes at most {MAX_UNIFORMS} uniforms"
+    );
+    uniforms
+}
+
 /// An element filled by a WGSL function:
 ///
 /// ```wgsl
@@ -46,34 +78,16 @@ pub struct ShaderElement {
 impl ShaderElement {
     /// At most 200 values.
     pub fn uniforms(mut self, uniforms: impl IntoIterator<Item = [f32; 4]>) -> Self {
-        self.uniforms = uniforms.into_iter().collect();
-        assert!(
-            self.uniforms.len() <= MAX_UNIFORMS,
-            "a shader takes at most {MAX_UNIFORMS} uniforms"
-        );
+        self.uniforms = checked_uniforms(uniforms);
         self
     }
 
     /// Paints the shader into `bounds`, for elements that lay themselves out.
     pub fn paint_at(self, bounds: Bounds<Pixels>, window: &mut Window) {
-        let scale = window.scale_factor();
-        let bounds = [
-            bounds.origin.x,
-            bounds.origin.y,
-            bounds.size.width,
-            bounds.size.height,
-        ]
-        .map(|v| f32::from(v) * scale);
-        if marker::effects_available() && bounds[2] > 0. && bounds[3] > 0. {
-            marker::paint(
-                window,
-                Marker::Shader(Rc::new(ShaderParams {
-                    source: self.source,
-                    uniforms: self.uniforms,
-                    bounds,
-                    scale,
-                })),
-            );
+        if marker::effects_available() && !bounds.is_empty() {
+            let scale = window.scale_factor();
+            let params = ShaderParams::new(self.source, self.uniforms, bounds, scale);
+            marker::paint(window, Marker::Shader(Rc::new(params)));
         }
     }
 }

@@ -66,6 +66,12 @@ The build turns on only your unit's feature and what it depends on, so another u
 - Popups that beUI places with Floating UI use `overlay::place`.
 - `BoundsTracker::probe` covers the padding box. In an element with a border, wrap it in `div().absolute().inset(px(-1.))` to get the border box.
 - `beui_enhance::glyph_mask` gives a glyph's coverage as numbers, for effects that sample text.
+- `motion::follow` is `useSpring`: use it for springs that chase the pointer or another moving target. `animated` is `animate`.
+- `crate::glide::glide` is a `layoutId` pill that moves between items. `crate::modal` has `trap_focus`, `cycle_focus` and `inert` for dialogs and for panels on their way out. `interaction::in_view` is `useInView`.
+- `pointer(..).pressed` also covers a held Enter key, as `whileTap` does. Draw `shadow::browser_ring` where beUI leaves the focus ring to the browser.
+- `effect(..).shader(..)` runs a shader over its child, and `beui_enhance::snapshot` keeps a picture of the window. An ancestor's `overflow_hidden` cuts content before a blur inside it; use `effect(ancestor).clip()` there.
+- GPUI paints an element's border over its children. If a child has to cover it, draw the border as a first child.
+- `.on_hover` reports the end of a hover on any key press unless `.hover_listener_mode(HoverListenerMode::InputModalityIndependent)` is set. `pointer` does that.
 - `field(..)` takes `.tracking(em)`. Add `.snug()` when beUI's `<input>` is as high as its line, not counting padding (`py-*` rather than `h-*`): Chromium puts the text half a pixel higher there.
 - `height: "auto"` animations use `crate::reveal::reveal`, which opens a box to the measured height of its content without a first-frame jump.
 - `layout` and `layoutId` animations with `SPRING_LAYOUT` use `motion::SPRING_LAYOUT_FROM_REST`, because `motion` drops the velocity there.

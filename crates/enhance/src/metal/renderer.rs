@@ -5,7 +5,7 @@
 #[path = "compositor.rs"]
 mod compositor;
 
-use super::{atlas::MetalAtlas, layout::*};
+use super::{atlas::MetalAtlas, last_frame::LastFrame, layout::*};
 use anyhow::{Context as _, Result};
 use block2::RcBlock;
 use compositor::Compositor;
@@ -40,7 +40,8 @@ use objc2_quartz_core::{CAMetalDrawable, CAMetalLayer};
 use parking_lot::Mutex;
 
 use std::{
-    cell::Cell, collections::HashMap, mem, mem::MaybeUninit, ops::Range, ptr, slice, sync::Arc,
+    cell::Cell, collections::HashMap, mem, mem::MaybeUninit, ops::Range, ptr, rc::Rc, slice,
+    sync::Arc,
 };
 
 const SHADERS_METALLIB: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/shaders.metallib"));
@@ -130,6 +131,7 @@ pub struct MetalRenderer {
     /// By size, because layers of different sizes are drawn in one frame.
     depth_textures: HashMap<(usize, usize), Retained<ProtocolObject<dyn MTLTexture>>>,
     compositor: Option<Compositor>,
+    last_frame: Rc<LastFrame>,
     instance_buffer_pool: Arc<Mutex<InstanceBufferPool>>,
     sprite_atlas: Arc<MetalAtlas>,
     core_video_texture_cache: CFRetained<CVMetalTextureCache>,
@@ -312,6 +314,7 @@ impl MetalRenderer {
         // SAFETY: The successful create call transfers ownership of this non-null cache.
         let core_video_texture_cache = unsafe { CFRetained::from_raw(cache) };
 
+        let last_frame = LastFrame::new(layer.clone(), command_queue.clone());
         Ok(Self {
             device,
             layer,
@@ -332,6 +335,7 @@ impl MetalRenderer {
             depth_test_state,
             depth_textures: HashMap::new(),
             compositor: None,
+            last_frame,
             instance_buffer_pool,
             sprite_atlas,
             core_video_texture_cache,
@@ -433,6 +437,7 @@ impl MetalRenderer {
         unsafe {
             command_buffer.addCompletedHandler(RcBlock::as_ptr(&block));
         }
+        self.last_frame.set(texture);
 
         Ok(command_buffer)
     }

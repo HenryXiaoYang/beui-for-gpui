@@ -1,6 +1,8 @@
 struct Custom {
     bounds: vec4<f32>,
     scale: vec4<f32>,
+    // The part of the window that the layer's texture holds, for `sample`.
+    source: vec4<f32>,
 }
 
 @group(0) @binding(1) var<uniform> custom: Custom;

@@ -1,8 +1,8 @@
 //! CSS `box-shadow` and Tailwind's rings.
 
 use gpui::{
-    App, Bounds, Corners, Hsla, IntoElement, Pixels, RenderOnce, Rgba, Window, point, px, quad,
-    size,
+    App, Bounds, Corners, Hsla, IntoElement, Pixels, RenderOnce, Rgba, Styled as _, Window, point,
+    px, quad, size,
 };
 
 /// One shadow of a CSS `box-shadow` list, in pixels.
@@ -38,6 +38,37 @@ impl Shadow {
         self.inset = true;
         self
     }
+}
+
+/// The focus ring browsers draw on elements that a stylesheet gives none. Put it in the element,
+/// which must be positioned, when [`focus_visible`](crate::interaction::focus_visible) says so.
+/// Give it the element's corner radii and border width.
+pub fn browser_ring(radii: impl Into<Corners<Pixels>>, border: f32) -> impl IntoElement {
+    let radii = radii.into();
+    gpui::canvas(
+        |_, _, _| {},
+        move |bounds, _, window, _| {
+            // The blue one lies across the edge, with a white line outside it.
+            for (grow, width, color) in [
+                (2., 1., gpui::white()),
+                (1., 2., gpui::rgb(0x005fcc).into()),
+            ] {
+                let grown = bounds.dilate(px(border + grow));
+                window.paint_quad(quad(
+                    grown,
+                    radii
+                        .map(|radius| *radius + px(grow))
+                        .clamp_radii_for_quad_size(grown.size),
+                    gpui::Background::default(),
+                    px(width),
+                    color,
+                    gpui::BorderStyle::Solid,
+                ));
+            }
+        },
+    )
+    .absolute()
+    .inset_0()
 }
 
 /// Draws a CSS `box-shadow` for its parent, which must be positioned (`relative()`). Put it first
