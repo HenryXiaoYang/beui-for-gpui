@@ -68,7 +68,7 @@ fn draw(chat: &Chat, _: &mut Window, _: &mut App) -> AnyElement {
             let id = rows.ids[index];
             let mut log = log.borrow_mut();
             log.drawn.push(id);
-            if !crate::message_scroller::settled() {
+            if !agent::settled() {
                 log.entering.push(id);
             }
             let last = index + 1 == rows.ids.len();
@@ -182,7 +182,8 @@ fn messages_can_go_away_and_come_back(cx: &mut TestAppContext) {
 #[gpui::test]
 fn keys_scroll_the_conversation(cx: &mut TestAppContext) {
     let (log, cx) = conversation(300, cx);
-    press(cx, "tab home");
+    // The rail comes before the conversation.
+    press(cx, "shift-tab home");
     frames(cx, 90);
     log.borrow_mut().drawn.clear();
     cx.update(|window, _| window.refresh());
@@ -192,4 +193,112 @@ fn keys_scroll_the_conversation(cx: &mut TestAppContext) {
     press(cx, "end");
     frames(cx, 90);
     assert_eq!(log.borrow().following, [false, true]);
+}
+
+/// The rows drawn, and whether each is read out.
+type Spoken = Rc<RefCell<Vec<(usize, bool)>>>;
+
+/// A conversation as an app has it: long, with an answer that streams in at its end.
+#[derive(Clone)]
+struct Talk {
+    count: usize,
+    busy: bool,
+    answer: &'static str,
+    log: Spoken,
+}
+
+impl Global for Talk {}
+
+fn app(app: &Talk, _: &mut Window, _: &mut App) -> AnyElement {
+    let state = app.clone();
+    let list = MessageScroller::new("chat")
+        .busy(app.busy)
+        .smooth(false)
+        .messages(0..app.count, move |index, _, _| {
+            let read_out = crate::text::live() == Some(gpui::accesskit::Live::Polite);
+            state.log.borrow_mut().push((index, read_out));
+            let row = Message::new("message", MessageFrom::Assistant);
+            if index + 1 < state.count || state.answer.is_empty() {
+                let folded = MessageBubbleCollapsible::new("fold")
+                    .collapsed_lines(1)
+                    .child(div().id("tall").h(px(300.)));
+                return row.child(folded).into_any_element();
+            }
+            row.child(text(state.answer).id("answer"))
+                .into_any_element()
+        });
+    div()
+        .w(px(400.))
+        .h(px(300.))
+        .type_px(14., 24.)
+        .child(list)
+        .into_any_element()
+}
+
+fn show(cx: &mut TestAppContext) -> (Spoken, &mut VisualTestContext) {
+    let log = Spoken::default();
+    let start = Talk {
+        count: 50,
+        busy: false,
+        answer: "",
+        log: log.clone(),
+    };
+    let cx = stage(start, app, cx);
+    frames(cx, 4);
+    (log, cx)
+}
+
+#[gpui::test]
+fn an_answer_is_read_out_once_it_is_complete_and_history_never(cx: &mut TestAppContext) {
+    let (log, cx) = show(cx);
+    let spoken = |cx: &mut VisualTestContext, change_app: fn(&mut Talk)| {
+        log.borrow_mut().clear();
+        cx.update(|_, cx| change::<Talk>(cx, change_app));
+        frames(cx, 2);
+        let mut spoken: Vec<_> = log
+            .borrow()
+            .iter()
+            .filter(|row| row.1)
+            .map(|row| row.0)
+            .collect();
+        spoken.dedup();
+        spoken
+    };
+    assert!(spoken(cx, |_| {}).is_empty());
+    assert!(
+        spoken(cx, |app| (app.count, app.busy, app.answer) =
+            (51, true, "One"))
+        .is_empty()
+    );
+    assert!(spoken(cx, |app| app.answer = "One two").is_empty());
+    assert_eq!(spoken(cx, |app| app.busy = false), [50]);
+    wheel(cx, 2_000.);
+    frames(cx, 2);
+    wheel(cx, -4_000.);
+    assert!(spoken(cx, |_| {}).is_empty());
+}
+
+#[gpui::test]
+fn what_was_unfolded_stays_so_out_of_view(cx: &mut TestAppContext) {
+    let (_, cx) = show(cx);
+    let places = |cx: &mut VisualTestContext| {
+        cx.simulate_accessibility_activation();
+        cx.update(|window, _| window.refresh());
+        cx.run_until_parked();
+        let tree = cx.update(|window, _| window.debug_a11y_tree_json());
+        tree.unwrap().matches("Show less").count()
+    };
+    assert_eq!(places(cx), 0);
+    // The button of the last message.
+    click(cx, 30., 285.);
+    frames(cx, 60);
+    assert_eq!(places(cx), 1);
+    // A message with focus stays there.
+    cx.update(|window, cx| window.blur(cx));
+    wheel(cx, 2_000.);
+    frames(cx, 30);
+    assert_eq!(places(cx), 0);
+    wheel(cx, -9_000.);
+    frames(cx, 30);
+    assert_eq!(places(cx), 1);
 }

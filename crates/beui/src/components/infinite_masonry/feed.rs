@@ -1,8 +1,5 @@
-use super::{
-    keys::Glide,
-    lanes::{Lanes, columns},
-};
-use crate::prelude::*;
+use super::lanes::{Lanes, columns};
+use crate::{prelude::*, scroll::HandleGlide};
 use gpui::{
     AvailableSpace, Bounds, Element, Entity, FocusHandle, GlobalElementId, InspectorElementId,
     LayoutId, ScrollHandle, Style,
@@ -11,8 +8,9 @@ use std::{collections::HashSet, panic::Location, rc::Rc};
 
 pub(super) type Estimate = Rc<dyn Fn(usize) -> f32>;
 pub(super) type OnLoadMore = Rc<dyn Fn(&mut Window, &mut App)>;
-/// Draws an item, given its index and lane.
-pub(super) type Draw = Box<dyn Fn(usize, usize, &mut Window, &mut App) -> AnyElement>;
+pub(super) type Key = Rc<dyn Fn(usize) -> ElementId>;
+/// Draws an item, given its index, key and lane.
+pub(super) type Draw = Box<dyn Fn(usize, &ElementId, usize, &mut Window, &mut App) -> AnyElement>;
 
 /// What decides whether to ask for more. It is only looked at again when it changes.
 #[derive(Clone, Copy, PartialEq)]
@@ -37,7 +35,7 @@ impl Reach {
 
 pub(super) struct FeedState {
     pub scroll: ScrollHandle,
-    pub glide: Option<Glide>,
+    pub glide: HandleGlide,
     pub focus: FocusHandle,
     pub lanes: Lanes,
     /// How many items there were at first. Later ones animate in.
@@ -51,7 +49,7 @@ impl FeedState {
     pub fn new(initial: usize, focus: FocusHandle) -> Self {
         Self {
             scroll: ScrollHandle::new(),
-            glide: None,
+            glide: HandleGlide::default(),
             focus,
             lanes: Lanes::default(),
             initial,
@@ -64,7 +62,7 @@ impl FeedState {
 /// The items that show, as high as all of them.
 pub(super) struct Feed {
     pub state: Entity<FeedState>,
-    pub keys: Vec<ElementId>,
+    pub item_key: Key,
     pub draw: Draw,
     pub estimate: Estimate,
     pub min_column_width: f32,
@@ -73,12 +71,28 @@ pub(super) struct Feed {
     /// Rows, per column.
     pub overscan: usize,
     pub reach: Reach,
-    /// How many placeholders follow the items in each number of columns.
-    pub placeholders: bool,
     pub on_load_more: Option<OnLoadMore>,
 }
 
 impl Feed {
+    /// Items, and the placeholders or the error behind them.
+    fn len(&self, columns: usize) -> usize {
+        let tail = match self.reach {
+            Reach { error: true, .. } => 1,
+            Reach { loading: true, .. } => columns,
+            _ => 0,
+        };
+        self.reach.items + tail
+    }
+
+    fn key(&self, index: usize) -> ElementId {
+        match index.checked_sub(self.reach.items) {
+            None => (self.item_key)(index),
+            Some(_) if self.reach.error => "error".into(),
+            Some(nth) => ("placeholder", nth).into(),
+        }
+    }
+
     fn estimated(&self, index: usize) -> f32 {
         match index.checked_sub(self.reach.items) {
             None => (self.estimate)(index),
@@ -129,10 +143,6 @@ impl Element for Feed {
         let width = f32::from(bounds.size.width);
         let columns = columns(width, self.min_column_width, self.gap, self.max_columns);
         let column = ((width - self.gap * (columns - 1) as f32) / columns as f32).max(0.);
-        if self.placeholders {
-            self.keys
-                .extend((0..columns).map(|nth| ("placeholder", nth).into()));
-        }
         let scroll = self.state.read(cx).scroll.clone();
         let view = f32::from(scroll.bounds().size.height);
         let before = -f32::from(scroll.offset().y);
@@ -140,38 +150,53 @@ impl Element for Feed {
         let mut total = 0.;
         let mut drawn: Vec<(usize, ElementId, AnyElement)> = Vec::new();
 
+        let overscan = self.overscan * columns;
+        let len = self.len(columns);
+        self.state.update(cx, |state, _| {
+            let lanes = &mut state.lanes;
+            // Asking for every key in every frame would take long in a long feed. Those that show
+            // tell that the items are others, and the rest is looked at when it shows.
+            if lanes.keys.len() != len
+                || !lanes.knows(lanes.visible(offset, view, overscan), |i| self.key(i))
+            {
+                lanes.name(len, |i| self.key(i));
+                if state.revealed.len() > 2 * len + 100 {
+                    let there: HashSet<_> = lanes.keys.iter().collect();
+                    state.revealed.retain(|key| there.contains(key));
+                }
+            }
+        });
+
         // Drawing an item shows how high it is, which can bring others into view. Each pass
         // measures at least one more, so this ends.
         loop {
-            let (visible, sizes) = self.state.update(cx, |state, _| {
-                state
-                    .lanes
-                    .stack(&self.keys, columns, self.gap, |i| self.estimated(i));
-                total = state.lanes.total();
-                let visible = state.lanes.visible(offset, view, self.overscan * columns);
-                (visible, state.lanes.slots.clone())
+            let visible = self.state.update(cx, |state, _| {
+                let lanes = &mut state.lanes;
+                lanes.stack(columns, self.gap, |i| self.estimated(i));
+                total = lanes.total();
+                lanes.visible(offset, view, overscan)
             });
             let mut changed = false;
             for index in visible.clone() {
                 if drawn.iter().any(|(drawn, ..)| *drawn == index) {
                     continue;
                 }
-                let key = self.keys[index].clone();
-                let slot = sizes[index];
+                let lanes = &self.state.read(cx).lanes;
+                let (key, slot) = (lanes.keys[index].clone(), lanes.slot(index));
                 let (item, height) = window.with_id(key.clone(), |window| {
-                    let mut item = (self.draw)(index, slot.lane, window, cx);
+                    let mut item = (self.draw)(index, &key, slot.lane, window, cx);
                     let space = size(px(column).into(), AvailableSpace::MinContent);
                     let height = item.layout_as_root(space, window, cx).height;
                     (item, f32::from(height).round())
                 });
-                drawn.push((index, key.clone(), item));
+                drawn.push((index, key, item));
                 self.state.update(cx, |state, _| {
-                    let known = state.lanes.height(&key);
+                    let known = state.lanes.height(index);
                     if known == Some(height) {
                         return;
                     }
                     let assumed = slot.end - slot.start;
-                    state.lanes.measured(key, height);
+                    state.lanes.measured(index, height);
                     if assumed != height {
                         changed = true;
                         // Keeps what shows in place when something above it differs from its
@@ -197,19 +222,21 @@ impl Element for Feed {
         if moved != 0. {
             scroll.set_offset(point(scroll.offset().x, px(-offset)));
             self.state.update(cx, |state, _| {
-                if let Some(glide) = &mut state.glide {
-                    glide.shift(moved);
-                }
+                state.glide.shift(moved);
             });
         }
         if moved != 0. || f32::from(bounds.size.height) != total {
             window.request_animation_frame();
         }
-        let slots = self.state.read(cx).lanes.slots.clone();
+        let lanes = &self.state.read(cx).lanes;
+        let drawn: Vec<_> = drawn
+            .into_iter()
+            .map(|(index, key, item)| (index, lanes.slot(index), key, item))
+            .collect();
         self.reach.last_visible = drawn
             .iter()
+            .filter(|(_, slot, ..)| slot.start < offset + view)
             .map(|(index, ..)| *index)
-            .filter(|index| slots[*index].start < offset + view)
             .max();
         let reach = self.reach;
         let wants_more = self.state.update(cx, |state, _| {
@@ -221,8 +248,7 @@ impl Element for Feed {
 
         drawn
             .into_iter()
-            .map(|(index, key, mut item)| {
-                let slot = slots[index];
+            .map(|(_, slot, key, mut item)| {
                 let x = slot.lane as f32 * (column + self.gap);
                 let origin = bounds.origin + point(px(x), px(slot.start - moved));
                 window.with_id(key.clone(), |window| item.prepaint_at(origin, window, cx));

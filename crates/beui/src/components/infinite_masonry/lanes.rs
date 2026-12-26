@@ -23,53 +23,100 @@ pub(super) struct Slot {
 #[derive(Default)]
 pub(super) struct Lanes {
     count: usize,
+    gap: f32,
+    pub keys: Vec<ElementId>,
     /// The lane of each item. It is chosen once, so that items don't change columns when the ones
     /// before them turn out taller or shorter than estimated.
     lanes: Vec<usize>,
+    /// The height of each item that was measured.
+    sizes: Vec<Option<f32>>,
+    /// The same by key, for when items move.
     heights: HashMap<ElementId, f32>,
-    pub slots: Vec<Slot>,
+    slots: Vec<Slot>,
+    /// How many slots are still right. Those after them are stacked again.
+    fresh: usize,
+    total: f32,
 }
 
 impl Lanes {
-    /// The height measured for `key`.
-    pub fn height(&self, key: &ElementId) -> Option<f32> {
-        self.heights.get(key).copied()
+    /// The height measured for an item.
+    pub fn height(&self, index: usize) -> Option<f32> {
+        self.sizes[index]
     }
 
-    pub fn measured(&mut self, key: ElementId, height: f32) {
-        self.heights.insert(key, height);
+    pub fn measured(&mut self, index: usize, height: f32) {
+        self.heights.insert(self.keys[index].clone(), height);
+        self.sizes[index] = Some(height);
+        self.fresh = self.fresh.min(index);
     }
 
-    /// Stacks items of these `keys` in `count` lanes, each in the shortest one.
-    // shortcut: goes through all items every frame, which takes about a millisecond for ten
-    // thousand; keep the slots before the first changed item if feeds get much longer.
-    pub fn stack(
-        &mut self,
-        keys: &[ElementId],
-        count: usize,
-        gap: f32,
-        estimate: impl Fn(usize) -> f32,
-    ) {
+    pub fn slot(&self, index: usize) -> Slot {
+        self.slots[index]
+    }
+
+    /// Whether these items still have the keys they had.
+    pub fn knows(&self, items: Range<usize>, key: impl Fn(usize) -> ElementId) -> bool {
+        items.into_iter().all(|i| self.keys[i] == key(i))
+    }
+
+    /// Takes over the keys of all items.
+    pub fn name(&mut self, len: usize, key: impl Fn(usize) -> ElementId) {
+        let same = (0..len.min(self.keys.len()))
+            .take_while(|i| self.keys[*i] == key(*i))
+            .count();
+        self.fresh = self.fresh.min(same);
+        self.keys.truncate(same);
+        self.sizes.truncate(same);
+        self.lanes.truncate(len);
+        for i in same..len {
+            let key = key(i);
+            self.sizes.push(self.heights.get(&key).copied());
+            self.keys.push(key);
+        }
+        // Forgets items that are gone, now and then.
+        if self.heights.len() > 2 * len + 100 {
+            let there: HashSet<_> = self.keys.iter().collect();
+            self.heights.retain(|key, _| there.contains(key));
+        }
+    }
+
+    /// Stacks the items in `count` lanes, each in the shortest one. Only goes through those behind
+    /// the first that changed.
+    pub fn stack(&mut self, count: usize, gap: f32, estimate: impl Fn(usize) -> f32) {
         if self.count != count {
             self.count = count;
             self.lanes.clear();
             self.heights.clear();
+            self.sizes.fill(None);
+            self.fresh = 0;
         }
-        self.lanes.truncate(keys.len());
-        // Forgets items that are gone, now and then.
-        if self.heights.len() > 2 * keys.len() + 100 {
-            let there: HashSet<_> = keys.iter().collect();
-            self.heights.retain(|key, _| there.contains(key));
+        if self.gap != gap {
+            self.gap = gap;
+            self.fresh = 0;
         }
-        self.slots.clear();
-        // The end of each lane and its last item.
-        let mut ends: Vec<Option<(f32, usize)>> = vec![None; count];
-        for (i, key) in keys.iter().enumerate() {
+        if self.fresh == self.keys.len() && self.slots.len() == self.fresh {
+            return;
+        }
+        self.slots.truncate(self.fresh);
+        // The end of each lane.
+        let mut ends: Vec<Option<f32>> = vec![None; count];
+        let mut missing = count;
+        for slot in self.slots.iter().rev() {
+            let end = &mut ends[slot.lane];
+            if end.is_none() {
+                *end = Some(slot.end);
+                missing -= 1;
+                if missing == 0 {
+                    break;
+                }
+            }
+        }
+        for i in self.slots.len()..self.keys.len() {
             let lane = match self.lanes.get(i) {
                 Some(lane) => *lane,
                 None => {
                     let shortest = ends.iter().enumerate().try_fold(
-                        (0, (f32::INFINITY, usize::MAX)),
+                        (0, f32::INFINITY),
                         |best, (lane, end)| {
                             let end = (*end)?;
                             Some(if end < best.1 { (lane, end) } else { best })
@@ -80,16 +127,18 @@ impl Lanes {
                     lane
                 }
             };
-            let start = ends[lane].map_or(0., |(end, _)| end + gap);
-            let end = start + self.height(key).unwrap_or_else(|| estimate(i));
+            let start = ends[lane].map_or(0., |end| end + gap);
+            let end = start + self.sizes[i].unwrap_or_else(|| estimate(i));
             self.slots.push(Slot { lane, start, end });
-            ends[lane] = Some((end, i));
+            ends[lane] = Some(end);
         }
+        self.fresh = self.slots.len();
+        self.total = ends.into_iter().flatten().fold(0., f32::max);
     }
 
     /// The height of everything.
     pub fn total(&self) -> f32 {
-        self.slots.iter().fold(0., |most, slot| slot.end.max(most))
+        self.total
     }
 
     /// The items to draw for a view of `height` at `offset`, with `overscan` more at both ends.
@@ -143,11 +192,17 @@ mod tests {
         assert_eq!(columns(900., 208., 12., 0), 1);
     }
 
+    fn stacked(lanes: &mut Lanes, keys: &[ElementId], count: usize, gap: f32, estimate: f32) {
+        lanes.name(keys.len(), |i| keys[i].clone());
+        lanes.stack(count, gap, |_| estimate);
+    }
+
     #[test]
     fn the_next_item_goes_to_the_shortest_lane() {
         let mut lanes = Lanes::default();
         let heights = [100., 50., 80., 10., 10.];
-        lanes.stack(&keys(5), 3, 10., |i| heights[i]);
+        lanes.name(5, ElementId::from);
+        lanes.stack(3, 10., |i| heights[i]);
         let placed: Vec<_> = lanes.slots.iter().map(|s| (s.lane, s.start)).collect();
         assert_eq!(placed, [(0, 0.), (1, 0.), (2, 0.), (1, 60.), (1, 80.)]);
         assert_eq!(lanes.total(), 100.);
@@ -156,15 +211,48 @@ mod tests {
     #[test]
     fn measuring_moves_items_but_keeps_their_lanes() {
         let mut lanes = Lanes::default();
-        let keys = keys(3);
-        lanes.stack(&keys, 2, 10., |i| [100., 50., 10.][i]);
+        lanes.name(3, ElementId::from);
+        lanes.stack(2, 10., |i| [100., 50., 10.][i]);
         assert_eq!(lanes.slots[2].lane, 1);
-        lanes.measured(keys[1].clone(), 300.);
-        lanes.stack(&keys, 2, 10., |_| 100.);
+        lanes.measured(1, 300.);
+        lanes.stack(2, 10., |_| 100.);
         assert_eq!((lanes.slots[2].lane, lanes.slots[2].start), (1, 310.));
         // Another number of columns starts over.
-        lanes.stack(&keys, 1, 10., |_| 100.);
+        lanes.stack(1, 10., |_| 100.);
         assert_eq!(lanes.slots[2].start, 220.);
+    }
+
+    #[test]
+    fn going_through_only_what_changed_gives_the_same() {
+        let mut lanes = Lanes::default();
+        lanes.name(200, ElementId::from);
+        let estimate = |i: usize| 40. + (i * 31 % 97) as f32;
+        lanes.stack(3, 4., estimate);
+        for (index, height) in [(150, 300.), (199, 5.), (7, 500.), (80, 1.)] {
+            lanes.measured(index, height);
+            lanes.stack(3, 4., estimate);
+        }
+        let (slots, total) = (lanes.slots.clone(), lanes.total());
+        lanes.fresh = 0;
+        lanes.stack(3, 4., estimate);
+        assert_eq!((&slots, total), (&lanes.slots, lanes.total()));
+        assert!(slots.iter().all(|slot| slot.end <= total));
+    }
+
+    #[test]
+    fn heights_follow_their_keys() {
+        let mut lanes = Lanes::default();
+        stacked(&mut lanes, &keys(4), 1, 0., 100.);
+        lanes.measured(1, 30.);
+        // Two more in front, and the last one gone.
+        let moved: Vec<ElementId> = [8usize, 9, 0, 1, 2].map(ElementId::from).into();
+        assert!(!lanes.knows(0..4, |i| moved[i].clone()));
+        stacked(&mut lanes, &moved, 1, 0., 100.);
+        assert!(lanes.knows(0..5, |i| moved[i].clone()));
+        assert_eq!((lanes.height(1), lanes.height(3)), (None, Some(30.)));
+        assert_eq!(lanes.total(), 430.);
+        stacked(&mut lanes, &[], 1, 0., 100.);
+        assert_eq!(lanes.total(), 0.);
     }
 
     #[test]
@@ -172,11 +260,11 @@ mod tests {
         let mut lanes = Lanes::default();
         for page in 0..100 {
             let keys: Vec<ElementId> = (page * 10..page * 10 + 10).map(ElementId::from).collect();
-            lanes.stack(&keys, 2, 0., |_| 100.);
-            for key in &keys {
-                lanes.measured(key.clone(), 50.);
+            stacked(&mut lanes, &keys, 2, 0., 100.);
+            for index in 0..keys.len() {
+                lanes.measured(index, 50.);
             }
-            assert!(keys.iter().all(|key| lanes.height(key) == Some(50.)));
+            assert!((0..10).all(|index| lanes.height(index) == Some(50.)));
         }
         assert!(lanes.heights.len() <= 130);
     }
@@ -185,14 +273,14 @@ mod tests {
     fn draws_what_shows_and_some_more() {
         let mut lanes = Lanes::default();
         assert_eq!(lanes.visible(0., 200., 2), 0..0);
-        lanes.stack(&keys(100), 2, 0., |_| 100.);
+        stacked(&mut lanes, &keys(100), 2, 0., 100.);
         assert_eq!(lanes.visible(0., 0., 2), 0..0);
         let shown = lanes.visible(1000., 200., 0);
         // Rows ten and eleven, in lanes of a hundred each.
         assert!(shown.start <= 20 && shown.end >= 24 && shown.len() <= 10);
         assert_eq!(lanes.visible(0., 200., 4).start, 0);
         assert_eq!(lanes.visible(9000., 9000., 4).end, 100);
-        lanes.stack(&keys(2), 2, 0., |_| 100.);
+        stacked(&mut lanes, &keys(2), 2, 0., 100.);
         assert_eq!(lanes.visible(5000., 200., 0), 0..2);
     }
 }

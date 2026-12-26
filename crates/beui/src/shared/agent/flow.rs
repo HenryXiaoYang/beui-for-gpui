@@ -70,6 +70,12 @@ impl ResponseText {
     pub(crate) fn as_str(&self) -> &str {
         &self.source
     }
+
+    pub(crate) fn has_links(&self) -> bool {
+        self.parts
+            .iter()
+            .any(|part| matches!(part.kind, Kind::Link(_)))
+    }
 }
 
 impl<T: Into<SharedString>> From<T> for ResponseText {

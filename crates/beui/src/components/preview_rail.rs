@@ -3,7 +3,7 @@
 use crate::{Effect, Transform, interaction::focus_visible, motion::Animatable as _, prelude::*};
 use gpui::{
     Axis, Bounds, ClickEvent, CursorStyle, Element, Entity, GlobalElementId, InspectorElementId,
-    KeyboardButton, LayoutId, MouseButton, Role, canvas,
+    KeyboardButton, LayoutId, MouseButton, Role, accesskit::AriaCurrent, canvas,
 };
 use std::{panic::Location, rc::Rc};
 
@@ -426,7 +426,19 @@ impl RenderOnce for PreviewRail {
                 let children = (!self.children.is_empty())
                     .then(|| div().flex_1().min_w_0().min_h_0().children(self.children));
                 match self.compact {
-                    true => this.children(children).child(nav),
+                    // Drawn over the children, but Tab reaches it before them.
+                    true => this
+                        .tab_group()
+                        .child(
+                            div()
+                                .flex()
+                                .flex_1()
+                                .min_w_0()
+                                .tab_index(1)
+                                .tab_group()
+                                .children(children),
+                        )
+                        .child(nav),
                     false => this.child(nav).children(children),
                 }
             })
@@ -504,7 +516,17 @@ impl PreviewRail {
                 Role::Button
             })
             .aria_label(item.aria_label.clone().unwrap_or(item.label.clone()))
-            .aria_selected(selected)
+            .aria({
+                let current = match item.href {
+                    Some(_) => AriaCurrent::Page,
+                    None => AriaCurrent::Location,
+                };
+                move |node| {
+                    if selected {
+                        node.set_aria_current(current);
+                    }
+                }
+            })
             .relative()
             .flex()
             .flex_none()

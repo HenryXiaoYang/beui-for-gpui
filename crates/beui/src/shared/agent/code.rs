@@ -33,6 +33,7 @@ pub(crate) struct CodeLine {
     parts: Rc<[Part]>,
     /// `None` in plain text.
     after: Option<State>,
+    columns: usize,
 }
 
 impl CodeLine {
@@ -42,13 +43,17 @@ impl CodeLine {
 
     /// How many columns it takes, with room for characters of double width.
     pub(crate) fn columns(&self) -> usize {
-        let columns = |c: char| match c {
-            '\t' => TAB,
-            c if c.is_ascii() => 1,
-            _ => 2,
-        };
-        self.text.chars().map(columns).sum()
+        self.columns
     }
+}
+
+fn columns(text: &str) -> usize {
+    let columns = |c: char| match c {
+        '\t' => TAB,
+        c if c.is_ascii() => 1,
+        _ => 2,
+    };
+    text.chars().map(columns).sum()
 }
 
 struct Document {
@@ -107,7 +112,6 @@ impl Highlighter {
                 }
                 return lines;
             }
-            lines = document.lines[..same].to_vec();
             // Code that is still being written replaces its last version.
             let grown = |last: &CodeLine| {
                 let now = code.split('\n').nth(same);
@@ -115,7 +119,12 @@ impl Highlighter {
             };
             let rest = &document.lines[same..];
             if rest.is_empty() || (rest.len() == 1 && grown(&rest[0])) {
-                self.recent.remove(i);
+                if let Some(document) = self.recent.remove(i) {
+                    lines = Rc::unwrap_or_clone(document.lines);
+                    lines.truncate(same);
+                }
+            } else {
+                lines = document.lines[..same].to_vec();
             }
         }
         let mut state = match lines.last() {
@@ -133,6 +142,7 @@ impl Highlighter {
                 text: SharedString::from(text.to_owned()),
                 parts: parts.into(),
                 after: state.clone(),
+                columns: columns(text),
             });
         }
         let lines = Rc::new(lines);

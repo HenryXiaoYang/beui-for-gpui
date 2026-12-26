@@ -67,3 +67,4 @@ when	area	decision	why	evidence
 2026-12-26	difference	Candlestick Chart and Price Target Fan scale to cheap prices and small volumes	beUI pads its scales by at least 0.0001 and 0.5, which flattens a coin at 0.00000123 or a stock under a few dollars, against its own comment	tests in candlestick_chart and price_target_fan
 2026-12-26	difference	Status Bar keeps a pixel for each bar while there is room	in beUI the gaps leave nothing of a few hundred bars	test in status_bar
 2026-12-26	decision	Price Target Fan draws its ring only while it moves and can be seen	beUI redraws for ever; a third of the frames look the same	193 of 600 idle frames
+2026-12-26	difference	Message Scroller marks the last tick after "jump to latest", and keeps the place of the reader	beUI leaves the old tick marked; there, rows that grow above the view push what is being read, and fast output outruns the scroll	seen in Chrome with reduced motion and read from the code

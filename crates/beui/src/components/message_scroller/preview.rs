@@ -1,4 +1,5 @@
 use crate::{prelude::*, preview_rail::PreviewRailItem};
+use std::ops::Range;
 
 const TITLE_LENGTH: usize = 56;
 const DESCRIPTION_LENGTH: usize = 88;
@@ -84,26 +85,52 @@ fn describe(entry: &TranscriptEntry, answer: Option<&str>) -> (String, Option<St
     (title, rest.map(|rest| shorten(&rest, DESCRIPTION_LENGTH)))
 }
 
-pub(super) fn rail_item(
+/// The items for the messages of `range`, which `names` has an id for each of.
+pub(super) fn rail_items(
+    range: Range<usize>,
+    names: &[SharedString],
+    count: usize,
+    transcript: &dyn Fn(usize) -> TranscriptEntry,
+) -> Vec<PreviewRailItem> {
+    let is_answer = |entry: &TranscriptEntry| entry.from == Some(MessageFrom::Assistant);
+    // Backwards, so that the answer to each is at hand.
+    let mut answer = (range.end..count).map(transcript).find(is_answer);
+    let mut items: Vec<_> = range
+        .zip(names)
+        .rev()
+        .map(|(index, name)| {
+            let entry = transcript(index);
+            let own = entry.from == Some(MessageFrom::User);
+            let item = rail_item(
+                name.clone(),
+                index,
+                count,
+                &entry,
+                answer.as_ref().filter(|_| own),
+            );
+            if is_answer(&entry) {
+                answer = Some(entry);
+            }
+            item
+        })
+        .collect();
+    items.reverse();
+    items
+}
+
+fn rail_item(
     id: SharedString,
     index: usize,
     count: usize,
-    transcript: &dyn Fn(usize) -> TranscriptEntry,
+    entry: &TranscriptEntry,
+    answer: Option<&TranscriptEntry>,
 ) -> PreviewRailItem {
-    let entry = transcript(index);
-    let answer = (entry.from == Some(MessageFrom::User))
-        .then(|| {
-            (index + 1..count)
-                .map(transcript)
-                .find(|entry| entry.from == Some(MessageFrom::Assistant))
-        })
-        .flatten();
     let sender = match entry.from {
         Some(MessageFrom::User) => "user",
         Some(MessageFrom::Assistant) => "assistant",
         None => "conversation",
     };
-    let (title, description) = describe(&entry, answer.as_ref().map(|answer| &*answer.text));
+    let (title, description) = describe(entry, answer.map(|answer| &*answer.text));
     let item = PreviewRailItem::new(id, title)
         .aria_label(format!("Go to {sender} message {} of {count}", index + 1));
     match description {
@@ -171,5 +198,34 @@ mod tests {
             rest.map(|rest| rest.chars().count()),
             Some(DESCRIPTION_LENGTH + 1)
         );
+    }
+
+    #[test]
+    fn each_question_shows_the_answer_after_it() {
+        let said = [
+            Some(true),
+            Some(true),
+            Some(false),
+            None,
+            Some(true),
+            Some(false),
+        ];
+        let transcript = |index: usize| match said[index] {
+            Some(true) => user("Q"),
+            Some(false) => TranscriptEntry::new(MessageFrom::Assistant, format!("A{index}")),
+            None => TranscriptEntry::note("Today"),
+        };
+        let names: Vec<_> = (0..4).map(|n| SharedString::from(n.to_string())).collect();
+        let items = rail_items(1..5, &names, 6, &transcript);
+        let answers: Vec<_> = items.iter().map(|item| item.description_text()).collect();
+        let expected = [Some("A2"), None, None, Some("A5")];
+        assert_eq!(
+            answers,
+            expected
+                .map(|text| text.map(SharedString::from))
+                .each_ref()
+                .map(Option::as_ref)
+        );
+        assert_eq!(items[0].id(), &names[0]);
     }
 }

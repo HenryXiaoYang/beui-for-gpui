@@ -1,36 +1,22 @@
 use super::scroll::{Goal, Scroll};
-use crate::prelude::*;
+use crate::{
+    prelude::*,
+    shared::agent::{ScrolledRow, within},
+    text::LIVE,
+};
 use gpui::{
     AvailableSpace, Bounds, ContentMask, DispatchPhase, Element, Entity, GlobalElementId, Hitbox,
-    HitboxBehavior, InspectorElementId, LayoutId, ScrollEvent, Style,
+    HitboxBehavior, InspectorElementId, LayoutId, ScrollEvent, Style, accesskit::Live,
 };
-use std::{cell::Cell, panic::Location, rc::Rc};
+use std::{panic::Location, rc::Rc};
 
 pub(super) type RenderRow = Rc<dyn Fn(usize, &mut Window, &mut App) -> AnyElement>;
 pub(super) type OnFollowChange = Rc<dyn Fn(bool, &mut Window, &mut App)>;
 
 /// Rows this far out of view are drawn too, so that Tab finds what is in them.
-const OVERDRAW: f32 = 200.;
+const OVERDRAW: f64 = 200.;
 /// Every entrance has ended after this many seconds.
 const SETTLED_AFTER: f64 = 1.;
-
-thread_local! {
-    static SETTLED: Cell<bool> = const { Cell::new(false) };
-}
-
-/// Whether what is being rendered is in a row that has been there for a while. If it comes back
-/// into view it is new to GPUI, but has made its entrance before.
-#[cfg(any(feature = "message", feature = "message-bubble"))]
-pub(crate) fn settled() -> bool {
-    SETTLED.get()
-}
-
-fn within_row<R>(since: f64, now: f64, run: impl FnOnce() -> R) -> R {
-    let outer = SETTLED.replace(now - since > SETTLED_AFTER);
-    let result = run();
-    SETTLED.set(outer);
-    result
-}
 
 /// The scrolled rows, of which it renders those in view.
 pub(super) struct Rows {
@@ -43,13 +29,24 @@ pub(super) struct Rows {
     pub(super) style: StyleRefinement,
     /// Whether rows were added or removed in this render.
     pub(super) changed: bool,
+    /// Whether the last message is still being written.
+    pub(super) busy: bool,
 }
 
 pub(super) struct Placed {
     index: usize,
-    since: f64,
+    memory: ScrolledRow,
+    live: Live,
     height: f32,
     element: AnyElement,
+}
+
+impl Placed {
+    fn within<R>(&mut self, run: impl FnOnce(&mut AnyElement) -> R) -> R {
+        let element = &mut self.element;
+        self.memory
+            .within(|| within(&LIVE, Some(self.live), || run(element)))
+    }
 }
 
 /// Tells about a change of following, once GPUI is done with the current event or frame.
@@ -75,14 +72,23 @@ impl Rows {
         window: &mut Window,
         cx: &mut App,
     ) -> Placed {
-        let (key, since, focus) = self.scroll.update(cx, |scroll, cx| {
+        let (key, focus, memory, live) = self.scroll.update(cx, |scroll, cx| {
+            let live = scroll.draw(index, self.busy);
             let row = &mut scroll.rows[index];
+            row.memory.settled = now - row.since > SETTLED_AFTER;
             let focus = row.focus.get_or_insert_with(|| cx.focus_handle());
-            (row.key.clone(), row.since, focus.clone())
+            (row.key.clone(), focus.clone(), row.memory.clone(), live)
         });
-        let mut element = within_row(since, now, || {
+        let mut placed = Placed {
+            index,
+            memory,
+            live,
+            height: 0.,
+            element: gpui::Empty.into_any_element(),
+        };
+        let height = placed.within(|element| {
             let row = window.with_id(key.clone(), |window| (self.render)(index, window, cx));
-            let mut element = div()
+            *element = div()
                 .id(key)
                 .track_focus(&focus)
                 .flex()
@@ -94,25 +100,19 @@ impl Rows {
                 AvailableSpace::Definite(px(width)),
                 AvailableSpace::MinContent,
             );
-            let height = element.layout_as_root(space, window, cx).height;
-            (element, f32::from(height))
+            element.layout_as_root(space, window, cx).height
         });
-        Placed {
-            index,
-            since,
-            height: std::mem::take(&mut element.1),
-            element: element.0,
-        }
+        placed.height = height.into();
+        placed
     }
 
     /// The row with focus. It is kept while it is out of view, or it would lose the focus.
     fn focused(&self, window: &Window, cx: &App) -> Option<usize> {
         window.focused(cx)?;
-        let rows = &self.scroll.read(cx).rows;
-        rows.iter().position(|row| {
-            let focus = row.focus.as_ref();
-            focus.is_some_and(|focus| focus.contains_focused(window, cx))
-        })
+        let mut drawn = self.scroll.read(cx).drawn();
+        let has_focus = |focus: &gpui::FocusHandle| focus.contains_focused(window, cx);
+        let focused = drawn.find(|(_, row)| row.focus.as_ref().is_some_and(has_focus));
+        focused.map(|(index, _)| index)
     }
 }
 
@@ -160,14 +160,12 @@ impl Element for Rows {
         let width = f32::from(bounds.size.width - padding.left - padding.right).max(0.);
         let focused = self.focused(window, cx);
         let by_keyboard = window.last_input_was_keyboard();
-        let (mut resized, by_reader) = self.scroll.update(cx, |scroll, _| {
-            let resized = scroll.width != width && scroll.width > 0.;
+        let (mut resized, look) = self.scroll.update(cx, |scroll, _| {
             scroll.padding = [padding.top.into(), padding.bottom.into()];
-            scroll.resize(width, bounds.size.height.into());
-            let by_reader = scroll.advance(now);
-            let focused = focused.filter(|index| *index < scroll.rows.len());
+            scroll.resize(width, f32::from(bounds.size.height).into());
+            let look = scroll.advance(now);
             let revealed = scroll.reveal(focused, by_keyboard);
-            (resized || self.changed, by_reader || revealed)
+            (self.changed, look || revealed)
         });
 
         let mut placed: Vec<Placed> = Vec::new();
@@ -177,7 +175,7 @@ impl Element for Rows {
                 let scroll = self.scroll.read(cx);
                 scroll
                     .visible(OVERDRAW)
-                    .chain(focused.filter(|index| *index < scroll.rows.len()))
+                    .chain(focused)
                     .find(|index| placed.iter().all(|row| row.index != *index))
             };
             let Some(index) = next else { break };
@@ -193,12 +191,12 @@ impl Element for Rows {
         let smooth = self.smooth;
         let (tops, moving, changed, reported) = self.scroll.update(cx, |scroll, _| {
             scroll.settle();
-            let reported = by_reader && scroll.follow_position();
+            let reported = look && scroll.follow_position();
             if resized && self.follow && scroll.following {
-                scroll.go(Goal::End, smooth, false, now);
+                scroll.go(Goal::End, smooth, now);
             }
             let first = scroll.active.is_none();
-            let marked = (resized || by_reader || first) && scroll.mark_active();
+            let marked = (resized || look || first) && scroll.mark_active();
             let tops: Vec<_> = placed
                 .iter()
                 .map(|row| scroll.row_top(row.index) - scroll.offset)
@@ -218,15 +216,13 @@ impl Element for Rows {
             report(&self.on_follow_change, following, window, cx);
         }
 
-        let scale = window.scale_factor();
+        let scale = f64::from(window.scale_factor());
         window.with_content_mask(Some(ContentMask { bounds }), |window| {
             for (row, top) in placed.iter_mut().zip(tops) {
                 // Chrome scrolls by whole device pixels.
                 let top = (top * scale).round() / scale;
-                let origin = bounds.origin + point(padding.left, px(top));
-                within_row(row.since, now, || {
-                    row.element.prepaint_at(origin, window, cx)
-                });
+                let origin = bounds.origin + point(padding.left, px(top as f32));
+                row.within(|element| element.prepaint_at(origin, window, cx));
             }
         });
         (hitbox, placed)
@@ -274,7 +270,7 @@ pub(super) fn reader_scrolls(
     cx: &mut App,
 ) {
     let reported = scroll.update(cx, |scroll, cx| {
-        if !scroll.scroll_by(distance) {
+        if !scroll.scroll_by(distance.into()) {
             return None;
         }
         let turned = scroll.follow_position();

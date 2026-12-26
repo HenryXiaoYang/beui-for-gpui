@@ -114,6 +114,7 @@ impl RenderOnce for ScrollTo {
                 .id(id)
                 .role(gpui::Role::Button)
                 .when_some(self.aria_label, |this, label| this.aria_label(label))
+                .when(self.disabled, |this| this.aria(|node| node.set_disabled()))
                 .track_focus(&focus.tab_index(0).tab_stop(!self.disabled))
                 .relative();
             button.style().refine(&self.style);

@@ -36,6 +36,7 @@ pub(crate) mod menu;
 #[cfg(any(
     feature = "back-to-top",
     feature = "bookmark-button",
+    feature = "clap-button",
     feature = "copy-button",
     feature = "delete-button",
     feature = "download-button",
@@ -45,6 +46,7 @@ pub(crate) mod menu;
     feature = "pin-button",
     feature = "poll-vote",
     feature = "refresh-button",
+    feature = "resend-button",
     feature = "send-button"
 ))]
 pub(crate) mod pill;

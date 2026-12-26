@@ -39,6 +39,23 @@
     { "move": [300, 200] },
     { "scroll": [0, -200] },
     { "wait": 1200 },
-    { "shot": "left-alone" }
+    { "shot": "left-alone" },
+    { "key": "Shift+Tab" },
+    { "key": "Shift+Tab" },
+    { "wait": 320 },
+    { "shot": "focus-jump" },
+    { "key": "Shift+Tab" },
+    { "wait": 320 },
+    { "shot": "focus-last-tick" },
+    { "key": "Shift+Tab" },
+    { "wait": 320 },
+    { "shot": "focus-tick-before" },
+    { "key": "Enter" },
+    { "wait": 800 },
+    { "shot": "tick-by-key" },
+    { "key": "Tab" },
+    { "key": "Meta+ArrowDown" },
+    { "wait": 800 },
+    { "shot": "end-by-key" }
   ]
 }

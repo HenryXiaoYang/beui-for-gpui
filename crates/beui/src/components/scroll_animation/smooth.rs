@@ -2,7 +2,7 @@ use super::{
     frame::{Frame, enclosing},
     source::fraction,
 };
-use crate::prelude::*;
+use crate::{prelude::*, scroll::KeyScroll};
 use gpui::{
     AbsoluteLength, FocusHandle, KeyDownEvent, MouseButton, ScrollDelta, ScrollEvent, ScrollHandle,
 };
@@ -15,10 +15,6 @@ use std::{
 
 /// What a wheel that turns in lines scrolls per line. In Chrome a notch of three lines is 100px.
 const LINE: f32 = 100. / 3.;
-/// How far an arrow key scrolls, as in Chrome.
-const ARROW: f32 = 40.;
-/// The most that a page key leaves in view, in device pixels.
-const OVERLAP: f32 = 40.;
 
 /// Where to scroll to: an offset in pixels, or the name of a [`scroll_target`].
 #[derive(Clone, Debug, PartialEq)]
@@ -345,29 +341,11 @@ impl SmoothScrollHandle {
     }
 
     fn on_key(&self, event: &KeyDownEvent, focused: bool, window: &mut Window, cx: &mut App) {
-        let modifiers = event.keystroke.modifiers;
-        if modifiers.control || modifiers.alt || modifiers.platform || modifiers.function {
+        let view = self.length().into();
+        let Some(key) = KeyScroll::new(event, self.horizontal(), view, focused, window) else {
             return;
-        }
-        let (back, forward) = if self.horizontal() {
-            ("left", "right")
-        } else {
-            ("up", "down")
         };
-        let view = self.length();
-        let page = (view * 0.875).max(view - OVERLAP / window.scale_factor());
-        let goal = self.goal();
-        let to = match event.keystroke.key.as_str() {
-            key if key == back => goal - ARROW,
-            key if key == forward => goal + ARROW,
-            "pageup" => goal - page,
-            "pagedown" => goal + page,
-            "home" => 0.,
-            "end" => self.limit(),
-            // Anywhere else it presses what has focus.
-            "space" if focused => goal + if modifiers.shift { -page } else { page },
-            _ => return,
-        };
+        let to = key.from(self.goal().into(), self.limit().into()) as f32;
         cx.stop_propagation();
         self.glide(to, self.0.settings.get().curve, false, true, window, cx);
     }

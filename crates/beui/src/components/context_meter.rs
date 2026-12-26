@@ -242,9 +242,11 @@ impl Usage {
             .collect();
         let percent = (share(used) * 100.).round();
         // From the rounded percent, so the color always agrees with the number shown.
-        let level = if percent >= danger_at * 100. {
+        // A share such as 0.55 is not exact, and must not miss its own percent.
+        let reached = |share: f32| percent >= share * 100. - 1e-3;
+        let level = if reached(danger_at) {
             Level::Danger
-        } else if percent >= warn_at * 100. {
+        } else if reached(warn_at) {
             Level::Warning
         } else {
             Level::Normal
@@ -595,11 +597,16 @@ impl ContextMeter {
             ),
         ];
 
-        let line = |dot: gpui::Div, name: SharedString, tokens: u64, percent: u32, color: Hsla| {
+        let line = |nth: usize,
+                    dot: gpui::Div,
+                    name: SharedString,
+                    tokens: u64,
+                    percent: u32,
+                    color: Hsla| {
             let muted = theme.muted_foreground;
             let tokens = (self.format_tokens)(tokens);
             div()
-                .id(name.clone())
+                .id(("line", nth))
                 .role(Role::ListItem)
                 .aria_label(format!("{name}: {tokens}, {percent}%"))
                 .flex()
@@ -624,6 +631,7 @@ impl ContextMeter {
             };
             let dot = div().bg(shade(index, theme.primary));
             let line = line(
+                index,
                 dot,
                 segment.label.clone(),
                 segment.tokens,
@@ -635,6 +643,7 @@ impl ContextMeter {
         }
         let dot = div().border_1().border_color(theme.border);
         let free = line(
+            self.segments.len(),
             dot,
             self.labels.free.clone(),
             self.limit.saturating_sub(usage.used),
@@ -803,6 +812,11 @@ mod tests {
         assert_eq!(level(794), Level::Normal);
         assert_eq!(level(795), Level::Warning);
         assert_eq!(level(945), Level::Danger);
+        for percent in 1..=100 {
+            let share = percent as f32 / 100.;
+            let usage = Usage::new(&segments(&[percent]), 100, share, 2.);
+            assert_eq!(usage.level, Level::Warning, "{percent}");
+        }
     }
 
     #[test]

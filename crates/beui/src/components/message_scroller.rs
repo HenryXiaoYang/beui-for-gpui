@@ -5,17 +5,16 @@ mod rows;
 mod scroll;
 
 pub use preview::{MessageFrom, TranscriptEntry};
-#[cfg(any(feature = "message", feature = "message-bubble"))]
-pub(crate) use rows::settled;
 
 use crate::{
     Transform,
     interaction::focus_visible,
     prelude::*,
     preview_rail::{PreviewRail, PreviewSide},
+    scroll::KeyScroll,
     tooltip::Tooltip,
 };
-use gpui::{CursorStyle, Entity, KeyDownEvent, Role};
+use gpui::{CursorStyle, Entity, Role};
 use rows::{OnFollowChange, RenderRow, Rows, report};
 use scroll::{Goal, Scroll};
 use std::rc::Rc;
@@ -29,17 +28,20 @@ const JUMP_OUT: Transition = Transition::tween(0.14, Ease::OUT);
 const RAIL_SLOT: f32 = 14.;
 /// The room beside the messages that a scrollbar would take: `scrollbar-gutter: stable`.
 const GUTTER: f32 = 15.;
-/// The room for the rail beside the messages.
-const RAIL_WIDTH: f32 = 40.;
 
 /// A conversation that scrolls. It stays at the end while messages stream in, stops following when
 /// the reader scrolls up, and offers a button back to the latest message then.
 ///
-/// It draws only the messages in view, so it takes thousands of them. A message that is scrolled
-/// far away therefore loses the state its components keep themselves, such as whether a disclosure
-/// is open; control what has to last. Entrances don't play again.
+/// It draws only the messages in view, so it takes thousands of them. What a reader unfolded stays
+/// so while the message exists, and entrances don't play again. In messages you draw yourself, keep
+/// such state with [`use_message_state`]. GPUI forgets other keyed state once a message is far out
+/// of view.
 ///
-/// It fills its parent, or takes the size it is given.
+/// It fills its parent, or takes the size it is given. Use another id for another conversation.
+/// Unlike a browser it has no scrollbar.
+///
+/// New messages at the end are read out by assistive technology, those with `text(..).id(..)`. The
+/// last one waits while it is [`busy`](Self::busy), so set that while an answer streams in.
 ///
 /// ```
 /// # use beui::{message_scroller::MessageScroller, prelude::*};
@@ -69,6 +71,7 @@ pub struct MessageScroller {
     label: SharedString,
     busy: bool,
     transcript: Option<Transcript>,
+    rail_room: Pixels,
     navigation_label: SharedString,
     jump_button: bool,
     jump_label: SharedString,
@@ -90,6 +93,7 @@ impl MessageScroller {
             label: "Conversation".into(),
             busy: false,
             transcript: None,
+            rail_room: px(40.),
             navigation_label: "Message navigation".into(),
             jump_button: true,
             jump_label: "Jump to latest".into(),
@@ -156,7 +160,8 @@ impl MessageScroller {
         self
     }
 
-    /// Tells assistive technology that more of a message is on its way.
+    /// Whether more of the last message is on its way. Assistive technology reads it out after that,
+    /// rather than again with every word.
     pub fn busy(mut self, busy: bool) -> Self {
         self.busy = busy;
         self
@@ -166,6 +171,13 @@ impl MessageScroller {
     /// who sent the message at an index, and what it says.
     pub fn rail(mut self, transcript: impl Fn(usize) -> TranscriptEntry + 'static) -> Self {
         self.transcript = Some(Rc::new(transcript));
+        self
+    }
+
+    /// The space for the rail on the right of the messages, in place of the padding there. 40px by
+    /// default.
+    pub fn rail_room(mut self, width: impl Into<Pixels>) -> Self {
+        self.rail_room = width.into();
         self
     }
 
@@ -195,38 +207,42 @@ impl Styled for MessageScroller {
     }
 }
 
+/// `Window::use_keyed_state` for a message of a [`MessageScroller`], that lasts until the message is
+/// removed, also while it is out of view. Elsewhere it is the same.
+///
+/// ```
+/// # use beui::{message_scroller::use_message_state, prelude::*};
+/// # fn message(window: &mut Window, cx: &mut App) -> impl IntoElement {
+/// let open = use_message_state("open", window, cx, |_, _| false);
+/// div()
+///     .id("details")
+///     .child(text(if *open.read(cx) { "All of it" } else { "More" }).id("text"))
+///     .on_click(move |_, _, cx| open.update(cx, |open, cx| {
+///         *open = !*open;
+///         cx.notify();
+///     }))
+/// # }
+/// ```
+pub fn use_message_state<S: 'static>(
+    key: impl Into<ElementId>,
+    window: &mut Window,
+    cx: &mut App,
+    init: impl FnOnce(&mut Window, &mut gpui::Context<S>) -> S,
+) -> Entity<S> {
+    crate::shared::agent::use_lasting_state(key, window, cx, init)
+}
+
 struct State {
     scroll: Entity<Scroll>,
     follow_output: bool,
 }
 
 /// The messages the rail has room for. It is centred, so these are the middle ones.
-fn rail_range(count: usize, height: f32) -> std::ops::Range<usize> {
-    let fit = (height / RAIL_SLOT).max(0.).ceil() as usize + 2;
+fn rail_range(count: usize, height: f64) -> std::ops::Range<usize> {
+    let fit = (height / f64::from(RAIL_SLOT)).max(0.).ceil() as usize + 2;
     // An even number is left out, or the ones that stay would not be in the middle.
     let hidden = count.saturating_sub(fit) / 2;
     hidden..count - hidden
-}
-
-/// How far a key scrolls, given the height of the view.
-fn key_distance(event: &KeyDownEvent, view: f32) -> Option<f32> {
-    const LINE: f32 = 40.;
-    const PAGE: f32 = 0.875;
-    let modifiers = event.keystroke.modifiers;
-    if modifiers.control || modifiers.alt || modifiers.platform {
-        return None;
-    }
-    Some(match event.keystroke.key.as_str() {
-        "up" => -LINE,
-        "down" => LINE,
-        "pageup" => -PAGE * view,
-        "pagedown" => PAGE * view,
-        "space" if modifiers.shift => -PAGE * view,
-        "space" => PAGE * view,
-        "home" => f32::NEG_INFINITY,
-        "end" => f32::INFINITY,
-        _ => return None,
-    })
 }
 
 impl RenderOnce for MessageScroller {
@@ -245,13 +261,13 @@ impl RenderOnce for MessageScroller {
                 std::mem::replace(&mut state.follow_output, follow) != follow
             });
             let (changed, following, overflowing, view) = scroll.update(cx, |scroll, _| {
-                scroll.gap = self.gap.into();
-                scroll.threshold = self.follow_threshold.into();
+                scroll.set_gap(f32::from(self.gap).into());
+                scroll.threshold = f32::from(self.follow_threshold).into();
                 let changed = scroll.sync(&self.keys, now);
                 if turned {
                     scroll.set_following(follow);
                     if follow {
-                        scroll.go(Goal::End, false, false, now);
+                        scroll.go(Goal::End, false, now);
                     }
                 }
                 let overflowing =
@@ -269,7 +285,7 @@ impl RenderOnce for MessageScroller {
             let [x, y] = self.padding;
             let mut padding = StyleRefinement::default().px(x).py(y);
             if railed {
-                padding = padding.pr(px(RAIL_WIDTH));
+                padding = padding.pr(self.rail_room);
             } else if self.transcript.is_none() {
                 padding = padding.pr(x + px(GUTTER));
             }
@@ -281,6 +297,7 @@ impl RenderOnce for MessageScroller {
                 on_follow_change: self.on_follow_change.clone(),
                 style: padding,
                 changed,
+                busy: self.busy,
             });
             let viewport = div()
                 .id("viewport")
@@ -288,9 +305,9 @@ impl RenderOnce for MessageScroller {
                 .role(Role::Log)
                 .aria_label(self.label)
                 .aria({
+                    // The rows say what is read out, so that old ones aren't again.
                     let busy = self.busy;
                     move |node| {
-                        node.set_live(gpui::accesskit::Live::Polite);
                         if busy {
                             node.set_busy();
                         }
@@ -300,23 +317,25 @@ impl RenderOnce for MessageScroller {
                 .size_full()
                 .on_key_down({
                     let scroll = scroll.clone();
+                    let on_follow_change = self.on_follow_change.clone();
                     move |event, window, cx| {
                         let focused = window.focused(cx);
-                        scroll.update(cx, |scroll, cx| {
-                            // Keys that are for something in a message are not for scrolling.
+                        let turned = scroll.update(cx, |scroll, cx| {
                             let own = focused.as_ref() == Some(&focus)
                                 || scroll
-                                    .rows
-                                    .iter()
-                                    .any(|row| row.focus.is_some() && row.focus == focused);
-                            let distance = key_distance(event, scroll.view).filter(|_| own);
-                            if let Some(distance) = distance {
-                                let goal = scroll.key_goal(distance);
-                                scroll.go(goal, smooth, true, motion::now(cx));
-                                cx.stop_propagation();
-                                cx.notify();
+                                    .drawn()
+                                    .any(|(_, row)| row.focus.is_some() && row.focus == focused);
+                            let key = KeyScroll::new(event, false, scroll.view, own, window)?;
+                            if !scroll.press(key, smooth, motion::now(cx)) {
+                                return None;
                             }
+                            cx.stop_propagation();
+                            cx.notify();
+                            scroll.follow_position().then_some(scroll.following)
                         });
+                        if let Some(following) = turned {
+                            report(&on_follow_change, following, window, cx);
+                        }
                     }
                 })
                 .when(ringed, |this| {
@@ -330,7 +349,7 @@ impl RenderOnce for MessageScroller {
                     let following = goal == Goal::End;
                     let turned = scroll.update(cx, |scroll, cx| {
                         cx.notify();
-                        scroll.go(goal, smooth, false, motion::now(cx));
+                        scroll.go(goal, smooth, motion::now(cx));
                         scroll.set_following(following)
                     });
                     if turned {
@@ -352,9 +371,7 @@ impl RenderOnce for MessageScroller {
                         .iter()
                         .map(|key| SharedString::from(key.to_string()))
                         .collect();
-                    let items = range.clone().zip(&names).map(|(index, name)| {
-                        preview::rail_item(name.clone(), index, count, &*transcript)
-                    });
+                    let items = preview::rail_items(range.clone(), &names, count, &*transcript);
                     let active = scroll.read(cx).active.clone();
                     let active = self.keys[range.clone()]
                         .iter()

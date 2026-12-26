@@ -2,16 +2,16 @@
 
 mod clamped;
 mod collapsible;
-mod context;
 
 pub use crate::shared::agent::MessageSide;
 pub use collapsible::MessageBubbleCollapsible;
 
-// `message` is the one that uses these.
-#[allow(unused_imports)]
-pub(crate) use context::{BubbleContext, with_bubble_context};
-
-use crate::{Filter, Transform, interaction::focus_visible, prelude::*, shared::agent};
+use crate::{
+    Filter, Transform,
+    interaction::{focus_visible, open_web_link},
+    prelude::*,
+    shared::agent,
+};
 use gpui::{ClickEvent, CursorStyle, KeyboardButton, Role};
 use std::rc::Rc;
 
@@ -107,7 +107,7 @@ impl MessageBubble {
     }
 
     /// Makes it a link, which opens in the system's browser unless there is an
-    /// [`on_click`](Self::on_click).
+    /// [`on_click`](Self::on_click). Only `http`, `https` and `mailto` addresses open.
     pub fn href(mut self, href: impl Into<SharedString>) -> Self {
         self.href = Some(href.into());
         self
@@ -129,7 +129,9 @@ impl MessageBubble {
     }
 
     fn side(&self) -> MessageSide {
-        self.align.or_else(agent::message_side).unwrap_or_default()
+        self.align
+            .or(agent::message_context().side)
+            .unwrap_or_default()
     }
 }
 
@@ -151,11 +153,10 @@ impl RenderOnce for MessageBubble {
         let id = self.id.clone();
         window.with_id(id.clone(), |window| {
             let theme = *cx.theme();
-            let context = context::bubble_context();
-            let continued = self.continued || context.continued;
+            let continued = self.continued || agent::message_context().continued;
             let reduce = motion::reduced_motion(cx);
             // A message that comes back into a scroller's view has popped in before.
-            let enters = self.animate_in && !context::settled();
+            let enters = self.animate_in && !agent::settled();
             let from = if enters { 0. } else { 1. };
             let content_fade = if reduce { SURFACE_FADE } else { CONTENT_FADE };
             let shown = animated_from("content", from, 1., content_fade, window, cx);
@@ -228,7 +229,7 @@ impl RenderOnce for MessageBubble {
                 (Some(on_click), _) => Some(on_click),
                 (None, Some(href)) => {
                     let href = href.clone();
-                    Some(Rc::new(move |_, _, cx| cx.open_url(&href)))
+                    Some(Rc::new(move |_, _, cx| open_web_link(&href, cx)))
                 }
                 (None, None) => None,
             };

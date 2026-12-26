@@ -1,6 +1,8 @@
 //! Voice Note.
 
 mod recording;
+#[cfg(test)]
+mod tests;
 
 use crate::{
     Transform,
@@ -196,16 +198,21 @@ impl RenderOnce for VoiceNote {
             let inset_now = animated("inset", inset, spring, window, cx);
             let shown = recording || was_shown && inset_now != closed;
             if was_shown != shown {
-                // Focus follows the control that took the mic's place, and comes back.
+                // Focus follows the control that took the mic's place, and comes back, unless it
+                // has gone somewhere else meanwhile.
+                let focused = window.focused(cx);
                 let focus = note.update(cx, |note, _| {
                     note.shown = shown;
                     if shown {
-                        note.send.clone()
-                    } else {
-                        note.mic.clone()
+                        return Some(note.send.clone());
                     }
+                    let still_here = focused
+                        .is_none_or(|focused| [&note.send, &note.discard].contains(&&focused));
+                    still_here.then(|| note.mic.clone())
                 });
-                window.on_next_frame(move |window, cx| focus.focus(window, cx));
+                if let Some(focus) = focus {
+                    window.on_next_frame(move |window, cx| focus.focus(window, cx));
+                }
             }
 
             let mic = self.mic(&note, shown, sent, window, cx);
@@ -291,11 +298,19 @@ impl VoiceNote {
                 this.child(box_shadow(px(RADIUS), [ring(2., theme.ring)]).border(1.))
             })
             .child(icon)
+            .when(!shown, |this| {
+                let disabled = self.disabled;
+                this.role(Role::Button)
+                    .aria_label(self.labels.record.clone())
+                    .aria(move |node| {
+                        if disabled {
+                            node.set_disabled();
+                        }
+                    })
+            })
             .when(usable, |this| {
                 let (note, on_record_start) = (note.clone(), self.on_record_start.clone());
                 this.track_focus(&focus)
-                    .role(Role::Button)
-                    .aria_label(self.labels.record.clone())
                     .cursor(CursorStyle::PointingHand)
                     .on_click(move |_, window, cx| {
                         Note::start(&note, window, cx);

@@ -3,6 +3,7 @@ use crate::{
     interaction::focus_visible,
     motion::{SPRING_SWAP, elapsed},
     prelude::*,
+    shared::agent::use_lasting_state,
     text::Text,
 };
 use gpui::{CursorStyle, Entity, Role, canvas, linear_color_stop, linear_gradient};
@@ -21,10 +22,6 @@ const WIPE_EDGE: f32 = 0.12;
 ///
 /// Give it plain text with [`paragraph`](Self::paragraph), which it cuts with an ellipsis. It can
 /// have children instead, which it cuts at the same height.
-///
-/// Inside a list that only draws what is visible, such as a
-/// [`MessageScroller`](crate::message_scroller::MessageScroller), it forgets that it was open once
-/// it is far out of view. Control it with [`open`](Self::open) there.
 ///
 /// ```
 /// # use beui::{message_bubble::MessageBubbleCollapsible, prelude::*};
@@ -131,8 +128,6 @@ impl Styled for MessageBubbleCollapsible {
 }
 
 struct State {
-    /// What the button last asked for.
-    wanted: bool,
     open: bool,
     /// The height of the text while it was last cut.
     clamped: Pixels,
@@ -154,17 +149,17 @@ impl RenderOnce for MessageBubbleCollapsible {
         window.with_id(id.clone(), |window| {
             let theme = *cx.theme();
             let default_open = self.open.unwrap_or(self.default_open);
+            let own = use_lasting_state("open", window, cx, |_, _| default_open);
+            let open = self.open.unwrap_or(*own.read(cx));
             let state = window.use_keyed_state("state", cx, |_, _| State {
-                wanted: default_open,
-                open: default_open,
+                open,
                 clamped: px(0.),
                 opened: 0,
             });
-            let (open, opened, clamped) = state.update(cx, |state, _| {
-                let open = self.open.unwrap_or(state.wanted);
+            let (opened, clamped) = state.update(cx, |state, _| {
                 state.opened += usize::from(open && !state.open);
                 state.open = open;
-                (open, state.opened, state.clamped)
+                (state.opened, state.clamped)
             });
             let reduce = motion::reduced_motion(cx);
             let run_for = if opened > 0 { REVEAL_SECONDS } else { 0. };
@@ -242,10 +237,7 @@ impl RenderOnce for MessageBubbleCollapsible {
                 let (controlled, on_open_change) = (self.open.is_some(), self.on_open_change);
                 move |window: &mut Window, cx: &mut App| {
                     if !controlled {
-                        state.update(cx, |state, cx| {
-                            state.wanted = !open;
-                            cx.notify();
-                        });
+                        own.write(cx, !open);
                     }
                     if let Some(on_open_change) = &on_open_change {
                         on_open_change(!open, window, cx);

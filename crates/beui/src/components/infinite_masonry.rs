@@ -1,7 +1,6 @@
 //! Infinite Masonry.
 
 mod feed;
-mod keys;
 mod lanes;
 #[cfg(test)]
 mod tests;
@@ -9,7 +8,7 @@ mod tests;
 use crate::{
     Transform, interaction::focus_visible, motion::SPRING_PANEL, prelude::*, shadow::browser_ring,
 };
-use feed::{Estimate, Feed, FeedState, OnLoadMore, Reach, placeholder_height};
+use feed::{Estimate, Feed, FeedState, Key, OnLoadMore, Reach, placeholder_height};
 use gpui::{ClickEvent, Entity};
 use std::rc::Rc;
 
@@ -39,7 +38,7 @@ pub struct InfiniteMasonry {
     id: ElementId,
     count: usize,
     render_item: RenderItem,
-    item_key: Option<Rc<dyn Fn(usize) -> ElementId>>,
+    item_key: Option<Key>,
     estimate: Estimate,
     render_loading_item: RenderItem,
     on_load_more: Option<OnLoadMore>,
@@ -263,6 +262,7 @@ impl RenderOnce for InfiniteMasonry {
                 .id(id)
                 .role(gpui::Role::Region)
                 .aria_label(self.aria_label.clone())
+                .when(self.loading, |this| this.aria(|node| node.set_busy()))
                 .relative()
                 .w_full()
                 .flex()
@@ -298,9 +298,7 @@ impl RenderOnce for InfiniteMasonry {
                     FeedState::new(self.count, cx.focus_handle())
                 });
                 let now = motion::now(cx);
-                let gliding = state.update(cx, |state, _| {
-                    keys::step(&mut state.glide, &state.scroll, now)
-                });
+                let gliding = state.update(cx, |state, _| state.glide.step(&state.scroll, now));
                 if gliding {
                     window.request_animation_frame();
                 }
@@ -324,7 +322,7 @@ impl RenderOnce for InfiniteMasonry {
                         let focused = own.is_focused(window);
                         pressed.update(cx, |state, cx| {
                             let FeedState { glide, scroll, .. } = state;
-                            if keys::press(glide, scroll, event, focused, window, cx) {
+                            if glide.press(scroll, event, focused, window, cx) {
                                 cx.stop_propagation();
                                 cx.notify();
                             }
@@ -355,12 +353,14 @@ impl RenderOnce for InfiniteMasonry {
             outer
                 // Under the cards, as in Chrome.
                 .children(ringed.then(|| browser_ring(radius, 0.)))
+                // Only read out, not shown.
                 .children(loading.map(|label| {
                     div()
-                        .id("status")
                         .absolute()
-                        .role(gpui::Role::Status)
-                        .aria_label(label)
+                        .size(px(1.))
+                        .overflow_hidden()
+                        .opacity(0.)
+                        .child(text(label).id("status").live())
                 }))
                 .child(effect(inside).rounded(inner).clip())
         })
@@ -370,15 +370,10 @@ impl RenderOnce for InfiniteMasonry {
 impl InfiniteMasonry {
     fn feed(self, state: Entity<FeedState>, cx: &App) -> Feed {
         let count = self.count;
-        let key = |index| match &self.item_key {
-            Some(key) => key(index),
-            None => ("item", index).into(),
-        };
-        let mut keys: Vec<ElementId> = (0..count).map(key).collect();
+        let item_key = self
+            .item_key
+            .unwrap_or_else(|| Rc::new(|index| ("item", index).into()));
         let failed = self.error.is_some();
-        if failed {
-            keys.push("error".into());
-        }
         let error = std::cell::Cell::new(self.error.map(|error| {
             ErrorCard {
                 title: self.error_label,
@@ -390,21 +385,21 @@ impl InfiniteMasonry {
         }));
         let (render_item, render_loading_item) = (self.render_item, self.render_loading_item);
         let animate = self.animate_items && !motion::reduced_motion(cx);
-        let (names, reveals) = (keys.clone(), state.clone());
-        let draw = move |index: usize, lane: usize, window: &mut Window, cx: &mut App| {
-            let Some(tail) = index.checked_sub(count) else {
-                let item = render_item(index, window, cx);
-                let key = &names[index];
-                return reveal(&reveals, key, index, lane, animate, item, window, cx);
+        let reveals = state.clone();
+        let draw =
+            move |index: usize, key: &ElementId, lane: usize, window: &mut Window, cx: &mut App| {
+                let Some(tail) = index.checked_sub(count) else {
+                    let item = render_item(index, window, cx);
+                    return reveal(&reveals, key, index, lane, animate, item, window, cx);
+                };
+                match error.take() {
+                    Some(error) => error,
+                    None => render_loading_item(tail, window, cx),
+                }
             };
-            match error.take() {
-                Some(error) => error,
-                None => render_loading_item(tail, window, cx),
-            }
-        };
         Feed {
             state,
-            keys,
+            item_key,
             draw: Box::new(draw),
             estimate: self.estimate,
             min_column_width: self.min_column_width,
@@ -419,7 +414,6 @@ impl InfiniteMasonry {
                 prefetch: self.prefetch,
                 last_visible: None,
             },
-            placeholders: self.loading && !failed,
             on_load_more: self.on_load_more,
         }
     }

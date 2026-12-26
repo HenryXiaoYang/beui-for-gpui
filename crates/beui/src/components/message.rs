@@ -9,12 +9,7 @@ pub use crate::message_bubble::{
 };
 pub use crate::message_scroller::{MessageFrom, MessageScroller, TranscriptEntry};
 
-use crate::{
-    Transform,
-    message_bubble::{BubbleContext, with_bubble_context},
-    prelude::*,
-    shared::agent,
-};
+use crate::{Transform, prelude::*, shared::agent};
 use gpui::{ImageSource, ObjectFit, Role, img};
 
 /// A sent row rises from the live edge without moving what is around it.
@@ -29,12 +24,13 @@ fn side_of(from: MessageFrom) -> MessageSide {
 
 /// Whether the message around the element being rendered is at the end of the line.
 fn at_end() -> bool {
-    agent::message_side() == Some(MessageSide::End)
+    agent::message_context().side == Some(MessageSide::End)
 }
 
 /// A row of a conversation: an optional [`MessageAvatar`] and a [`MessageContent`]. Rows of the
 /// user are at the end of the line and those of the assistant at the start, and the bubbles,
-/// headers and footers in them go along.
+/// headers and footers in them go along. One that is removed is gone at once, as in beUI without an
+/// `AnimatePresence` around it.
 ///
 /// ```
 /// # use beui::{message::{Message, MessageBubble, MessageContent, MessageFrom}, prelude::*};
@@ -102,8 +98,7 @@ impl Styled for Message {
 impl RenderOnce for Message {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let user = self.from == MessageFrom::User;
-        let enters =
-            self.animate_in && !motion::reduced_motion(cx) && !crate::message_scroller::settled();
+        let enters = self.animate_in && !motion::reduced_motion(cx) && !agent::settled();
         let shown = window.with_id(self.id.clone(), |window| {
             let from = if enters { 0. } else { 1. };
             animated_from("shown", from, 1., POP_UP, window, cx)
@@ -125,7 +120,8 @@ impl RenderOnce for Message {
             .w_full()
             .when(user, |this| this.flex_row_reverse());
         row.style().refine(&self.style);
-        let context = BubbleContext {
+        let context = agent::MessageContext {
+            side: Some(side_of(self.from)),
             continued: self.continued,
         };
         let row = effect(row.children(self.children))
@@ -136,7 +132,7 @@ impl RenderOnce for Message {
                     .scale(0.95 + 0.05 * shown),
             )
             .origin(if user { 1. } else { 0. }, 1.);
-        agent::with_message_side(side_of(self.from), with_bubble_context(context, row))
+        agent::with_message_context(context, row)
     }
 }
 
