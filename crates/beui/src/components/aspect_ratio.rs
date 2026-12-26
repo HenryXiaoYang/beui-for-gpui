@@ -287,7 +287,16 @@ impl RenderOnce for AspectRatio {
                         .object_fit(ObjectFit::Fill);
                     picture_element.style().refine(&image.style);
                     // GPUI ignores the role of an `img`.
-                    stretched(picture_element, covered, inside(picture))
+                    // It fills any box by itself. Moved there by an effect, it would lack what is
+                    // outside the window before the move.
+                    let [x, y, width, height] = inside(picture);
+                    div()
+                        .absolute()
+                        .left(px(x))
+                        .top(px(y))
+                        .w(px(width.max(0.)))
+                        .h(px(height.max(0.)))
+                        .child(picture_element)
                         .id("picture")
                         .when(!image.alt.is_empty(), |this| {
                             this.role(Role::Image).aria_label(image.alt)
