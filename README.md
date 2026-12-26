@@ -66,8 +66,7 @@ moment stays within 1. These are furthest apart:
 <!-- /clips -->
 
 Some differences are on purpose. Where beUI does something else than its own code or comments say,
-this library does what they say. [docs/decisions.tsv](docs/decisions.tsv) lists each one with its
-evidence.
+this library does what they say. The component pages name each one.
 
 ## Use it
 

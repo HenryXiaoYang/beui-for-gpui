@@ -9,5 +9,8 @@
     { "wait": 260 },
     { "still": true },
     { "wait": 1100 }
+  ],
+  "differences": [
+    "Particle Morph sends single dots along other paths. The same shapes and times, but not every dot starts from the same place, cause not found."
   ]
 }

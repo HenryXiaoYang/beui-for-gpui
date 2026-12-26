@@ -11,5 +11,10 @@
     {"wait": 700},
     {"click": [170, 375]},
     {"wait": 900}
+  ],
+  "differences": [
+    "Wallet Card draws account pictures itself. beUI sends every account id to dicebear.com.",
+    "Wallet Card keeps its last change when the balance is hidden, ignores changes below a cent, and long names leave its icons free. beUI goes back to the first change, shows +$0.00 and covers the icons.",
+    "Wallet Card's arrow stays turned while its list is open. beUI's jumps back once the list has opened, although its code asks for half a turn."
   ]
 }

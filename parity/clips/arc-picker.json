@@ -15,5 +15,8 @@
     { "drag": {"to": [230, 460], "ms": 220} },
     { "up": true },
     { "wait": 900 }
+  ],
+  "differences": [
+    "Arc Picker and Timeline go on after being caught, and Wheel Picker and Timeline go back when the app refuses a value. beUI leaves them between two choices."
   ]
 }

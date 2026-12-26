@@ -15,5 +15,8 @@
     { "wait": 200 },
     { "click": [620, 561] },
     { "wait": 500 }
+  ],
+  "differences": [
+    "Select and Dropdown Menu take the focus with reduced motion too. In beUI they do not, so typing to find a row and the arrow keys do nothing."
   ]
 }

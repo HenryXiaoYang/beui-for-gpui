@@ -7,5 +7,8 @@
     { "wait": 1200 },
     { "still": true },
     { "wait": 2200 }
+  ],
+  "differences": [
+    "Chat App's page and sidebar are as high as the chat. In beUI they are as high as the window unless the app restyles them, which pushes the prompt out of a smaller chat."
   ]
 }

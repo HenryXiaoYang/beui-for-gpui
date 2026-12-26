@@ -16,5 +16,9 @@
     { "wait": 200 },
     { "move": [690, 262] },
     { "wait": 500 }
+  ],
+  "differences": [
+    "Toasts close by themselves after the last one was closed by hand or swiped away. beUI keeps its stack focused then, so the next toast stays for ever, against its own comment.",
+    "Toasts give focus back when the last one goes. beUI drops it."
   ]
 }

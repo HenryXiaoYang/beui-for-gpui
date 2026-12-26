@@ -21,5 +21,8 @@
     { "wait": 1200 },
     { "move": [575, 185] },
     { "wait": 100 }
+  ],
+  "differences": [
+    "Share Button stays open when an action of an earlier opening finishes. In beUI that closes it."
   ]
 }

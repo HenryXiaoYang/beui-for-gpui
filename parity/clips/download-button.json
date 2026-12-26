@@ -10,5 +10,8 @@
     { "wait": 3000 },
     { "move": [330, 100] },
     { "wait": 100 }
+  ],
+  "differences": [
+    "Download Button's stripes run without a jump. beUI restarts them after 16px though they repeat every 11.3px."
   ]
 }

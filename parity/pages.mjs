@@ -17,18 +17,9 @@ const TITLES = { motion: "Motion", "micro-interactions": "Micro interactions", b
 const { units } = JSON.parse(readFileSync(join(root, "docs/catalog.json"), "utf8"));
 const missing = units.filter((unit) => !existsSync(join(media, unit.category, `${unit.slug}.json`)));
 if (missing.length) throw new Error(`no clip of ${missing.map((unit) => unit.slug).join(", ")}`);
-for (const unit of units) unit.clip = JSON.parse(readFileSync(join(media, unit.category, `${unit.slug}.json`), "utf8"));
-
-// A name inside a longer one, such as Card in Card Folder, is not that component.
-const byLength = units.toSorted((a, b) => b.name.length - a.name.length);
-const named = (text) => byLength.filter(({ name }) => {
-  const found = new RegExp(`(?<![\\w-])${name}(?![\\w-])`).test(text);
-  if (found) text = text.replaceAll(name, "·");
-  return found;
-});
-for (const line of readFileSync(join(root, "docs/decisions.tsv"), "utf8").trim().split("\n")) {
-  const [, kind, what, why] = line.split("\t");
-  if (kind === "difference") for (const unit of named(what)) (unit.differences ??= []).push(`${what}. ${why[0] === "b" ? why : why[0].toUpperCase() + why.slice(1)}.`);
+for (const unit of units) {
+  unit.clip = JSON.parse(readFileSync(join(media, unit.category, `${unit.slug}.json`), "utf8"));
+  unit.differences = JSON.parse(readFileSync(join(root, "parity/clips", `${unit.slug}.json`), "utf8")).differences;
 }
 
 // The first example in a component's documentation, which `cargo test` compiles. Lines that are

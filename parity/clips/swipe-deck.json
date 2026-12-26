@@ -13,5 +13,9 @@
     {"wait": 800},
     {"click": [250, 441]},
     {"wait": 1100}
+  ],
+  "differences": [
+    "Swipe Deck's cards always end fully opaque and in place. In beUI a card grabbed while it fades in stays translucent, and one undone into an empty deck rests 0.23px low.",
+    "Swipe Deck puts the third card in its place at once. In beUI it sits one slot too high for about 300ms after a drag and then jumps, against its own comment."
   ]
 }

@@ -18,5 +18,8 @@
     { "wait": 600 },
     { "move": [410, 40] },
     { "wait": 300 }
+  ],
+  "differences": [
+    "Heat Calendar keeps its tooltip when a range is locked. beUI's fades in and counts again, against its own comment that the number stays."
   ]
 }

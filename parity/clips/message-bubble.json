@@ -14,5 +14,8 @@
     { "still": true },
     { "slow": 1 },
     { "wait": 1100 }
+  ],
+  "differences": [
+    "Source links in a message look as they do elsewhere. In beUI a stylesheet rule of the bubble for links also underlines the titles and numbers of sources."
   ]
 }

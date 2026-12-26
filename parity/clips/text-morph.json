@@ -6,5 +6,8 @@
     { "wait": 320 },
     { "still": true },
     { "wait": 3900 }
+  ],
+  "differences": [
+    "Text Morph measures its letters without the scale of what is around it. Its comment says so, but beUI includes it, so letters slide in from the wrong place while a button is pressed."
   ]
 }

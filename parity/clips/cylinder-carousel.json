@@ -11,5 +11,8 @@
     { "wait": 150 },
     { "still": true },
     { "wait": 1000 }
+  ],
+  "differences": [
+    "Cylinder Carousel shows its focus ring. beUI draws one but its own clip-path cuts it away, so keyboard users see nothing."
   ]
 }

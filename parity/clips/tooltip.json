@@ -16,5 +16,8 @@
     { "still": true },
     { "move": [260, 238] },
     { "wait": 300 }
+  ],
+  "differences": [
+    "A tooltip stays when its button is pressed by keyboard. In beUI, Enter on a button with whileTap counts as a tap and closes it, against its own comment."
   ]
 }

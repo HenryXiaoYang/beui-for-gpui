@@ -11,5 +11,9 @@
     { "wait": 2000 },
     { "click": [215, 316] },
     { "wait": 400 }
+  ],
+  "differences": [
+    "Context Meter counts its tokens up when it opens. beUI wants that, but its number is set at once because an effect runs again.",
+    "Context Meter shows no label again after compacting while the pointer rests on the button. beUI shows it again."
   ]
 }

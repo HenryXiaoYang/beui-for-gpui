@@ -12,5 +12,8 @@
     { "drag": {"to": [240, 535], "ms": 600} },
     { "still": true },
     { "wait": 500 }
+  ],
+  "differences": [
+    "Sparkline's line, dot and badge show the same sample with reduced motion. In beUI the line stays one sample behind."
   ]
 }

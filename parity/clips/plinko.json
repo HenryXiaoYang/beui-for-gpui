@@ -12,5 +12,8 @@
     { "wait": 800 },
     { "still": true },
     { "wait": 3400 }
+  ],
+  "differences": [
+    "Mines and Plinko let the app decide the result. beUI decides by chance in the browser; that stays the default."
   ]
 }

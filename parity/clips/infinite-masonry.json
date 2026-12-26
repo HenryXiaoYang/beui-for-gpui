@@ -10,5 +10,8 @@
     { "wait": 150 },
     { "still": true },
     { "wait": 1050 }
+  ],
+  "differences": [
+    "Infinite Masonry asks for the next page as soon as its end comes near. beUI looks only when its set of visible cards changes, about 0.2s later in the clip."
   ]
 }

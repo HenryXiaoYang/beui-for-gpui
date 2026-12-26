@@ -15,5 +15,10 @@
     { "wait": 50 },
     { "click": [320, 396] },
     { "wait": 600 }
+  ],
+  "differences": [
+    "Popover and Select leave out three beUI bugs. A hover popover reopens on Escape; the closed panel swallows the hover of its trigger; a list's highlight flies in from the corner on first opening.",
+    "Select and Dropdown Menu take the focus with reduced motion too. In beUI they do not, so typing to find a row and the arrow keys do nothing.",
+    "Select can be used by keyboard with reduced motion. In beUI the focus never reaches its list."
   ]
 }

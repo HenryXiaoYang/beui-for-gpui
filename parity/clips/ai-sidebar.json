@@ -9,5 +9,9 @@
     { "still": true },
     { "click": [150, 581] },
     { "wait": 1100 }
+  ],
+  "differences": [
+    "AI Sidebar's \"Move to top level\" box takes what is dropped on it. In beUI it lights up but refuses the drop.",
+    "AI Sidebar keeps the active row when another is moved from its menu. beUI makes the moved row active, probably because the click passes from the menu to the row through the portal."
   ]
 }

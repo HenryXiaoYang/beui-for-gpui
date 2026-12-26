@@ -14,5 +14,8 @@
     { "wait": 400 },
     { "click": [290, 150] },
     { "wait": 500 }
+  ],
+  "differences": [
+    "Checkbox, Bottom Sheet, Task Check, Stateful Button and Bounce Sidebar leave out one beUI bug each. The mark stays blurred after a quick re-check; the sheet sticks when its handle is pressed as it opens; every task row has two tab stops; the label is cut off until the font has loaded; the dot starts at the top of the list for a frame."
   ]
 }

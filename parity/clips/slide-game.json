@@ -8,5 +8,8 @@
     { "wait": 1200 },
     { "still": true },
     { "wait": 3950 }
+  ],
+  "differences": [
+    "Slide Action Button stops under the pointer when its thumb is caught on the way back. In Chrome the thumb slides on although motion asks it to stop."
   ]
 }

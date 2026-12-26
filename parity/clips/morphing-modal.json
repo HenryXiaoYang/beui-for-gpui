@@ -13,5 +13,8 @@
     { "wait": 500 },
     { "key": "Escape" },
     { "wait": 400 }
+  ],
+  "differences": [
+    "Morphing Modal glides between views with reduced motion. beUI flashes to the new size and runs late."
   ]
 }

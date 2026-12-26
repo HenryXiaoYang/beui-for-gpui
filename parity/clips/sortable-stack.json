@@ -15,5 +15,8 @@
     { "wait": 500 },
     { "click": [110, 497] },
     { "wait": 700 }
+  ],
+  "differences": [
+    "Sortable List keeps a dragged row under the pointer with reduced motion. In beUI it jumps about 50px away when it passes another."
   ]
 }

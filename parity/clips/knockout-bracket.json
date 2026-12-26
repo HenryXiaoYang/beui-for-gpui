@@ -15,5 +15,9 @@
     {"wait": 250},
     {"key": "Enter"},
     {"wait": 1000}
+  ],
+  "differences": [
+    "Knockout Bracket moves the focus to the other arrow when one goes away. beUI drops it.",
+    "Knockout Bracket shows the label of an arrow that slides under a resting pointer only once the pointer moves. beUI shows it at once."
   ]
 }

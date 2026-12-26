@@ -14,5 +14,8 @@
     {"wait": 300},
     {"still": true},
     {"wait": 800}
+  ],
+  "differences": [
+    "OTP Input goes on at the first empty slot after the app sets or clears the code. beUI keeps the old slot, so after a wrong code is cleared the first digit lands in the last one."
   ]
 }

@@ -9,5 +9,8 @@
     { "still": true },
     { "click": [25, 62] },
     { "wait": 1100 }
+  ],
+  "differences": [
+    "Sankey Chart takes its real width at once. In beUI the links start from a 640px layout and spring into place, against its own comment."
   ]
 }

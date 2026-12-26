@@ -13,5 +13,8 @@
     { "wait": 50 },
     { "click": [330, 260] },
     { "wait": 800 }
+  ],
+  "differences": [
+    "Popover and Select leave out three beUI bugs. A hover popover reopens on Escape; the closed panel swallows the hover of its trigger; a list's highlight flies in from the corner on first opening."
   ]
 }

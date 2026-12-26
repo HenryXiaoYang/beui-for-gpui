@@ -15,5 +15,8 @@
     { "wait": 450 },
     { "up": true },
     { "wait": 400 }
+  ],
+  "differences": [
+    "Inline Range Slider keeps its fill under the thumb with reduced motion. beUI's fill lags one step behind."
   ]
 }

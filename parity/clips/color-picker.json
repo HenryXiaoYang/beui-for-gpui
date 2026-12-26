@@ -20,5 +20,8 @@
     { "wait": 150 },
     { "key": "Escape" },
     { "wait": 500 }
+  ],
+  "differences": [
+    "Wheel Picker, Color Picker thumbs and presets show their focus. beUI hides it."
   ]
 }

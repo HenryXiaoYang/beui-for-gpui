@@ -12,5 +12,8 @@
     { "wait": 900 },
     { "still": true },
     { "wait": 2000 }
+  ],
+  "differences": [
+    "Dot Histogram: the card stays at the hovered column on the first hover. beUI's own card springs away to the corner until another column is hovered, against its own comment; seen in plain Chrome by the charts agent."
   ]
 }

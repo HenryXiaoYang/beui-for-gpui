@@ -9,5 +9,8 @@
     {"wait": 1800},
     {"still": true},
     {"wait": 3250}
+  ],
+  "differences": [
+    "Attachment Upload's playing recordings pulse and its removing rows spin from the start. In beUI both stand still in rows that were there at first."
   ]
 }

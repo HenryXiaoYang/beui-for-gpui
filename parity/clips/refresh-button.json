@@ -10,5 +10,8 @@
     { "wait": 2900 },
     { "move": [330, 100] },
     { "wait": 100 }
+  ],
+  "differences": [
+    "Refresh Button's arrows come to rest upright when the refresh fails. beUI leaves them at the angle they had."
   ]
 }

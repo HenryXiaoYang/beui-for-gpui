@@ -17,5 +17,9 @@
     {"wait": 200},
     {"key": "Escape"},
     {"wait": 500}
+  ],
+  "differences": [
+    "Command Palette keeps the arrow keys' row when the list scrolls under a resting pointer. In Chrome the row that slides under the pointer takes the highlight away from the keyboard.",
+    "Command Palette keeps its rows while it closes with a search typed. beUI empties the list in the same moment, visible for about two frames."
   ]
 }

@@ -261,6 +261,8 @@ MessageBubble::new("question")
     .child(text("What should the first release include?").id("text"));
 ```
 
+> Source links in a message look as they do elsewhere. In beUI a stylesheet rule of the bubble for links also underlines the titles and numbers of sources.
+
 ## Message Scroller
 
 A reader-aware conversation viewport that follows streamed output at the live edge and releases control when the reader moves away.

@@ -18,5 +18,9 @@
     { "wait": 700 },
     { "move": [464, 60] },
     { "wait": 300 }
+  ],
+  "differences": [
+    "Returns Calendar and Price Target Fan darken the values in their tooltips on a light page. The chart sets --ink-l for this, but its tooltip is portaled out of the chart, so Chrome shows the bright color.",
+    "Returns Calendar keeps its tooltip when a range is locked, and its focus ring at full strength on a dimmed month. beUI fades the tooltip in again and dims the ring with the month."
   ]
 }

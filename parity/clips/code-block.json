@@ -8,5 +8,8 @@
     { "wait": 300 },
     { "still": true },
     { "wait": 500 }
+  ],
+  "differences": [
+    "Code Block wraps with wrap. In beUI min-w-max keeps the lines long, against its own description."
   ]
 }

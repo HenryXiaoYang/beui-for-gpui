@@ -64,6 +64,8 @@ Alert::new("saved")
     .close_button(true);
 ```
 
+> Alert's icon fades out in place. In beUI it jumps 16px to the right and down.
+
 ## Animated Avatar Group
 
 Overlapping avatars that fan apart on hover, lift with a name tooltip, and expand from a +N count to show everyone.
@@ -186,6 +188,8 @@ ContextMenu::new("file-menu")
     );
 ```
 
+> Context Menu gives focus back after a row and after Tab. beUI leaves it on the page body.
+
 ## Animated CTA Buttons
 
 Expressive call-to-action buttons with expanding, hold, and slide interactions.
@@ -271,6 +275,10 @@ div()
     }))
     .child(Toaster::new("toaster"));
 ```
+
+> Toasts close by themselves after the last one was closed by hand or swiped away. beUI keeps its stack focused then, so the next toast stays for ever, against its own comment.
+
+> Toasts give focus back when the last one goes. beUI drops it.
 
 ## Arc Picker
 
@@ -1137,6 +1145,8 @@ SplitFlap::new("destination", "Lisbon")
     .type_lg();
 ```
 
+> Split Flap shows the old letter and its shadow while the top flap falls. In beUI the landing flap already lies over the bottom half, against its own comment.
+
 ## Switch
 
 Toggle with a spring-driven thumb and press feedback.
@@ -1312,6 +1322,8 @@ use beui::{prelude::*, tooltip::Tooltip};
 let copy = div().child(lucide::COPY);
 Tooltip::new("copy-tip").label("Copy").child(copy);
 ```
+
+> A tooltip stays when its button is pressed by keyboard. In beUI, Enter on a button with whileTap counts as a tap and closes it, against its own comment.
 
 ## Wave Reveal
 

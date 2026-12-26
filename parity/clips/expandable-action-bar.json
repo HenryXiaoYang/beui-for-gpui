@@ -16,5 +16,8 @@
     {"wait": 300},
     {"click": [319, 219]},
     {"wait": 700}
+  ],
+  "differences": [
+    "Expandable Action Bar scrolls when it is wider than its space. beUI says so in a comment, but in plain Chrome the wheel does not move it."
   ]
 }

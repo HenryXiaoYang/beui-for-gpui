@@ -21,7 +21,7 @@ on a clock that moves in steps of 16 ms, and are photographed at the same moment
 | --- | --- |
 | `scenarios` | What happens in each comparison, one file per story |
 | `stories` | Previews for states that beUI's own previews don't show |
-| `clips` | What happens in each clip, one file per component |
+| `clips` | What happens in each clip, and what differs from beUI on purpose, one file per component |
 | `neutral` | Pictures that stand in for sports logos in the clips |
 | `chrome` | The Chrome side: the player and the page that shows beUI |
 

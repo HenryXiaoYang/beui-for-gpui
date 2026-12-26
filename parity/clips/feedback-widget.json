@@ -13,5 +13,8 @@
     {"wait": 1550},
     {"still": true},
     {"wait": 150}
+  ],
+  "differences": [
+    "Feedback Widget shows its form when reopened while it closes, and gives focus back. In beUI the panel stays empty then and focus is lost on Escape."
   ]
 }

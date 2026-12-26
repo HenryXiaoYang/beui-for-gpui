@@ -13,5 +13,8 @@
     { "wait": 400 },
     { "move": [432, 165] },
     { "wait": 700 }
+  ],
+  "differences": [
+    "Status Bar keeps a pixel for each bar while there is room. In beUI the gaps leave nothing of a few hundred bars."
   ]
 }

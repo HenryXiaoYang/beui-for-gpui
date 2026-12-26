@@ -13,5 +13,8 @@
     { "wait": 620 },
     { "move": [500, 340] },
     { "wait": 100 }
+  ],
+  "differences": [
+    "Card Folder shows its whole number beside a long title. beUI cuts off the last digits."
   ]
 }

@@ -14,5 +14,8 @@
     { "wait": 400 },
     { "click": [200, 132] },
     { "wait": 500 }
+  ],
+  "differences": [
+    "File Tree rows jump along when the app moves the tree itself. beUI lets them glide to the new place."
   ]
 }

@@ -14,5 +14,9 @@
     { "wait": 400 },
     { "click": [168, 106] },
     { "wait": 400 }
+  ],
+  "differences": [
+    "Follow Button always shows its spinner. In beUI following again after an early cancel skips the spinner and the check.",
+    "Buttons with round ends, such as Follow Button, take the pointer in their whole box. Chrome leaves out the corners beyond the curve; GPUI knows only rectangles."
   ]
 }

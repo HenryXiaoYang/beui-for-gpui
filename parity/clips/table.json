@@ -16,5 +16,8 @@
     { "wait": 250 },
     { "click": [43, 143] },
     { "wait": 300 }
+  ],
+  "differences": [
+    "Table columns can be made narrower than their content. beUI asks for a fixed layout but its table has no width, so minColumnWidth and truncate do nothing and a narrow window squeezes the columns, where ours keep their width and scroll sideways."
   ]
 }

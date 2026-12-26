@@ -2,7 +2,7 @@
 
 You look at a component someone else ported, with fresh eyes, and leave it finished. The goal is a library whose components look, move and behave exactly like beUI's and that is ready for production in its owner's apps.
 
-Read [PORTING.md](PORTING.md) first: its rules on ownership, building, comparing with Chrome and API shape hold here too. `docs/decisions.tsv` says what was decided and why; rows marked `difference` are bugs of beUI that were left out on purpose. You own the files of your units and may change anything in them, public API included, as long as you update their users.
+Read [PORTING.md](PORTING.md) first: its rules on ownership, building, comparing with Chrome and API shape hold here too. `differences` in `parity/clips/<component>.json` are bugs of beUI that were left out on purpose. You own the files of your units and may change anything in them, public API included, as long as you update their users.
 
 Don't trust the port, its comments or its report. Work from beUI's source and from what you can measure.
 

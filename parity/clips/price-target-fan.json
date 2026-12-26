@@ -13,5 +13,9 @@
     { "wait": 500 },
     { "move": [130, 390] },
     { "wait": 350 }
+  ],
+  "differences": [
+    "Returns Calendar and Price Target Fan darken the values in their tooltips on a light page. The chart sets --ink-l for this, but its tooltip is portaled out of the chart, so Chrome shows the bright color.",
+    "Candlestick Chart and Price Target Fan scale to cheap prices and small volumes. beUI pads its scales by at least 0.0001 and 0.5, which flattens a coin at 0.00000123 or a stock under a few dollars, against its own comment."
   ]
 }

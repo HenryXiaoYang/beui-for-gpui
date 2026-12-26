@@ -15,5 +15,8 @@
     { "wait": 400 },
     { "move": [270, 328] },
     { "wait": 300 }
+  ],
+  "differences": [
+    "Shared Layout Background's highlight goes back to the focused row when the pointer leaves. beUI leaves it on the last hovered row, though its comment says it keeps the keyboard position visible."
   ]
 }

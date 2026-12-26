@@ -14,5 +14,9 @@
     { "wait": 700 },
     { "click": [210, 324] },
     { "wait": 700 }
+  ],
+  "differences": [
+    "Message Scroller stays at the end when the view itself gets smaller, and starts there. beUI loses the end when the prompt grows and shows the top for one frame.",
+    "Message Scroller marks the last tick after \"jump to latest\", and keeps the place of the reader. beUI leaves the old tick marked; there, rows that grow above the view push what is being read, and fast output outruns the scroll."
   ]
 }

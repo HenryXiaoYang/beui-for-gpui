@@ -248,6 +248,8 @@ AttachmentUpload::new("attachments")
     });
 ```
 
+> Attachment Upload's playing recordings pulse and its removing rows spin from the start. In beUI both stand still in rows that were there at first.
+
 ## Fixtures
 
 Animated tournament fixtures in two styles: a knockout bracket that pages through rounds, and a wheel that wraps the same tree around the champion. Both read the same array of rounds, so one dataset draws either.
@@ -280,6 +282,10 @@ KnockoutBracket::new("cup").rounds([
     ),
 ]);
 ```
+
+> Knockout Bracket moves the focus to the other arrow when one goes away. beUI drops it.
+
+> Knockout Bracket shows the label of an arrow that slides under a resting pointer only once the pointer moves. beUI shows it at once.
 
 ## Flight Seat Map
 

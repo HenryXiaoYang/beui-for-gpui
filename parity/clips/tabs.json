@@ -55,5 +55,8 @@
     {
       "wait": 700
     }
+  ],
+  "differences": [
+    "Tabs' pill stays in a row that moves. Motion animates it in page coordinates, so it leaves the row and glides back, which the comment on layoutRoot wants to prevent."
   ]
 }

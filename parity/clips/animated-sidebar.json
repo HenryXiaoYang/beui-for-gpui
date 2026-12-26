@@ -14,5 +14,9 @@
     { "wait": 50 },
     { "click": [120, 277] },
     { "wait": 450 }
+  ],
+  "differences": [
+    "Animated Sidebar's sheet is 288px wide, and its floating and inset panels fit their space. In beUI the sheet loses its width where it is portaled, and the panels are 100% wide plus margins, so the page covers their edge.",
+    "Animated Sidebar's sheet in a narrow window is 288px wide. beUI says so too, but moves the sheet out of the element that holds its width, so there it is only as wide as its content."
   ]
 }

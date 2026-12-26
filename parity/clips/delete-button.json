@@ -11,5 +11,8 @@
     { "wait": 200 },
     { "move": [222, 121] },
     { "wait": 2900 }
+  ],
+  "differences": [
+    "Delete Button's pill shrinks after a quick cancel. In beUI it stays 68px wide around the bin, against its own comment."
   ]
 }

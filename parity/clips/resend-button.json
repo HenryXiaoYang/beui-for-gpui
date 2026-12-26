@@ -10,5 +10,8 @@
     { "wait": 1800 },
     { "still": true },
     { "wait": 900 }
+  ],
+  "differences": [
+    "Add to Cart, Resend Button and Reaction Picker leave out beUI bugs. The first resize jumps; the first cooldown is full from the start; the reaction's name is cut off; sparks play twice."
   ]
 }

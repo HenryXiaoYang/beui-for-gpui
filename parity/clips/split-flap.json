@@ -6,5 +6,8 @@
     { "wait": 1300 },
     { "still": true },
     { "wait": 1300 }
+  ],
+  "differences": [
+    "Split Flap shows the old letter and its shadow while the top flap falls. In beUI the landing flap already lies over the bottom half, against its own comment."
   ]
 }

@@ -12,5 +12,8 @@
     { "wait": 200 },
     { "click": [85, 80] },
     { "wait": 800 }
+  ],
+  "differences": [
+    "Alert's icon fades out in place. In beUI it jumps 16px to the right and down."
   ]
 }

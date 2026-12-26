@@ -10,5 +10,8 @@
     {"wait": 100},
     {"click": [403, 157]},
     {"wait": 800}
+  ],
+  "differences": [
+    "Availability Scheduler's switches keep their thumbs in their tracks while rows glide. In beUI they drift up to 1.2px out."
   ]
 }

@@ -13,5 +13,8 @@
     { "wait": 250 },
     { "move": [390, 20] },
     { "wait": 450 }
+  ],
+  "differences": [
+    "Candlestick Chart and Price Target Fan scale to cheap prices and small volumes. beUI pads its scales by at least 0.0001 and 0.5, which flattens a coin at 0.00000123 or a stock under a few dollars, against its own comment."
   ]
 }

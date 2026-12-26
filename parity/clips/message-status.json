@@ -6,5 +6,8 @@
     { "wait": 3300 },
     { "still": true },
     { "wait": 1500 }
+  ],
+  "differences": [
+    "Message Status colors its front badge 0.1s after the back one. beUI wants that, but motion never updates the delay."
   ]
 }

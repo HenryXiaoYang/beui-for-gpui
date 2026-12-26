@@ -12,5 +12,9 @@
     {"wait": 600},
     {"click": [250, 599]},
     {"wait": 1500}
+  ],
+  "differences": [
+    "Swap and Prediction Market read decimal commas, Swap's Max types every digit. In beUI 1,5 becomes 15 and 1e-7 becomes 17.",
+    "Prediction Market shows the selected outcome in the color its code asks for, and Max never exceeds the shares held. beUI's tabs cover that color, and rounding can exceed them."
   ]
 }

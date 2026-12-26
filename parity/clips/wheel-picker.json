@@ -16,5 +16,9 @@
     { "wait": 200 },
     { "still": true },
     { "wait": 1000 }
+  ],
+  "differences": [
+    "Wheel Picker, Color Picker thumbs and presets show their focus. beUI hides it.",
+    "Arc Picker and Timeline go on after being caught, and Wheel Picker and Timeline go back when the app refuses a value. beUI leaves them between two choices."
   ]
 }
