@@ -21,6 +21,25 @@ function layer(kind: string, spec: Record<string, any>) {
   return `v.${kind}(${STRUCT[kind]} { ${fields.join(", ")}, ..Default::default() });`;
 }
 
+// Running a recipe once would freeze its random numbers, so these loops are translated by hand:
+// what beUI has, how many layers it makes, and the Rust for them.
+const RANDOM: Record<string, { source: string; layers: number; rust: string }> = {
+  deleteSound: {
+    source: `for (let i = 0; i < 7; i++) {
+      const at = i * 0.016 + Math.random() * 0.012;
+      v.click({ freq: 3000 - i * 300, q: 1.2, at, decay: 0.006 + Math.random() * 0.006, gain: 0.7 - i * 0.07 });
+    }`,
+    layers: 7,
+    rust: `// Crackles at random moments, each a little lower and quieter, so every crumple is different.
+    for i in 0..7 {
+        let i = i as f32;
+        let at = i * 0.016 + v.random() * 0.012;
+        let decay = 0.006 + v.random() * 0.006;
+        v.click(Click { freq: 3000. - i * 300., q: 1.2, at, decay, gain: 0.7 - i * 0.07 });
+    }`,
+  },
+};
+
 const out: string[] = [], names: string[] = [];
 for (const file of readdirSync(dir).filter((f) => f !== "index.ts" && f !== "engine.ts").sort()) {
   const source = readFileSync(join(dir, file), "utf8");
@@ -31,7 +50,15 @@ for (const file of readdirSync(dir).filter((f) => f !== "index.ts" && f !== "eng
     const doc = source.slice(0, source.indexOf(`export const ${name}`)).match(/\/\*\*((?:(?!\*\/)[\s\S])*)\*\/\s*$/)?.[1] ?? "";
     const layers: string[] = [];
     const voice = Object.fromEntries(Object.keys(STRUCT).map((kind) => [kind, (spec: any) => layers.push(layer(kind, spec))]));
+    const random = RANDOM[name];
+    if (random && source.split("Math.random").length !== random.source.split("Math.random").length) throw new Error(`${name} has other random numbers than its translation`);
+    if (random && !source.includes(random.source)) throw new Error(`${name} changed; translate its loop again`);
+    Math.random = () => {
+      if (!random) throw new Error(`${name} calls Math.random; translate it in RANDOM`);
+      return 0;
+    };
     recipe.build(voice);
+    if (random) layers.splice(0, random.layers, random.rust);
     const constant = name.replace(/Sound$/, "").replace(/[A-Z]/g, (c) => `_${c}`).toUpperCase();
     names.push(constant);
     out.push(`${doc.split("\n").map((l) => l.replace(/^\s*\* ?/, "").trim()).filter(Boolean).map((l) => `/// ${l}`).join("\n")}

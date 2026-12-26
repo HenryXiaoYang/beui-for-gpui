@@ -84,6 +84,8 @@ for (const unit of units) {
   unit.lines = files.reduce((n, f) => n + readFileSync(join(upstream, f), "utf8").split("\n").length, 0);
   // The port keeps beUI's magnetic wrapper with the button that uses it.
   if (unit.slug === "not-found") uses.add("button");
+  // And its tooltip's surface with the tooltip.
+  if (unit.slug === "line-chart") uses.add("tooltip");
   unit.uses = [...uses].sort();
 }
 // Files more than one unit needs, which live once in crates/beui/src/shared/.

@@ -1563,7 +1563,8 @@
    ],
    "uses": [
     "number",
-    "text-animation"
+    "text-animation",
+    "tooltip"
    ]
   },
   {
