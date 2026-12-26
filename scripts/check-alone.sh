@@ -18,3 +18,4 @@ for ((job = 0; job < jobs; job++)); do
   done &
 done
 wait
+echo "checked ${#units[@]}"
