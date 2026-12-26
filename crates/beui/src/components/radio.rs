@@ -1,7 +1,8 @@
 //! Radio groups.
 
 use crate::{
-    interaction::{BoundsTracker, focus_visible},
+    interaction::{BoundsTracker, Roving, focus_visible},
+    motion::Animatable as _,
     prelude::*,
 };
 use gpui::{Axis, CursorStyle, FocusHandle, Role, Toggled};
@@ -12,6 +13,9 @@ type OnChange = Rc<dyn Fn(&SharedString, &mut Window, &mut App)>;
 /// Options of which one is picked, with a dot that glides to it.
 ///
 /// Tab reaches the picked option, and the arrow keys move from there and pick as they go.
+///
+/// GPUI has no `aria-required` or `aria-invalid`. Say so in
+/// [`aria_description`](Self::aria_description) instead.
 ///
 /// It keeps its own state, starting from [`default_value`](Self::default_value). Pass
 /// [`value`](Self::value) to keep the state yourself.
@@ -164,19 +168,47 @@ impl Styled for RadioGroupItem {
     }
 }
 
-/// The option Tab reaches: the picked one, or the first if none that can be picked is.
-fn tab_stop(enabled: &[bool], picked: Option<usize>) -> Option<usize> {
-    picked
-        .filter(|&at| enabled[at])
-        .or_else(|| enabled.iter().position(|enabled| *enabled))
+/// The dot's way to the picked option. Boxes that move without another pick take the dot along.
+struct Trip {
+    to: SharedString,
+    /// How many there have been.
+    count: usize,
+    from: [f32; 2],
+    at: [f32; 2],
 }
 
-/// The next option an arrow key goes to, wrapping at the ends.
-fn neighbor(enabled: &[bool], at: usize, forward: bool) -> Option<usize> {
-    let count = enabled.len();
-    (1..count)
-        .map(|step| (at + if forward { step } else { count - step }) % count)
-        .find(|&next| enabled[next])
+impl Trip {
+    /// Where the dot is, now that it belongs at `home` in the option `to`.
+    fn follow(to: &SharedString, home: [f32; 2], window: &mut Window, cx: &mut App) -> [f32; 2] {
+        let trip = window.use_keyed_state("trip", cx, |_, _| Self {
+            to: to.clone(),
+            count: 0,
+            from: home,
+            at: home,
+        });
+        let (count, from) = trip.update(cx, |trip, _| {
+            if trip.to != *to {
+                trip.to = to.clone();
+                trip.count += 1;
+                trip.from = trip.at;
+            }
+            (trip.count, trip.from)
+        });
+        let glide = if motion::reduced_motion(cx) {
+            Transition::NONE
+        } else {
+            motion::SPRING_LAYOUT_FROM_REST
+        };
+        // `motion` runs it from 0 to 1000, which decides when the spring has settled.
+        let progress = animated_from(("trip", count), 0., 1000., glide, window, cx);
+        let at = if count == 0 {
+            home
+        } else {
+            from.between(&home, progress / 1000.)
+        };
+        trip.update(cx, |trip, _| trip.at = at);
+        at
+    }
 }
 
 impl RenderOnce for RadioGroup {
@@ -196,22 +228,16 @@ impl RenderOnce for RadioGroup {
             });
 
             let picked = self.items.iter().position(|item| item.value == value);
-            let enabled: Rc<[bool]> = self.items.iter().map(|item| !item.disabled).collect();
-            let stop = tab_stop(&enabled, picked);
-            let options: Rc<[(SharedString, FocusHandle)]> = self
-                .items
-                .iter()
-                .enumerate()
-                .map(|(at, item)| {
-                    let focus = item.focus.clone().unwrap_or_else(|| {
-                        let key = (ElementId::from(item.value.clone()), "focus");
-                        let own = window.use_keyed_state(key, cx, |_, cx| cx.focus_handle());
-                        own.read(cx).clone()
-                    });
-                    let focus = focus.tab_index(0).tab_stop(stop == Some(at));
-                    (item.value.clone(), focus)
-                })
-                .collect();
+            let handles = self.items.iter().map(|item| {
+                let focus = item.focus.clone().unwrap_or_else(|| {
+                    let key = (ElementId::from(item.value.clone()), "focus");
+                    let own = window.use_keyed_state(key, cx, |_, cx| cx.focus_handle());
+                    own.read(cx).clone()
+                });
+                (focus, !item.disabled)
+            });
+            let focus = Roving::new(handles, picked);
+            let values: Rc<[_]> = self.items.iter().map(|item| item.value.clone()).collect();
 
             // The dot moves relative to the group, so that it stays put when the group moves.
             let group = bounds_tracker("group", window, cx);
@@ -223,17 +249,12 @@ impl RenderOnce for RadioGroup {
                     bounds_tracker(key, window, cx)
                 })
                 .collect();
-            let glide = if motion::reduced_motion(cx) {
-                Transition::NONE
-            } else {
-                motion::SPRING_LAYOUT_FROM_REST
-            };
             let mut dot = [0.; 2];
             if let Some(circle) = picked.and_then(|at| circles[at].get(cx))
                 && let Some(home) = group.local(circle.origin, cx)
             {
                 let home = [home.x, home.y].map(f32::from);
-                let at = animated("dot", home, glide, window, cx);
+                let at = Trip::follow(&value, home, window, cx);
                 dot = [at[0] - home[0], at[1] - home[1]];
             }
 
@@ -244,19 +265,8 @@ impl RenderOnce for RadioGroup {
                 .enumerate()
                 .map(|(at, (item, circle))| {
                     let dot = (picked == Some(at)).then_some(dot);
-                    let (enabled, options, pick) = (enabled.clone(), options.clone(), pick.clone());
-                    let focus = options[at].1.clone();
-                    let go = {
-                        let pick = pick.clone();
-                        move |forward, window: &mut Window, cx: &mut App| {
-                            if let Some(next) = neighbor(&enabled, at, forward) {
-                                let (value, focus) = &options[next];
-                                window.focus(focus, cx);
-                                pick(value, window, cx);
-                            }
-                        }
-                    };
-                    item.render(dot, circle, focus, pick, go, window, cx)
+                    let (values, pick) = (values.clone(), pick.clone());
+                    item.render(dot, circle, at, &focus, values, pick, window, cx)
                 })
                 .collect();
             let mut root = div()
@@ -282,37 +292,41 @@ impl RenderOnce for RadioGroup {
 }
 
 impl RadioGroupItem {
-    /// `dot` is how far from its place the dot is, if this is the picked option. `go` moves to
-    /// the next or the previous one.
+    /// `dot` is how far from its place the dot is, if this is the picked option. `at` is its place
+    /// among `values`.
     #[allow(clippy::too_many_arguments)]
     fn render(
         self,
         dot: Option<[f32; 2]>,
         circle: BoundsTracker,
-        focus: FocusHandle,
+        at: usize,
+        focus: &Roving,
+        values: Rc<[SharedString]>,
         pick: OnChange,
-        go: impl Fn(bool, &mut Window, &mut App) + 'static,
         window: &mut Window,
         cx: &mut App,
     ) -> AnyElement {
         let theme = *cx.theme();
         let id = ElementId::from(self.value.clone());
         window.with_id(id.clone(), |window| {
-            let focus_visible = focus_visible("focus-visible", &focus, window, cx);
+            let handle = focus.handle(at);
+            let focus_visible =
+                focus_visible("focus-visible", handle, window, cx) && !self.disabled;
 
             // The label passes its hover on to the circle, but not the press.
             let row = pointer("row", window, cx);
             let press = pointer("press", window, cx);
             let border = if dot.is_some() {
                 theme.primary
-            } else if row.hovered || row.pressed {
+            } else if row.hovered || row.pressed && !row.pressed_by_key() {
                 theme.muted_foreground
             } else {
                 alpha(theme.muted_foreground, 0.5)
             };
             let fade = Transition::css(0.2, Ease::TAILWIND);
             let border = animated("border", border, fade, window, cx);
-            let pressed = press.pressed && !self.disabled && !motion::reduced_motion(cx);
+            let pressed = press.pressed || row.pressed_by_key();
+            let pressed = pressed && !self.disabled && !motion::reduced_motion(cx);
             let scale = if pressed { 0.92 } else { 1. };
             let scale = animated("scale", scale, motion::SPRING_PRESS, window, cx);
 
@@ -375,6 +389,9 @@ impl RadioGroupItem {
                 })
                 .role(Role::RadioButton)
                 .aria_toggled(Toggled::from(dot.is_some()))
+                .aria_position_in_set(at + 1)
+                .aria_size_of_set(values.len())
+                .track_focus(handle)
                 .when_some(self.label, |this, label| this.aria_label(label))
                 .when_some(self.description, |this, description| {
                     this.aria_description(description)
@@ -387,17 +404,14 @@ impl RadioGroupItem {
                     .cursor(CursorStyle::OperationNotAllowed)
                     .into_any_element();
             }
-            root.track_focus(&focus)
-                .cursor(CursorStyle::PointingHand)
-                .on_click(move |_, window, cx| pick(&self.value, window, cx))
+            let (own, focus) = (values[at].clone(), focus.clone());
+            let click = pick.clone();
+            root.cursor(CursorStyle::PointingHand)
+                .on_click(move |_, window, cx| click(&own, window, cx))
                 .on_key_down(move |event, window, cx| {
-                    let forward = match event.keystroke.key.as_str() {
-                        "down" | "right" => true,
-                        "up" | "left" => false,
-                        _ => return,
-                    };
-                    go(forward, window, cx);
-                    cx.stop_propagation();
+                    if let Some(next) = focus.arrow(at, None, event, window, cx) {
+                        pick(&values[next], window, cx);
+                    }
                 })
                 .into_any_element()
         })
@@ -405,25 +419,4 @@ impl RadioGroupItem {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn tab_reaches_one_option() {
-        assert_eq!(tab_stop(&[true, true, false], Some(1)), Some(1));
-        assert_eq!(tab_stop(&[false, true, true], None), Some(1));
-        assert_eq!(tab_stop(&[true, true, false], Some(2)), Some(0));
-        assert_eq!(tab_stop(&[false, false], Some(0)), None);
-        assert_eq!(tab_stop(&[], None), None);
-    }
-
-    #[test]
-    fn arrows_skip_disabled_options_and_wrap() {
-        let enabled = [true, false, true, false];
-        assert_eq!(neighbor(&enabled, 0, true), Some(2));
-        assert_eq!(neighbor(&enabled, 2, true), Some(0));
-        assert_eq!(neighbor(&enabled, 0, false), Some(2));
-        assert_eq!(neighbor(&[true, false], 0, true), None);
-        assert_eq!(neighbor(&[true], 0, false), None);
-    }
-}
+mod tests;

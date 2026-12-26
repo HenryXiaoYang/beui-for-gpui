@@ -141,11 +141,12 @@ impl RenderOnce for TaskCheck {
                 let own = window.use_keyed_state("focus", cx, |_, cx| cx.focus_handle());
                 own.read(cx).clone()
             });
-            let focus_visible = focus_visible("focus-visible", &focus, window, cx);
+            let focus_visible =
+                focus_visible("focus-visible", &focus, window, cx) && !self.disabled;
 
             // The whole row presses the box.
             let press = pointer("press", window, cx);
-            let pressed = press.pressed && !self.disabled && !reduce;
+            let pressed = press.pressed && !press.pressed_by_key() && !self.disabled && !reduce;
             let scale = if pressed { 0.9 } else { 1. };
             let scale = animated("scale", scale, motion::SPRING_PRESS, window, cx);
             let (border, color) = if checked {
@@ -217,6 +218,8 @@ impl RenderOnce for TaskCheck {
                 .max_w_full()
                 .min_w_0()
                 .type_sm()
+                // Also while disabled, so that Tab goes on from here if it had focus.
+                .track_focus(&focus.tab_index(0).tab_stop(!self.disabled))
                 .role(Role::CheckBox)
                 .aria_toggled(gpui::Toggled::from(checked))
                 .aria_label(self.aria_label.unwrap_or_else(|| "Task".into()))
@@ -227,8 +230,7 @@ impl RenderOnce for TaskCheck {
                 return effect(root.cursor(CursorStyle::OperationNotAllowed)).opacity(0.6);
             }
             effect(
-                root.track_focus(&focus.tab_index(0).tab_stop(true))
-                    .cursor(CursorStyle::PointingHand)
+                root.cursor(CursorStyle::PointingHand)
                     .on_click(move |event, window, cx| {
                         // As in a native checkbox, only Space toggles.
                         if matches!(event, ClickEvent::Keyboard(key) if key.button == KeyboardButton::Enter)
@@ -377,22 +379,4 @@ fn pen(width: f32, wave: f32) -> SvgPath {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn the_pen_draws_beuis_paths() {
-        let wavy = SvgPath::parse("M0 3C8 0.6 17 5.4 25 3S42 0.6 50 3S67 5.4 75 3S92 0.6 100 3");
-        let flat = SvgPath::parse("M0 3C8 3 17 3 25 3S42 3 50 3S67 3 75 3S92 3 100 3");
-        for (path, wave) in [(wavy, 1.), (flat, 0.)] {
-            for i in 0..=10 {
-                let at = i as f32 / 10.;
-                let (ours, theirs) = (pen(100., wave).point_at(at), path.point_at(at));
-                let (Some((a, _)), Some((b, _))) = (ours, theirs) else {
-                    panic!("no point at {at}");
-                };
-                assert!((a[0] - b[0]).hypot(a[1] - b[1]) < 1e-3, "{a:?} {b:?}");
-            }
-        }
-    }
-}
+mod tests;

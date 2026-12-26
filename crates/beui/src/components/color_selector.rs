@@ -1,7 +1,7 @@
 //! Color selector.
 
 use crate::{
-    interaction::{BoundsTracker, focus_visible},
+    interaction::{BoundsTracker, Roving, focus_visible},
     prelude::*,
 };
 use gpui::{ClickEvent, CursorStyle, FocusHandle, KeyboardButton, Role, Toggled};
@@ -149,24 +149,11 @@ impl Styled for ColorSelectorItem {
     }
 }
 
-/// The color Tab reaches: the picked one, or the first if none that can be picked is.
-fn tab_stop(enabled: &[bool], picked: Option<usize>) -> Option<usize> {
-    picked
-        .filter(|&at| enabled[at])
-        .or_else(|| enabled.iter().position(|enabled| *enabled))
-}
-
-/// The next color an arrow key goes to, wrapping at the ends.
-fn neighbor(enabled: &[bool], at: usize, forward: bool) -> Option<usize> {
-    let count = enabled.len();
-    (1..count)
-        .map(|step| (at + if forward { step } else { count - step }) % count)
-        .find(|&next| enabled[next])
-}
-
 /// The ring's way from one swatch to another: `motion`'s `arc({ strength: -0.2 })`.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 struct Hop {
+    /// The color it goes to.
+    color: SharedString,
     /// How many there have been.
     count: usize,
     from: [f32; 2],
@@ -181,8 +168,9 @@ struct Hop {
 }
 
 impl Hop {
-    fn at_rest(at: [f32; 2]) -> Self {
+    fn at_rest(color: &SharedString, at: [f32; 2]) -> Self {
         Self {
+            color: color.clone(),
             count: 0,
             from: at,
             control: None,
@@ -192,7 +180,19 @@ impl Hop {
         }
     }
 
-    fn next(self, from: [f32; 2], to: [f32; 2], size: f32) -> Self {
+    /// Swatches that move without another pick take the ring along.
+    fn carried(&self, home: [f32; 2]) -> Self {
+        let by = [home[0] - self.to[0], home[1] - self.to[1]];
+        let carry = |at: [f32; 2]| [at[0] + by[0], at[1] + by[1]];
+        Self {
+            from: carry(self.from),
+            control: self.control.map(carry),
+            to: home,
+            ..self.clone()
+        }
+    }
+
+    fn next(&self, color: &SharedString, from: [f32; 2], to: [f32; 2], size: f32) -> Self {
         let [dx, dy] = [to[0] - from[0], to[1] - from[1]];
         let mut side = self.side;
         let control = (dx.hypot(dy) >= 20.).then(|| {
@@ -206,6 +206,7 @@ impl Hop {
             ]
         });
         Self {
+            color: color.clone(),
             count: self.count + 1,
             from,
             control,
@@ -223,26 +224,37 @@ impl Hop {
         })
     }
 
-    /// Where the ring is and its size, now that it belongs at `home` on a swatch that was picked
-    /// at the scale `pressed`.
-    fn follow(home: [f32; 2], pressed: f32, window: &mut Window, cx: &mut App) -> ([f32; 2], f32) {
+    /// Where the ring is and its size, now that it belongs at `home` on the swatch of `color`,
+    /// which was picked at the scale `pressed`.
+    fn follow(
+        color: &SharedString,
+        home: [f32; 2],
+        pressed: f32,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> ([f32; 2], f32) {
         let glide = if motion::reduced_motion(cx) {
             Transition::NONE
         } else {
             motion::SPRING_LAYOUT_FROM_REST
         };
-        let state = window.use_keyed_state("hop", cx, |_, _| Self::at_rest(home));
-        let mut hop = *state.read(cx);
+        let state = window.use_keyed_state("hop", cx, |_, _| Self::at_rest(color, home));
+        let mut hop = state.read(cx).clone();
         let mut at = |hop: &Self| {
             let t = animated_from(("hop", hop.count), 0., 1., glide, window, cx);
             (hop.at(t), hop.size + (1. - hop.size) * t)
         };
-        let mut now = at(&hop);
-        if hop.to != home {
-            hop = hop.next(now.0, home, 1. / pressed);
-            now = at(&hop);
-            state.update(cx, |state, _| *state = hop);
+        if hop.color == *color && hop.to == home {
+            return at(&hop);
         }
+        if hop.color == *color {
+            hop = hop.carried(home);
+        } else {
+            let (from, _) = at(&hop);
+            hop = hop.next(color, from, home, 1. / pressed);
+        }
+        let now = at(&hop);
+        state.update(cx, |state, _| *state = hop);
         now
     }
 }
@@ -266,8 +278,9 @@ impl RenderOnce for ColorSelector {
             // How far the swatch was pressed in as it was picked.
             let pressed = window.use_keyed_state("pressed", cx, |_, _| 1f32);
             let (controlled, on_change) = (self.value.is_some(), self.on_change);
+            let current = value.clone();
             let pick: OnChange = Rc::new(move |next, window, cx| {
-                if *next == value {
+                if *next == current {
                     return;
                 }
                 if !controlled {
@@ -278,23 +291,13 @@ impl RenderOnce for ColorSelector {
                 }
             });
 
-            let enabled: Rc<[bool]> = self
-                .items
-                .iter()
-                .map(|item| !item.disabled && !self.disabled)
-                .collect();
-            let stop = tab_stop(&enabled, picked);
-            let options: Rc<[(SharedString, FocusHandle)]> = self
-                .items
-                .iter()
-                .enumerate()
-                .map(|(at, item)| {
-                    let key = (ElementId::from(item.value.clone()), "focus");
-                    let own = window.use_keyed_state(key, cx, |_, cx| cx.focus_handle());
-                    let focus = own.read(cx).clone().tab_index(0);
-                    (item.value.clone(), focus.tab_stop(stop == Some(at)))
-                })
-                .collect();
+            let handles = self.items.iter().map(|item| {
+                let key = (ElementId::from(item.value.clone()), "focus");
+                let own = window.use_keyed_state(key, cx, |_, cx| cx.focus_handle());
+                (own.read(cx).clone(), !item.disabled && !self.disabled)
+            });
+            let focus = Roving::new(handles, picked);
+            let values: Rc<[_]> = self.items.iter().map(|item| item.value.clone()).collect();
 
             // The ring moves relative to the group, so that it stays put when the group moves.
             let group = bounds_tracker("group", window, cx);
@@ -311,7 +314,7 @@ impl RenderOnce for ColorSelector {
                 && let Some(home) = group.local(swatch.origin, cx)
             {
                 let home = [home.x, home.y].map(f32::from);
-                let (at, size) = Hop::follow(home, *pressed.read(cx), window, cx);
+                let (at, size) = Hop::follow(&value, home, *pressed.read(cx), window, cx);
                 let shift = [at[0] - home[0], at[1] - home[1]];
                 ring = Ring { shift, size };
             }
@@ -323,37 +326,32 @@ impl RenderOnce for ColorSelector {
                 .enumerate()
                 .map(|(at, (item, swatch))| {
                     let ring = (picked == Some(at)).then_some(ring);
-                    let (on, options) = (enabled.clone(), options.clone());
-                    let focus = enabled[at].then(|| options[at].1.clone());
-                    let (value, chosen, moved) = (item.value.clone(), pick.clone(), pick.clone());
-                    let (item, scale) = item.render(ring, swatch, focus.as_ref(), window, cx);
-                    let (pressed, unpressed) = (pressed.clone(), pressed.clone());
-                    let Some(focus) = focus else {
+                    let disabled = item.disabled || self.disabled;
+                    let (item, scale) =
+                        item.render(ring, swatch, focus.handle(at), disabled, window, cx);
+                    let item = item
+                        .aria_position_in_set(at + 1)
+                        .aria_size_of_set(values.len());
+                    if disabled {
                         return item.cursor(CursorStyle::OperationNotAllowed);
-                    };
-                    item.track_focus(&focus)
-                        .cursor(CursorStyle::PointingHand)
+                    }
+                    let (chosen, moved) = (pick.clone(), pick.clone());
+                    let (pressed, unpressed) = (pressed.clone(), pressed.clone());
+                    let (own, values, focus) = (values[at].clone(), values.clone(), focus.clone());
+                    item.cursor(CursorStyle::PointingHand)
                         .on_click(move |event, window, cx| {
                             // As in a native radio button, only Space picks.
                             if !matches!(event, ClickEvent::Keyboard(key) if key.button == KeyboardButton::Enter)
                             {
                                 pressed.write(cx, scale);
-                                chosen(&value, window, cx);
+                                chosen(&own, window, cx);
                             }
                         })
                         .on_key_down(move |event, window, cx| {
-                            let forward = match event.keystroke.key.as_str() {
-                                "down" | "right" => true,
-                                "up" | "left" => false,
-                                _ => return,
-                            };
-                            if let Some(next) = neighbor(&on, at, forward) {
-                                let (value, focus) = &options[next];
+                            if let Some(next) = focus.arrow(at, None, event, window, cx) {
                                 unpressed.write(cx, 1.);
-                                window.focus(focus, cx);
-                                moved(value, window, cx);
+                                moved(&values[next], window, cx);
                             }
-                            cx.stop_propagation();
                         })
                 })
                 .collect();
@@ -389,24 +387,26 @@ impl RenderOnce for ColorSelector {
 }
 
 impl ColorSelectorItem {
-    /// Returns the swatch's scale too. `ring` is `None` unless this is the picked color, and
-    /// `focus` if it can't be picked.
+    /// Returns the swatch's scale too. `ring` is `None` unless this is the picked color.
     fn render(
         self,
         ring: Option<Ring>,
         bounds: BoundsTracker,
-        focus: Option<&FocusHandle>,
+        focus: &FocusHandle,
+        disabled: bool,
         window: &mut Window,
         cx: &mut App,
     ) -> (gpui::Stateful<gpui::Div>, f32) {
         let theme = *cx.theme();
         let id = ElementId::from(self.value.clone());
         window.with_id(id.clone(), |window| {
-            let focus_visible =
-                focus.is_some_and(|focus| focus_visible("focus-visible", focus, window, cx));
+            let focus_visible = focus_visible("focus-visible", focus, window, cx) && !disabled;
 
             let press = pointer("press", window, cx);
-            let pressed = press.pressed && focus.is_some() && !motion::reduced_motion(cx);
+            let pressed = press.pressed
+                && !press.pressed_by_key()
+                && !disabled
+                && !motion::reduced_motion(cx);
             let scale = if pressed { 0.94 } else { 1. };
             let scale = animated("scale", scale, motion::SPRING_PRESS, window, cx);
             let round = |inset: f32| div().absolute().inset(px(inset)).rounded_full().border_2();
@@ -450,13 +450,15 @@ impl ColorSelectorItem {
             let swatch = press
                 .track(div().id(id))
                 .flex_none()
+                // Also while disabled, so that Tab goes on from here if it had focus.
+                .track_focus(focus)
                 .role(Role::RadioButton)
                 .aria_toggled(Toggled::from(ring.is_some()))
                 .aria_label(self.label)
                 .child(
                     effect(swatch)
                         .transform(crate::Transform::new().scale(scale))
-                        .opacity(if focus.is_some() { 1. } else { 0.4 }),
+                        .opacity(if disabled { 0.4 } else { 1. }),
                 );
             (swatch, scale)
         })
@@ -464,41 +466,4 @@ impl ColorSelectorItem {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn tab_reaches_one_color() {
-        assert_eq!(tab_stop(&[true, true, false], Some(1)), Some(1));
-        assert_eq!(tab_stop(&[false, true], None), Some(1));
-        assert_eq!(tab_stop(&[true, false], Some(1)), Some(0));
-        assert_eq!(tab_stop(&[], None), None);
-    }
-
-    #[test]
-    fn arrows_skip_disabled_colors_and_wrap() {
-        let enabled = [true, false, true];
-        assert_eq!(neighbor(&enabled, 0, true), Some(2));
-        assert_eq!(neighbor(&enabled, 0, false), Some(2));
-        assert_eq!(neighbor(&enabled, 2, true), Some(0));
-        assert_eq!(neighbor(&[true], 0, true), None);
-    }
-
-    #[test]
-    fn hops_bend_up_both_ways_and_short_ones_are_straight() {
-        let there = Hop::at_rest([0., 0.]).next([0., 0.], [100., 0.], 1.);
-        assert_eq!(there.at(0.5), [50., -10.]);
-        assert_eq!((there.at(0.), there.at(1.)), ([0., 0.], [100., 0.]));
-        assert_eq!(there.next([100., 0.], [0., 0.], 1.).at(0.5), [50., -10.]);
-        assert_eq!(there.next([100., 0.], [90., 0.], 1.).at(0.5), [95., 0.]);
-    }
-
-    /// `motion` keeps the side of the first hop when the direction changes.
-    #[test]
-    fn hops_stay_on_one_side() {
-        let down = Hop::at_rest([0., 0.]).next([0., 0.], [0., 100.], 1.);
-        assert_eq!(down.at(0.5), [10., 50.]);
-        let across = Hop::at_rest([0., 0.]).next([0., 0.], [100., 0.], 1.);
-        assert_eq!(across.next([0., 0.], [0., 100.], 1.).at(0.5), [-10., 50.]);
-    }
-}
+mod tests;

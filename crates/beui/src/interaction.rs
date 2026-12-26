@@ -1,9 +1,10 @@
 //! Pointer state that components animate from.
 
 use gpui::{
-    App, Div, ElementId, Entity, InteractiveElement as _, MouseButton, Pixels, Point, Stateful,
-    StatefulInteractiveElement as _, Window,
+    App, Axis, Div, ElementId, Entity, FocusHandle, InteractiveElement as _, KeyDownEvent,
+    MouseButton, Pixels, Point, Stateful, StatefulInteractiveElement as _, Window,
 };
+use std::rc::Rc;
 
 /// Whether the pointer is over an element and holding it down.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -26,19 +27,20 @@ struct Tracked {
 pub fn pointer(id: impl Into<ElementId>, window: &mut Window, cx: &mut App) -> PointerTracker {
     let state = window.use_keyed_state(id, cx, |_, _| Tracked::default());
     let focused = window.focused(cx);
-    let now = state.update(cx, |tracked, _| {
+    let (now, by_key) = state.update(cx, |tracked, _| {
         // The key comes up elsewhere if focus has moved meanwhile.
         if tracked.key.is_some() && tracked.key != focused {
             tracked.key = None;
             tracked.pointer.pressed = false;
         }
-        tracked.pointer
+        (tracked.pointer, tracked.key.is_some())
     });
-    PointerTracker { now, state }
+    PointerTracker { now, by_key, state }
 }
 
 pub struct PointerTracker {
     now: Pointer,
+    by_key: bool,
     state: Entity<Tracked>,
 }
 
@@ -51,6 +53,12 @@ impl std::ops::Deref for PointerTracker {
 }
 
 impl PointerTracker {
+    /// Whether it is held by the Enter key. `whileTap` ignores that key where it is not on the
+    /// element that takes focus, such as a label around an `<input>`.
+    pub fn pressed_by_key(&self) -> bool {
+        self.by_key && self.now.pressed
+    }
+
     pub fn track(&self, element: Stateful<Div>) -> Stateful<Div> {
         let change = |change: fn(&mut Pointer, bool)| {
             let state = self.state.clone();
@@ -362,6 +370,79 @@ pub fn focus_visible(
     })
 }
 
+/// Focus in a group whose items share one tab stop: radio buttons, tabs, toolbars. Tab reaches one
+/// item, and the arrow keys go on from there.
+#[derive(Clone)]
+pub struct Roving(Rc<[(FocusHandle, bool)]>);
+
+impl Roving {
+    /// Takes the focus handle of each item and whether it is enabled. Tab reaches the item
+    /// `current`, or the first enabled one if that isn't enabled.
+    pub fn new(
+        items: impl IntoIterator<Item = (FocusHandle, bool)>,
+        current: Option<usize>,
+    ) -> Self {
+        let mut items: Vec<_> = items.into_iter().collect();
+        let enabled: Vec<_> = items.iter().map(|(_, enabled)| *enabled).collect();
+        let stop = tab_stop(&enabled, current);
+        for (at, (focus, _)) in items.iter_mut().enumerate() {
+            *focus = focus.clone().tab_index(0).tab_stop(stop == Some(at));
+        }
+        Self(items.into())
+    }
+
+    /// For `track_focus` of the item `at`. Track disabled items too, so that Tab goes on from one
+    /// that is disabled while it has focus.
+    pub fn handle(&self, at: usize) -> &FocusHandle {
+        &self.0[at].0
+    }
+
+    /// For `on_key_down` of the item `at`. An arrow key moves focus to the next enabled item,
+    /// going round at the ends. Returns that item, which a radio group then picks. Only the arrows
+    /// along `axis` count, or all four without one.
+    pub fn arrow(
+        &self,
+        at: usize,
+        axis: Option<Axis>,
+        event: &KeyDownEvent,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> Option<usize> {
+        let modifiers = event.keystroke.modifiers;
+        if modifiers.control || modifiers.alt || modifiers.platform {
+            return None;
+        }
+        let (along, forward) = match event.keystroke.key.as_str() {
+            "right" => (Axis::Horizontal, true),
+            "left" => (Axis::Horizontal, false),
+            "down" => (Axis::Vertical, true),
+            "up" => (Axis::Vertical, false),
+            _ => return None,
+        };
+        if axis.is_some_and(|axis| axis != along) {
+            return None;
+        }
+        let enabled: Vec<_> = self.0.iter().map(|(_, enabled)| *enabled).collect();
+        let next = neighbor(&enabled, at, forward)?;
+        window.focus(self.handle(next), cx);
+        cx.stop_propagation();
+        Some(next)
+    }
+}
+
+fn tab_stop(enabled: &[bool], current: Option<usize>) -> Option<usize> {
+    current
+        .filter(|&at| enabled.get(at) == Some(&true))
+        .or_else(|| enabled.iter().position(|enabled| *enabled))
+}
+
+fn neighbor(enabled: &[bool], at: usize, forward: bool) -> Option<usize> {
+    let count = enabled.len();
+    (1..count)
+        .map(|step| (at + if forward { step } else { count - step }) % count)
+        .find(|&next| enabled[next])
+}
+
 /// Makes focus behave as in a browser, for the root of a window: Tab and Shift+Tab move it, and a
 /// press on something that can't take it drops it. Leave this out if the app handles those itself,
 /// as gpui-kit does.
@@ -392,6 +473,26 @@ pub fn browser_focus(root: Div, window: &mut Window, cx: &mut App) -> Div {
 mod tests {
     use super::*;
     use gpui::{point, px};
+
+    #[test]
+    fn a_group_has_one_tab_stop() {
+        assert_eq!(tab_stop(&[true, true, false], Some(1)), Some(1));
+        assert_eq!(tab_stop(&[false, true, true], None), Some(1));
+        assert_eq!(tab_stop(&[true, true, false], Some(2)), Some(0));
+        assert_eq!(tab_stop(&[true], Some(5)), Some(0));
+        assert_eq!(tab_stop(&[false, false], Some(0)), None);
+        assert_eq!(tab_stop(&[], None), None);
+    }
+
+    #[test]
+    fn arrows_skip_disabled_items_and_go_round() {
+        let enabled = [true, false, true, false];
+        assert_eq!(neighbor(&enabled, 0, true), Some(2));
+        assert_eq!(neighbor(&enabled, 2, true), Some(0));
+        assert_eq!(neighbor(&enabled, 0, false), Some(2));
+        assert_eq!(neighbor(&[true, false], 0, true), None);
+        assert_eq!(neighbor(&[true], 0, false), None);
+    }
 
     fn speed(trail: &[(f64, f32)], now: f64) -> f32 {
         let mut drag = DragState {

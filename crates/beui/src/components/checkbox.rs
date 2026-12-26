@@ -17,6 +17,8 @@ const DASH: &str = "M6 12h12";
 /// It keeps its own state, starting from [`default_checked`](Self::default_checked). Pass
 /// [`checked`](Self::checked) to keep the state yourself.
 ///
+/// beUI's `labels` are left out: they only title the drawing of the mark.
+///
 /// ```
 /// # use beui::{checkbox::Checkbox, prelude::*};
 /// Checkbox::new("updates")
@@ -138,12 +140,13 @@ impl RenderOnce for Checkbox {
                 let own = window.use_keyed_state("focus", cx, |_, cx| cx.focus_handle());
                 own.read(cx).clone()
             });
-            let focus_visible = focus_visible("focus-visible", &focus, window, cx);
+            let focus_visible =
+                focus_visible("focus-visible", &focus, window, cx) && !self.disabled;
 
             // The label passes its hover on to the box, but not the press.
             let row = pointer("row", window, cx);
             let press = pointer("press", window, cx);
-            let hovered = row.hovered || row.pressed;
+            let hovered = row.hovered || row.pressed && !row.pressed_by_key();
             let fade = Transition::css(0.2, Ease::TAILWIND);
             let (background, border, color) = if marked {
                 (theme.primary, theme.primary, theme.primary_foreground)
@@ -156,7 +159,8 @@ impl RenderOnce for Checkbox {
             let background = animated("background", background, fade, window, cx);
             let border = animated("border", border, fade, window, cx);
             let color = animated("color", color, fade, window, cx);
-            let pressed = press.pressed && !self.disabled && !motion::reduced_motion(cx);
+            let pressed = press.pressed || row.pressed_by_key();
+            let pressed = pressed && !self.disabled && !motion::reduced_motion(cx);
             let scale = if pressed { 0.92 } else { 1. };
             let scale = animated("scale", scale, motion::SPRING_PRESS, window, cx);
             let check = mark(
@@ -224,6 +228,8 @@ impl RenderOnce for Checkbox {
                         this.items_center()
                     }
                 })
+                // Also while disabled, so that Tab goes on from here if it had focus.
+                .track_focus(&focus.tab_index(0).tab_stop(!self.disabled))
                 .role(Role::CheckBox)
                 .aria_toggled(match (self.indeterminate, checked) {
                     (true, _) => Toggled::Mixed,
@@ -240,8 +246,7 @@ impl RenderOnce for Checkbox {
             if self.disabled {
                 return root.cursor(CursorStyle::OperationNotAllowed);
             }
-            root.track_focus(&focus.tab_index(0).tab_stop(true))
-                .cursor(CursorStyle::PointingHand)
+            root.cursor(CursorStyle::PointingHand)
                 .on_click(move |_, window, cx| {
                     let next = !checked;
                     if self.checked.is_none() {
@@ -254,6 +259,9 @@ impl RenderOnce for Checkbox {
         })
     }
 }
+
+#[cfg(test)]
+mod tests;
 
 /// A mark that draws itself as it comes and blurs as it goes. `None` once it has gone.
 fn mark(

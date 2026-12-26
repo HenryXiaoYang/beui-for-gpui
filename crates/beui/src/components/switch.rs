@@ -139,7 +139,8 @@ impl RenderOnce for Switch {
                 let own = window.use_keyed_state("focus", cx, |_, cx| cx.focus_handle());
                 own.read(cx).clone()
             });
-            let focus_visible = focus_visible("focus-visible", &focus, window, cx);
+            let focus_visible =
+                focus_visible("focus-visible", &focus, window, cx) && !self.disabled;
 
             let press = window.use_keyed_state("press", cx, |_, _| Press::default());
             let Press { down, count } = *press.read(cx);
@@ -202,6 +203,8 @@ impl RenderOnce for Switch {
                 })
                 .child(bounds.probe())
                 .child(thumb)
+                // Also while disabled, so that Tab goes on from here if it had focus.
+                .track_focus(&focus.clone().tab_index(0).tab_stop(!self.disabled))
                 .role(Role::Switch)
                 .aria_toggled(Toggled::from(checked))
                 .when_some(self.aria_label.or(self.label.clone()), |this, name| {
@@ -246,7 +249,6 @@ impl RenderOnce for Switch {
             } else {
                 let toggle = toggle.clone();
                 track = track
-                    .track_focus(&focus.clone().tab_index(0).tab_stop(true))
                     .cursor(CursorStyle::PointingHand)
                     .on_click(move |_, window, cx| toggle(window, cx));
             }
@@ -276,3 +278,6 @@ impl RenderOnce for Switch {
         })
     }
 }
+
+#[cfg(test)]
+mod tests;
