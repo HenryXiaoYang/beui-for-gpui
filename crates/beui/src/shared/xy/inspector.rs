@@ -5,9 +5,7 @@ use crate::{
     interaction::{DragPhase, draggable, focus_visible},
     prelude::*,
 };
-use gpui::{
-    Bounds, Context, CursorStyle, Entity, FocusHandle, HoverListenerMode, Point, Subscription,
-};
+use gpui::{Bounds, Context, CursorStyle, FocusHandle, HoverListenerMode, Point, Subscription};
 use std::rc::Rc;
 
 /// What the pointer picks.

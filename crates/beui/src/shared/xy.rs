@@ -20,7 +20,7 @@ mod template;
 mod tooltip_content;
 mod width;
 
-pub(crate) use axis::{Axis, Tick, paint_grid, spring, tick_labels, ticks};
+pub(crate) use axis::{Axis, paint_grid, spring, tick_labels, ticks};
 #[cfg(any(feature = "heat-calendar", feature = "returns-calendar"))]
 pub(crate) use cells::{
     Cells, Fills, Part, Tip, appeared, cell_outline, cell_tooltip, focus_handles, follow_focus,

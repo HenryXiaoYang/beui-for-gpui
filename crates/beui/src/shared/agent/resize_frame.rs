@@ -1,9 +1,11 @@
-use crate::{prelude::*, style::TailwindExt as _};
+use crate::prelude::*;
 use gpui::{
-    AvailableSpace, Axis, Bounds, Element, Entity, GlobalElementId, InspectorElementId, LayoutId,
-    Point, Size, Style, quad,
+    AvailableSpace, Bounds, Element, Entity, GlobalElementId, InspectorElementId, LayoutId, Point,
+    Size, Style,
 };
 use std::panic::Location;
+
+const RADIUS: f32 = 16.;
 
 // The edge glides a little quicker when shrinking, since the content inside has already gone.
 const GROW: Transition = Transition::tween(0.3, Ease::OUT);
@@ -13,9 +15,7 @@ const SHRINK: Transition = Transition::tween(0.24, Ease::OUT);
 /// once when it grows, and once it has finished shrinking.
 pub(crate) struct ResizeFrame {
     id: ElementId,
-    axis: Axis,
     from_top: bool,
-    radius: f32,
     style: StyleRefinement,
     child: Option<AnyElement>,
 }
@@ -25,29 +25,15 @@ impl ResizeFrame {
     pub(crate) fn new(id: impl Into<ElementId>, child: impl IntoElement) -> Self {
         Self {
             id: id.into(),
-            axis: Axis::Vertical,
             from_top: false,
-            radius: 16.,
             style: StyleRefinement::default(),
             child: Some(child.into_any_element()),
         }
     }
 
-    /// Follows the content's width instead of its height, with both ends, for pills and chips.
-    pub(crate) fn horizontal(mut self) -> Self {
-        self.axis = Axis::Horizontal;
-        self
-    }
-
     /// Moves the top edge instead, for a panel above what it belongs to.
     pub(crate) fn anchored_at_bottom(mut self) -> Self {
         self.from_top = true;
-        self
-    }
-
-    /// The outer corners, 16px by default.
-    pub(crate) fn radius(mut self, radius: f32) -> Self {
-        self.radius = radius;
         self
     }
 }
@@ -88,7 +74,7 @@ impl Glide {
     }
 
     /// The content is `next` now, while `gap` is hidden.
-    fn follow(&mut self, next: f32, gap: f32, axis: Axis, reduce: bool) {
+    fn follow(&mut self, next: f32, gap: f32, reduce: bool) {
         if (next - self.last).abs() < 0.01 {
             return;
         }
@@ -107,11 +93,7 @@ impl Glide {
             held: (from > next).then_some(from),
             gap: (from - visible, from - next),
             turn,
-            transition: match axis {
-                Axis::Horizontal => motion::spring_morph(),
-                Axis::Vertical if next < visible => SHRINK,
-                Axis::Vertical => GROW,
-            },
+            transition: if next < visible { SHRINK } else { GROW },
         };
     }
 }
@@ -131,13 +113,12 @@ pub(crate) struct Layout {
 }
 
 impl ResizeFrame {
-    /// Lays the child out by itself, `width` wide if its width is not its own.
+    /// Lays the child out by itself, `width` wide.
     fn measure(&mut self, width: f32, window: &mut Window, cx: &mut App) -> Size<Pixels> {
-        let width = match self.axis {
-            Axis::Horizontal => AvailableSpace::MaxContent,
-            Axis::Vertical => AvailableSpace::Definite(px(width)),
-        };
-        let space = size(width, AvailableSpace::MinContent);
+        let space = size(
+            AvailableSpace::Definite(px(width)),
+            AvailableSpace::MinContent,
+        );
         let child = self.child.as_mut();
         child.map_or_else(Size::default, |child| {
             child.layout_as_root(space, window, cx)
@@ -183,11 +164,7 @@ impl Element for ResizeFrame {
             return (window.request_layout(style, child, cx), layout);
         };
         let content = self.measure(width, window, cx);
-        let along = |size: Size<Pixels>| match self.axis {
-            Axis::Horizontal => f32::from(size.width),
-            Axis::Vertical => f32::from(size.height),
-        };
-        glide.follow(along(content), gap, self.axis, motion::reduced_motion(cx));
+        glide.follow(content.height.into(), gap, motion::reduced_motion(cx));
         let gap = animated_from(
             ("gap", glide.turn),
             glide.gap.0,
@@ -205,15 +182,7 @@ impl Element for ResizeFrame {
             glide.turn += 1;
             hidden = 0.;
         }
-        let mut frame = content;
-        match self.axis {
-            Axis::Horizontal => frame.width = px(glide.size()),
-            Axis::Vertical => frame.height = px(glide.size()),
-        }
-        style.size.height = (frame.height + px(2.)).into();
-        if self.axis == Axis::Horizontal {
-            style.size.width = (frame.width + px(2.)).into();
-        }
+        style.size.height = px(glide.size() + 2.).into();
         style.refine(&self.style);
         state.update(cx, |state, _| {
             *state = Some(Known {
@@ -241,10 +210,9 @@ impl Element for ResizeFrame {
     ) -> Self::PrepaintState {
         let surface = bounds.size - size(px(2.), px(2.));
         let width = f32::from(surface.width);
-        let axis = self.axis;
         let gap = layout.state.update(cx, |state, _| match state {
             Some(known) => {
-                if axis == Axis::Vertical && known.width != width {
+                if known.width != width {
                     known.width = width;
                     // Its height is only taken into account when it is laid out again.
                     window.request_animation_frame();
@@ -252,12 +220,8 @@ impl Element for ResizeFrame {
                 known.gap
             }
             None => {
-                let along = match axis {
-                    Axis::Horizontal => width,
-                    Axis::Vertical => f32::from(surface.height),
-                };
                 *state = Some(Known {
-                    glide: Glide::new(along),
+                    glide: Glide::new(surface.height.into()),
                     gap: 0.,
                     width,
                 });
@@ -269,23 +233,13 @@ impl Element for ResizeFrame {
         } else {
             layout.content = surface;
         }
-        // A spring can take the ends a little past the content, where there is nothing to show.
-        let gap = px(gap.max(0.));
+        let gap = px(gap);
         let mut shown = bounds;
         let mut offset = Point::default();
-        match self.axis {
-            Axis::Horizontal => {
-                shown.origin.x += gap / 2.;
-                shown.size.width -= gap;
-                offset.x = (surface.width - layout.content.width) / 2. - gap / 2.;
-            }
-            Axis::Vertical => {
-                shown.size.height -= gap;
-                if self.from_top {
-                    shown.origin.y += gap;
-                    offset.y = surface.height - layout.content.height - gap;
-                }
-            }
+        shown.size.height -= gap;
+        if self.from_top {
+            shown.origin.y += gap;
+            offset.y = surface.height - layout.content.height - gap;
         }
         let inside = Bounds::new(
             shown.origin + point(px(1.), px(1.)),
@@ -300,7 +254,7 @@ impl Element for ResizeFrame {
             },
         };
         let mut content = effect(inner)
-            .rounded(px(self.radius - 1.))
+            .rounded(px(RADIUS - 1.))
             .clip()
             .into_any_element();
         let space = inside.size.map(AvailableSpace::Definite);
@@ -324,12 +278,12 @@ impl Element for ResizeFrame {
         #[cfg(test)]
         tests::SHOWN.set(shown.size.height.into());
         let theme = *cx.theme();
-        window.paint_quad(gpui::fill(*shown, theme.border).corner_radii(px(self.radius)));
+        window.paint_quad(gpui::fill(*shown, theme.border).corner_radii(px(RADIUS)));
         let inside = Bounds::new(
             shown.origin + point(px(1.), px(1.)),
             shown.size - size(px(2.), px(2.)),
         );
-        window.paint_quad(gpui::fill(inside, theme.background).corner_radii(px(self.radius - 1.)));
+        window.paint_quad(gpui::fill(inside, theme.background).corner_radii(px(RADIUS - 1.)));
         content.paint(window, cx);
     }
 }
@@ -410,19 +364,19 @@ mod tests {
         let mut glide = Glide::new(100.);
         let edge = |glide: &Glide, gap: f32| glide.size() - gap;
         // Growing takes the room at once and hides what is new.
-        glide.follow(160., 0., Axis::Vertical, false);
+        glide.follow(160., 0., false);
         assert_eq!((glide.size(), glide.gap), (160., (60., 0.)));
         assert_eq!(glide.transition, GROW);
         // Halfway there the content shrinks: the old size is kept until the edge arrives.
-        glide.follow(80., 30., Axis::Vertical, false);
+        glide.follow(80., 30., false);
         assert_eq!(edge(&glide, glide.gap.0), 130.);
         assert_eq!((glide.held, glide.gap), (Some(130.), (0., 50.)));
         assert_eq!(glide.transition, SHRINK);
         // And grows again, but not past where the edge still is.
-        glide.follow(90., 10., Axis::Vertical, false);
+        glide.follow(90., 10., false);
         assert_eq!((glide.held, glide.gap), (Some(120.), (0., 30.)));
         assert_eq!(edge(&glide, glide.gap.1), 90.);
-        glide.follow(50., 0., Axis::Vertical, true);
+        glide.follow(50., 0., true);
         assert_eq!((glide.size(), glide.gap), (50., (0., 0.)));
     }
 

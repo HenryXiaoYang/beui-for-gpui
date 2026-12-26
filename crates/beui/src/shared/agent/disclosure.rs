@@ -8,7 +8,6 @@ use crate::{Transform, prelude::*};
 pub(crate) struct Disclosure {
     id: ElementId,
     open: bool,
-    height: Option<Pixels>,
     label: Option<SharedString>,
     keep: bool,
     child: Option<AnyElement>,
@@ -19,17 +18,10 @@ impl Disclosure {
         Self {
             id: id.into(),
             open,
-            height: None,
             label: None,
             keep: false,
             child: None,
         }
-    }
-
-    /// Its height while open, instead of its content's.
-    pub(crate) fn height(mut self, height: impl Into<Pixels>) -> Self {
-        self.height = Some(height.into());
-        self
     }
 
     /// Makes it a region with this name for assistive technology.
@@ -55,7 +47,6 @@ impl RenderOnce for Disclosure {
         let Self {
             id,
             open,
-            height,
             label,
             keep,
             child,
@@ -78,7 +69,6 @@ impl RenderOnce for Disclosure {
             .id(id)
             .relative()
             .overflow_hidden()
-            .when_some(height, |this, height| this.h(height))
             .when_some(label, |this, label| {
                 this.role(gpui::Role::Region).aria_label(label)
             })
