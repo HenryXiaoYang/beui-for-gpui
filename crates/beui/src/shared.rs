@@ -13,6 +13,7 @@
     feature = "image-generation",
     feature = "message",
     feature = "message-bubble",
+    feature = "message-scroller",
     feature = "prompt-input",
     feature = "streaming-response",
     feature = "todo-list",

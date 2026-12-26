@@ -1,13 +1,13 @@
 //! Mute toggle.
 
 use crate::{
-    Transform,
-    interaction::focus_visible,
     motion::{SPRING_PRESS, keyframes},
     prelude::*,
+    shared::pill::{Action, Look, Pill, Shape},
     vector::{Placement, Stroke, SvgPath, drawing},
 };
-use gpui::{Bounds, CursorStyle, FocusHandle, Role, Toggled};
+use gpui::{Bounds, FocusHandle, Toggled};
+use std::rc::Rc;
 
 type OnMutedChange = Box<dyn Fn(bool, &mut Window, &mut App)>;
 
@@ -22,29 +22,21 @@ type OnMutedChange = Box<dyn Fn(bool, &mut Window, &mut App)>;
 /// ```
 #[derive(IntoElement)]
 pub struct MuteToggle {
-    id: ElementId,
+    pill: Pill,
     muted: Option<bool>,
     default_muted: bool,
     on_muted_change: Option<OnMutedChange>,
     aria_label: SharedString,
-    sound: bool,
-    disabled: bool,
-    focus: Option<FocusHandle>,
-    style: StyleRefinement,
 }
 
 impl MuteToggle {
     pub fn new(id: impl Into<ElementId>) -> Self {
         Self {
-            id: id.into(),
+            pill: Pill::new(id),
             muted: None,
             default_muted: false,
             on_muted_change: None,
             aria_label: "Mute".into(),
-            sound: false,
-            disabled: false,
-            focus: None,
-            style: StyleRefinement::default(),
         }
     }
 
@@ -77,24 +69,24 @@ impl MuteToggle {
 
     /// Plays a falling snap on mute and a rising one on unmute.
     pub fn sound(mut self) -> Self {
-        self.sound = true;
+        self.pill.sound = true;
         self
     }
 
     pub fn disabled(mut self, disabled: bool) -> Self {
-        self.disabled = disabled;
+        self.pill.disabled = disabled;
         self
     }
 
     pub fn track_focus(mut self, focus: &FocusHandle) -> Self {
-        self.focus = Some(focus.clone());
+        self.pill.focus = Some(focus.clone());
         self
     }
 }
 
 impl Styled for MuteToggle {
     fn style(&mut self) -> &mut StyleRefinement {
-        &mut self.style
+        &mut self.pill.style
     }
 }
 
@@ -144,8 +136,7 @@ impl RenderOnce for MuteToggle {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let theme = *cx.theme();
         let reduce = motion::reduced_motion(cx);
-        let id = self.id.clone();
-        window.with_id(id.clone(), |window| {
+        window.with_id(self.pill.id.clone(), |window| {
             let start = self.muted.unwrap_or(self.default_muted);
             let state = window.use_keyed_state("state", cx, |_, _| State {
                 own: start,
@@ -163,29 +154,11 @@ impl RenderOnce for MuteToggle {
                 }
                 (muted, state.changes, state.interrupted)
             });
-            let focus = self.focus.unwrap_or_else(|| {
-                let own = window.use_keyed_state("focus", cx, |_, cx| cx.focus_handle());
-                own.read(cx).clone()
-            });
-
-            let pointer = pointer("pointer", window, cx);
-            let hovered = pointer.hovered && !self.disabled;
-            let fade = Transition::css(0.2, Ease::TAILWIND);
             let color = if muted {
                 theme.muted_foreground
             } else {
                 theme.foreground
             };
-            let color = animated("color", color, fade, window, cx);
-            let background = if hovered {
-                alpha(theme.muted, 0.6)
-            } else {
-                gpui::transparent_black()
-            };
-            let background = animated("background", background, fade, window, cx);
-            let pressed = pointer.pressed && !self.disabled && !reduce;
-            let scale = if pressed { 0.92 } else { 1. };
-            let scale = animated("scale", scale, SPRING_PRESS, window, cx);
 
             let speaker = if changes == 0 || reduce {
                 [0., 1.]
@@ -210,59 +183,47 @@ impl RenderOnce for MuteToggle {
                 slash,
             };
 
-            let ringed = focus_visible("ringed", &focus, window, cx);
-            let mut button = div()
-                .id(id)
-                .relative()
-                .flex_none()
-                .size_10()
-                .flex()
-                .items_center()
-                .justify_center()
-                .rounded_full()
-                .border_1()
-                .border_color(theme.border)
-                .bg(background)
-                .role(Role::Button)
-                .aria_label(self.aria_label)
-                .aria_toggled(Toggled::from(muted))
-                .when(ringed, |this| {
-                    let ring = ring(2., alpha(theme.ring, 0.5));
-                    this.child(box_shadow(px(20.), [ring]).border(1.))
-                })
-                .child(picture.draw(color));
-            if !self.disabled {
-                let (sound, controlled) = (self.sound, self.muted.is_some());
-                let on_muted_change = self.on_muted_change;
-                button = pointer
-                    .track(button)
-                    .track_focus(&focus.tab_stop(true))
-                    .cursor(CursorStyle::PointingHand)
-                    .on_click(move |_, window, cx| {
-                        let next = !muted;
-                        if sound {
-                            let sound = if next {
-                                crate::sounds::TOGGLE_OFF
-                            } else {
-                                crate::sounds::TOGGLE_ON
-                            };
-                            sound.play(cx);
-                        }
-                        if !controlled {
-                            state.update(cx, |state, cx| {
-                                state.own = next;
-                                cx.notify();
-                            });
-                        }
-                        if let Some(on_muted_change) = &on_muted_change {
-                            on_muted_change(next, window, cx);
-                        }
+            let (sound, controlled) = (self.pill.sound, self.muted.is_some());
+            let on_muted_change = self.on_muted_change;
+            let press: Action = Rc::new(move |window, cx| {
+                let next = !muted;
+                if sound {
+                    let sound = if next {
+                        crate::sounds::TOGGLE_OFF
+                    } else {
+                        crate::sounds::TOGGLE_ON
+                    };
+                    sound.play(cx);
+                }
+                if !controlled {
+                    state.update(cx, |state, cx| {
+                        state.own = next;
+                        cx.notify();
                     });
-            }
-            button.style().refine(&self.style);
-            effect(button)
-                .transform(Transform::new().scale(scale))
-                .opacity(if self.disabled { 0.5 } else { 1. })
+                }
+                if let Some(on_muted_change) = &on_muted_change {
+                    on_muted_change(next, window, cx);
+                }
+            });
+            let pointer = pointer("pointer", window, cx);
+            let hovered = self.pill.hovered(&pointer);
+            let shape = Shape {
+                height: 40.,
+                look: Look {
+                    color,
+                    ..Look::quiet(hovered, cx)
+                },
+                press: 0.92,
+                gap: false,
+            };
+            self.pill.show(pointer, shape, press, window, cx, |button| {
+                button
+                    .w_10()
+                    .justify_center()
+                    .aria_label(self.aria_label)
+                    .aria_toggled(Toggled::from(muted))
+                    .child(picture.draw())
+            })
         })
     }
 }
@@ -346,8 +307,9 @@ fn place(bounds: Bounds<Pixels>, x: f32, scale: f32, origin: [f32; 2]) -> Placem
 }
 
 impl Picture {
-    fn draw(self, color: Hsla) -> impl IntoElement {
+    fn draw(self) -> impl IntoElement {
         let sound = drawing(move |bounds, window, _| {
+            let color = window.text_style().color;
             let mut stroke = |path, x, scale, origin, opacity| {
                 if opacity > 0. {
                     let at = place(bounds, x, scale, origin);
@@ -373,6 +335,7 @@ impl Picture {
             sound
         };
         let slash = drawing(move |bounds, window, _| {
+            let color = window.text_style().color;
             // Round ends show as a dot when there is nothing between them.
             let stroke = Stroke::round(2.).trim(0., self.slash.max(0.001));
             let at = place(bounds, 0., 1., [0., 0.]);

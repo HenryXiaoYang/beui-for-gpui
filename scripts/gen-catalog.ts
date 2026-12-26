@@ -137,10 +137,12 @@ pub const STORIES: &[Story] = &[
 // doesn't break the others.
 // Named units use them here though beUI's own files don't import them.
 const homes: [string, RegExp, ...string[]][] = [
-  ["agent", /^components\/agents\/[a-z-]+\.tsx$/],
+  ["agent", /^components\/agents\/[a-z-]+\.tsx$/, "message-scroller"],
   ["casino", /casino\/|game-sounds/],
   ["listbox", /motion\/combobox\//],
   ["menu", /motion\/menu\//],
+  // beUI repeats these parts in each button.
+  ["pill", /^$/, "back-to-top", "bookmark-button", "copy-button", "delete-button", "download-button", "follow-button", "lock-toggle", "mute-toggle", "pin-button", "poll-vote", "refresh-button", "send-button"],
   ["shimmer", /text-shimmer/],
   ["tick", /tick-sound/],
   ["xy", /charts\/xy\//, "bump-chart", "composition-chart", "donut-chart", "funnel-chart", "heat-calendar", "liquidity-heatmap", "order-book", "price-target-fan", "returns-calendar"],
@@ -148,7 +150,7 @@ const homes: [string, RegExp, ...string[]][] = [
 write(join(root, "crates/beui/src/shared.rs"), `${banner}//! Parts that several components are made of. Not public.
 
 // Each component uses only some of this.
-#![cfg_attr(not(feature = "all"), allow(dead_code, unused_imports))]
+#![cfg_attr(not(feature = "all"), allow(dead_code, unused_imports, unused_macros))]
 
 ${homes.map(([home, files, ...more]) => {
   const users = [...new Set([...more, ...Object.entries(shared).filter(([f]) => files.test(f)).flatMap(([, by]) => by)])].sort();

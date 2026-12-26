@@ -1,17 +1,21 @@
 //! Delete button.
 
+pub use crate::shared::pill::ButtonHandle;
+
 use crate::{
     Transform,
     interaction::{Pointer, focus_visible},
     motion::{Present, SPRING_SWAP},
     prelude::*,
+    shared::pill::Action,
     vector::{Placement, Stroke, SvgPath, drawing},
 };
-use gpui::{CursorStyle, Entity, FocusHandle, MouseButton, Role, Task};
-use std::{cell::RefCell, rc::Rc, time::Duration};
+use gpui::{
+    CursorStyle, Div, Entity, FocusHandle, MouseButton, Role, Stateful, Task, accesskit::Live,
+};
+use std::{rc::Rc, time::Duration};
 
 type OnDelete = Rc<dyn Fn(&mut Window, &mut App) -> Task<gpui::Result<()>>>;
-type Action = Rc<dyn Fn(&mut Window, &mut App)>;
 
 /// A delete that asks first. Its bin opens into a cross and a tick. The tick turns into a spinner
 /// while the delete runs, then a drawn check with "Deleted", before the bin comes back. The cross,
@@ -32,7 +36,7 @@ pub struct DeleteButton {
     disabled: bool,
     labels: DeleteButtonLabels,
     sound: bool,
-    handle: Option<DeleteButtonHandle>,
+    handle: Option<ButtonHandle>,
     style: StyleRefinement,
 }
 
@@ -58,21 +62,6 @@ impl Default for DeleteButtonLabels {
     }
 }
 
-/// Presses a [`DeleteButton`] from code. Keep it with your state and give it to
-/// [`DeleteButton::handle`].
-#[derive(Clone, Default)]
-pub struct DeleteButtonHandle(Rc<RefCell<Option<Action>>>);
-
-impl DeleteButtonHandle {
-    /// Presses the bin, or the tick when it is asking. Does nothing while it deletes.
-    pub fn press(&self, window: &mut Window, cx: &mut App) {
-        let action = self.0.borrow().clone();
-        if let Some(action) = action {
-            action(window, cx);
-        }
-    }
-}
-
 impl DeleteButton {
     pub fn new(id: impl Into<ElementId>) -> Self {
         Self {
@@ -87,8 +76,8 @@ impl DeleteButton {
     }
 
     /// Runs when the delete is confirmed. The spinner stays until the task is done, and if it
-    /// fails the bin comes back. The task goes on if the button disappears. Return
-    /// `Task::ready(Ok(()))` when there is nothing to wait for.
+    /// fails the bin comes back; telling the user why is up to you. The task goes on if the button
+    /// disappears. Return `Task::ready(Ok(()))` when there is nothing to wait for.
     pub fn on_delete(
         mut self,
         handler: impl Fn(&mut Window, &mut App) -> Task<gpui::Result<()>> + 'static,
@@ -113,8 +102,8 @@ impl DeleteButton {
         self
     }
 
-    /// Lets code press the button.
-    pub fn handle(mut self, handle: &DeleteButtonHandle) -> Self {
+    /// Lets code press the bin, or the tick while it asks.
+    pub fn handle(mut self, handle: &ButtonHandle) -> Self {
         self.handle = Some(handle.clone());
         self
     }
@@ -151,6 +140,8 @@ struct State {
     used: bool,
     /// Whether the focus was in the pill in the last frame.
     focused: bool,
+    /// Whether the window was the active one in the last frame.
+    active: bool,
     /// Where each phase's face last was in the pill, in whole pixels. One that leaves stays there.
     left: [f32; 4],
     pill: FocusHandle,
@@ -167,20 +158,26 @@ impl State {
     }
 }
 
-/// Goes to a step, taking the focus along if it is in the pill already: to the cross, which is the
-/// safe choice, or to the bin.
-fn go(state: &Entity<State>, phase: Phase, window: &mut Window, cx: &mut App) {
+/// Goes from one step to another, taking the focus along if it is in the pill already: to the
+/// cross, which is the safe choice, or to the bin. Returns whether it was at that step, as another
+/// press can come before the next frame.
+fn go(state: &Entity<State>, from: Phase, to: Phase, window: &mut Window, cx: &mut App) -> bool {
+    if state.read(cx).phase != from {
+        return false;
+    }
     let focus = state.update(cx, |state, cx| {
-        state.phase = phase;
+        state.phase = to;
         cx.notify();
-        state.has_focus(window).then(|| match phase {
+        state.has_focus(window).then(|| match to {
             Phase::Confirm => state.cancel.clone(),
+            Phase::Deleting => state.pill.clone(),
             _ => state.bin.clone(),
         })
     });
     if let Some(focus) = focus {
         window.focus(&focus, cx);
     }
+    true
 }
 
 fn delete(
@@ -190,17 +187,8 @@ fn delete(
     window: &mut Window,
     cx: &mut App,
 ) {
-    // A second press can come before the tick is gone.
-    if state.read(cx).phase != Phase::Confirm {
+    if !go(state, Phase::Confirm, Phase::Deleting, window, cx) {
         return;
-    }
-    let pill = state.update(cx, |state, cx| {
-        state.phase = Phase::Deleting;
-        cx.notify();
-        state.has_focus(window).then(|| state.pill.clone())
-    });
-    if let Some(pill) = pill {
-        window.focus(&pill, cx);
     }
     let least = cx.background_executor().timer(DELETING);
     let work = on_delete.map(|on_delete| on_delete(window, cx));
@@ -212,7 +200,7 @@ fn delete(
             {
                 return cx.update(|window, cx| {
                     if let Some(state) = state.upgrade() {
-                        go(&state, Phase::Idle, window, cx);
+                        go(&state, Phase::Deleting, Phase::Idle, window, cx);
                     }
                 });
             }
@@ -249,18 +237,29 @@ impl RenderOnce for DeleteButton {
                 phase: Phase::Idle,
                 used: false,
                 focused: false,
+                active: false,
                 left: [0.; 4],
                 pill: cx.focus_handle(),
                 bin: cx.focus_handle(),
                 cancel: cx.focus_handle(),
                 confirm: cx.focus_handle(),
             });
-            let (phase, used, pill_focus) = state.update(cx, |state, _| {
+            let this = state.clone();
+            let (phase, used, pill_focus) = state.update(cx, |state, cx| {
                 let focused = state.has_focus(window);
                 if state.phase == Phase::Confirm && state.focused && !focused {
                     state.phase = Phase::Idle;
                 }
+                let active = window.is_window_active();
+                if state.phase == Phase::Confirm && focused && state.active && !active {
+                    // As a browser takes the focus from a page whose window loses it.
+                    let this = this.clone();
+                    window.defer(cx, move |window, cx| {
+                        go(&this, Phase::Confirm, Phase::Idle, window, cx);
+                    });
+                }
                 state.focused = focused;
+                state.active = active;
                 state.used |= state.phase != Phase::Idle;
                 (state.phase, state.used, state.pill.clone())
             });
@@ -289,19 +288,17 @@ impl RenderOnce for DeleteButton {
             let arm: Action = {
                 let state = state.clone();
                 Rc::new(move |window, cx| {
-                    if sound {
+                    if go(&state, Phase::Idle, Phase::Confirm, window, cx) && sound {
                         crate::sounds::TAP.play(cx);
                     }
-                    go(&state, Phase::Confirm, window, cx);
                 })
             };
             let cancel: Action = {
                 let state = state.clone();
                 Rc::new(move |window, cx| {
-                    if sound {
+                    if go(&state, Phase::Confirm, Phase::Idle, window, cx) && sound {
                         crate::sounds::CLOSE.play(cx);
                     }
-                    go(&state, Phase::Idle, window, cx);
                 })
             };
             let confirm: Action = {
@@ -311,17 +308,20 @@ impl RenderOnce for DeleteButton {
                 })
             };
             if let Some(handle) = &self.handle {
-                *handle.0.borrow_mut() = match phase {
+                handle.set(match phase {
                     _ if self.disabled => None,
                     Phase::Idle => Some(arm.clone()),
                     Phase::Confirm => Some(confirm.clone()),
                     _ => None,
-                };
+                });
             }
 
             let present =
                 motion::presence_list("faces", &[phase], Transition::NONE, EXIT, window, cx);
             let settled = present.len() == 1 && (width == face_width || !used);
+            let asked = present
+                .iter()
+                .any(|item| item.key == Phase::Confirm && !item.presence.open);
             let mut ringed = false;
             let faces: Vec<_> = present
                 .into_iter()
@@ -329,7 +329,12 @@ impl RenderOnce for DeleteButton {
                     let at = item.key as usize;
                     window.with_id(at, |window| {
                         let open = item.presence.open;
-                        let face = Face { item, reduce };
+                        let covered = !open || (asked && item.key == Phase::Idle);
+                        let face = Face {
+                            item,
+                            covered,
+                            reduce,
+                        };
                         let content = match face.item.key {
                             Phase::Idle => {
                                 let focus = state.read(cx).bin.clone();
@@ -338,7 +343,8 @@ impl RenderOnce for DeleteButton {
                                 self.bin(&face, focus, ringed, press, window, cx)
                             }
                             Phase::Confirm => {
-                                let press = open.then(|| (cancel.clone(), confirm.clone()));
+                                let press = (open && !self.disabled)
+                                    .then(|| (cancel.clone(), confirm.clone()));
                                 self.question(&face, &state, press, window, cx)
                             }
                             Phase::Deleting => self.spinner(&face, window, cx),
@@ -400,13 +406,15 @@ impl RenderOnce for DeleteButton {
 /// One step's content as it comes and goes.
 struct Face {
     item: Present<Phase>,
+    /// Under another step, so that the pointer doesn't reach it. What comes covers what leaves, but
+    /// the cross and the tick cover the bin until they are gone.
+    covered: bool,
     reduce: bool,
 }
 
 impl Face {
-    /// What comes covers what leaves.
     fn hovered(&self, pointer: &Pointer) -> bool {
-        pointer.hovered && self.item.presence.open
+        pointer.hovered && !self.covered
     }
 
     fn spring(&self) -> Transition {
@@ -579,14 +587,11 @@ impl DeleteButton {
             );
             SvgPath::parse("M12 4a8 8 0 0 1 8 8").stroke(stroke, at, color, window);
         });
-        let spinner = div()
-            .id("deleting")
+        let spinner = status("deleting", &self.labels.deleting)
             .size_9()
             .flex()
             .items_center()
             .justify_center()
-            .role(Role::Status)
-            .aria_label(self.labels.deleting.clone())
             .child(spinner.size_4());
         face.show(spinner, false, window, cx)
     }
@@ -608,8 +613,7 @@ impl DeleteButton {
                 window,
             );
         });
-        let done = div()
-            .id("deleted")
+        let done = status("deleted", &self.labels.deleted)
             .h_9()
             .flex()
             .items_center()
@@ -617,12 +621,19 @@ impl DeleteButton {
             .pr_3p5()
             .pl_3()
             .text_color(theme.muted_foreground)
-            .role(Role::Status)
-            .aria_label(self.labels.deleted.clone())
             .child(check.flex_none().size_4())
             .child(text(self.labels.deleted.clone()).nowrap());
         face.show(done, false, window, cx)
     }
+}
+
+/// What assistive technology reads out as soon as it shows.
+fn status(id: &'static str, words: &SharedString) -> Stateful<Div> {
+    let words = words.to_string();
+    div().id(id).role(Role::Status).aria(|node| {
+        node.set_value(words);
+        node.set_live(Live::Polite);
+    })
 }
 
 /// The cross or the tick. Colors are at rest and under the pointer.
@@ -648,7 +659,7 @@ impl Side {
         window.with_id(id, |window| {
             let ringed = focus_visible("ringed", &focus, window, cx);
             let pointer = pointer("pointer", window, cx);
-            let hovered = usize::from(face.hovered(&pointer));
+            let hovered = usize::from(face.hovered(&pointer) && press.is_some());
             let background = self.background[hovered];
             let background = animated("background", background, Transition::CSS, window, cx);
             let color = animated("color", self.color[hovered], Transition::CSS, window, cx);
@@ -683,11 +694,14 @@ impl Side {
                 .on_mouse_down(MouseButton::Left, |_, window, _| window.prevent_default());
             let button = match press {
                 Some(press) => button
-                    .track_focus(&focus.tab_stop(true))
                     .cursor(CursorStyle::PointingHand)
                     .on_click(move |_, window, cx| press(window, cx)),
                 None => button,
             };
+            // Escape still cancels when it is disabled while it asks.
+            let button = button.when(face.item.presence.open, |this| {
+                this.track_focus(&focus.tab_stop(true))
+            });
             effect(button)
                 .opacity(opacity)
                 .transform(Transform::new().translate(x, 0.).scale(scale))
@@ -698,63 +712,185 @@ impl Side {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use gpui::{Context, Render, TestAppContext};
+    use gpui::{Context, Render, TestAppContext, VisualTestContext};
+    use std::cell::Cell;
 
+    #[derive(Default)]
     struct Stage {
-        handle: DeleteButtonHandle,
+        handle: ButtonHandle,
+        focus: Option<FocusHandle>,
         fails: bool,
-        deletes: usize,
+        disabled: bool,
+        removed: bool,
+        /// How many deletes began and ended.
+        deletes: Rc<Cell<(usize, usize)>>,
     }
 
     impl Render for Stage {
-        fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-            let this = cx.entity();
-            DeleteButton::new("delete")
+        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            let (fails, deletes) = (self.fails, self.deletes.clone());
+            let button = DeleteButton::new("delete")
                 .handle(&self.handle)
+                .disabled(self.disabled)
                 .on_delete(move |_, cx| {
-                    let fails = this.update(cx, |this, _| {
-                        this.deletes += 1;
-                        this.fails
-                    });
-                    Task::ready(if fails {
-                        Err(std::io::Error::other("no").into())
-                    } else {
-                        Ok(())
+                    deletes.set((deletes.get().0 + 1, deletes.get().1));
+                    let deletes = deletes.clone();
+                    cx.spawn(async move |cx| {
+                        cx.background_executor().timer(WORK).await;
+                        deletes.set((deletes.get().0, deletes.get().1 + 1));
+                        match fails {
+                            true => Err(std::io::Error::other("no").into()),
+                            false => Ok(()),
+                        }
                     })
-                })
+                });
+            div()
+                .children(
+                    self.focus
+                        .as_ref()
+                        .map(|focus| div().id("elsewhere").track_focus(focus)),
+                )
+                .children((!self.removed).then_some(button))
         }
     }
 
-    /// Whether it can be pressed `wait` ms after being confirmed twice at once, and how often it
-    /// deleted.
-    fn confirm(fails: bool, wait: u64, cx: &mut TestAppContext) -> (bool, usize) {
+    const WORK: Duration = Duration::from_millis(100);
+
+    /// A stage whose button is asking, and that button's handle.
+    fn asking(
+        fails: bool,
+        cx: &mut TestAppContext,
+    ) -> (Entity<Stage>, ButtonHandle, &mut VisualTestContext) {
         cx.update(crate::init);
-        let handle = DeleteButtonHandle::default();
-        let (stage, cx) = cx.add_window_view(|_, _| Stage {
-            handle: handle.clone(),
+        let (stage, cx) = cx.add_window_view(|_, cx| Stage {
             fails,
-            deletes: 0,
+            focus: Some(cx.focus_handle()),
+            ..Default::default()
         });
+        let handle = stage.read_with(cx, |stage, _| stage.handle.clone());
+        press(&handle, cx);
+        (stage, handle, cx)
+    }
+
+    fn press(handle: &ButtonHandle, cx: &mut VisualTestContext) {
         cx.update(|window, cx| handle.press(window, cx));
         cx.run_until_parked();
-        cx.update(|window, cx| {
-            handle.press(window, cx);
-            handle.press(window, cx);
-        });
-        cx.executor().advance_clock(Duration::from_millis(wait));
+    }
+
+    fn wait(milliseconds: u64, cx: &mut VisualTestContext) {
+        cx.executor()
+            .advance_clock(Duration::from_millis(milliseconds));
         cx.run_until_parked();
-        let ready = handle.0.borrow().is_some();
-        (ready, stage.read_with(cx, |stage, _| stage.deletes))
+    }
+
+    fn deletes(stage: &Entity<Stage>, cx: &mut VisualTestContext) -> (usize, usize) {
+        stage.read_with(cx, |stage, _| stage.deletes.get())
     }
 
     #[gpui::test]
     fn deletes_once_and_comes_back(cx: &mut TestAppContext) {
-        assert_eq!(confirm(false, 1000, cx), (false, 1));
-        assert_eq!(confirm(false, 2500, cx), (true, 1));
+        let (stage, handle, cx) = asking(false, cx);
+        cx.update(|window, cx| {
+            handle.press(window, cx);
+            handle.press(window, cx);
+        });
+        wait(950, cx);
+        assert!(!handle.is_ready());
+        wait(1550, cx);
+        assert!(handle.is_ready());
+        assert_eq!(deletes(&stage, cx), (1, 1));
     }
 
     #[gpui::test]
     fn a_failed_delete_comes_back_at_once(cx: &mut TestAppContext) {
-        assert_eq!(confirm(true, 1, cx), (true, 1));
+        let (stage, handle, cx) = asking(true, cx);
+        press(&handle, cx);
+        assert!(!handle.is_ready());
+        wait(110, cx);
+        assert!(handle.is_ready());
+        // And it can be tried again.
+        press(&handle, cx);
+        press(&handle, cx);
+        assert_eq!(deletes(&stage, cx).0, 2);
+    }
+
+    #[gpui::test]
+    fn a_delete_outlives_its_button(cx: &mut TestAppContext) {
+        let (stage, handle, cx) = asking(false, cx);
+        press(&handle, cx);
+        stage.update(cx, |stage, cx| {
+            stage.removed = true;
+            cx.notify();
+        });
+        wait(3000, cx);
+        assert_eq!(deletes(&stage, cx), (1, 1));
+        press(&handle, cx);
+        assert_eq!(deletes(&stage, cx), (1, 1));
+    }
+
+    #[gpui::test]
+    fn a_removed_button_cannot_delete(cx: &mut TestAppContext) {
+        let (stage, handle, cx) = asking(false, cx);
+        stage.update(cx, |stage, cx| {
+            stage.removed = true;
+            cx.notify();
+        });
+        // An element lives until the frame after the one it is missing from.
+        wait(20, cx);
+        cx.update(|window, _| window.refresh());
+        cx.run_until_parked();
+        press(&handle, cx);
+        assert_eq!(deletes(&stage, cx), (0, 0));
+    }
+
+    #[gpui::test]
+    fn disabling_it_while_it_asks_stops_the_delete(cx: &mut TestAppContext) {
+        let (stage, handle, cx) = asking(false, cx);
+        stage.update(cx, |stage, cx| {
+            stage.disabled = true;
+            cx.notify();
+        });
+        cx.run_until_parked();
+        press(&handle, cx);
+        cx.simulate_click(point(px(52.), px(18.)), gpui::Modifiers::default());
+        assert_eq!(deletes(&stage, cx), (0, 0));
+    }
+
+    /// Asks by keyboard and lets `leave` take the focus away. Then the bin is back: two presses
+    /// are needed for a delete.
+    fn cancelled_by(
+        leave: impl FnOnce(&Entity<Stage>, &mut VisualTestContext),
+        cx: &mut TestAppContext,
+    ) {
+        let (stage, handle, cx) = asking(false, cx);
+        cx.update(|window, cx| {
+            window.activate_window();
+            window.focus_next(cx);
+        });
+        cx.run_until_parked();
+        leave(&stage, cx);
+        cx.run_until_parked();
+        press(&handle, cx);
+        assert_eq!(deletes(&stage, cx), (0, 0));
+        press(&handle, cx);
+        assert_eq!(deletes(&stage, cx), (1, 0));
+    }
+
+    #[gpui::test]
+    fn moving_the_focus_away_cancels(cx: &mut TestAppContext) {
+        cancelled_by(
+            |stage, cx| {
+                let focus = stage.read_with(cx, |stage, _| stage.focus.clone().unwrap());
+                cx.update(|window, cx| window.focus_next(cx));
+                cx.run_until_parked();
+                cx.update(|window, cx| window.focus(&focus, cx));
+            },
+            cx,
+        );
+    }
+
+    #[gpui::test]
+    fn leaving_the_window_cancels(cx: &mut TestAppContext) {
+        cancelled_by(|_, cx| cx.deactivate_window(), cx);
     }
 }

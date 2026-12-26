@@ -1,5 +1,5 @@
 use beui::{
-    back_to_top::{BackToTop, BackToTopHandle},
+    back_to_top::{BackToTop, ButtonHandle},
     prelude::*,
 };
 use gpui::ScrollHandle;
@@ -7,7 +7,7 @@ use gpui::ScrollHandle;
 #[derive(Default)]
 struct Demo {
     scroll: ScrollHandle,
-    button: BackToTopHandle,
+    button: ButtonHandle,
     /// Whether the next step is back up.
     up: bool,
     /// Where a scroll to the bottom started, and when.

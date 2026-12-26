@@ -7,7 +7,11 @@ use crate::{
     vector::{Placement, SvgPath, drawing},
 };
 use gpui::{Global, Point, Size, Task, WeakEntity, WindowId, anchored, deferred};
-use std::{f32::consts::TAU, time::Duration};
+use std::{
+    f32::consts::TAU,
+    future::poll_fn,
+    task::{Poll, Waker},
+};
 
 /// Confetti for success moments. [`throw`](Self::throw) it from any handler, as often as you like.
 ///
@@ -113,6 +117,8 @@ impl Confetti {
         }
         let id = window.window_handle().window_id();
         let Some(air) = layer_of(id, cx).and_then(|air| air.upgrade()) else {
+            #[cfg(debug_assertions)]
+            eprintln!("beui: confetti needs a confetti_layer() in the window's root view");
             return Task::ready(());
         };
         let start = self.origin.unwrap_or_else(|| {
@@ -133,24 +139,31 @@ impl Confetti {
                 self.piece(start, color, now, || env::random(cx))
             })
             .collect();
-        air.update(cx, |air, _| {
+        air.update(cx, |air, cx| {
             if air.pieces.is_empty() {
                 air.last = now;
             }
             air.pieces.extend(pieces);
+            cx.notify();
         });
-        window.refresh();
         let air = air.downgrade();
         cx.spawn(async move |cx| {
-            // The layer empties it frame by frame, and takes it along when it goes.
-            while air
-                .read_with(cx, |air, _| !air.pieces.is_empty())
-                .unwrap_or(false)
-            {
-                cx.background_executor()
-                    .timer(Duration::from_millis(16))
-                    .await;
-            }
+            poll_fn(|task| {
+                let flying = air.update(cx, |air, _| {
+                    let flying = !air.pieces.is_empty();
+                    if flying {
+                        air.waiting.push(task.waker().clone());
+                    }
+                    flying
+                });
+                // An error means that the layer is gone, and the pieces with it.
+                if flying.unwrap_or(false) {
+                    Poll::Pending
+                } else {
+                    Poll::Ready(())
+                }
+            })
+            .await;
         })
     }
 
@@ -269,15 +282,32 @@ struct Air {
     pieces: Vec<Piece>,
     /// When they last moved.
     last: f64,
+    /// What to wake once they are all gone.
+    waiting: Vec<Waker>,
+}
+
+impl Drop for Air {
+    fn drop(&mut self) {
+        self.settle();
+    }
 }
 
 impl Air {
+    fn settle(&mut self) {
+        for waker in self.waiting.drain(..) {
+            waker.wake();
+        }
+    }
+
     fn tick(&mut self, now: f64, size: Size<Pixels>) {
         // After a stall they go on slowly rather than leap.
         let step = (((now - self.last) * 60.) as f32).clamp(0., 3.);
         self.last = self.last.max(now);
         let bottom = f32::from(size.height);
         self.pieces.retain_mut(|piece| piece.fly(now, step, bottom));
+        if self.pieces.is_empty() {
+            self.settle();
+        }
     }
 }
 
@@ -312,17 +342,18 @@ impl RenderOnce for ConfettiLayer {
             Air {
                 pieces: Vec::new(),
                 last: 0.,
+                waiting: Vec::new(),
             }
         });
         let (now, size) = (motion::now(cx), window.viewport_size());
-        let pieces = air.update(cx, |air, _| {
+        let flying = air.update(cx, |air, _| {
             air.tick(now, size);
-            air.pieces.clone()
+            !air.pieces.is_empty()
         });
-        div().absolute().when(!pieces.is_empty(), |this| {
+        div().absolute().when(flying, |this| {
             window.request_animation_frame();
-            let canvas = drawing(move |_, window, _| {
-                for piece in &pieces {
+            let canvas = drawing(move |_, window, cx| {
+                for piece in &air.read(cx).pieces {
                     piece.paint(now, window);
                 }
             });
@@ -336,7 +367,8 @@ impl RenderOnce for ConfettiLayer {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use gpui::{Context, Render, TestAppContext};
+    use gpui::{Context, Render, TestAppContext, VisualTestContext};
+    use std::time::Duration;
 
     struct Stage(bool);
 
@@ -348,6 +380,12 @@ mod tests {
         }
     }
 
+    fn frame(cx: &mut VisualTestContext) {
+        cx.executor().advance_clock(Duration::from_millis(16));
+        cx.update(|window, cx| window.simulate_next_frame(cx));
+        cx.run_until_parked();
+    }
+
     #[gpui::test]
     fn the_task_ends_with_the_last_piece(cx: &mut TestAppContext) {
         cx.update(crate::init);
@@ -356,12 +394,41 @@ mod tests {
         let mut seconds = 0.;
         while !burst.is_ready() {
             assert!(seconds < 3.6, "it never ends");
-            cx.executor().advance_clock(Duration::from_millis(16));
-            cx.update(|window, cx| window.simulate_next_frame(cx));
-            cx.run_until_parked();
+            frame(cx);
             seconds += 0.016;
         }
         assert!(seconds > 1., "it ended after {seconds}s");
+    }
+
+    #[gpui::test]
+    fn the_task_ends_when_the_layer_goes(cx: &mut TestAppContext) {
+        cx.update(crate::init);
+        let (stage, cx) = cx.add_window_view(|_, _| Stage(true));
+        let bursts = [1, 200]
+            .map(|count| cx.update(|window, cx| Confetti::new().count(count).throw(window, cx)));
+        frame(cx);
+        assert!(bursts.iter().all(|burst| !burst.is_ready()));
+        stage.update(cx, |stage, cx| {
+            stage.0 = false;
+            cx.notify();
+        });
+        frame(cx);
+        frame(cx);
+        assert!(bursts.iter().all(|burst| burst.is_ready()));
+    }
+
+    #[gpui::test]
+    fn no_pieces_and_reduced_motion_end_at_once(cx: &mut TestAppContext) {
+        cx.update(crate::init);
+        let (_, cx) = cx.add_window_view(|_, _| Stage(true));
+        let none = cx.update(|window, cx| Confetti::new().count(0).throw(window, cx));
+        cx.run_until_parked();
+        assert!(none.is_ready());
+        cx.update(|_, cx| cx.set_reduce_motion(true));
+        assert!(
+            cx.update(|window, cx| Confetti::new().throw(window, cx))
+                .is_ready()
+        );
     }
 
     #[gpui::test]

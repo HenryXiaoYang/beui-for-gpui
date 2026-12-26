@@ -1,21 +1,17 @@
 //! Download button.
 
-#[path = "copy_button/pill.rs"]
-#[allow(clippy::duplicate_mod)]
-mod pill;
-
-pub use pill::Handle as DownloadButtonHandle;
+pub use crate::shared::pill::ButtonHandle;
 
 use crate::{
     Transform,
     motion::{SPRING_GLIDE, SPRING_PRESS, SPRING_SWAP, keyframes},
     prelude::*,
     shader,
+    shared::pill::{self, Action, EXIT, FADE, Look, Pill, Shape, pill_button},
     text_morph::TextMorph,
     vector::{Placement, Stroke, SvgPath, drawing},
 };
 use gpui::{AppContext, Entity, Role, Task, WeakEntity};
-use pill::{Action, EXIT, FADE, Look, Pill, Shape, pill_button};
 use std::{rc::Rc, time::Duration};
 
 type OnDownload = Rc<dyn Fn(DownloadProgress, &mut Window, &mut App) -> Task<gpui::Result<()>>>;
@@ -41,7 +37,7 @@ type OnDownload = Rc<dyn Fn(DownloadProgress, &mut Window, &mut App) -> Task<gpu
 pub struct DownloadButton {
     pill: Pill,
     on_download: Option<OnDownload>,
-    handle: Option<DownloadButtonHandle>,
+    handle: Option<ButtonHandle>,
     labels: DownloadButtonLabels,
 }
 
@@ -117,7 +113,7 @@ impl DownloadButton {
     }
 
     /// Lets code press the button.
-    pub fn handle(mut self, handle: &DownloadButtonHandle) -> Self {
+    pub fn handle(mut self, handle: &ButtonHandle) -> Self {
         self.handle = Some(handle.clone());
         self
     }
@@ -571,7 +567,7 @@ mod tests {
     use gpui::{Context, Render, TestAppContext, VisualTestContext};
 
     struct Stage {
-        handle: DownloadButtonHandle,
+        handle: ButtonHandle,
         /// How long the work takes, and whether it fails.
         work: (u64, bool),
         starts: usize,
@@ -609,7 +605,7 @@ mod tests {
     /// often the work started.
     fn press(work: (u64, bool), wait: u64, cx: &mut TestAppContext) -> (bool, usize) {
         cx.update(crate::init);
-        let handle = DownloadButtonHandle::default();
+        let handle = ButtonHandle::default();
         let (stage, cx) = cx.add_window_view(|_, _| Stage {
             handle: handle.clone(),
             work,
@@ -653,7 +649,7 @@ mod tests {
     #[gpui::test]
     fn the_work_goes_on_without_the_button(cx: &mut TestAppContext) {
         cx.update(crate::init);
-        let handle = DownloadButtonHandle::default();
+        let handle = ButtonHandle::default();
         let (stage, cx) = cx.add_window_view(|_, _| Stage {
             handle: handle.clone(),
             work: (500, false),

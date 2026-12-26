@@ -23,6 +23,12 @@
     { "shot": "gone" },
     { "key": "Enter" },
     { "wait": 160 },
-    { "shot": "keyboard-160ms" }
+    { "shot": "keyboard-160ms" },
+    { "wait": 4000 },
+    { "click": [28, 28] },
+    { "wait": 160 },
+    { "shot": "sideways-160ms" },
+    { "wait": 900 },
+    { "shot": "sideways-1060ms" }
   ]
 }

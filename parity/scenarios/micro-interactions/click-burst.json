@@ -39,6 +39,14 @@
     { "wait": 300 },
     { "key": "Enter" },
     { "wait": 96 },
-    { "shot": "keyboard-96ms" }
+    { "shot": "keyboard-96ms" },
+    { "wait": 900 },
+    { "click": [60, 190] },
+    { "wait": 96 },
+    { "shot": "pointer-96ms" },
+    { "wait": 900 },
+    { "key": "Enter" },
+    { "wait": 96 },
+    { "shot": "centre-96ms" }
   ]
 }

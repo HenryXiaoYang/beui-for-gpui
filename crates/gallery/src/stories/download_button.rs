@@ -1,5 +1,5 @@
 use beui::{
-    download_button::{DownloadButton, DownloadButtonHandle, DownloadProgress},
+    download_button::{ButtonHandle, DownloadButton, DownloadProgress},
     prelude::*,
 };
 use gpui::Task;
@@ -9,7 +9,7 @@ const DEMO_SECONDS: f64 = 2.4;
 const FRAME: u64 = 16;
 
 pub fn story(window: &mut Window, cx: &mut App) -> AnyElement {
-    let handle = window.use_keyed_state("handle", cx, |_, _| DownloadButtonHandle::default());
+    let handle = window.use_keyed_state("handle", cx, |_, _| ButtonHandle::default());
     let handle = handle.read(cx).clone();
     let (tick, stage) = crate::autoplay::autoplay(1.5, window, cx);
     if tick {

@@ -1,4 +1,10 @@
-use crate::{interaction::focus_visible, prelude::*, shadow::browser_ring};
+use super::use_lasting_state;
+use crate::{
+    interaction::focus_visible,
+    prelude::*,
+    scroll::{HandleGlide, Pace},
+    shadow::browser_ring,
+};
 use gpui::{Entity, FocusHandle, KeyDownEvent, ScrollHandle, Stateful, canvas};
 
 #[derive(Default)]
@@ -7,58 +13,7 @@ struct Follow {
     active: bool,
     /// Where the content ended when last looked at.
     end: f32,
-    trip: Option<Trip>,
-    /// Where the trip left the content. It is somewhere else once the reader has scrolled.
-    at: f32,
-}
-
-#[derive(Clone, Copy)]
-struct Trip {
-    from: f32,
-    to: f32,
-    since: f64,
-}
-
-impl Trip {
-    /// Chrome's smooth scrolling, where farther takes longer.
-    fn at(self, now: f64) -> (f32, bool) {
-        let duration = (self.to - self.from).abs().sqrt() / 60.;
-        let t = (now - self.since) as f32 / duration.max(1e-3);
-        let t = t.clamp(0., 1.);
-        let eased = Ease(0.4, 0., 0., 1.).at(t);
-        (self.from + (self.to - self.from) * eased, t < 1.)
-    }
-}
-
-impl Follow {
-    fn glide(&mut self, to: f32, now: f64, cx: &App) {
-        let from = f32::from(-self.scroll.offset().y);
-        self.at = from;
-        self.trip = Some(Trip {
-            from: if motion::reduced_motion(cx) { to } else { from },
-            to,
-            since: now,
-        });
-    }
-
-    /// Moves along, and says whether there is more to come.
-    fn step(&mut self, now: f64) -> bool {
-        let Some(trip) = self.trip else {
-            return false;
-        };
-        let offset = self.scroll.offset();
-        if (f32::from(-offset.y) - self.at).abs() > 0.5 {
-            self.trip = None;
-            return false;
-        }
-        let (at, moving) = trip.at(now);
-        self.at = at;
-        self.scroll.set_offset(point(offset.x, px(-at)));
-        if !moving {
-            self.trip = None;
-        }
-        moving
-    }
+    glide: HandleGlide,
 }
 
 /// A box that scrolls, as far as beUI leaves that to the browser: Tab reaches it when there is
@@ -74,9 +29,9 @@ pub(crate) struct Scroller {
 /// While `following`, it glides to its end whenever its content gets another height. The reader can
 /// scroll away until the next time.
 pub(crate) fn scroller(following: bool, window: &mut Window, cx: &mut App) -> Scroller {
-    let state = window.use_keyed_state("scroller", cx, |_, _| Follow::default());
+    let state = use_lasting_state("scroller", window, cx, |_, _| Follow::default());
     let now = motion::now(cx);
-    if state.update(cx, |state, _| state.step(now)) {
+    if state.update(cx, |state, _| state.glide.step(&state.scroll, now)) {
         window.request_animation_frame();
     }
     let scroll = state.read(cx).scroll.clone();
@@ -104,14 +59,14 @@ impl Scroller {
             ringed,
             following,
         } = self;
-        let keys = state.clone();
+        let (keys, own) = (state.clone(), focus.clone());
         let area = area
             .track_scroll(&scroll)
             .track_focus(&focus)
             .overflow_scroll()
             .max_h(px(max_height))
             .on_key_down(move |event, window, cx| {
-                if scroll_by_key(&keys, event, cx) {
+                if scroll_by_key(&keys, event, own.is_focused(window), window, cx) {
                     window.refresh();
                     cx.stop_propagation();
                 }
@@ -128,7 +83,6 @@ impl Scroller {
 fn watch(state: Entity<Follow>, following: bool) -> impl IntoElement {
     canvas(
         move |_, window, cx| {
-            let now = motion::now(cx);
             let left = state.update(cx, |state, cx| {
                 let end = f32::from(state.scroll.max_offset().y);
                 let changed = end != state.end || !state.active;
@@ -137,7 +91,8 @@ fn watch(state: Entity<Follow>, following: bool) -> impl IntoElement {
                 let there = (f32::from(-state.scroll.offset().y) - end).abs() < 0.01;
                 let leave = following && changed && !there;
                 if leave {
-                    state.glide(end, now, cx);
+                    let Follow { glide, scroll, .. } = state;
+                    glide.go(scroll, end, Pace::Smooth, cx);
                 }
                 leave
             });
@@ -149,61 +104,32 @@ fn watch(state: Entity<Follow>, following: bool) -> impl IntoElement {
     )
 }
 
-fn scroll_by_key(state: &Entity<Follow>, event: &KeyDownEvent, cx: &mut App) -> bool {
-    let key = &event.keystroke;
-    if key.modifiers.control || key.modifiers.alt || key.modifiers.platform {
-        return false;
-    }
-    let now = motion::now(cx);
+fn scroll_by_key(
+    state: &Entity<Follow>,
+    event: &KeyDownEvent,
+    focused: bool,
+    window: &Window,
+    cx: &mut App,
+) -> bool {
     state.update(cx, |state, cx| {
-        let most = state.scroll.max_offset();
-        let offset = state.scroll.offset();
-        let page = f32::from(state.scroll.bounds().size.height) * 0.875;
-        let from = state.trip.map_or(f32::from(-offset.y), |trip| trip.to);
-        let to = match key.key.as_str() {
-            "up" => from - ARROW,
-            "down" => from + ARROW,
-            "pageup" => from - page,
-            "pagedown" => from + page,
-            "space" if key.modifiers.shift => from - page,
-            "space" => from + page,
-            "home" => 0.,
-            "end" => f32::from(most.y),
-            "left" | "right" => {
-                let by = if key.key == "left" { ARROW } else { -ARROW };
-                let x = (offset.x + px(by)).clamp(-most.x, px(0.));
-                state.scroll.set_offset(point(x, offset.y));
-                return x != offset.x;
-            }
+        let Follow { glide, scroll, .. } = state;
+        if glide.press(scroll, event, focused, window, cx) {
+            return true;
+        }
+        let by = match event.keystroke.key.as_str() {
+            "left" => ARROW,
+            "right" => -ARROW,
             _ => return false,
         };
-        let to = to.clamp(0., f32::from(most.y));
-        if to != from {
-            state.glide(to, now, cx);
+        let offset = scroll.offset();
+        let x = (offset.x + px(by)).clamp(-scroll.max_offset().x, px(0.));
+        let modified = event.keystroke.modifiers.modified();
+        if !modified {
+            scroll.set_offset(point(x, offset.y));
         }
-        to != from
+        !modified && x != offset.x
     })
 }
 
 /// How far browsers scroll for an arrow key.
 const ARROW: f32 = 40.;
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn it_glides_as_chrome_does() {
-        let trip = Trip {
-            from: 0.,
-            to: 1600.,
-            since: 1.,
-        };
-        assert_eq!(trip.at(1.), (0., true));
-        // Measured in Chrome 159: 652 at 166ms, 1016 at 216ms, 1433 at 366ms, there after 648ms.
-        for (at, y) in [(1.166, 652.), (1.216, 1016.), (1.366, 1433.)] {
-            assert!((trip.at(at).0 - y).abs() < 30., "{:?}", trip.at(at));
-        }
-        assert_eq!(trip.at(1.67), (1600., false));
-    }
-}

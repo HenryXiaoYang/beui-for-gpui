@@ -56,3 +56,5 @@ when	area	decision	why	evidence
 2026-12-26	difference	Context Menu gives focus back after a row and after Tab	beUI leaves it on the page body	seen in Chrome
 2026-12-26	difference	Select and Dropdown Menu take the focus with reduced motion too	in beUI they do not, so typing to find a row and the arrow keys do nothing	seen in plain Chrome with a real clock
 2026-12-26	difference	Sparkline's line, dot and badge show the same sample with reduced motion	in beUI the line stays one sample behind	seen in plain Chrome with a real clock
+2026-12-26	difference	Delete Button's pill shrinks after a quick cancel	in beUI it stays 68px wide around the bin, against its own comment	seen in plain Chrome with a real clock
+2026-12-26	difference	Share Button stays open when an action of an earlier opening finishes	in beUI that closes it	read from the code

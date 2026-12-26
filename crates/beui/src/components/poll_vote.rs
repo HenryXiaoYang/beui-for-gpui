@@ -5,6 +5,7 @@ use crate::{
     interaction::focus_visible,
     motion::{SPRING_LAYOUT, SPRING_PRESS},
     prelude::*,
+    shared::pill::announcement,
     vector::{Placement, Stroke, SvgPath, drawing},
 };
 use gpui::{ContentMask, CursorStyle, FocusHandle, Role, Toggled, fill};
@@ -208,7 +209,8 @@ impl RenderOnce for PollVote {
                 .options
                 .iter()
                 .position(|option| value.as_ref() == Some(&option.id));
-            let announcement = chosen.map_or(SharedString::default(), |chosen| {
+            // A vote that was there from the start is no news.
+            let news = chosen.filter(|_| from != value).map(|chosen| {
                 let label = &self.options[chosen].label;
                 self.labels.voted.replace("{label}", label).into()
             });
@@ -251,7 +253,13 @@ impl RenderOnce for PollVote {
                 })
                 .collect();
             let count = if reduce { Transition::NONE } else { COUNT };
-            let count = animated("total", total as f32, count, window, cx).round();
+            let count = animated("total", total as f32, count, window, cx);
+            // An `f32` is only exact up to 16 million.
+            let count = if count == total as f32 {
+                total
+            } else {
+                count.round() as u64
+            };
             let votes = self.labels.votes.replace("{count}", &count.to_string());
             let mut poll = div()
                 .id(id)
@@ -269,16 +277,9 @@ impl RenderOnce for PollVote {
                         .px_1()
                         .type_xs()
                         .text_color(theme.muted_foreground)
-                        .child(text(votes).tabular()),
+                        .child(text(votes).id("votes").tabular()),
                 )
-                .child(
-                    div()
-                        .id("voted")
-                        .absolute()
-                        .size(px(1.))
-                        .role(Role::Status)
-                        .aria_label(announcement),
-                );
+                .child(announcement(news.unwrap_or_default()));
             poll.style().refine(&self.style);
             poll
         })
@@ -342,8 +343,8 @@ impl Row {
 
             let label = if self.voted {
                 percent_label
-                    .replace("{label}", &option.label)
                     .replace("{percent}", &self.percent.round().to_string())
+                    .replace("{label}", &option.label)
             } else {
                 option.label.to_string()
             };
@@ -499,6 +500,88 @@ impl Row {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use gpui::{Context, Modifiers, Render, TestAppContext, VisualTestContext};
+
+    struct Stage {
+        /// What the app says the vote is, if it keeps it.
+        value: Option<Option<SharedString>>,
+        default: Option<SharedString>,
+        heard: Vec<SharedString>,
+    }
+
+    impl Render for Stage {
+        fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+            let this = cx.entity();
+            let mut poll = PollVote::new("poll")
+                .options([
+                    PollOption::new("a", "First", 20_000_000),
+                    PollOption::new("b", "Second", 1),
+                ])
+                .on_value_change(move |id, _, cx| {
+                    this.update(cx, |this, _| this.heard.push(id.clone()))
+                });
+            poll.value = self.value.clone();
+            poll.default_value = self.default.clone();
+            div().size_full().child(poll)
+        }
+    }
+
+    fn stage(
+        value: Option<Option<SharedString>>,
+        default: Option<SharedString>,
+        cx: &mut TestAppContext,
+    ) -> (gpui::Entity<Stage>, &mut VisualTestContext) {
+        cx.update(crate::init);
+        cx.update(|cx| cx.set_reduce_motion(true));
+        let (stage, cx) = cx.add_window_view(|_, _| Stage {
+            value,
+            default,
+            heard: Vec::new(),
+        });
+        cx.simulate_accessibility_activation();
+        (stage, cx)
+    }
+
+    /// Presses the option in row `at`.
+    fn press(at: usize, cx: &mut VisualTestContext) {
+        let row = point(px(100.), px(20. + 48. * at as f32));
+        cx.simulate_click(row, Modifiers::default());
+        cx.run_until_parked();
+    }
+
+    /// What assistive technology sees.
+    fn seen(cx: &mut VisualTestContext) -> String {
+        cx.update(|window, _| window.refresh());
+        cx.run_until_parked();
+        cx.update(|window, _| window.debug_a11y_tree_json())
+            .unwrap()
+    }
+
+    #[gpui::test]
+    fn it_keeps_its_own_vote(cx: &mut TestAppContext) {
+        let (stage, cx) = stage(None, Some("a".into()), cx);
+        let tree = seen(cx);
+        assert!(!tree.contains("You voted"), "an old vote is no news");
+        assert!(tree.contains("20000002 votes"), "{tree}");
+        press(0, cx);
+        press(1, cx);
+        press(1, cx);
+        stage.read_with(cx, |stage, _| assert_eq!(stage.heard, ["b"]));
+        assert!(seen(cx).contains("You voted for Second"));
+    }
+
+    #[gpui::test]
+    fn the_app_decides_when_it_keeps_the_vote(cx: &mut TestAppContext) {
+        let (stage, cx) = stage(Some(None), None, cx);
+        press(0, cx);
+        assert!(!seen(cx).contains("You voted"));
+        stage.update(cx, |stage, cx| {
+            assert_eq!(stage.heard, ["a"]);
+            stage.value = Some(Some("b".into()));
+            cx.notify();
+        });
+        assert!(seen(cx).contains("You voted for Second"));
+    }
 
     fn options(votes: &[u64]) -> Vec<PollOption> {
         let option = |(id, votes): (usize, &u64)| PollOption::new(id.to_string(), "", *votes);

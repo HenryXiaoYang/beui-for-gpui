@@ -8,7 +8,11 @@ use crate::{
     prelude::*,
 };
 use gpui::{ClickEvent, CursorStyle, Entity, FocusHandle, Role, Task, relative};
-use std::{cell::RefCell, rc::Rc, time::Duration};
+use std::{
+    cell::RefCell,
+    rc::{Rc, Weak},
+    time::Duration,
+};
 
 type OnAction = Rc<dyn Fn(&SharedString, &mut Window, &mut App) -> Task<gpui::Result<()>>>;
 type Toggle = Rc<dyn Fn(bool, &mut Window, &mut App)>;
@@ -97,9 +101,9 @@ impl Default for ShareButtonLabels {
 }
 
 /// Works a [`ShareButton`] from code. Keep it with your state and give it to
-/// [`ShareButton::handle`].
+/// [`ShareButton::handle`]. It does nothing while the button isn't there.
 #[derive(Clone, Default)]
-pub struct ShareButtonHandle(Rc<RefCell<Option<Controls>>>);
+pub struct ShareButtonHandle(Rc<RefCell<Weak<Controls>>>);
 
 struct Controls {
     open: bool,
@@ -109,22 +113,24 @@ struct Controls {
 
 impl ShareButtonHandle {
     pub fn is_open(&self) -> bool {
-        self.0.borrow().as_ref().is_some_and(|it| it.open)
+        self.controls().is_some_and(|it| it.open)
+    }
+
+    fn controls(&self) -> Option<Rc<Controls>> {
+        self.0.borrow().upgrade()
     }
 
     /// Opens the fan, or closes it.
     pub fn toggle(&self, window: &mut Window, cx: &mut App) {
-        let toggle = self.0.borrow().as_ref().map(|it| it.toggle.clone());
-        if let Some(toggle) = toggle {
-            toggle(false, window, cx);
+        if let Some(controls) = self.controls() {
+            (controls.toggle)(false, window, cx);
         }
     }
 
     /// Chooses an action, as pressing it does.
     pub fn choose(&self, action: impl Into<SharedString>, window: &mut Window, cx: &mut App) {
-        let choose = self.0.borrow().as_ref().map(|it| it.choose.clone());
-        if let Some(choose) = choose {
-            choose(&action.into(), window, cx);
+        if let Some(controls) = self.controls() {
+            (controls.choose)(&action.into(), window, cx);
         }
     }
 }
@@ -310,6 +316,10 @@ fn close(state: &Entity<State>, window: &mut Window, cx: &mut App) {
 
 /// Shows the check, and closes after a while.
 fn finish(state: &Entity<State>, action: SharedString, window: &mut Window, cx: &mut App) {
+    // Closed before the action was done. Opened again, it would close by itself.
+    if !state.read(cx).open {
+        return;
+    }
     let this = state.downgrade();
     let timer = window.spawn(cx, async move |cx| {
         cx.background_executor().timer(DONE).await;
@@ -374,7 +384,7 @@ impl RenderOnce for ShareButton {
             let toggle: Toggle = {
                 let state = state.clone();
                 Rc::new(move |keyboard, window, cx| {
-                    if open {
+                    if state.read(cx).open {
                         if sound {
                             crate::sounds::CLOSE.play(cx);
                         }
@@ -416,12 +426,14 @@ impl RenderOnce for ShareButton {
                         .detach();
                 })
             };
+            // The button on screen owns them, so that they are gone together.
+            let controls = Rc::new(Controls {
+                open,
+                toggle,
+                choose: choose.clone(),
+            });
             if let Some(handle) = &self.handle {
-                *handle.0.borrow_mut() = Some(Controls {
-                    open,
-                    toggle: toggle.clone(),
-                    choose: choose.clone(),
-                });
+                *handle.0.borrow_mut() = Rc::downgrade(&controls);
             }
 
             let root = bounds_tracker("root", window, cx);
@@ -454,7 +466,7 @@ impl RenderOnce for ShareButton {
                 label: if open { labels.close } else { labels.share },
             };
             let focus = state.read(cx).trigger.clone();
-            let trigger = trigger.render(&focus, toggle, window, cx);
+            let trigger = trigger.render(&focus, controls, window, cx);
             let dismiss = open.then(|| {
                 let mut layer = overlay("dismiss", div()).panel(&root);
                 for bubble in &bounds {
@@ -800,7 +812,7 @@ impl Trigger {
     fn render(
         self,
         focus: &FocusHandle,
-        toggle: Toggle,
+        controls: Rc<Controls>,
         window: &mut Window,
         cx: &mut App,
     ) -> AnyElement {
@@ -873,7 +885,8 @@ impl Trigger {
                 .track_focus(focus)
                 .cursor(CursorStyle::PointingHand)
                 .on_click(move |event, window, cx| {
-                    toggle(matches!(event, ClickEvent::Keyboard(_)), window, cx)
+                    let keyboard = matches!(event, ClickEvent::Keyboard(_));
+                    (controls.toggle)(keyboard, window, cx)
                 });
             effect(button)
                 .transform(Transform::new().scale(scale))
@@ -890,6 +903,7 @@ mod tests {
     struct Stage {
         handle: ShareButtonHandle,
         chosen: Vec<SharedString>,
+        removed: bool,
     }
 
     impl Render for Stage {
@@ -900,15 +914,26 @@ mod tests {
                     .handle(&self.handle)
                     .on_action(move |action, _, cx| {
                         this.update(cx, |this, _| this.chosen.push(action.clone()));
-                        Task::ready(if action == "email" {
-                            Err(std::io::Error::other("no").into())
-                        } else {
-                            Ok(())
-                        })
+                        match action.as_ref() {
+                            "email" => Task::ready(Err(std::io::Error::other("no").into())),
+                            "message" => cx.background_spawn({
+                                let sent = cx.background_executor().timer(SENDING);
+                                async move {
+                                    sent.await;
+                                    Ok(())
+                                }
+                            }),
+                            _ => Task::ready(Ok(())),
+                        }
                     });
-            div().pt_20().pl_20().child(share)
+            div()
+                .pt_20()
+                .pl_20()
+                .children((!self.removed).then_some(share))
         }
     }
+
+    const SENDING: Duration = Duration::from_millis(300);
 
     fn stage(
         cx: &mut TestAppContext,
@@ -918,6 +943,7 @@ mod tests {
         let (stage, cx) = cx.add_window_view(|_, _| Stage {
             handle: handle.clone(),
             chosen: Vec::new(),
+            removed: false,
         });
         (handle, stage, cx)
     }
@@ -958,6 +984,65 @@ mod tests {
             assert_eq!(handle.is_open(), open);
         }
         stage.read_with(cx, |stage, _| assert!(stage.chosen.is_empty()));
+    }
+
+    #[gpui::test]
+    fn an_action_done_after_closing_shows_nothing(cx: &mut TestAppContext) {
+        let (handle, _, cx) = stage(cx);
+        cx.update(|window, cx| handle.toggle(window, cx));
+        wait(cx, 100);
+        cx.update(|window, cx| {
+            handle.choose("message", window, cx);
+            handle.toggle(window, cx);
+        });
+        wait(cx, 400);
+        assert!(!handle.is_open());
+        cx.update(|window, cx| handle.toggle(window, cx));
+        wait(cx, 1500);
+        assert!(handle.is_open(), "the late check doesn't close it");
+    }
+
+    #[gpui::test]
+    fn an_action_outlives_the_button(cx: &mut TestAppContext) {
+        let (handle, stage, cx) = stage(cx);
+        cx.update(|window, cx| handle.toggle(window, cx));
+        wait(cx, 100);
+        cx.update(|window, cx| handle.choose("message", window, cx));
+        stage.update(cx, |stage, cx| {
+            stage.removed = true;
+            cx.notify();
+        });
+        wait(cx, 600);
+        assert!(!handle.is_open());
+        cx.update(|window, cx| handle.choose("copy", window, cx));
+        stage.read_with(cx, |stage, _| assert_eq!(stage.chosen, ["message"]));
+    }
+
+    fn enter(cx: &mut VisualTestContext) {
+        cx.simulate_keystrokes("enter");
+        cx.simulate_event(gpui::KeyUpEvent {
+            keystroke: gpui::Keystroke::parse("enter").unwrap(),
+        });
+    }
+
+    /// Every action is a tab stop, and the arrows go round.
+    #[gpui::test]
+    fn the_keyboard_walks_the_fan(cx: &mut TestAppContext) {
+        let (handle, stage, cx) = stage(cx);
+        cx.update(|window, cx| window.focus_next(cx));
+        cx.run_until_parked();
+        enter(cx);
+        wait(cx, 400);
+        assert!(handle.is_open());
+        cx.simulate_keystrokes("left left right right");
+        enter(cx);
+        wait(cx, 2000);
+        assert!(!handle.is_open());
+        stage.read_with(cx, |stage, _| assert_eq!(stage.chosen, ["copy"]));
+        // The focus came back to the button.
+        enter(cx);
+        wait(cx, 100);
+        assert!(handle.is_open());
     }
 
     #[test]

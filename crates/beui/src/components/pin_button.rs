@@ -1,18 +1,14 @@
 //! Pin button.
 
-#[path = "copy_button/pill.rs"]
-#[allow(clippy::duplicate_mod)]
-mod pill;
-
 use crate::{
     Transform,
     motion::keyframes,
     overlay::Side,
     prelude::*,
+    shared::pill::{self, Action, Look, Pill, Shape, pill_button},
     tooltip::Tooltip,
     vector::{Placement, Stroke, SvgPath, drawing},
 };
-use pill::{Action, Look, Pill, Shape, pill_button};
 use std::rc::Rc;
 
 type OnPinnedChange = Rc<dyn Fn(bool, &mut Window, &mut App)>;

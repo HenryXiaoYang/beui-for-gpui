@@ -1,10 +1,6 @@
 //! Back to top button.
 
-#[path = "copy_button/handle.rs"]
-#[allow(clippy::duplicate_mod)]
-mod handle;
-
-pub use handle::Handle as BackToTopHandle;
+pub use crate::shared::pill::ButtonHandle;
 
 use crate::{
     Transform,
@@ -12,11 +8,11 @@ use crate::{
     motion::{Presence, SPRING_PRESS, keyframes},
     overlay::Side,
     prelude::*,
+    shared::pill::Action,
     tooltip::Tooltip,
     vector::{Placement, Stroke, SvgPath, drawing},
 };
 use gpui::{CursorStyle, Entity, FocusHandle, Role, ScrollHandle};
-use handle::Action;
 use std::rc::Rc;
 
 type OnPress = Rc<dyn Fn(&mut Window, &mut App)>;
@@ -45,7 +41,7 @@ pub struct BackToTop {
     sound: bool,
     disabled: bool,
     focus: Option<FocusHandle>,
-    handle: Option<BackToTopHandle>,
+    handle: Option<ButtonHandle>,
     on_press: Option<OnPress>,
     style: StyleRefinement,
 }
@@ -95,7 +91,7 @@ impl BackToTop {
     }
 
     /// Lets code press the button while it shows.
-    pub fn handle(mut self, handle: &BackToTopHandle) -> Self {
+    pub fn handle(mut self, handle: &ButtonHandle) -> Self {
         self.handle = Some(handle.clone());
         self
     }

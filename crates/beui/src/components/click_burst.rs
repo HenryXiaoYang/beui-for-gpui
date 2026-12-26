@@ -294,6 +294,71 @@ fn paint(origin: Point<Pixels>, pieces: &[Piece], seconds: f32, window: &mut Win
 #[cfg(test)]
 mod tests {
     use super::*;
+    use gpui::{Context, FocusHandle, Modifiers, Render, TestAppContext, VisualTestContext};
+    use std::cell::RefCell;
+
+    struct Stage {
+        focus: FocusHandle,
+        enabled: bool,
+        /// Whether each click came from the keyboard: what is wrapped, and the wrapper.
+        heard: Rc<RefCell<[Vec<bool>; 2]>>,
+    }
+
+    impl Render for Stage {
+        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            let listen = |at: usize| {
+                let heard = self.heard.clone();
+                move |event: &ClickEvent, _: &mut Window, _: &mut App| {
+                    let keyboard = matches!(event, ClickEvent::Keyboard(_));
+                    heard.borrow_mut()[at].push(keyboard);
+                }
+            };
+            let button = div()
+                .id("button")
+                .size_10()
+                .track_focus(&self.focus)
+                .on_click(listen(0));
+            ClickBurst::new("burst")
+                .enabled(self.enabled)
+                .on_click(listen(1))
+                .child(button)
+        }
+    }
+
+    fn enter(cx: &mut VisualTestContext) {
+        cx.simulate_keystrokes("enter");
+        let keystroke = gpui::Keystroke::parse("enter").unwrap();
+        cx.simulate_event(gpui::KeyUpEvent { keystroke });
+    }
+
+    #[gpui::test]
+    fn it_hears_every_click_once(cx: &mut TestAppContext) {
+        cx.update(crate::init);
+        let heard = Rc::new(RefCell::default());
+        let (stage, cx) = cx.add_window_view(|_, cx| Stage {
+            focus: cx.focus_handle(),
+            enabled: true,
+            heard: heard.clone(),
+        });
+        for enabled in [true, false] {
+            stage.update(cx, |stage, cx| {
+                stage.enabled = enabled;
+                cx.notify();
+            });
+            cx.run_until_parked();
+            for _ in 0..3 {
+                cx.simulate_click(point(px(20.), px(20.)), Modifiers::default());
+            }
+            let focus = stage.read_with(cx, |stage, _| stage.focus.clone());
+            cx.update(|window, cx| window.focus(&focus, cx));
+            enter(cx);
+            // A key that went down elsewhere is no click.
+            let keystroke = gpui::Keystroke::parse("enter").unwrap();
+            cx.simulate_event(gpui::KeyUpEvent { keystroke });
+            let clicks = std::mem::take(&mut *heard.borrow_mut());
+            assert_eq!(clicks, [0, 1].map(|_| vec![false, false, false, true]));
+        }
+    }
 
     #[test]
     fn pieces_go_all_around_and_stay_within_reach() {

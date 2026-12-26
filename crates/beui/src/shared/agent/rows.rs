@@ -155,6 +155,15 @@ impl Element for CodeRows {
         Some(self.id.clone())
     }
 
+    fn a11y_role(&self) -> Option<gpui::Role> {
+        Some(gpui::Role::Code)
+    }
+
+    fn write_a11y_info(&self, node: &mut gpui::accesskit::Node) {
+        let lines = self.lines.iter().map(|line| line.text().as_ref());
+        node.set_value(lines.collect::<Vec<_>>().join("\n"));
+    }
+
     fn source_location(&self) -> Option<&'static Location<'static>> {
         None
     }

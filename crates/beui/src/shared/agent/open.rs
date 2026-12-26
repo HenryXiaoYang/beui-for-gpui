@@ -1,5 +1,6 @@
 //! What agent components remember between renders: whether they are open, and a recent copy.
 
+use super::use_lasting_state;
 use crate::prelude::*;
 use gpui::{ClipboardItem, Entity, Task};
 use std::{rc::Rc, time::Duration};
@@ -51,7 +52,7 @@ impl Toggle {
 
 impl Openness {
     pub(crate) fn resolve(self, window: &mut Window, cx: &mut App) -> Toggle {
-        let own = window.use_keyed_state("open", cx, |_, _| self.default_open);
+        let own = use_lasting_state("open", window, cx, |_, _| self.default_open);
         let open = self.open.unwrap_or(*own.read(cx));
         Toggle {
             open,
@@ -72,7 +73,7 @@ impl Openness {
         cx: &mut App,
     ) -> Toggle {
         let mut toggle = self.resolve(window, cx);
-        let seen = window.use_keyed_state("seen-status", cx, |_, _| initial);
+        let seen = use_lasting_state("seen-status", window, cx, |_, _| initial);
         if seen.read(cx) == status {
             return toggle;
         }

@@ -1,18 +1,13 @@
-//! What beUI's small pill buttons have in common. Every one of them includes this file, so that
-//! each builds without the others' features.
-
-// Each button uses only some of this.
-#![allow(dead_code, unused_macros, unused_imports)]
+//! What beUI's small pill buttons have in common.
 
 mod handle;
-pub use handle::{Action, Handle};
+pub use handle::{Action, ButtonHandle};
 
 use crate::{
     Effect, Transform,
     interaction::{PointerTracker, focus_visible},
     motion::SPRING_PRESS,
     prelude::*,
-    text_morph::TextMorph,
     vector::Stroke,
 };
 use gpui::{CursorStyle, Div, FocusHandle, Role, Stateful};
@@ -91,7 +86,7 @@ macro_rules! pill_button {
         }
     };
 }
-pub(super) use pill_button;
+pub(crate) use pill_button;
 
 /// The colors of a pill, which fade into each other.
 #[derive(Clone, Copy)]
@@ -237,19 +232,21 @@ impl Pill {
 }
 
 /// The word beside the icon.
+// Back to Top has no word, and its feature doesn't bring the morph.
+#[cfg(feature = "text-morph")]
 pub fn word(word: SharedString) -> Div {
-    let word = TextMorph::new("word", word).centered();
+    let word = crate::text_morph::TextMorph::new("word", word).centered();
     div().flex_none().px_1p5().child(word)
 }
 
-/// Tells assistive technology what has just happened.
-pub fn announcement(message: SharedString) -> Stateful<Div> {
+/// Has assistive technology say what has just happened. Nothing of it is seen.
+pub fn announcement(message: SharedString) -> Div {
     div()
-        .id("announcement")
         .absolute()
         .size(px(1.))
-        .role(Role::Status)
-        .aria_label(message)
+        .overflow_hidden()
+        .opacity(0.)
+        .child(text(message).id("announcement").live())
 }
 
 /// An icon that takes turns with others in the same place.

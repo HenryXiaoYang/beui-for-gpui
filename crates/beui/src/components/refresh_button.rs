@@ -1,19 +1,15 @@
 //! Refresh button.
 
-#[path = "copy_button/pill.rs"]
-#[allow(clippy::duplicate_mod)]
-mod pill;
-
-pub use pill::Handle as RefreshButtonHandle;
+pub use crate::shared::pill::ButtonHandle;
 
 use crate::{
     Transform,
     motion::{SPRING_PRESS, keyframes},
     prelude::*,
+    shared::pill::{self, Action, EXIT, FADE, Face, Look, Pill, Shape, pill_button},
     vector::{Placement, Stroke, SvgPath, drawing},
 };
 use gpui::{Context, Entity, Task};
-use pill::{Action, EXIT, FADE, Face, Look, Pill, Shape, pill_button};
 use std::{rc::Rc, time::Duration};
 
 type OnRefresh = Rc<dyn Fn(&mut Window, &mut App) -> Task<gpui::Result<()>>>;
@@ -34,7 +30,7 @@ type OnRefresh = Rc<dyn Fn(&mut Window, &mut App) -> Task<gpui::Result<()>>>;
 pub struct RefreshButton {
     pill: Pill,
     on_refresh: Option<OnRefresh>,
-    handle: Option<RefreshButtonHandle>,
+    handle: Option<ButtonHandle>,
     labels: RefreshButtonLabels,
 }
 
@@ -79,7 +75,7 @@ impl RefreshButton {
     }
 
     /// Lets code press the button.
-    pub fn handle(mut self, handle: &RefreshButtonHandle) -> Self {
+    pub fn handle(mut self, handle: &ButtonHandle) -> Self {
         self.handle = Some(handle.clone());
         self
     }
@@ -397,7 +393,7 @@ mod tests {
 
     #[derive(Default)]
     struct Stage {
-        handle: RefreshButtonHandle,
+        handle: ButtonHandle,
         /// How long the work takes, and whether it fails.
         work: (u64, bool),
         starts: usize,
@@ -436,7 +432,7 @@ mod tests {
     /// often the work started.
     fn press(work: (u64, bool), wait: u64, cx: &mut TestAppContext) -> (bool, usize) {
         cx.update(crate::init);
-        let handle = RefreshButtonHandle::default();
+        let handle = ButtonHandle::default();
         let (stage, cx) = cx.add_window_view(|_, _| Stage {
             handle: handle.clone(),
             work,
@@ -478,7 +474,7 @@ mod tests {
     #[gpui::test]
     fn the_work_goes_on_when_the_button_disappears(cx: &mut TestAppContext) {
         cx.update(crate::init);
-        let handle = RefreshButtonHandle::default();
+        let handle = ButtonHandle::default();
         let (stage, cx) = cx.add_window_view(|_, _| Stage {
             handle: handle.clone(),
             work: (500, false),
@@ -501,7 +497,7 @@ mod tests {
     #[gpui::test]
     fn a_handle_lets_go_of_a_button_that_was_never_pressed(cx: &mut TestAppContext) {
         cx.update(crate::init);
-        let handle = RefreshButtonHandle::default();
+        let handle = ButtonHandle::default();
         let (stage, cx) = cx.add_window_view(|_, _| Stage {
             handle: handle.clone(),
             ..Default::default()

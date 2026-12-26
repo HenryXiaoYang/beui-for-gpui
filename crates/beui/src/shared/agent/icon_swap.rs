@@ -61,7 +61,7 @@ fn swapped(slot: gpui::Div, shown: f32, reduce: bool) -> Effect {
 struct Placed {
     key: &'static str,
     leaving: bool,
-    /// The left edge of each icon there has been.
+    /// The middle of each icon there has been. They can differ in width.
     places: Entity<Vec<(&'static str, Pixels)>>,
     child: AnyElement,
 }
@@ -97,17 +97,17 @@ impl Element for Placed {
         window: &mut Window,
         cx: &mut App,
     ) {
-        let left = bounds.left();
+        let middle = bounds.center().x;
         let at = self.places.update(cx, |places, _| {
             let known = places.iter_mut().find(|(key, _)| *key == self.key);
             match known {
                 Some((_, at)) if self.leaving => return *at,
-                Some((_, at)) => *at = left,
-                None => places.push((self.key, left)),
+                Some((_, at)) => *at = middle,
+                None => places.push((self.key, middle)),
             }
-            left
+            middle
         });
-        window.with_element_offset(point(at - left, px(0.)), |window| {
+        window.with_element_offset(point(at - middle, px(0.)), |window| {
             self.child.prepaint(window, cx);
         });
     }

@@ -1,15 +1,11 @@
 //! Lock toggle.
 
-#[path = "copy_button/pill.rs"]
-#[allow(clippy::duplicate_mod)]
-mod pill;
-
 use crate::{
     motion::keyframes,
     prelude::*,
+    shared::pill::{self, Action, Look, Pill, Shape, pill_button},
     vector::{Placement, Stroke, SvgPath, SvgPathBuilder, drawing},
 };
-use pill::{Action, Look, Pill, Shape, pill_button};
 use std::rc::Rc;
 
 type OnLockedChange = Rc<dyn Fn(bool, &mut Window, &mut App)>;

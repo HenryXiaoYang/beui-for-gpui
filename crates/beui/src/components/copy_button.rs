@@ -1,12 +1,12 @@
 //! Copy button.
 
-#[path = "copy_button/pill.rs"]
-#[allow(clippy::duplicate_mod)]
-mod pill;
-
-use crate::{Transform, motion::SPRING_SWAP, prelude::*};
+use crate::{
+    Transform,
+    motion::SPRING_SWAP,
+    prelude::*,
+    shared::pill::{self, Action, Look, Pill, Shape, pill_button},
+};
 use gpui::{ClipboardItem, Context, Task};
-use pill::{Action, Look, Pill, Shape, pill_button};
 use std::{rc::Rc, time::Duration};
 
 type Value = Rc<dyn Fn(&mut Window, &mut App) -> Task<gpui::Result<SharedString>>>;

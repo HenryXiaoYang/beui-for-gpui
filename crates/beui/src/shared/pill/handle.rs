@@ -10,9 +10,9 @@ type Press = dyn Fn(&mut Window, &mut App);
 /// Presses a button from code, as a click would. Keep it with your state and give it to the
 /// button's `handle`.
 #[derive(Clone, Default)]
-pub struct Handle(Rc<RefCell<Option<Weak<Press>>>>);
+pub struct ButtonHandle(Rc<RefCell<Option<Weak<Press>>>>);
 
-impl Handle {
+impl ButtonHandle {
     /// Does nothing while the button is busy, disabled or not there.
     pub fn press(&self, window: &mut Window, cx: &mut App) {
         if let Some(action) = self.action() {
@@ -30,7 +30,6 @@ impl Handle {
     }
 
     #[cfg(test)]
-    #[allow(dead_code)]
     pub(crate) fn is_ready(&self) -> bool {
         self.action().is_some()
     }

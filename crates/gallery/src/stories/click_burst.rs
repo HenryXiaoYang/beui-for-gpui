@@ -15,6 +15,8 @@ const OUT: Transition = Transition::tween(0.14, Ease::OUT);
 pub fn story(window: &mut Window, cx: &mut App) -> AnyElement {
     let theme = *cx.theme();
     let done = *window.use_keyed_state("done", cx, |_, _| false).read(cx);
+    let focus = window.use_keyed_state("plain-focus", cx, |_, cx| cx.focus_handle());
+    let focus = focus.read(cx).clone();
     // Bursts when it is ticked, not when it is unticked.
     let burst = ClickBurst::new("burst")
         .enabled(!done)
@@ -22,7 +24,7 @@ pub fn story(window: &mut Window, cx: &mut App) -> AnyElement {
         .count(14)
         .spread(44.)
         .child(tick(window, cx));
-    div()
+    let preview = div()
         .flex()
         .flex_col()
         .items_center()
@@ -37,7 +39,28 @@ pub fn story(window: &mut Window, cx: &mut App) -> AnyElement {
                 } else {
                     "Click to tick"
                 })),
-        )
+        );
+    // What the preview doesn't show.
+    let plain = div()
+        .id("plain")
+        .h_10()
+        .w_16()
+        .rounded(px(10.))
+        .bg(theme.muted)
+        .track_focus(&focus.tab_stop(true))
+        .on_click(|_, _, _| {});
+    let variant = div()
+        .absolute()
+        .left_2()
+        .top(px(160.))
+        .child(ClickBurst::new("pointer").child(plain));
+    div()
+        .size_full()
+        .flex()
+        .items_center()
+        .justify_center()
+        .child(preview)
+        .child(variant)
         .into_any_element()
 }
 

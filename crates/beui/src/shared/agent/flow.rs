@@ -66,6 +66,12 @@ impl ResponseText {
     }
 }
 
+impl ResponseText {
+    pub(crate) fn as_str(&self) -> &str {
+        &self.source
+    }
+}
+
 impl<T: Into<SharedString>> From<T> for ResponseText {
     fn from(text: T) -> Self {
         Self::new().text(text.into())
@@ -420,7 +426,7 @@ fn link(
             .relative()
             .size_full()
             .cursor_pointer()
-            .on_click(move |_, _, cx| cx.open_url(&url))
+            .on_click(move |_, _, cx| crate::interaction::open_web_link(&url, cx))
             .when(ringed, |this| this.child(browser_ring(px(3.), 1.)))
             .into_any_element()
     })
@@ -455,6 +461,17 @@ impl Element for Flow {
 
     fn id(&self) -> Option<ElementId> {
         Some(self.id.clone())
+    }
+
+    fn a11y_role(&self) -> Option<Role> {
+        Some(Role::Label)
+    }
+
+    fn write_a11y_info(&self, node: &mut gpui::accesskit::Node) {
+        node.set_value(self.text.source.as_str());
+        if let Some(live) = crate::text::live() {
+            node.set_live(live);
+        }
     }
 
     fn source_location(&self) -> Option<&'static Location<'static>> {
