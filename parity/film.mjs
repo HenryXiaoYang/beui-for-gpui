@@ -99,14 +99,23 @@ async function make(unit) {
   const encodeStill = (width) => (quality) => run("cwebp", ["-quiet", "-m", "6", "-q", quality, "-resize", String(width), "0", shown.file, "-o", still]);
   await squeeze(still, LIMIT.still, [80, 70, 60], encodeStill(width * DENSITY)).catch(() => squeeze(still, LIMIT.still, [80, 70, 60, 50, 40], encodeStill(width)));
 
-  const encode = (quality) => run("img2webp", ["-loop", "0", "-min_size", "-lossy", "-q", quality, "-m", "4", ...composed.flatMap(({ file, ms }) => ["-d", ms, file]), "-o", clip]);
-  const quality = await squeeze(clip, LIMIT.clip, [80, 70, 60], encode).catch(async () => {
+  // Lossy frames leave traces of those before them, most of all in soft shadows, so they are for
+  // photos only, and what comes out is looked at.
+  const encode = (options) => run("img2webp", ["-loop", "0", "-min_size", ...options.split(" "), "-m", "4", ...composed.flatMap(({ file, ms }) => ["-d", ms, file]), "-o", clip]);
+  const plain = ["-near_lossless 60 -lossless", "-near_lossless 40 -lossless"], photo = ["-lossy -q 95", "-lossy -q 90"];
+  const quality = await squeeze(clip, LIMIT.clip, plain, encode).catch(async () => {
     await Promise.all(composed.map(async ({ file }) => {
       await run("ffmpeg", ["-loglevel", "error", "-y", "-i", file, "-vf", "scale=iw/2:-1:flags=lanczos", `${file}.half.png`]);
       renameSync(`${file}.half.png`, file);
     }));
-    return squeeze(clip, LIMIT.clip, [80, 70, 60, 50, 40], encode);
+    return squeeze(clip, LIMIT.clip, [...plain, ...photo], encode).catch(() => {
+      // Moving photos: half as many pictures rather than bad ones.
+      for (let i = 0; i + 1 < composed.length; i++) composed[i].ms += composed.splice(i + 1, 1)[0].ms;
+      return squeeze(clip, LIMIT.clip, [...photo, "-lossy -q 85"], encode).then((quality) => `${quality}, half as many`);
+    }).then((quality) => `${quality}, half size`);
   });
+  const wrong = await residue(clip, composed.at(-1).file);
+  if (wrong > 0.02) throw new Error(`${(wrong * 100).toFixed(1)}% of the last frame isn't what was filmed, at ${quality}`);
   mkdirSync(join(film, "sheets"), { recursive: true });
   const every = Math.max(1, Math.floor(composed.length / 8));
   await run("ffmpeg", ["-loglevel", "error", "-y", "-i", join(work, "composed/%04d.png"), "-vf", `select=not(mod(n\\,${every})),tile=2x4:padding=8`, "-frames:v", "1", join(film, "sheets", `${unit.slug}.png`)]);
@@ -115,7 +124,7 @@ async function make(unit) {
   const facts = { story, ms, frames: frames.length, median: means[means.length >> 1], worst: means.at(-1), bytes: statSync(clip).size, still: statSync(still).size };
   writeFileSync(join(folder, `${unit.slug}.json`), `${JSON.stringify(facts)}\n`);
   if (!process.env.KEEP) rmSync(work, { recursive: true, force: true });
-  return `${unit.slug.padEnd(24)} ${(ms / 1000).toFixed(1)}s  ${Math.round(facts.bytes / 1000)} KB at ${quality}, still ${Math.round(facts.still / 1000)} KB  apart ${facts.median} (worst ${facts.worst})`;
+  return `${unit.slug.padEnd(24)} ${(ms / 1000).toFixed(1)}s  ${Math.round(facts.bytes / 1000)} KB (${quality.replace(/^-|less| -lossless/g, "")}), still ${Math.round(facts.still / 1000)} KB  traces ${(wrong * 100).toFixed(1)}%  apart ${facts.median} (worst ${facts.worst})`;
 }
 
 function hash(bytes) {
@@ -204,6 +213,32 @@ function plan({ steps: recipe, pointer = [-30, -30] }) {
     }
   }
   return { steps, frames };
+}
+
+// The share of pixels of the clip's last frame that are visibly off, as Chrome shows it.
+async function residue(clip, last) {
+  const browser = await chromium.launch({ channel: "chrome" });
+  const page = await browser.newPage();
+  // The decoder is there on a secure page only.
+  await page.goto(process.env.PARITY_URL ?? "http://127.0.0.1:4173");
+  const share = await page.evaluate(async ([clip, last]) => {
+    const bytes = (text) => Uint8Array.from(atob(text), (c) => c.charCodeAt(0));
+    const decoder = new ImageDecoder({ data: bytes(clip), type: "image/webp" });
+    await decoder.tracks.ready;
+    await decoder.completed;
+    const { image } = await decoder.decode({ frameIndex: decoder.tracks.selectedTrack.frameCount - 1 });
+    const pixels = (source) => {
+      const c = new OffscreenCanvas(image.displayWidth, image.displayHeight).getContext("2d");
+      c.drawImage(source, 0, 0);
+      return c.getImageData(0, 0, image.displayWidth, image.displayHeight).data;
+    };
+    const shown = pixels(image), filmed = pixels(await createImageBitmap(new Blob([bytes(last)])));
+    let off = 0;
+    for (let i = 0; i < shown.length; i += 4) off += [0, 1, 2].some((k) => Math.abs(shown[i + k] - filmed[i + k]) > 10);
+    return off / (shown.length / 4);
+  }, [clip, last].map((file) => readFileSync(file).toString("base64")));
+  await browser.close();
+  return share;
 }
 
 // Draws each pair of pictures as one, and leaves out what repeats.

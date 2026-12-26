@@ -236,13 +236,11 @@ amounts and results on your server, and read the documentation of `swap`, `predi
 
 ```mermaid
 flowchart LR
-  A["Your view"] --> B["beui: components"]
-  B --> C["gpui 0.3: layout, input, text"]
-  B -- "effect(..), shader(..)" --> D["beui-enhance: markers"]
-  D --> C
-  C --> E["Scene of one frame"]
-  E --> F["beui-enhance: Metal renderer"]
-  F --> G["Window"]
+  A[Your view] --> B[beui]
+  B --> C[GPUI]
+  B -- "blur, masks, 3D" --> D[beui-enhance]
+  C --> E[Window]
+  D --> E
 ```
 
 - **Components** (`crates/beui`) are ordinary GPUI elements. They keep state in GPUI under the id you
