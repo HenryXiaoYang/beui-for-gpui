@@ -304,7 +304,7 @@ impl Row {
         let opacity = animated("fade", if place.open { 1. } else { 0. }, fade, window, cx);
         let content = item.description.map(|description| {
             let content = div()
-                .id("content")
+                .id(SharedString::from(format!("{} content", item.id)))
                 .track_focus(&inside)
                 .role(gpui::Role::Region)
                 .aria_label(item.label.clone())

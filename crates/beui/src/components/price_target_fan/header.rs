@@ -1,6 +1,6 @@
 //! The price above the chart.
 
-use super::{Model, ink};
+use super::{Model, decimals, ink};
 use crate::{
     format::{round, to_fixed},
     number::NumberTicker,
@@ -64,6 +64,9 @@ impl RenderOnce for PriceTargetFanHeader {
             None if change >= 0. => theme.success,
             None => theme.warning,
         };
+        // The ticker counts in the smallest unit that shows.
+        let decimals = decimals(target.price);
+        let unit = 10f64.powi(decimals as i32);
         let name = fill(&model.labels.target, &[("key", &target.key)]);
         header.child(
             div()
@@ -72,8 +75,8 @@ impl RenderOnce for PriceTargetFanHeader {
                 .items_center()
                 .gap_2()
                 .child(
-                    NumberTicker::new("price", round(target.price * 100.))
-                        .format(|cents| to_fixed(cents / 100., 2))
+                    NumberTicker::new("price", round(target.price * unit))
+                        .format(move |price| to_fixed(price / unit, decimals))
                         .prefix("$")
                         .duration(0.5)
                         .tracking(-0.025)

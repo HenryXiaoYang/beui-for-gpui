@@ -2,8 +2,6 @@
 
 // Shared through the file because this component's feature doesn't turn that one on.
 #[allow(clippy::duplicate_mod)]
-#[path = "timeline/motion_value.rs"]
-mod motion_value;
 mod state;
 
 use crate::{
@@ -12,11 +10,11 @@ use crate::{
     prelude::*,
 };
 use gpui::{
-    CursorStyle, Entity, FocusHandle, FontWeight, KeyDownEvent, Orientation, Role, ScrollEvent,
-    Toggled, linear_color_stop, linear_gradient, relative,
+    CursorStyle, Entity, FocusHandle, Font, FontWeight, KeyDownEvent, Orientation, Role,
+    ScrollEvent, Toggled, linear_color_stop, linear_gradient, relative,
 };
 use state::{Drag, FRAME, Geometry, Picker, Place, ROW, Setup, Wheel, next_choice};
-use std::rc::Rc;
+use std::{collections::HashMap, rc::Rc};
 
 /// How far the pointer moves before a press becomes a drag.
 const DRAG_THRESHOLD: f32 = 6.;
@@ -410,7 +408,7 @@ impl Controls {
 impl RenderOnce for ArcPicker {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let id = self.id.clone();
-        window.with_id(id, |window| self.render_in_scope(window, cx))
+        crate::scope::scoped(id, window, |window| self.render_in_scope(window, cx))
     }
 }
 
@@ -422,7 +420,15 @@ impl ArcPicker {
         let bounds = bounds_tracker("root", window, cx);
         let width = bounds.get(cx).map(|bounds| f32::from(bounds.size.width));
 
-        let labels = label_widths(&self.options, window);
+        let known = window.use_keyed_state("known", cx, |_, _| Known::default());
+        let (options, labels, handles) = known.update(cx, |known, cx| {
+            known.take_in(self.options, window, cx);
+            (
+                known.options.clone(),
+                known.widths.clone(),
+                known.handles.clone(),
+            )
+        });
         let widest = |width: f32| {
             let most = (width - if horizontal { 64. } else { 48. }).max(0.);
             let widths = labels.iter().map(|label| label.min(most).round());
@@ -460,9 +466,10 @@ impl ArcPicker {
             } else {
                 Orientation::Vertical
             })
+            .when(self.disabled, |this| this.aria(|node| node.set_disabled()))
             .child(bounds.probe());
         root.style().refine(&self.style);
-        if self.options.is_empty() {
+        if options.is_empty() {
             return root
                 .child(
                     div()
@@ -472,7 +479,7 @@ impl ArcPicker {
                         .justify_center()
                         .type_sm()
                         .text_color(theme.muted_foreground)
-                        .child(text(self.empty)),
+                        .child(text(self.empty).id("empty")),
                 )
                 .into_any_element();
         }
@@ -483,17 +490,6 @@ impl ArcPicker {
         let widths: Rc<[f32]> = labels
             .iter()
             .map(|label| label.min(geometry.max_width))
-            .collect();
-        let options: Rc<[ArcPickerOption]> = self.options.into();
-        let handles: Rc<[FocusHandle]> = options
-            .iter()
-            .map(|option| {
-                let id = (ElementId::from(option.value.clone()), "focus");
-                window
-                    .use_keyed_state(id, cx, |_, cx| cx.focus_handle())
-                    .read(cx)
-                    .clone()
-            })
             .collect();
         let setup = Setup {
             options: options.clone(),
@@ -635,16 +631,48 @@ struct Frame {
     hovered: bool,
 }
 
-/// How wide each choice is with nothing in its way.
-fn label_widths(options: &[ArcPickerOption], window: &mut Window) -> Vec<f32> {
-    let mut style = window.text_style();
-    style.font_size = px(24.).into();
-    style.line_height = px(LINE).into();
-    style.font_weight = FontWeight::LIGHT;
+/// What only changes with the options, of which there may be thousands.
+#[derive(Default)]
+struct Known {
+    options: Rc<[ArcPickerOption]>,
+    /// How wide each choice is with nothing in its way, in this font.
+    widths: Rc<[f32]>,
+    font: Option<Font>,
+    handles: Rc<[FocusHandle]>,
+}
+
+impl Known {
+    fn take_in(&mut self, options: Vec<ArcPickerOption>, window: &mut Window, cx: &mut App) {
+        let mut style = window.text_style();
+        style.font_size = px(24.).into();
+        style.line_height = px(LINE).into();
+        style.font_weight = FontWeight::LIGHT;
+        let font = Some(style.font());
+        if *self.options == *options && self.font == font {
+            return;
+        }
+        let before = std::mem::replace(&mut self.options, options.into());
+        let before = before.iter().map(|option| option.value.clone());
+        let mut handles: HashMap<_, _> = before.zip(self.handles.iter().cloned()).collect();
+        let handle = |option: &ArcPickerOption| {
+            let kept = handles.remove(&option.value);
+            kept.unwrap_or_else(|| cx.focus_handle())
+        };
+        self.handles = self.options.iter().map(handle).collect();
+        self.widths = label_widths(&self.options, &style, window);
+        self.font = font;
+    }
+}
+
+fn label_widths(
+    options: &[ArcPickerOption],
+    style: &gpui::TextStyle,
+    window: &mut Window,
+) -> Rc<[f32]> {
     options
         .iter()
         .map(|option| {
-            let shaped = text(option.label.clone()).nowrap().shape(&style, window);
+            let shaped = text(option.label.clone()).nowrap().shape(style, window);
             let lines = shaped.wrap(None, None);
             lines.iter().fold(0., |most, line| line.width.max(most)) + PADDING * 2.
         })
@@ -710,6 +738,7 @@ impl Choice<'_> {
             .aria_toggled(Toggled::from(self.selected))
             .aria_position_in_set(index + 1)
             .aria_size_of_set(count)
+            .when(self.disabled, |this| this.aria(|node| node.set_disabled()))
             .when(!self.disabled, |this| {
                 // The surface above takes the pointer, so this is for the keyboard.
                 this.track_focus(&focus.clone().tab_stop(self.selected))
@@ -800,4 +829,86 @@ fn fading(horizontal: bool) -> impl IntoElement {
         .child(end(first))
         .child(div().flex_1().bg(ink))
         .child(end(last))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use gpui::{Context, Modifiers, MouseButton, Render, TestAppContext, VisualTestContext};
+    use std::time::Duration;
+
+    struct Stage {
+        choices: usize,
+        heard: Vec<SharedString>,
+    }
+
+    impl Render for Stage {
+        fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+            let stage = cx.weak_entity();
+            let option = |at: usize| ArcPickerOption::new(at.to_string(), format!("Option {at}"));
+            let picker = ArcPicker::new("arc")
+                .options((0..self.choices).map(option))
+                .on_change(move |value, _, cx| {
+                    let push = stage.update(cx, |stage, _| stage.heard.push(value.clone()));
+                    push.unwrap();
+                });
+            div().size_full().child(picker)
+        }
+    }
+
+    /// Returns in how many of the frames something waited for the next one.
+    fn frames(cx: &mut VisualTestContext, count: usize) -> usize {
+        let mut busy = 0;
+        for _ in 0..count {
+            cx.executor().advance_clock(Duration::from_millis(16));
+            busy += usize::from(cx.update(|window, cx| window.simulate_next_frame(cx)) > 0);
+            cx.run_until_parked();
+        }
+        busy
+    }
+
+    #[gpui::test]
+    fn it_survives_losing_its_choices_in_a_drag(cx: &mut TestAppContext) {
+        cx.update(crate::init);
+        let (stage, cx) = cx.add_window_view(|_, _| Stage {
+            choices: 1000,
+            heard: Vec::new(),
+        });
+        cx.simulate_resize(size(px(400.), px(400.)));
+        frames(cx, 3);
+        let set = |cx: &mut VisualTestContext, choices| {
+            stage.update(cx, |stage, cx| {
+                stage.choices = choices;
+                cx.notify();
+            });
+            frames(cx, 1);
+        };
+        let at = |y: f32| point(px(200.), px(y));
+        let left = MouseButton::Left;
+        cx.simulate_mouse_down(at(300.), left, Modifiers::default());
+        for y in [250., 150., 50.] {
+            frames(cx, 1);
+            cx.simulate_mouse_move(at(y), left, Modifiers::default());
+        }
+        let heard = |cx: &mut VisualTestContext| {
+            stage.update(cx, |stage, _| std::mem::take(&mut stage.heard))
+        };
+        assert_eq!(heard(cx), ["1", "2", "3", "4", "5"]);
+        for choices in [0, 2, 1] {
+            set(cx, choices);
+            cx.simulate_mouse_move(at(-400.), left, Modifiers::default());
+        }
+        cx.simulate_mouse_up(at(-400.), left, Modifiers::default());
+        frames(cx, 100);
+        assert_eq!(frames(cx, 10), 0, "it rests");
+
+        set(cx, 4);
+        heard(cx);
+        cx.update(|window, cx| window.focus_next(cx));
+        cx.simulate_keystrokes("end down up");
+        assert_eq!(heard(cx), ["3", "2"]);
+        set(cx, 3);
+        cx.simulate_keystrokes("up");
+        assert_eq!(heard(cx), ["1"], "the focus stays");
+    }
 }

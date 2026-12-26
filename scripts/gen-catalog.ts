@@ -142,7 +142,7 @@ const homes: [string, RegExp, ...string[]][] = [
   ["listbox", /motion\/combobox\//],
   ["menu", /motion\/menu\//],
   // beUI repeats these parts in each button.
-  ["pill", /^$/, "back-to-top", "bookmark-button", "copy-button", "delete-button", "download-button", "follow-button", "lock-toggle", "mute-toggle", "pin-button", "poll-vote", "refresh-button", "send-button"],
+  ["pill", /^$/, "back-to-top", "bookmark-button", "clap-button", "copy-button", "delete-button", "download-button", "follow-button", "lock-toggle", "mute-toggle", "pin-button", "poll-vote", "refresh-button", "resend-button", "send-button"],
   ["shimmer", /text-shimmer/],
   ["tick", /tick-sound/],
   ["xy", /charts\/xy\//, "bump-chart", "composition-chart", "donut-chart", "funnel-chart", "heat-calendar", "liquidity-heatmap", "order-book", "price-target-fan", "returns-calendar"],

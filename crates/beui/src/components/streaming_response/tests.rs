@@ -71,3 +71,53 @@ fn a_long_answer_streams(cx: &mut gpui::TestAppContext) {
         assert_eq!(below, Some(px(36. * paragraphs as f32 - 12.)));
     }
 }
+
+#[derive(Clone)]
+struct Answer(StreamingResponseStatus);
+
+impl gpui::Global for Answer {}
+
+fn answer(answer: &Answer, _: &mut Window, _: &mut App) -> AnyElement {
+    StreamingResponse::new("answer")
+        .status(answer.0)
+        .paragraph("A list:")
+        .list(["First".into(), "Second".into()])
+        .code_block("let done = true;")
+        .into_any_element()
+}
+
+/// Every text that assistive technology finds.
+fn values(cx: &mut gpui::VisualTestContext) -> String {
+    cx.simulate_accessibility_activation();
+    cx.update(|window, _| window.refresh());
+    cx.run_until_parked();
+    cx.update(|window, _| window.debug_a11y_tree_json())
+        .unwrap()
+}
+
+/// What is read out, which is on one node.
+const ALL: &str = r"A list:\nFirst\nSecond\nlet done = true;";
+
+#[gpui::test]
+fn an_answer_is_read_out_as_one_once_it_is_complete(cx: &mut gpui::TestAppContext) {
+    let cx = stage(Answer(StreamingResponseStatus::Streaming), answer, cx);
+    let tree = values(cx);
+    for part in ["A list:", "First", "Second", "let done = true;"] {
+        assert!(tree.contains(part), "{part} can't be read");
+    }
+    assert!(!tree.contains(ALL));
+    cx.update(|_, cx| {
+        change(cx, |answer: &mut Answer| {
+            answer.0 = StreamingResponseStatus::Complete
+        })
+    });
+    frames(cx, 2);
+    assert_eq!(values(cx).matches(ALL).count(), 1);
+}
+
+#[gpui::test]
+fn an_answer_that_was_there_before_is_not_read_out(cx: &mut gpui::TestAppContext) {
+    let cx = stage(Answer(StreamingResponseStatus::Complete), answer, cx);
+    frames(cx, 2);
+    assert!(!values(cx).contains(ALL));
+}

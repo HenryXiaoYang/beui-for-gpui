@@ -1,12 +1,12 @@
 //! The candles and the crosshair. Candles fade in one after the other on the first draw. The live
 //! candle's body, wick and volume spring to new values, and the line at the last price follows.
 
-use super::{Candle, Model};
+use super::{Candle, Data, Model};
 use crate::{
     interaction::focus_visible,
     palette,
     prelude::*,
-    shared::xy::{backdrop, fill, measured, placed},
+    shared::xy::{Plan, Way, animated_points, backdrop, fill, measured, placed},
     vector::{Placement, Stroke, SvgPath, SvgPathBuilder, drawing},
 };
 use gpui::{
@@ -52,6 +52,48 @@ impl Styled for CandlestickChartPlot {
     }
 }
 
+/// The candles as they are drawn: where they are closer than a pixel, one for all that share it.
+#[derive(Clone)]
+pub(super) struct Columns {
+    data: Rc<Data>,
+    /// How many candles are in each.
+    per: usize,
+    pub keys: Rc<[SharedString]>,
+    pub candles: Rc<[Candle]>,
+}
+
+impl Columns {
+    pub fn new(data: &Rc<Data>, per: usize) -> Self {
+        let candles = match per {
+            1 => data.candles.clone(),
+            _ => data.candles.chunks(per).enumerate().map(merged).collect(),
+        };
+        Self {
+            data: data.clone(),
+            per,
+            keys: match per {
+                1 => data.ids.clone(),
+                _ => candles.iter().map(|candle| candle.id.clone()).collect(),
+            },
+            candles,
+        }
+    }
+}
+
+/// The candle of a longer period, known by its place.
+fn merged((place, candles): (usize, &[Candle])) -> Candle {
+    let mut drawn = candles.iter().filter(|candle| candle.is_drawn());
+    let mut whole = drawn.next().unwrap_or(&candles[0]).clone();
+    for candle in drawn {
+        whole.high = whole.high.max(candle.high);
+        whole.low = whole.low.min(candle.low);
+        whole.close = candle.close;
+        whole.volume = whole.volume.max(candle.volume);
+    }
+    whole.id = place.to_string().into();
+    whole
+}
+
 struct State {
     focus: FocusHandle,
     model: Rc<Model>,
@@ -59,6 +101,7 @@ struct State {
     pointer_y: Option<f32>,
     /// Candles come in one after the other only at first, not when a new one opens.
     entered: bool,
+    columns: Columns,
     _blur: Subscription,
 }
 
@@ -73,9 +116,10 @@ impl State {
         });
         Self {
             focus,
-            model,
             pointer_y: None,
             entered: false,
+            columns: Columns::new(&model.data, 1),
+            model,
             _blur: blur,
         }
     }
@@ -100,7 +144,7 @@ impl RenderOnce for CandlestickChartPlot {
         let ringed = focus_visible("plot-ring", &focus, window, cx);
         let ring = cx.theme().ring;
 
-        let last = model.candles.len().saturating_sub(1);
+        let last = model.data.candles.len().saturating_sub(1);
         let spoken = model.focus().map(|candle| {
             let price = |value: f64| (model.format_price)(value);
             fill(
@@ -136,7 +180,7 @@ impl RenderOnce for CandlestickChartPlot {
                         return;
                     }
                     let model = state.read(cx).model.clone();
-                    let last = model.candles.len().saturating_sub(1);
+                    let last = model.data.candles.len().saturating_sub(1);
                     let current = model.active().unwrap_or(last);
                     let next = match event.keystroke.key.as_str() {
                         "left" => Some(current.saturating_sub(1)),
@@ -175,7 +219,7 @@ fn plot(
     let [width, height] = [bounds.size.width, bounds.size.height].map(f32::from);
     let plot_width = (width - AXIS).max(0.);
     let price_height = (height * (1. - VOLUME_SHARE) - GAP).max(1.);
-    let count = model.candles.len();
+    let count = model.data.candles.len();
     let slot = plot_width / count.max(1) as f32;
     let spring = if motion::reduced_motion(cx) {
         Transition::NONE
@@ -187,9 +231,12 @@ fn plot(
         slot,
         height,
         price_height,
-        spring,
     };
-    let candles = candles(model, state, frame, window, cx);
+    let candles = if plot_width > 0. {
+        candles(model, state, frame, window, cx)
+    } else {
+        Vec::new()
+    };
     let y = |price: f64| model.scale.y(price, price_height);
     let last_y =
         (model.last_price).map(|price| animated("last-price", y(price), spring, window, cx));
@@ -296,15 +343,16 @@ struct Frame {
     slot: f32,
     height: f32,
     price_height: f32,
-    spring: Transition,
 }
 
 /// The tops and heights of a candle's wick, body and volume.
 fn shape(model: &Model, candle: &Candle, frame: Frame) -> [f32; 6] {
     let y = |price: f64| model.scale.y(price, frame.price_height);
     let wick = y(candle.high);
-    let volume = (candle.volume / model.scale.volume_max) as f32 * frame.height * VOLUME_SHARE;
-    let volume = volume.max(0.5);
+    // The highest volume fills its share, also when it is less than 1.
+    let share = candle.volume / model.data.volume_max;
+    let share = if share.is_finite() { share as f32 } else { 0. };
+    let volume = (share * frame.height * VOLUME_SHARE).max(0.5);
     [
         wick,
         (y(candle.low) - wick).max(1.),
@@ -324,9 +372,51 @@ fn candles(
     cx: &mut App,
 ) -> Vec<(SvgPathBuilder, Hsla)> {
     let still = motion::reduced_motion(cx);
-    let entered = state.read(cx).entered;
-    let active = model.active();
-    let mut arrived = false;
+    let per = (1. / frame.slot).ceil().max(1.) as usize;
+    let (columns, regrouped, entered) = state.update(cx, |state, _| {
+        let regrouped = state.entered && state.columns.per != per;
+        if state.columns.per != per || !Rc::ptr_eq(&state.columns.data, &model.data) {
+            state.columns = Columns::new(&model.data, per);
+        }
+        (state.columns.clone(), regrouped, state.entered)
+    });
+    let active = model.active().map(|active| active / per);
+
+    let mut opacities = Vec::with_capacity(columns.candles.len());
+    let mut shapes = Vec::with_capacity(columns.candles.len());
+    for (index, candle) in columns.candles.iter().enumerate() {
+        let dimmed = active.is_some_and(|active| active != index);
+        opacities.push(Some([if dimmed { 0.45 } else { 1. }]));
+        shapes.push(candle.is_drawn().then(|| shape(model, candle, frame)));
+    }
+    let shown = animated_points(
+        "opacity",
+        &columns.keys,
+        &opacities,
+        Plan {
+            way: if regrouped { Way::Jump } else { Way::Fade(0.3) },
+            initial: (!still).then_some([0.]),
+            delay: &|index| {
+                if still || entered {
+                    0.
+                } else {
+                    ((index * per) as f32 * 0.012).min(0.6)
+                }
+            },
+        },
+        window,
+        cx,
+    );
+    if !entered && shown.iter().zip(&opacities).any(|(at, to)| at == to) {
+        state.update(cx, |state, _| state.entered = true);
+    }
+    let way = if still || regrouped {
+        Way::Jump
+    } else {
+        Way::Spring
+    };
+    let shapes = animated_points("shapes", &columns.keys, &shapes, way, window, cx);
+
     let mut paths: Vec<(SvgPathBuilder, Hsla)> = Vec::new();
     let mut add = |color: Hsla, boxes: &[[f32; 4]]| {
         let at = match paths.iter().position(|(_, known)| *known == color) {
@@ -346,57 +436,30 @@ fn candles(
                 .close();
         }
     };
-    for (index, candle) in model.candles.iter().enumerate() {
-        let target = if active.is_some_and(|active| active != index) {
-            0.45
-        } else {
-            1.
+    let slot = frame.slot * per as f32;
+    let w = (slot * 0.62).max(1.);
+    for (index, candle) in columns.candles.iter().enumerate() {
+        let (Some([opacity]), Some(shape)) = (shown[index], shapes[index]) else {
+            continue;
         };
-        let delay = if still || entered {
-            0.
-        } else {
-            (index as f32 * 0.012).min(0.6)
-        };
+        let [wick, wick_height, body, body_height, volume, volume_height] = shape;
         let color: Hsla = if candle.close >= candle.open {
             palette::EMERALD_500.into()
         } else {
             palette::ROSE_500.into()
         };
-        window.with_id(candle.id.clone(), |window| {
-            let initial = if still { target } else { 0. };
-            let fade = Transition::tween(0.3, Ease::OUT).delay(delay);
-            let opacity = animated_from("opacity", initial, target, fade, window, cx);
-            arrived |= opacity == target;
-            let mut shape = shape(model, candle, frame);
-            for (name, value) in [
-                "wick",
-                "wick-height",
-                "body",
-                "body-height",
-                "volume",
-                "volume-height",
-            ]
-            .into_iter()
-            .zip(&mut shape)
-            {
-                *value = animated(name, *value, frame.spring, window, cx);
-            }
-            let [wick, wick_height, body, body_height, volume, volume_height] = shape;
-            let center = (index as f32 + 0.5) * frame.slot;
-            let w = (frame.slot * 0.62).max(1.);
-            let x = center - w / 2.;
-            // One shape, so nothing shows through where the body covers the wick.
-            let candle = [
-                [center - 0.5, wick, 1., wick_height],
-                [x, body, w, body_height],
-            ];
-            add(color.opacity(opacity), &candle);
-            let bar = [[x, volume, w, volume_height]];
-            add(color.opacity(opacity * 0.28), &bar);
-        });
-    }
-    if arrived && !entered {
-        state.update(cx, |state, _| state.entered = true);
+        let center = (index as f32 + 0.5) * slot;
+        let x = center - w / 2.;
+        // One shape, so nothing shows through where the body covers the wick.
+        let candle = [
+            [center - 0.5, wick, 1., wick_height],
+            [x, body, w, body_height],
+        ];
+        add(color.opacity(opacity), &candle);
+        add(
+            color.opacity(opacity * 0.28),
+            &[[x, volume, w, volume_height]],
+        );
     }
     paths
 }

@@ -9,8 +9,11 @@ use crate::{
     vector::{Placement, Stroke, SvgPath, drawing},
 };
 use beui_enhance::without_font_smoothing;
-use gpui::{FillOptions, FillRule, PathBuilder, PathStyle, Point};
-use std::f32::consts::{FRAC_PI_4, FRAC_PI_8};
+use gpui::{FillOptions, FillRule, Path, PathBuilder, PathStyle, Point};
+use std::{
+    f32::consts::{FRAC_PI_4, FRAC_PI_8},
+    rc::Rc,
+};
 
 /// Opacity steps per color.
 const SHADES: usize = 12;
@@ -36,12 +39,11 @@ impl Shades {
         })
     }
 
-    fn paint(self, color: Hsla, steps: f32, window: &mut Window) {
-        for (shade, path) in self.0.into_iter().enumerate() {
-            if let Some(Ok(path)) = path.map(PathBuilder::build) {
-                window.paint_path(path, color.opacity(shade as f32 / steps));
-            }
-        }
+    fn build(self, color: Hsla, steps: f32) -> impl Iterator<Item = (Path, Hsla)> {
+        let shades = self.0.into_iter().enumerate();
+        shades.filter_map(move |(shade, path)| {
+            Some((path?.build().ok()?, color.opacity(shade as f32 / steps)))
+        })
     }
 }
 
@@ -75,13 +77,33 @@ pub(super) struct Ink {
     pub glows: bool,
 }
 
+/// The dots' paths, where they were made for, and their colors.
+pub(super) type Painted = (Point<Pixels>, [Hsla; 2], Rc<Vec<(Path, Hsla)>>);
+
 /// Everything beUI paints on its canvas. `years` are the first and the last.
+/// `painted` is what this made the last time, unless the dots have moved since.
 pub(super) fn canvas(
     sim: &Simulation,
+    origin: Point<Pixels>,
+    painted: &mut Option<Painted>,
     ink: Ink,
     timeline_base: f32,
     years: (i32, i32),
 ) -> AnyElement {
+    let colors = [ink.text, ink.selected];
+    let paths = match painted {
+        Some((at, known, paths)) if (*at, *known) == (origin, colors) => paths.clone(),
+        _ => {
+            let paths = Rc::new(dots(sim, origin, colors));
+            *painted = Some((origin, colors, paths.clone()));
+            paths
+        }
+    };
+    let dots = drawing(move |_, window, _| {
+        for (path, color) in paths.iter() {
+            window.paint_path(path.clone(), *color);
+        }
+    });
     let light = |dot: &Particle| dot.travel * dot.heat;
     let glows = ink.glows && sim.dots.iter().any(|dot| light(dot) >= 0.05);
     let mut layers: Vec<Vec<([f32; 2], f32, f32)>> = Vec::new();
@@ -101,7 +123,9 @@ pub(super) fn canvas(
                 let shade = (light * STEPS).round() as usize;
                 square(shades.path(shade), bounds.origin + point(px(x), px(y)), r);
             }
-            shades.paint(ink.selected, STEPS, window);
+            for (path, color) in shades.build(ink.selected, STEPS) {
+                window.paint_path(path, color);
+            }
         });
         effect(light.cover()).blend(crate::BlendMode::PlusLighter)
     });
@@ -109,7 +133,7 @@ pub(super) fn canvas(
     let marks = div()
         .cover()
         .overflow_hidden()
-        .child(dots(sim, &ink).cover())
+        .child(dots.cover())
         .children(layers)
         .child(
             drawing(move |bounds, window, _| {
@@ -138,48 +162,40 @@ pub(super) fn canvas(
     }
 }
 
-fn dots(sim: &Simulation, ink: &Ink) -> gpui::Canvas<()> {
-    let marks: Vec<_> = sim
-        .dots
-        .iter()
-        .enumerate()
-        .filter(|(_, dot)| dot.center()[1] >= -4.)
-        .map(|(i, dot)| {
-            let base = 0.5 - 0.32 * sim.dim;
-            let plain = (base + (0.92 - base) * dot.lit) * (1. - dot.heat);
-            // Two tones keep the loose dots lively; they even out once the timeline has landed.
-            let loose = if sim.away && dot.streams() {
-                dot.travel
+fn dots(sim: &Simulation, origin: Point<Pixels>, colors: [Hsla; 2]) -> Vec<(Path, Hsla)> {
+    let mut paths = [Shades(Vec::new()), Shades(Vec::new())];
+    for (i, dot) in sim.dots.iter().enumerate() {
+        let [x, y] = dot.center();
+        if y < -4. {
+            continue;
+        }
+        let base = 0.5 - 0.32 * sim.dim;
+        let plain = (base + (0.92 - base) * dot.lit) * (1. - dot.heat);
+        // Two tones keep the loose dots lively; they even out once the timeline has landed.
+        let loose = if sim.away && dot.streams() {
+            dot.travel
+        } else {
+            1.
+        };
+        let dull = noise(i as f64 + 0.5) < 0.35;
+        let tone = if dull { 1. - 0.42 * loose } else { 1. };
+        let center = origin + point(px(x), px(y));
+        for (paths, alpha) in paths.iter_mut().zip([plain, dot.heat * tone]) {
+            let shade = (alpha * SHADES as f32).round() as usize;
+            if shade == 0 {
+                continue;
+            }
+            let path = paths.path(shade);
+            if dot.r < 1.1 {
+                square(path, center, dot.r);
             } else {
-                1.
-            };
-            let dull = noise(i as f64 + 0.5) < 0.35;
-            let tone = if dull { 1. - 0.42 * loose } else { 1. };
-            let shades = [plain, dot.heat * tone].map(|a| (a * SHADES as f32).round() as usize);
-            (dot.center(), dot.r, shades)
-        })
-        .collect();
-    let colors = [ink.text, ink.selected];
-    drawing(move |bounds, window, _| {
-        let mut paths = [Shades(Vec::new()), Shades(Vec::new())];
-        for ([x, y], r, shades) in marks {
-            let center = bounds.origin + point(px(x), px(y));
-            for (paths, shade) in paths.iter_mut().zip(shades) {
-                if shade == 0 {
-                    continue;
-                }
-                let path = paths.path(shade);
-                if r < 1.1 {
-                    square(path, center, r);
-                } else {
-                    circle(path, center, r);
-                }
+                circle(path, center, dot.r);
             }
         }
-        for (paths, color) in paths.into_iter().zip(colors) {
-            paths.paint(color, SHADES as f32, window);
-        }
-    })
+    }
+    let colored = paths.into_iter().zip(colors);
+    let paths = colored.flat_map(|(paths, color)| paths.build(color, SHADES as f32));
+    paths.collect()
 }
 
 /// The line under the years, and their labels.

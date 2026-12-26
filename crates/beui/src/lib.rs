@@ -15,9 +15,11 @@ mod modal;
 pub mod motion;
 #[cfg(test)]
 mod motion_reference;
+mod movement;
 pub mod overlay;
 pub mod palette;
 mod reveal;
+mod scope;
 mod scroll;
 pub mod shadow;
 mod shared;

@@ -302,8 +302,17 @@ impl Model {
     }
 }
 
+/// Cents, and three digits of what costs less than one, for which beUI writes $0.00.
+fn decimals(price: f64) -> usize {
+    if price >= 0.01 {
+        2
+    } else {
+        (2. - price.log10().floor()).min(18.) as usize
+    }
+}
+
 fn dollars(price: f64) -> String {
-    format!("${}", to_fixed(price, 2))
+    format!("${}", to_fixed(price, decimals(price)))
 }
 
 /// A color for text, dark enough to read on a light page.
@@ -488,5 +497,12 @@ mod tests {
             ]
         );
         assert_eq!(show(2, "shift-tab"), [day(3)]);
+    }
+
+    #[test]
+    fn cheap_things_get_the_decimals_they_need() {
+        let written = [1_000_000., 178.52, 0.5, 0.01, 0.00000123].map(dollars);
+        let expected = ["$1000000.00", "$178.52", "$0.50", "$0.01", "$0.00000123"];
+        assert_eq!(written, expected);
     }
 }

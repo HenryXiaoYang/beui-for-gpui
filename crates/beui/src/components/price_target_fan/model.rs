@@ -86,7 +86,9 @@ impl Geometry {
         let all = || prices.clone().chain(targets).chain([current]);
         let low = all().fold(f64::INFINITY, f64::min);
         let high = all().fold(f64::NEG_INFINITY, f64::max);
-        let pad = ((high - low) * 0.06).max(0.5);
+        // beUI adds at least 0.5, which would flatten what costs less than a few dollars.
+        let least = if high > low { high - low } else { high } / 4.;
+        let pad = ((high - low) * 0.06).max(least.min(0.5));
         let (low, high) = (low - pad, high + pad);
         let y = |price: f64| {
             let above = 1. - (price - low) / (high - low);
@@ -190,9 +192,9 @@ fn step(span: f64) -> f64 {
 fn decimals(step: f64) -> usize {
     let whole = |decimals: &usize| {
         let scaled = step * 10f64.powi(*decimals as i32);
-        (scaled - scaled.round()).abs() < 5e-7
+        scaled > 0.5 && (scaled - scaled.round()).abs() < 5e-7
     };
-    (0..8).find(whole).unwrap_or(8)
+    (0..18).find(whole).unwrap_or(18)
 }
 
 #[cfg(test)]
@@ -228,6 +230,17 @@ mod tests {
         assert_eq!((prices, fan.decimals), (vec![100., 120., 140.], 0));
         assert_eq!((step(8.), decimals(2.5)), (2., 1));
         assert_eq!((step(0.9), decimals(0.25)), (0.25, 2));
+    }
+
+    #[test]
+    fn any_price_fills_the_height() {
+        for price in [0.00000123, 1., 1_000_000.] {
+            let targets = [price * 1.5, price * 1.2, price * 0.9];
+            let fan = Geometry::new(&[(date(2026, 1, 1), price)], price, targets);
+            assert!(fan.targets[2] - fan.targets[0] > 120., "{price}: {fan:?}");
+            assert!((3..=5).contains(&fan.grid.len()), "{price}: {fan:?}");
+        }
+        assert_eq!((decimals(2.5e-7), decimals(200_000.)), (8, 0));
     }
 
     #[test]

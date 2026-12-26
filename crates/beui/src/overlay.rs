@@ -259,21 +259,26 @@ impl RenderOnce for Overlay {
                     }
                 });
         }
-        deferred(
-            div()
-                .absolute()
-                .child(AtWindowOrigin(root.into_any_element())),
-        )
-        .with_priority(if self.notice { 2 } else { 1 })
+        // What opens from a notice, such as the tooltip of its button, is above it.
+        let priority = if self.notice { 2 } else { 1 }.max(AROUND.get());
+        let root = AtWindowOrigin(root.into_any_element(), priority);
+        deferred(div().absolute().child(root)).with_priority(priority)
     }
 }
 
 /// Moves its child to the window's top left corner. `anchored()` moves by whole pixels, which
 /// leaves a layer half a pixel off if its component is at a fractional position.
-struct AtWindowOrigin(AnyElement);
+struct AtWindowOrigin(AnyElement, usize);
+
+thread_local! {
+    /// The priority of the overlay that is being laid out.
+    static AROUND: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
 
 impl Element for AtWindowOrigin {
-    type RequestLayoutState = ();
+    /// GPUI forgets what a deferred element inherits before it paints it: its text would come out in
+    /// the default font and color.
+    type RequestLayoutState = gpui::TextStyle;
     type PrepaintState = ();
 
     fn id(&self) -> Option<ElementId> {
@@ -290,8 +295,11 @@ impl Element for AtWindowOrigin {
         _: Option<&InspectorElementId>,
         window: &mut Window,
         cx: &mut App,
-    ) -> (LayoutId, ()) {
-        (self.0.request_layout(window, cx), ())
+    ) -> (LayoutId, gpui::TextStyle) {
+        let around = AROUND.replace(self.1);
+        let layout = self.0.request_layout(window, cx);
+        AROUND.set(around);
+        (layout, window.text_style())
     }
 
     fn prepaint(
@@ -299,12 +307,14 @@ impl Element for AtWindowOrigin {
         _: Option<&GlobalElementId>,
         _: Option<&InspectorElementId>,
         bounds: Bounds<Pixels>,
-        _: &mut (),
+        _: &mut gpui::TextStyle,
         window: &mut Window,
         cx: &mut App,
     ) {
         let offset = point(-bounds.origin.x, -bounds.origin.y);
+        let around = AROUND.replace(self.1);
         window.with_element_offset(offset, |window| self.0.prepaint(window, cx));
+        AROUND.set(around);
     }
 
     fn paint(
@@ -312,12 +322,26 @@ impl Element for AtWindowOrigin {
         _: Option<&GlobalElementId>,
         _: Option<&InspectorElementId>,
         _: Bounds<Pixels>,
-        _: &mut (),
+        inherited: &mut gpui::TextStyle,
         _: &mut (),
         window: &mut Window,
         cx: &mut App,
     ) {
-        self.0.paint(window, cx);
+        let style = inherited.clone();
+        let inherited = gpui::TextStyleRefinement {
+            color: Some(style.color),
+            font_family: Some(style.font_family),
+            font_features: Some(style.font_features),
+            font_fallbacks: style.font_fallbacks,
+            font_size: Some(style.font_size),
+            line_height: Some(style.line_height),
+            font_weight: Some(style.font_weight),
+            font_style: Some(style.font_style),
+            white_space: Some(style.white_space),
+            text_align: Some(style.text_align),
+            ..Default::default()
+        };
+        window.with_text_style(Some(inherited), |window| self.0.paint(window, cx));
     }
 }
 

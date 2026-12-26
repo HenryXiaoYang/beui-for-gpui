@@ -4,7 +4,7 @@ use super::{Model, StatusBarStatus};
 use crate::{
     interaction::{DragPhase, draggable, focus_visible},
     prelude::*,
-    shared::xy::{RangeInput, fill, in_view, measured, rounded_rect, sm},
+    shared::xy::{RangeInput, Way, animated_points, fill, in_view, measured, rounded_rect, sm},
     vector::{Placement, Stroke, SvgPath, SvgPathBuilder, drawing},
 };
 use gpui::{Bounds, Context, CursorStyle, FocusHandle, Subscription};
@@ -322,8 +322,10 @@ fn bars(
     let entering = visible && since < ENTRANCE_END;
 
     let count = model.rows.len();
-    let gap = if sm(window) { 4. } else { 2. };
     let area = bounds.size.map(f32::from);
+    // beUI's gaps leave nothing of a few hundred bars. They stay a pixel wide here while they can.
+    let widest = (area.width / count as f32 - 1.).max(0.);
+    let gap = widest.min(if sm(window) { 4. } else { 2. });
     let width = ((area.width - gap * (count - 1) as f32) / count as f32).max(0.);
     // Chromium lays bars out in 64ths of a pixel, and what is left over goes to later ones.
     let before = move |index: usize| {
@@ -335,6 +337,12 @@ fn bars(
     let origin = f32::from(bounds.origin.x);
     let foreground = cx.theme().foreground;
 
+    let active = model.active().filter(|_| model.inspection.open);
+    let ringed: Vec<_> = (0..count)
+        .map(|index| Some([if active == Some(index) { 1. } else { 0. }]))
+        .collect();
+    let ringed = animated_points("rings", &model.ids, &ringed, Way::Fade(0.1), window, cx);
+
     let mut fills: Vec<(Hsla, SvgPathBuilder)> = Vec::new();
     let mut rings: Vec<(Hsla, SvgPath)> = Vec::new();
     for (index, (datum, status)) in model.rows.iter().enumerate() {
@@ -343,14 +351,6 @@ fn bars(
         let (x, w) = (left - origin, right - left);
         window.with_id(datum.id.clone(), |window| {
             let layers = crossfade(status, window, cx);
-            let active = model.inspection.open && model.active() == Some(index);
-            let ring = animated(
-                "ring",
-                if active { 1. } else { 0. },
-                Transition::tween(0.1, Ease::OUT),
-                window,
-                cx,
-            );
             let (shown, rise) = if entering {
                 let delay = if still {
                     0.
@@ -383,6 +383,7 @@ fn bars(
                 let area = [x, middle - h / 2., w, h];
                 fills[at].1 = rounded_rect(path, area, [round, round * stretch]);
             }
+            let [ring] = ringed[index].unwrap_or_default();
             if ring > 0. {
                 // One pixel wide, two pixels away.
                 let out = 2.5;

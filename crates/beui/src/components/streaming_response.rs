@@ -14,10 +14,11 @@ use crate::{
     prelude::*,
     shared::agent::{
         Action, CodeLanguage, CodeRows, Disclosure, Flow, OnCopy, Openness, Toggle, copy_state,
-        highlight, icon_swap, scroller,
+        highlight, icon_swap, provide, scroller, use_lasting_state,
     },
+    text::{self, LIVE},
 };
-use gpui::Role;
+use gpui::{Role, accesskit::Live};
 use std::rc::Rc;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -107,6 +108,7 @@ pub struct StreamingResponse {
     feedback: Option<Option<ResponseFeedback>>,
     default_feedback: Option<ResponseFeedback>,
     on_feedback_change: Option<OnFeedbackChange>,
+    announce: bool,
     show_actions: bool,
     labels: StreamingResponseLabels,
     style: StyleRefinement,
@@ -128,6 +130,7 @@ impl StreamingResponse {
             feedback: None,
             default_feedback: None,
             on_feedback_change: None,
+            announce: true,
             show_actions: true,
             labels: StreamingResponseLabels::default(),
             style: StyleRefinement::default(),
@@ -242,6 +245,14 @@ impl StreamingResponse {
         self
     }
 
+    /// Whether assistive technology reads the answer out once it is complete. It does by default,
+    /// if it saw it being written. A [`MessageScroller`](crate::message_scroller::MessageScroller)
+    /// around it decides that instead.
+    pub fn announce(mut self, announce: bool) -> Self {
+        self.announce = announce;
+        self
+    }
+
     /// Whether the buttons and sources show once it is no longer streaming. They do by default.
     pub fn show_actions(mut self, show: bool) -> Self {
         self.show_actions = show;
@@ -269,7 +280,9 @@ impl Styled for StreamingResponse {
 impl RenderOnce for StreamingResponse {
     fn render(mut self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let id = self.id.clone();
-        window.with_id(id.clone(), |window| {
+        crate::scope::scoped(id.clone(), window, |window| {
+            let (live, news) = self.news(window, cx);
+            let read_by_blocks = self.blocks.is_empty();
             let blocks = std::mem::take(&mut self.blocks).into_iter().enumerate();
             let blocks: Vec<_> = blocks
                 .map(|(nth, block)| block.render(nth, window, cx))
@@ -277,12 +290,29 @@ impl RenderOnce for StreamingResponse {
             // Not a flex column, which takes far longer to lay out in answers of a thousand blocks.
             let blocks = blocks.into_iter().chain(self.children.drain(..));
             let blocks = blocks.enumerate();
+            let busy = self.status == StreamingResponseStatus::Streaming;
             let content = div()
+                .id("content")
+                .role(Role::Group)
+                .aria(move |node| {
+                    if let Some(news) = news {
+                        node.set_value(news);
+                        node.set_live(Live::Polite);
+                    }
+                    if busy {
+                        node.set_busy();
+                    }
+                })
                 .type_px(14., 24.)
                 .text_color(alpha(cx.theme().foreground, 0.9))
                 .children(
                     blocks.map(|(nth, block)| div().when(nth > 0, |this| this.mt_3()).child(block)),
                 );
+            let content = provide(
+                &LIVE,
+                Some(if read_by_blocks { live } else { Live::Off }),
+                content,
+            );
             let footer = self.footer(window, cx);
             let mut root = div().id(id).w_full();
             root.style().refine(&self.style);
@@ -304,12 +334,14 @@ impl Block {
                         bullet().into_any_element()
                     };
                     div()
+                        .id(nth)
+                        .role(Role::ListItem)
                         .relative()
                         .pl_5()
                         .child(mark)
-                        .child(Flow::new(nth, item))
+                        .child(Flow::new("text", item))
                 });
-                let list = div().id(id).flex().flex_col().gap_1();
+                let list = div().id(id).role(Role::List).flex().flex_col().gap_1();
                 list.children(items).into_any_element()
             }
             Self::Code(code) => window.with_id(id, |window| {
@@ -367,6 +399,34 @@ fn number(number: usize) -> impl IntoElement {
 }
 
 impl StreamingResponse {
+    /// Whether the answer is read out now, and what of it as one: its paragraphs each on their own
+    /// would be read in any order.
+    fn news(&self, window: &mut Window, cx: &mut App) -> (Live, Option<String>) {
+        let busy = self.status == StreamingResponseStatus::Streaming;
+        let written = window.use_keyed_state("written", cx, |_, _| false);
+        if busy {
+            written.update(cx, |written, _| *written = true);
+        }
+        let live = match text::live() {
+            _ if busy => Live::Off,
+            Some(live) => live,
+            None if self.announce && *written.read(cx) => Live::Polite,
+            None => Live::Off,
+        };
+        let news = (live != Live::Off && !self.blocks.is_empty()).then(|| {
+            let blocks = self.blocks.iter().map(|block| match block {
+                Block::Paragraph(text) => text.as_str().to_owned(),
+                Block::List { items, .. } => {
+                    let items: Vec<_> = items.iter().map(ResponseText::as_str).collect();
+                    items.join("\n")
+                }
+                Block::Code(code) => code.to_string(),
+            });
+            blocks.collect::<Vec<_>>().join("\n")
+        });
+        (live, news)
+    }
+
     fn footer(&mut self, window: &mut Window, cx: &mut App) -> Option<impl IntoElement + use<>> {
         let streaming = self.status == StreamingResponseStatus::Streaming;
         let complete = self.status == StreamingResponseStatus::Complete;
@@ -466,7 +526,7 @@ impl StreamingResponse {
 
     /// The two buttons to rate it.
     fn rating(&mut self, window: &mut Window, cx: &mut App) -> [AnyElement; 2] {
-        let own = window.use_keyed_state("feedback", cx, |_, _| self.default_feedback);
+        let own = use_lasting_state("feedback", window, cx, |_, _| self.default_feedback);
         let feedback = self.feedback.unwrap_or(*own.read(cx));
         let controlled = self.feedback.is_some();
         [ResponseFeedback::Up, ResponseFeedback::Down].map(|rating| {

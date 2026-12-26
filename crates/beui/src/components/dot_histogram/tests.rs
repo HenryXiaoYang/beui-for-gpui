@@ -164,3 +164,26 @@ fn a_narrow_or_hidden_plot_does_no_harm(cx: &mut TestAppContext) {
         frames(cx, 3);
     }
 }
+
+#[gpui::test]
+fn a_copy_of_the_same_data_keeps_the_selection(cx: &mut TestAppContext) {
+    let (stage, reported, cx) = stage(cx);
+    for from in [2., 3.] {
+        let mut data = points(10).to_vec();
+        data.push(DotHistogramPoint::new(f64::NAN, date(2000, 1, 1)));
+        stage.update(cx, |stage, cx| {
+            stage.data = data.into();
+            cx.notify();
+        });
+        frames(cx, 2);
+        keys(
+            cx,
+            if from == 2. {
+                "tab right right"
+            } else {
+                "right"
+            },
+        );
+        assert_eq!(last(&reported), Some((from, 10., 10 - from as usize)));
+    }
+}

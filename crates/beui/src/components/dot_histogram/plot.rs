@@ -185,8 +185,17 @@ impl View {
         let (awake, canvas, shown_box) = self.state.update(cx, |state, _| {
             let dots = &mut state.dots;
             let awake = dots.frame(&self.model, pose, &selection, visible, still, now);
-            let canvas =
-                (dots.painted).then(|| canvas(&dots.sim, ink, timeline_base(height), years));
+            let canvas = dots.shown.then(|| {
+                let base = timeline_base(height);
+                canvas(
+                    &dots.sim,
+                    bounds.origin,
+                    &mut dots.painted,
+                    ink,
+                    base,
+                    years,
+                )
+            });
             (awake, canvas, dots.sim.brush)
         });
         if awake {

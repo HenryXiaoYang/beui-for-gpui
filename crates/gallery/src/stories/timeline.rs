@@ -209,59 +209,90 @@ pub fn story(_: &mut Window, cx: &mut App) -> AnyElement {
     };
     let signups = [4., 5., 4., 6., 5., 7., 6., 9., 8., 12., 11., 15.];
     let rank = [3., 4., 6., 5., 8., 9., 8., 11., 13., 12., 14., 16.];
-    div()
-        .w_full()
-        .py_6()
+    let preview = div().w(px(1100.)).flex_none().py_6().child(
+        Timeline::new("timeline")
+            .events([
+                event(
+                    "beta",
+                    (2025, 6, 12),
+                    "Private beta opens",
+                    grid(cx),
+                    "1,204",
+                ),
+                event(
+                    "android",
+                    (2025, 8, 3),
+                    "Lumen for Android",
+                    phone(cx),
+                    "3,918",
+                ),
+                event(
+                    "offline",
+                    (2025, 10, 14),
+                    "Offline drafts",
+                    sync(cx),
+                    "4,827",
+                ),
+                event(
+                    "signups",
+                    (2025, 11, 20),
+                    "Weekly signups double",
+                    chart(signups, cx),
+                    "6,175",
+                ),
+                event("spaces", (2026, 1, 9), "Shared spaces", grid(cx), "2,640"),
+                event(
+                    "command",
+                    (2026, 3, 17),
+                    "The command menu",
+                    keys(cx),
+                    "5,302",
+                ),
+                event(
+                    "rank",
+                    (2026, 5, 28),
+                    "Top 10 in productivity",
+                    chart(rank, cx),
+                    "13,916",
+                ),
+                event("two", (2026, 8, 5), "Lumen 2.0", release(cx), "27,130"),
+            ])
+            .default_value("signups")
+            .aria_label("Lumen release history"),
+    );
+    let few = || {
+        [
+            TimelineEvent::new(
+                "a",
+                date(2023, 12, 31),
+                "A title that does not fit on one line",
+            ),
+            TimelineEvent::new("b", date(2024, 2, 29), "Second"),
+            TimelineEvent::new("c", date(2026, 1, 1), "Third").meta(text("3 likes").tabular()),
+        ]
+    };
+    let narrow = div()
+        .w(px(420.))
+        .flex_none()
         .child(
-            Timeline::new("timeline")
-                .events([
-                    event(
-                        "beta",
-                        (2025, 6, 12),
-                        "Private beta opens",
-                        grid(cx),
-                        "1,204",
-                    ),
-                    event(
-                        "android",
-                        (2025, 8, 3),
-                        "Lumen for Android",
-                        phone(cx),
-                        "3,918",
-                    ),
-                    event(
-                        "offline",
-                        (2025, 10, 14),
-                        "Offline drafts",
-                        sync(cx),
-                        "4,827",
-                    ),
-                    event(
-                        "signups",
-                        (2025, 11, 20),
-                        "Weekly signups double",
-                        chart(signups, cx),
-                        "6,175",
-                    ),
-                    event("spaces", (2026, 1, 9), "Shared spaces", grid(cx), "2,640"),
-                    event(
-                        "command",
-                        (2026, 3, 17),
-                        "The command menu",
-                        keys(cx),
-                        "5,302",
-                    ),
-                    event(
-                        "rank",
-                        (2026, 5, 28),
-                        "Top 10 in productivity",
-                        chart(rank, cx),
-                        "13,916",
-                    ),
-                    event("two", (2026, 8, 5), "Lumen 2.0", release(cx), "27,130"),
-                ])
-                .default_value("signups")
-                .aria_label("Lumen release history"),
+            Timeline::new("narrow")
+                .events(few())
+                .height(300.)
+                .default_value("b"),
         )
+        .child(
+            Timeline::new("bare")
+                .events(few())
+                .height(260.)
+                .item_width(160.)
+                .years(false)
+                .ruler(false)
+                .cables(false),
+        );
+    div()
+        .flex()
+        .items_center()
+        .child(preview)
+        .child(narrow)
         .into_any_element()
 }

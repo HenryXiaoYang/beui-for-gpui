@@ -1,22 +1,21 @@
 //! A draggable timeline of dated events around a focused card.
 
-mod motion_value;
 mod track;
 
 use crate::{
     Transform,
     interaction::{DragEvent, DragPhase, draggable, focus_visible},
+    motion::MotionValue,
     prelude::*,
     text::tracking,
     vector::{Placement, Stroke, SvgPath, drawing},
 };
 use gpui::{
-    CursorStyle, Entity, FocusHandle, Role, ScrollEvent, linear_color_stop, linear_gradient,
-    relative,
+    CursorStyle, Entity, FocusHandle, Role, ScrollEvent, accesskit::AriaCurrent, linear_color_stop,
+    linear_gradient, relative,
 };
 use jiff::civil::Date;
-use motion_value::MotionValue;
-use std::rc::Rc;
+use std::{collections::HashMap, rc::Rc};
 use track::{Drag, Geometry, Track, rubber_band, scale, year_marks};
 
 /// Events ahead per unit of release speed, in events per second, and the most there can be.
@@ -263,6 +262,13 @@ impl Controls {
         (at.round().max(0.) as usize).min(self.last())
     }
 
+    fn handle(&self, index: usize, cx: &mut App) -> FocusHandle {
+        self.track.update(cx, |track, cx| {
+            let handle = track.handles.entry(self.ids[index].clone());
+            handle.or_insert_with(|| cx.focus_handle()).clone()
+        })
+    }
+
     fn commit(&self, index: usize, window: &mut Window, cx: &mut App) {
         let Some(id) = self.ids.get(index) else {
             return;
@@ -297,6 +303,7 @@ impl Controls {
         match event.phase {
             DragPhase::Start => self.track.update(cx, |track, cx| {
                 track.scroll.stop();
+                track.wheel = None;
                 track.dragged = false;
                 track.drag = Some(Drag {
                     from: track.scroll.get(),
@@ -397,7 +404,7 @@ fn fading(ink: Hsla, vertical: bool) -> gpui::Div {
 impl RenderOnce for Timeline {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let id = self.id.clone();
-        window.with_id(id, |window| self.render_in_scope(window, cx))
+        crate::scope::scoped(id, window, |window| self.render_in_scope(window, cx))
     }
 }
 
@@ -418,17 +425,21 @@ impl Timeline {
                 value: first,
                 scroll: MotionValue::new(active as f32, now),
                 active,
-                followed: Some((active, ids.len())),
                 drag: None,
                 dragged: false,
                 wheel: None,
+                handles: HashMap::new(),
             }
         });
         let bounds = bounds_tracker("stage", window, cx);
 
         let active = index_of(self.value.as_ref().or(track.read(cx).value.as_ref()));
-        let (scroll, moving) =
-            track.update(cx, |track, _| track.step(active, ids.len(), reduced, now));
+        let (scroll, moving) = track.update(cx, |track, _| {
+            if track.handles.len() > ids.len() + 50 {
+                track.handles.retain(|id, _| ids.contains(id));
+            }
+            track.step(active, ids.len(), reduced, now)
+        });
         if moving {
             window.request_animation_frame();
         }
@@ -545,21 +556,11 @@ impl Timeline {
         window: &mut Window,
         cx: &mut App,
     ) -> Vec<AnyElement> {
-        let handles: Rc<[FocusHandle]> = controls
-            .ids
-            .iter()
-            .map(|id| {
-                window
-                    .use_keyed_state((ElementId::from(id.clone()), "focus"), cx, |_, cx| {
-                        cx.focus_handle()
-                    })
-                    .read(cx)
-                    .clone()
-            })
-            .collect();
         let mut cards: Vec<(i32, AnyElement)> = std::mem::take(&mut self.events)
             .into_iter()
             .enumerate()
+            // The active card is there for the keyboard, also out of sight.
+            .filter(|(index, _)| *index == active || geometry.shows(*index as f32 - scroll))
             .map(|(index, event)| {
                 let offset = index as f32 - scroll;
                 let depth = (offset.abs() * 10.).round() as i32;
@@ -571,7 +572,7 @@ impl Timeline {
                     event,
                     active: index == active,
                 };
-                let card = card.draw(geometry, controls, handles.clone(), window, cx);
+                let card = card.draw(geometry, controls, window, cx);
                 (depth, card)
             })
             .collect();
@@ -593,7 +594,6 @@ impl Card {
         self,
         geometry: Geometry,
         controls: &Controls,
-        handles: Rc<[FocusHandle]>,
         window: &mut Window,
         cx: &mut App,
     ) -> AnyElement {
@@ -602,7 +602,7 @@ impl Card {
         let scale = scale(self.offset);
         let x = geometry.x(self.offset);
         let id = self.event.id.clone();
-        let focus = handles[index].clone();
+        let focus = controls.handle(index, cx);
         let ring_shown = focus_visible((ElementId::from(id.clone()), "ring"), &focus, window, cx);
         let label = format!("{} {}", self.date, self.event.title);
 
@@ -623,6 +623,9 @@ impl Card {
             })
             .role(Role::Button)
             .aria_label(label)
+            .when(self.active, |this| {
+                this.aria(|node| node.set_aria_current(AriaCurrent::Step))
+            })
             .track_focus(&focus.tab_stop(self.active))
             .on_click(move |event, window, cx| {
                 let by_pointer = !matches!(event, gpui::ClickEvent::Keyboard(_));
@@ -640,7 +643,7 @@ impl Card {
                 };
                 cx.stop_propagation();
                 keys.glide(to, None, window, cx);
-                handles[to].focus(window, cx);
+                keys.handle(to, cx).focus(window, cx);
             });
 
         // An effect only sees what is painted inside the window, before it transforms it. So the
@@ -648,8 +651,6 @@ impl Card {
         let left = x - geometry.card / 2.;
         let room = (geometry.middle * 2. - geometry.card).max(0.);
         let painted = left.clamp(0., room).round();
-        let half_width = geometry.half_width(self.offset);
-        let shown = x + half_width > 0. && x - half_width < geometry.middle * 2.;
         let veil = SIDE_DIM * self.offset.abs().min(1.);
         let place = div()
             .absolute()
@@ -659,8 +660,7 @@ impl Card {
             .h_full()
             .flex()
             .items_center();
-        if !shown {
-            // Still there for the keyboard.
+        if !geometry.shows(self.offset) {
             return place
                 .child(div().relative().w_full().h(px(1.)).child(button))
                 .into_any_element();
@@ -838,7 +838,106 @@ fn ticks(offset: f32, geometry: &Geometry, ink: Hsla) -> Option<impl IntoElement
 #[cfg(test)]
 mod tests {
     use super::*;
+    use gpui::{Context, Modifiers, MouseButton, Render, TestAppContext, VisualTestContext};
     use jiff::civil::date;
+    use std::time::Duration;
+
+    struct Stage {
+        events: usize,
+        value: Option<&'static str>,
+        heard: Vec<SharedString>,
+    }
+
+    impl Render for Stage {
+        fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+            let stage = cx.weak_entity();
+            let event = |at: usize| TimelineEvent::new(at.to_string(), date(2026, 1, 1), "Event");
+            let mut timeline = Timeline::new("timeline")
+                .events((0..self.events).map(event))
+                .on_change(move |id, _, cx| {
+                    let push = stage.update(cx, |stage, _| stage.heard.push(id.clone()));
+                    push.unwrap();
+                });
+            timeline.value = self.value.map(Into::into);
+            div().size_full().child(timeline)
+        }
+    }
+
+    fn open<'a>(
+        value: Option<&'static str>,
+        cx: &'a mut TestAppContext,
+    ) -> (Entity<Stage>, &'a mut VisualTestContext) {
+        cx.update(crate::init);
+        let (stage, cx) = cx.add_window_view(|_, _| Stage {
+            events: 1000,
+            value,
+            heard: Vec::new(),
+        });
+        cx.simulate_resize(size(px(1000.), px(600.)));
+        frames(cx, 3);
+        (stage, cx)
+    }
+
+    fn drag(cx: &mut VisualTestContext, xs: &[f32]) {
+        let at = |x: f32| point(px(x), px(20.));
+        let left = MouseButton::Left;
+        cx.simulate_mouse_down(at(xs[0]), left, Modifiers::default());
+        for x in &xs[1..] {
+            frames(cx, 1);
+            cx.simulate_mouse_move(at(*x), left, Modifiers::default());
+        }
+    }
+
+    fn heard(stage: &Entity<Stage>, cx: &mut VisualTestContext) -> Vec<SharedString> {
+        stage.update(cx, |stage, _| std::mem::take(&mut stage.heard))
+    }
+
+    /// Returns in how many of the frames something waited for the next one.
+    fn frames(cx: &mut VisualTestContext, count: usize) -> usize {
+        let mut busy = 0;
+        for _ in 0..count {
+            cx.executor().advance_clock(Duration::from_millis(16));
+            busy += usize::from(cx.update(|window, cx| window.simulate_next_frame(cx)) > 0);
+            cx.run_until_parked();
+        }
+        busy
+    }
+
+    #[gpui::test]
+    fn it_survives_losing_its_events_in_a_drag(cx: &mut TestAppContext) {
+        let (stage, cx) = open(None, cx);
+        drag(cx, &[900., 500., 0., -200.]);
+        assert_eq!(heard(&stage, cx).last().unwrap(), "3");
+        for events in [0, 1, 2] {
+            stage.update(cx, |stage, cx| {
+                stage.events = events;
+                cx.notify();
+            });
+            frames(cx, 1);
+            let to = point(px(-900.), px(20.));
+            cx.simulate_mouse_move(to, MouseButton::Left, Modifiers::default());
+        }
+        let to = point(px(-900.), px(20.));
+        cx.simulate_mouse_up(to, MouseButton::Left, Modifiers::default());
+        frames(cx, 200);
+        assert_eq!(frames(cx, 10), 0, "it rests");
+        heard(&stage, cx);
+        cx.update(|window, cx| window.focus_next(cx));
+        cx.simulate_keystrokes("left left");
+        assert_eq!(heard(&stage, cx), ["0"]);
+    }
+
+    #[gpui::test]
+    fn an_app_that_keeps_its_value_gets_the_track_back(cx: &mut TestAppContext) {
+        let (stage, cx) = open(Some("4"), cx);
+        for _ in 0..2 {
+            // The card of the next event, and it is there again afterwards.
+            cx.simulate_click(point(px(850.), px(300.)), Modifiers::default());
+            frames(cx, 300);
+            assert_eq!(frames(cx, 10), 0, "it rests");
+            assert_eq!(heard(&stage, cx), ["5"]);
+        }
+    }
 
     #[test]
     fn dates_are_written_as_in_beui() {

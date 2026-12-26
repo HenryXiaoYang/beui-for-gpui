@@ -233,7 +233,7 @@ fn unless_reduced(from: Transition, cx: &App) -> Transition {
 impl RenderOnce for TodoList {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let theme = *cx.theme();
-        window.with_id(self.id.clone(), |window| {
+        crate::scope::scoped(self.id.clone(), window, |window| {
             let total = self.items.len();
             let done = |item: &&TodoItem| item.status == TodoItemStatus::Completed;
             let completed = self.items.iter().filter(done).count();
@@ -535,19 +535,23 @@ fn rows(
         let open = row.presence.open;
         let first = row.initial && open;
         let shown = if first { 1. } else { row.presence.progress };
-        rows.push(window.with_id(ElementId::from(row.key.clone()), |window| {
-            let top = animated("top", *place as f32 * ROW, slide, window, cx);
-            let from = if row.initial { 0. } else { 6. };
-            let to = if open { 0. } else { -3. };
-            let y = animated_from("y", from, to, rise, window, cx);
-            let y = if motion::reduced_motion(cx) { 0. } else { y };
-            let task = task(item, labels, window, cx);
-            div().absolute().left_0().right_0().top(px(top)).child(
-                effect(task)
-                    .opacity(shown)
-                    .transform(Transform::new().translate(0., y)),
-            )
-        }));
+        rows.push(crate::scope::scoped(
+            ElementId::from(row.key.clone()),
+            window,
+            |window| {
+                let top = animated("top", *place as f32 * ROW, slide, window, cx);
+                let from = if row.initial { 0. } else { 6. };
+                let to = if open { 0. } else { -3. };
+                let y = animated_from("y", from, to, rise, window, cx);
+                let y = if motion::reduced_motion(cx) { 0. } else { y };
+                let task = task(item, labels, window, cx);
+                div().absolute().left_0().right_0().top(px(top)).child(
+                    effect(task)
+                        .opacity(shown)
+                        .transform(Transform::new().translate(0., y)),
+                )
+            },
+        ));
     }
     div()
         .id("rows")

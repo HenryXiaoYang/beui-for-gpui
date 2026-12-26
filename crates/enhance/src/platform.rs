@@ -300,11 +300,17 @@ pub fn headless_renderer() -> anyhow::Result<Option<Box<dyn gpui::PlatformHeadle
 /// GPUI's macOS platform.
 #[cfg(feature = "test-support")]
 pub fn headless_app(assets: Arc<dyn gpui::AssetSource>) -> gpui::HeadlessAppContext {
+    gpui::HeadlessAppContext::with_platform(headless_text(), assets, headless_renderer)
+}
+
+/// The text of [`headless_app`], for GPUI's other test contexts.
+#[cfg(feature = "test-support")]
+pub fn headless_text() -> Arc<dyn PlatformTextSystem> {
     #[cfg(target_os = "macos")]
     let text: Arc<dyn PlatformTextSystem> = Arc::new(gpui_platform_apple::AppleTextSystem::new());
     #[cfg(not(target_os = "macos"))]
     let text = gpui_platform::current_platform(true).text_system();
     let text = EffectsTextSystem::new(text);
     TEXT_SYSTEM.set(Some(text.clone()));
-    gpui::HeadlessAppContext::with_platform(text, assets, headless_renderer)
+    text
 }

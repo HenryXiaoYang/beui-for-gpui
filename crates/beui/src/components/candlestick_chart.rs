@@ -92,7 +92,10 @@ pub struct CandlestickChart {
 }
 
 impl CandlestickChart {
-    /// `candles` from the oldest to the newest.
+    /// `candles` from the oldest to the newest. A candle whose prices are `f64::NAN` leaves a gap.
+    /// Where there are more than pixels, those that share one are drawn as one candle.
+    ///
+    /// Keep the `Rc` and pass clones of it, so that the candles are only read when they change.
     pub fn new(id: impl Into<ElementId>, candles: impl Into<Rc<[Candle]>>) -> Self {
         const PRICE: NumberFormat = NumberFormat::new().max_decimals(2);
         const VOLUME: NumberFormat = NumberFormat::new().compact().max_decimals(1);
@@ -140,7 +143,7 @@ impl CandlestickChart {
         self
     }
 
-    /// Writes prices, with up to two decimals by default.
+    /// Writes prices, with up to two decimals by default. What costs less than a cent needs more.
     pub fn format_price<S: Into<SharedString>>(
         mut self,
         format: impl Fn(f64) -> S + 'static,
@@ -183,28 +186,57 @@ impl Styled for CandlestickChart {
     }
 }
 
-/// The prices at the top and the bottom of the plot, and the volume of a full bar.
+impl Candle {
+    /// Whether it can be drawn. A period without prices can be left empty with `f64::NAN`.
+    fn is_drawn(&self) -> bool {
+        let prices = [self.open, self.high, self.low, self.close];
+        prices.into_iter().all(f64::is_finite)
+    }
+}
+
+/// What only changes with the candles, kept because every move of the pointer draws the chart.
+struct Data {
+    candles: Rc<[Candle]>,
+    ids: Rc<[SharedString]>,
+    lowest: Option<f64>,
+    highest: Option<f64>,
+    volume_max: f64,
+}
+
+impl Data {
+    fn new(candles: Rc<[Candle]>) -> Self {
+        let drawn = || candles.iter().filter(|candle| candle.is_drawn());
+        let volumes = drawn().map(|candle| candle.volume);
+        Self {
+            ids: candles.iter().map(|candle| candle.id.clone()).collect(),
+            lowest: drawn().map(|candle| candle.low).reduce(f64::min),
+            highest: drawn().map(|candle| candle.high).reduce(f64::max),
+            volume_max: volumes
+                .filter(|volume| volume.is_finite())
+                .fold(0., f64::max),
+            candles,
+        }
+    }
+}
+
+/// The prices at the top and the bottom of the plot.
 #[derive(Clone, Copy, Debug, PartialEq)]
 struct Scale {
     min: f64,
     max: f64,
-    volume_max: f64,
 }
 
 impl Scale {
-    fn new(candles: &[Candle], last_price: Option<f64>) -> Self {
-        let lows = candles.iter().map(|candle| candle.low).chain(last_price);
-        let highs = candles.iter().map(|candle| candle.high).chain(last_price);
-        let min = lows.reduce(f64::min).unwrap_or(0.);
-        let max = highs.reduce(f64::max).unwrap_or(1.);
-        let pad = ((max - min) * 0.08).max(max * 0.0005).max(0.0001);
+    fn new(data: &Data, last_price: Option<f64>) -> Self {
+        let min = data.lowest.into_iter().chain(last_price).reduce(f64::min);
+        let max = data.highest.into_iter().chain(last_price).reduce(f64::max);
+        let (min, max) = (min.unwrap_or(0.), max.unwrap_or(1.));
+        // beUI adds at least 0.0001, which would flatten the candles of a coin that costs less.
+        let pad = ((max - min) * 0.08).max(max.abs().max(min.abs()) * 0.0005);
+        let pad = if pad > 0. { pad } else { 0.0001 };
         Self {
             min: min - pad,
             max: max + pad,
-            volume_max: candles
-                .iter()
-                .map(|candle| candle.volume)
-                .fold(1., f64::max),
         }
     }
 
@@ -225,7 +257,7 @@ impl Scale {
 
 /// What the parts read.
 struct Model {
-    candles: Rc<[Candle]>,
+    data: Rc<Data>,
     last_price: Option<f64>,
     scale: Scale,
     format_price: Format,
@@ -247,39 +279,43 @@ impl Model {
     /// The candle to read out: the one with the crosshair, or the latest.
     fn focus(&self) -> Option<&Candle> {
         match self.active() {
-            Some(index) => self.candles.get(index),
-            None => self.candles.last(),
+            Some(index) => self.data.candles.get(index),
+            None => self.data.candles.last(),
         }
     }
 
     fn set_active(&self, index: Option<usize>, window: &mut Window, cx: &mut App) {
-        let candle = index.and_then(|index| self.candles.get(index));
-        let id = candle.map(|candle| candle.id.clone());
+        let id = index.and_then(|index| self.data.ids.get(index)).cloned();
         self.inspection.set_active(id, window, cx);
     }
 }
 
 impl RenderOnce for CandlestickChart {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
-        let ids: Vec<_> = self
-            .candles
-            .iter()
-            .map(|candle| candle.id.clone())
-            .collect();
-        let inspection = window.with_id(self.id.clone(), |window| {
-            use_inspection(
-                &ids,
+        let (data, inspection) = window.with_id(self.id.clone(), |window| {
+            let data =
+                window.use_keyed_state("data", cx, |_, _| Rc::new(Data::new(self.candles.clone())));
+            let data = data.update(cx, |data, _| {
+                if !Rc::ptr_eq(&data.candles, &self.candles) {
+                    *data = Rc::new(Data::new(self.candles));
+                }
+                data.clone()
+            });
+            let inspection = use_inspection(
+                &data.ids,
                 self.active_id,
                 self.default_active_id,
                 self.on_active_id_change,
                 window,
                 cx,
-            )
+            );
+            (data, inspection)
         });
+        let last_price = self.last_price.filter(|price| price.is_finite());
         let model = Model {
-            scale: Scale::new(&self.candles, self.last_price),
-            candles: self.candles,
-            last_price: self.last_price,
+            scale: Scale::new(&data, last_price),
+            data,
+            last_price,
             format_price: self.format_price,
             format_volume: self.format_volume,
             label: self.label.unwrap_or_else(|| self.labels.label.clone()),

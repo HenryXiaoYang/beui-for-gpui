@@ -375,7 +375,10 @@ impl State {
 
     /// New data means new columns, so a selection made against the old ones goes.
     fn sync(&mut self, source: Source, cx: &mut App) {
-        let same_data = Rc::ptr_eq(&self.source.0, &source.0) || self.source.0 == source.0;
+        // Bit by bit, so that a value that isn't a number doesn't make the data new every time.
+        let bits = |point: &DotHistogramPoint| (point.value.to_bits(), point.date);
+        let same_data = Rc::ptr_eq(&self.source.0, &source.0)
+            || self.source.0.iter().map(bits).eq(source.0.iter().map(bits));
         if same_data && (self.source.1, self.source.2) == (source.1, source.2) {
             return;
         }
@@ -462,7 +465,12 @@ impl View {
             let count = state.selection.count;
             let per_year = count as f64 / self.model.year_count() as f64;
             let answer = if per_year >= 1. || count == 0 {
-                self.counted(&labels.answer, count, "perYear", &per_year.round().to_string())
+                self.counted(
+                    &labels.answer,
+                    count,
+                    "perYear",
+                    &per_year.round().to_string(),
+                )
             } else {
                 let years = (1. / per_year).round().to_string();
                 self.counted(&labels.answer_rare, count, "years", &years)
@@ -491,7 +499,10 @@ impl View {
             None => labels.all.clone(),
             Some(_) if count == 0 => none.clone(),
             Some(_) if share >= 0.5 => format!("{}%", (share * 100.).round()).into(),
-            Some(_) => fill(&labels.often_value, &[("n", &(1. / share).round().to_string())]),
+            Some(_) => fill(
+                &labels.often_value,
+                &[("n", &(1. / share).round().to_string())],
+            ),
         };
         let average = match count {
             0 => none.clone(),
@@ -575,13 +586,10 @@ impl RenderOnce for DotHistogram {
                 cx,
             );
             let line = div()
-                .id("status")
-                .role(Role::Status)
-                .aria_label(line.clone())
                 .min_h(px(if wide { 16. } else { 32. }))
                 .type_xs()
                 .text_color(theme.muted_foreground)
-                .child(effect(div().child(text(line))).opacity(shown));
+                .child(effect(div().child(text(line).id("status").live())).opacity(shown));
             let heading = div()
                 .min_w_0()
                 .flex()

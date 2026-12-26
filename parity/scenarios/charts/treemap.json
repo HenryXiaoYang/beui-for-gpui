@@ -48,6 +48,15 @@
     { "shot": "escaped" },
     { "key": "End" },
     { "wait": 400 },
-    { "shot": "end" }
+    { "shot": "end" },
+    { "click": [611, 52] },
+    { "wait": 96 },
+    { "click": [695, 52] },
+    { "wait": 64 },
+    { "shot": "turned-64ms" },
+    { "wait": 96 },
+    { "shot": "turned-160ms" },
+    { "wait": 900 },
+    { "shot": "turned" }
   ]
 }

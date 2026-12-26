@@ -168,14 +168,12 @@ pub(crate) fn appeared<K: PartialEq>(list: &[Present<K>], key: &K, at_once: bool
 }
 
 /// The tooltip of `cell`, whose box in the window is `anchor`. The pointer can move onto it.
-/// Escape puts it away and calls `clear`, if a cell has the focus.
 pub(crate) fn cell_tooltip<C: Copy + PartialEq + 'static, S: Copy + 'static>(
     id: ElementId,
     state: &Entity<Cells<C, S>>,
     (cell, tip, open): (C, Tip, bool),
     anchor: Bounds<Pixels>,
     content: AnyElement,
-    clear: impl Fn(&mut Window, &mut App) + 'static,
     cx: &App,
 ) -> Tooltip {
     let tap = match state.read(cx).tap {
@@ -202,18 +200,12 @@ pub(crate) fn cell_tooltip<C: Copy + PartialEq + 'static, S: Copy + 'static>(
     Tooltip::new(id)
         .anchor(anchor)
         .open(open)
-        .on_open_change(move |open, window, cx| {
-            if open {
-                return;
-            }
-            let focused = dismissing.update(cx, |state, cx| {
-                state.dismissed = Some(tip);
-                cx.notify();
-                state.focused.is_some()
-            });
-            // Escape reaches only the tooltip, but it clears the range as well.
-            if focused && window.last_input_was_keyboard() && window.is_window_active() {
-                clear(window, cx);
+        .on_open_change(move |open, _, cx| {
+            if !open {
+                dismissing.update(cx, |state, cx| {
+                    state.dismissed = Some(tip);
+                    cx.notify();
+                });
             }
         })
         .content(content)

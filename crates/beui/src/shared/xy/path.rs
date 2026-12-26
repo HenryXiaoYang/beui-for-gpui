@@ -1,6 +1,7 @@
 //! beUI's `path.ts`: lines and areas through points, with a gap where a value is missing.
 
-use crate::vector::{SvgPath, SvgPathBuilder};
+use crate::vector::{Placement, Stroke, SvgPath, SvgPathBuilder};
+use gpui::{Hsla, LineJoin, Window, linear_color_stop, linear_gradient};
 
 /// How the points of a line are joined.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -16,23 +17,62 @@ pub enum XYCurve {
 
 pub(crate) type PathPoint = Option<[f32; 2]>;
 
-pub(crate) fn line_path(points: &[PathPoint], curve: XYCurve) -> SvgPath {
-    let path = runs(points).fold(SvgPath::builder(), |path, run| {
-        let (run, curve) = thinned(run, curve);
-        segment(path, &run, curve)
-    });
-    path.build()
+/// What fills the space below a line.
+#[derive(Clone, Copy)]
+pub(crate) struct Area {
+    /// Where every run is closed. A lone point has no area.
+    pub baseline: f32,
+    /// How opaque the line's color is at the top. It fades out towards the bottom.
+    pub strength: f32,
 }
 
-/// Every run closed down to `baseline`. A lone point has no area.
-pub(crate) fn area_path(points: &[PathPoint], baseline: f32, curve: XYCurve) -> SvgPath {
+/// Paints a line with round ends, over its area.
+pub(crate) fn paint_line(
+    points: &[PathPoint],
+    curve: XYCurve,
+    width: f32,
+    color: Hsla,
+    area: Option<Area>,
+    at: Placement,
+    window: &mut Window,
+) {
+    let mut stroke = Stroke::round(width);
+    let runs = runs(points).map(|run| match thinned(&run) {
+        Some(run) => {
+            // Round joins this close don't show, and take most of the time.
+            stroke.join = LineJoin::Bevel;
+            (run, XYCurve::Linear)
+        }
+        None => (run, curve),
+    });
+    let runs: Vec<_> = runs.collect();
+    if let Some(Area { baseline, strength }) = area {
+        let fade = linear_gradient(
+            180.,
+            linear_color_stop(color.opacity(strength), 0.),
+            linear_color_stop(color.opacity(0.), 1.),
+        );
+        area_path(&runs, baseline).fill(at, fade, window);
+    }
+    let line = runs.iter().fold(SvgPath::builder(), |path, (run, curve)| {
+        segment(path, run, *curve)
+    });
+    line.build().stroke(stroke, at, color, window);
+}
+
+pub(crate) fn line_path(points: &[PathPoint], curve: XYCurve) -> SvgPath {
+    runs(points)
+        .fold(SvgPath::builder(), |path, run| segment(path, &run, curve))
+        .build()
+}
+
+type Run = (Vec<[f32; 2]>, XYCurve);
+
+fn area_path(runs: &[Run], baseline: f32) -> SvgPath {
     let mut path = SvgPath::builder();
-    for run in runs(points) {
-        let (run, curve) = thinned(run, curve);
-        if let [first, _, ..] = run[..]
-            && let Some(last) = run.last()
-        {
-            path = segment(path, &run, curve)
+    for (run, curve) in runs {
+        if let [first, .., last] = run[..] {
+            path = segment(path, run, *curve)
                 .line_to(last[0], baseline)
                 .line_to(first[0], baseline)
                 .close();
@@ -50,31 +90,29 @@ fn runs(points: &[PathPoint]) -> impl Iterator<Item = Vec<[f32; 2]>> {
 }
 
 /// A line with several points in each pixel column looks like one that only has the lowest and the
-/// highest of them, joined by straight lines, and that is much faster to draw.
-fn thinned(run: Vec<[f32; 2]>, curve: XYCurve) -> (Vec<[f32; 2]>, XYCurve) {
-    let (Some(first), Some(last)) = (run.first(), run.last()) else {
-        return (run, curve);
-    };
-    if run.len() < 64 || (run.len() as f32) < (last[0] - first[0]).abs() * 2. {
-        return (run, curve);
+/// highest of them, joined by straight lines, and that is much faster to draw. `None` for a line
+/// that has fewer.
+fn thinned(run: &[[f32; 2]]) -> Option<Vec<[f32; 2]>> {
+    let (first, last) = (run.first()?, run.last()?);
+    if run.len() < 8 || (run.len() as f32) < (last[0] - first[0]).abs() * 2. {
+        return None;
     }
     let mut out = vec![*first];
     for column in run.chunk_by(|a, b| a[0].floor() == b[0].floor()) {
-        let mut ends = [column[0]; 2];
-        for at in column {
-            if at[1] < ends[0][1] {
-                ends[0] = *at;
+        let (mut top, mut bottom) = (0, 0);
+        for (index, at) in column.iter().enumerate() {
+            if at[1] < column[top][1] {
+                top = index;
             }
-            if at[1] > ends[1][1] {
-                ends[1] = *at;
+            if at[1] > column[bottom][1] {
+                bottom = index;
             }
         }
-        ends.sort_by(|a, b| a[0].total_cmp(&b[0]));
-        out.extend(ends);
+        out.extend([column[top.min(bottom)], column[top.max(bottom)]]);
     }
     out.push(*last);
     out.dedup();
-    (out, XYCurve::Linear)
+    Some(out)
 }
 
 fn segment(mut path: SvgPathBuilder, run: &[[f32; 2]], curve: XYCurve) -> SvgPathBuilder {
@@ -147,7 +185,9 @@ mod tests {
         let runs: Vec<_> = runs(&points).collect();
         assert_eq!(runs, [vec![[0., 1.]], vec![[2., 1.], [3., 4.]]]);
         assert!(line_path(&points, XYCurve::Step).length() > 3.);
-        assert_eq!(area_path(&points[..2], 9., XYCurve::Linear).length(), 0.);
+        let area = |runs: &[Run]| area_path(runs, 9.).length();
+        assert_eq!(area(&[(vec![[0., 1.]], XYCurve::Linear)]), 0.);
+        assert_eq!(area(&[(vec![[2., 1.], [4., 1.]], XYCurve::Linear)]), 20.);
         assert_eq!(line_path(&[], XYCurve::Monotone).length(), 0.);
     }
 
@@ -165,11 +205,20 @@ mod tests {
         let run: Vec<[f32; 2]> = (0..10_000)
             .map(|i| [i as f32 * 0.05, (i * 7919 % 100) as f32])
             .collect();
-        let (thin, curve) = thinned(run.clone(), XYCurve::Monotone);
+        let thin = thinned(&run).unwrap();
         assert!(thin.len() <= 1002, "{}", thin.len());
-        assert_eq!(curve, XYCurve::Linear);
         assert_eq!((thin.first(), thin.last()), (run.first(), run.last()));
-        assert!(thin.iter().any(|at| at[1] == 0.) && thin.iter().any(|at| at[1] == 99.));
-        assert_eq!(thinned(run[..60].to_vec(), curve).0.len(), 60);
+        assert!(thin.is_sorted_by(|a, b| a[0] <= b[0]));
+        // A single peak among many points stays where it is.
+        let mut flat = vec![[0., 9.]; 10_000];
+        for (i, at) in flat.iter_mut().enumerate() {
+            at[0] = i as f32 * 0.05;
+        }
+        flat[5_003][1] = 1.;
+        assert!(thinned(&flat).unwrap().contains(&flat[5_003]));
+        // A few points, or as many as fit, are drawn as they are.
+        assert!(thinned(&run[..7]).is_none());
+        let wide: Vec<_> = (0..500).map(|i| [i as f32 * 0.6, 0.]).collect();
+        assert!(thinned(&wide).is_none());
     }
 }

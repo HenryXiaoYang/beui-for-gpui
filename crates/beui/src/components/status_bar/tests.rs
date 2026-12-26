@@ -101,7 +101,7 @@ fn keys_and_pointer_walk_through_the_periods(cx: &mut TestAppContext) {
     assert_eq!(take(&reported), ["0", "2", "47"]);
 
     // The inspected period leaves the data, and then everything does.
-    for count in [10, 1, 0, 3] {
+    for count in [10, 1, 0, 3, 3000] {
         stage.update(cx, |stage, cx| {
             stage.count = count;
             cx.notify();

@@ -1,7 +1,7 @@
 use super::{CitationItem, SMALL_LINE, jump};
 use crate::{
     Transform,
-    interaction::{BoundsTracker, focus_visible},
+    interaction::{BoundsTracker, focus_visible, is_web_link},
     motion::{SPRING_LAYOUT, SPRING_LAYOUT_FROM_REST},
     prelude::*,
 };
@@ -42,17 +42,6 @@ impl Styled for CitationFavicon {
     fn style(&mut self) -> &mut StyleRefinement {
         &mut self.style
     }
-}
-
-/// Whether a page may be opened. Sources often come from a model, and an address of any other kind
-/// can start an app or open a file.
-fn on_the_web(url: &str) -> bool {
-    let scheme = url.trim_start().split_once(':').map(|(scheme, _)| scheme);
-    scheme.is_some_and(|scheme| {
-        ["http", "https", "mailto"]
-            .iter()
-            .any(|known| scheme.eq_ignore_ascii_case(known))
-    })
 }
 
 /// Where a site has its icon by convention.
@@ -292,6 +281,7 @@ pub(super) fn rows(
                 link(&item, index, lit && open, open, opened, window, cx)
             });
             let content = div()
+                .id(row.key.clone())
                 .relative()
                 .when(!open, |this| this.absolute().left_0().w_full().top(px(at)))
                 .child(bounds.probe())
@@ -406,11 +396,11 @@ fn link(
                         .text_color(theme.muted_foreground)
                         .child(text(number).tabular().nowrap()),
                 )
-                .when(item.url.as_deref().is_some_and(on_the_web), |this| {
+                .when(item.url.as_deref().is_some_and(is_web_link), |this| {
                     this.child(lucide::EXTERNAL_LINK.size_3p5().text_color(arrow))
                 }),
         );
-    let Some(url) = item.url.clone().filter(|url| open && on_the_web(url)) else {
+    let Some(url) = item.url.clone().filter(|url| open && is_web_link(url)) else {
         return row.role(Role::Group).into_any_element();
     };
     let focus = window.use_keyed_state("focus", cx, |_, cx| cx.focus_handle().tab_stop(true));
@@ -509,7 +499,7 @@ mod tests {
     #[test]
     fn only_web_addresses_open() {
         for url in ["https://a.b", "HTTP://a.b", " mailto:a@b.c"] {
-            assert!(on_the_web(url), "{url}");
+            assert!(is_web_link(url), "{url}");
         }
         for url in [
             "file:///etc/hosts",
@@ -518,7 +508,7 @@ mod tests {
             "a.b",
             "",
         ] {
-            assert!(!on_the_web(url), "{url}");
+            assert!(!is_web_link(url), "{url}");
         }
     }
 

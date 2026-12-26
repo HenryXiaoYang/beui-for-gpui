@@ -8,11 +8,11 @@ use super::{
 use crate::{
     interaction::focus_visible,
     prelude::*,
-    shared::xy::{fill, measured},
+    shared::xy::{fill, in_view, measured},
     vector::{Placement, Stroke, SvgPath, drawing},
 };
-use gpui::{FontWeight, Role};
-use std::rc::Rc;
+use gpui::{Bounds, FontWeight, Role, Task};
+use std::{rc::Rc, time::Duration};
 
 /// The radius of the dots.
 const DOT: f32 = 3.2;
@@ -118,7 +118,7 @@ fn ring_around(geometry: &Geometry, at: Placement, window: &mut Window) {
     let bottom = ys().fold(f32::NEG_INFINITY, f32::max);
     let [left, right] = [geometry.days[0], geometry.now[0]];
     let corner = |x: f32, y: f32| at.origin + point(px(x * at.scale), px(y * at.scale));
-    let bounds = gpui::Bounds::from_corners(corner(left, top), corner(right, bottom));
+    let bounds = Bounds::from_corners(corner(left, top), corner(right, bottom));
     for (grow, width, color) in [(7., 2., gpui::white()), (5., 4., Hsla::from(rgb(0x005fcc)))] {
         window.paint_quad(gpui::quad(
             bounds.dilate(px(grow)),
@@ -296,44 +296,89 @@ impl PriceTargetFanNow {
     }
 }
 
-/// The opacity and the scale of the ring that leaves the last trade, after `since` seconds.
-fn pulse(since: f32) -> Option<(f32, f32)> {
-    const REST: f32 = 1.6;
-    const RUN: f32 = 2.2;
-    if since <= 0. {
-        return None;
+/// The opacity and the scale of the ring that leaves the last trade, `since` seconds after the
+/// start, and for how many seconds it stays that way: 0 while it moves.
+fn pulse(since: f64) -> (Option<(f32, f32)>, f64) {
+    const REST: f64 = 1.6;
+    const RUN: f64 = 2.2;
+    if since < REST {
+        // It waits for its first turn where it will start.
+        return ((since > 0.).then_some((0.45, 1.)), REST - since);
     }
-    // It waits for its first turn where it will start.
-    let into = (since - REST).max(0.) % (RUN + REST);
-    (into < RUN).then(|| {
-        let progress = Ease::OUT.at(into / RUN);
-        (0.45 * (1. - progress), 1. + 1.8 * progress)
-    })
+    let into = (since - REST) % (RUN + REST);
+    let progress = Ease::OUT.at((into / RUN).min(1.) as f32);
+    let opacity = 0.45 * (1. - progress);
+    // Less than that changes no pixel, long before beUI's ring ends.
+    if opacity < 0.002 {
+        return (None, RUN + REST - into);
+    }
+    (Some((opacity, 1. + 1.8 * progress)), 0.)
+}
+
+/// When the first ring began to wait, and what draws the next one.
+struct Pulse {
+    start: f64,
+    wake: Option<Task<()>>,
+}
+
+/// The ring in this frame. It takes frames only while it moves and can be seen, since each one
+/// draws the view around the chart again, all day long.
+fn ring(bounds: Bounds<Pixels>, window: &mut Window, cx: &mut App) -> Option<(f32, f32)> {
+    let now = motion::now(cx);
+    let state = window.use_keyed_state("pulse", cx, |_, _| Pulse {
+        start: now,
+        wake: None,
+    });
+    let (ring, still) = pulse(now - state.read(cx).start);
+    let wake = if !in_view(bounds, 0., window) {
+        None
+    } else if still == 0. {
+        window.request_animation_frame();
+        None
+    } else {
+        // Not a moment too early, or it would find that it has to wait again.
+        let wait = Duration::from_secs_f64(still + 0.001);
+        let view = window.current_view();
+        Some(cx.spawn(async move |cx| {
+            cx.background_executor().timer(wait).await;
+            cx.update(|cx| cx.notify(view));
+        }))
+    };
+    state.update(cx, |state, _| state.wake = wake);
+    ring
 }
 
 impl RenderOnce for PriceTargetFanNow {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let model = Model::of_part();
         let color = cx.theme().foreground;
-        let (landed, ring) = if motion::reduced_motion(cx) {
-            (1., None)
+        let still = motion::reduced_motion(cx);
+        let landed = if still {
+            1.
         } else {
             let land = motion::SPRING_PANEL.delay(0.85);
-            let since = motion::elapsed("pulse", (), None, window, cx);
-            let landed = animated_from("land", 0., 1., land, window, cx);
-            (landed, pulse(since))
+            animated_from("land", 0., 1., land, window, cx)
         };
-        drawing(move |bounds, window, _| {
-            let at = placement(bounds);
-            let now = model.geometry.now;
-            if landed > 0. {
-                let dot = circle(now, DOT * landed);
-                dot.fill(at, color.opacity(landed.min(1.)), window);
-            }
-            if let Some((opacity, scale)) = ring {
-                let ring = circle(now, DOT * scale);
-                ring.stroke(Stroke::new(scale), at, color.opacity(opacity), window);
-            }
+        measured("now", move |bounds, window, cx| {
+            let ring = if still {
+                None
+            } else {
+                ring(bounds, window, cx)
+            };
+            drawing(move |bounds, window, _| {
+                let at = placement(bounds);
+                let now = model.geometry.now;
+                if landed > 0. {
+                    let dot = circle(now, DOT * landed);
+                    dot.fill(at, color.opacity(landed.min(1.)), window);
+                }
+                if let Some((opacity, scale)) = ring {
+                    let ring = circle(now, DOT * scale);
+                    ring.stroke(Stroke::new(scale), at, color.opacity(opacity), window);
+                }
+            })
+            .size_full()
+            .into_any_element()
         })
         .cover()
     }
@@ -386,11 +431,17 @@ mod tests {
 
     #[test]
     fn a_ring_leaves_every_few_seconds() {
-        assert_eq!((pulse(0.), pulse(3.9)), (None, None));
-        assert_eq!(
-            (pulse(0.1), pulse(1.6)),
-            (Some((0.45, 1.)), Some((0.45, 1.)))
-        );
-        assert!(pulse(5.5).is_some_and(|(opacity, scale)| opacity < 0.45 && scale > 1.));
+        let start = Some((0.45, 1.));
+        assert_eq!((pulse(0.), pulse(0.5)), ((None, 1.6), (start, 1.1)));
+        assert_eq!(pulse(1.6), (start, 0.));
+        let (ring, still) = pulse(2.);
+        let (opacity, scale) = ring.expect("a ring on its way");
+        assert!(still == 0. && opacity < 0.2 && scale > 2.);
+        // It can't be seen any more, and the next one leaves on time.
+        let (ring, still) = pulse(3.5);
+        assert!(ring.is_none() && (still - 1.9).abs() < 1e-9);
+        // The same after a week.
+        let turns = 3.8 * 160_000.;
+        assert!((pulse(turns + 3.5).1 - 1.9).abs() < 1e-6);
     }
 }

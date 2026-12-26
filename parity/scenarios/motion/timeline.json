@@ -1,5 +1,5 @@
 {
-  "size": [1100, 680],
+  "size": [1520, 680],
   "steps": [
     { "wait": 400 },
     { "shot": "rest" },
@@ -37,6 +37,21 @@
     { "shot": "first" },
     { "key": "ArrowRight" },
     { "wait": 1600 },
-    { "shot": "second" }
+    { "shot": "second" },
+    { "key": "Tab" },
+    { "wait": 100 },
+    { "shot": "narrow-focused" },
+    { "key": "ArrowRight" },
+    { "wait": 160 },
+    { "shot": "narrow-160ms" },
+    { "move": [1310, 600] },
+    { "down": true },
+    { "drag": { "to": [1410, 600], "ms": 96 } },
+    { "shot": "bare-before-the-start" },
+    { "up": true },
+    { "wait": 96 },
+    { "shot": "bare-back-96ms" },
+    { "wait": 1200 },
+    { "shot": "bare" }
   ]
 }

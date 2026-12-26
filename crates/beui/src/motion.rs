@@ -38,6 +38,10 @@ impl Ease {
         self.solve(x, 24)
     }
 
+    fn played(self, x: f32, css: bool) -> f32 {
+        if css { self.exact(x) } else { self.at(x) }
+    }
+
     fn solve(self, x: f32, steps: usize) -> f32 {
         let Self(x1, y1, x2, y2) = self;
         if x <= 0. || x >= 1. || self == Self::LINEAR {
@@ -94,13 +98,10 @@ pub const SPRING_LAYOUT: Transition = Transition::spring(360., 32., 0.6);
 /// [`SPRING_LAYOUT`] as `motion` plays it for `layout`, `layoutId` and CSS strings such as
 /// `"rotate(..)"`: from rest, even when it interrupts another trip. It has settled to a millionth
 /// after the second.
-pub const SPRING_LAYOUT_FROM_REST: Transition = Transition::Spring {
-    stiffness: 360.,
-    damping: 32.,
-    mass: 0.6,
-    delay: 0.,
-    cutoff: Some(1.),
-};
+pub const SPRING_LAYOUT_FROM_REST: Transition = SPRING_LAYOUT.from_rest();
+/// What `motion` brings something back with that was let go outside of its bounds.
+#[cfg_attr(not(feature = "all"), allow(dead_code))]
+pub(crate) const SPRING_REBOUND: Transition = Transition::spring(200., 40., 1.);
 /// Cursor-follow physics for decorative mouse tracking.
 pub const SPRING_MOUSE: Transition = Transition::spring(200., 15., 0.3);
 /// Dragged handles and fills: critically damped, so they never rebound off an end.
@@ -201,6 +202,31 @@ impl Transition {
     /// Tailwind's `transition-colors` and friends, which last 150ms unless a `duration-*` class
     /// says otherwise.
     pub const CSS: Self = Self::css(0.15, Ease::TAILWIND);
+
+    /// This spring without the speed of what it interrupts: how `motion` plays any spring that moves
+    /// an opacity, a filter, a color, a `layout` or another CSS string. Changes nothing else.
+    pub const fn from_rest(self) -> Self {
+        match self {
+            Self::Spring {
+                stiffness,
+                damping,
+                mass,
+                delay,
+                cutoff: None,
+            } => {
+                // Long enough for whatever is left to be too little to see.
+                let (light, heavy) = (24. * mass / damping, 12. * damping / stiffness);
+                Self::Spring {
+                    stiffness,
+                    damping,
+                    mass,
+                    delay,
+                    cutoff: Some(if light > heavy { light } else { heavy }),
+                }
+            }
+            other => other,
+        }
+    }
 
     pub const fn delay(self, seconds: f32) -> Self {
         match self {
@@ -349,13 +375,7 @@ impl<T: Animatable> Trip<T> {
                 if elapsed >= duration {
                     return (1., 0., true);
                 }
-                let progress = elapsed / duration;
-                let eased = if css {
-                    ease.exact(progress)
-                } else {
-                    ease.at(progress)
-                };
-                (eased, 0., false)
+                (ease.played(elapsed / duration, css), 0., false)
             }
             Transition::Spring {
                 stiffness,
@@ -368,17 +388,11 @@ impl<T: Animatable> Trip<T> {
                 if cutoff.is_some_and(|cutoff| t >= cutoff) {
                     return (1., 0., true);
                 }
-                let (progress, speed) = spring(stiffness, damping, mass, self.velocity, t);
+                let (left, speed) = solve([stiffness, damping, mass], -1., self.velocity, t);
+                let progress = 1. + left;
                 let distance = self.from.distance(&self.to);
-                // `motion` stops springs at these speeds and distances, with the finer pair for
-                // trips shorter than 5 units.
-                let (rest_speed, rest_distance) = if self.fine {
-                    (0.01, 0.001)
-                } else if distance < 5. {
-                    (0.01, 0.005)
-                } else {
-                    (2., 0.5)
-                };
+                let (rest_speed, rest_distance) =
+                    if self.fine { FINE_REST } else { rest(distance) };
                 let settled = cutoff.is_none()
                     && elapsed >= delay
                     && t > 0.
@@ -390,8 +404,36 @@ impl<T: Animatable> Trip<T> {
     }
 }
 
-/// Position and speed at `t` of a damped spring that goes from 0 to 1.
-fn spring(stiffness: f32, damping: f32, mass: f32, velocity: f32, t: f32) -> (f32, f32) {
+/// The speed and distance at which `useSpring` lets go.
+const FINE_REST: (f32, f32) = (0.01, 0.001);
+
+/// The speed and distance at which `motion` stops a spring that had `distance` to go.
+fn rest(distance: f32) -> (f32, f32) {
+    if distance < 5. {
+        (0.01, 0.005)
+    } else {
+        (2., 0.5)
+    }
+}
+
+/// How far past its target something is after `t` seconds on `spring`, and its speed, if it was
+/// `left` past it at `velocity`. For state that [`MotionValue`] and [`animated`] don't fit, such as
+/// places too large for `f32`.
+#[cfg_attr(not(feature = "all"), allow(dead_code))]
+pub(crate) fn spring_at(spring: Transition, left: f32, velocity: f32, t: f32) -> (f32, f32) {
+    match spring {
+        Transition::Spring {
+            stiffness,
+            damping,
+            mass,
+            ..
+        } => solve([stiffness, damping, mass], left, velocity, t),
+        Transition::Tween { .. } => (0., 0.),
+    }
+}
+
+/// The same by stiffness, damping and mass. Exact for any `t`.
+fn solve([stiffness, damping, mass]: [f32; 3], left: f32, velocity: f32, t: f32) -> (f32, f32) {
     let natural = (stiffness / mass).sqrt();
     let ratio = damping / (2. * (stiffness * mass).sqrt());
     if ratio < 1. - 1e-4 {
@@ -399,27 +441,23 @@ fn spring(stiffness: f32, damping: f32, mass: f32, velocity: f32, t: f32) -> (f3
         let angular = natural * (1. - ratio * ratio).sqrt();
         let (sin, cos) = (angular * t).sin_cos();
         let envelope = (-decay * t).exp();
-        // The displacement from the target starts at -1.
-        let b = (velocity - decay) / angular;
-        let x = envelope * (-cos + b * sin);
-        let v = envelope * (angular * (sin + b * cos) - decay * (-cos + b * sin));
-        (1. + x, v)
+        let b = (velocity + decay * left) / angular;
+        let x = envelope * (left * cos + b * sin);
+        let v = envelope * (angular * (-left * sin + b * cos) - decay * (left * cos + b * sin));
+        (x, v)
     } else if ratio > 1. + 1e-4 {
         let root = natural * (ratio * ratio - 1.).sqrt();
         let (slow, fast) = (-ratio * natural + root, -ratio * natural - root);
-        let a = (velocity + fast) / (slow - fast);
-        let b = -1. - a;
+        let a = (velocity - fast * left) / (slow - fast);
+        let b = left - a;
         let (slow_term, fast_term) = (a * (slow * t).exp(), b * (fast * t).exp());
-        (
-            1. + slow_term + fast_term,
-            slow * slow_term + fast * fast_term,
-        )
+        (slow_term + fast_term, slow * slow_term + fast * fast_term)
     } else {
         let envelope = (-natural * t).exp();
-        let b = velocity - natural;
+        let b = velocity + natural * left;
         (
-            1. + envelope * (-1. + b * t),
-            envelope * (b - natural * (-1. + b * t)),
+            envelope * (left + b * t),
+            envelope * (b - natural * (left + b * t)),
         )
     }
 }
@@ -650,6 +688,222 @@ impl<T: Animatable> Animated<T> {
         let same_way = ahead.distance(&self.trip.to) <= current.distance(&self.trip.to);
         let speed = speed * old / new;
         if same_way { speed } else { -speed }
+    }
+}
+
+/// A number that is set by hand and moved by animations in turn, such as the place of something that
+/// is dragged and thrown: `useMotionValue` with `animate`. It knows its speed, which an animation
+/// takes over. Keep it in the state of a component, and [`step`](Self::step) it once a frame while
+/// it [`is_moving`](Self::is_moving). Times are [`now`].
+///
+/// ```
+/// # use beui::motion::{MotionValue, SPRING_PANEL};
+/// let mut x = MotionValue::new(0., 0.);
+/// // Dragged for two frames, and let go.
+/// x.set(8., 0.016);
+/// x.set(16., 0.032);
+/// assert!((x.velocity(0.032) - 500.).abs() < 0.1);
+/// x.animate(0., SPRING_PANEL, 0.032);
+/// // It flies on before it comes back.
+/// assert!(x.step(0.036) > 16.);
+/// assert_eq!(x.step(3.), 0.);
+/// assert!(!x.is_moving());
+/// ```
+#[derive(Clone, Copy, Debug)]
+pub struct MotionValue {
+    value: f32,
+    updated: f64,
+    /// What it was before, and since when. Nothing after a jump.
+    before: Option<(f32, f64)>,
+    target: Option<f32>,
+    run: Option<Run>,
+}
+
+/// An animation of a [`MotionValue`].
+#[derive(Clone, Copy, Debug)]
+struct Run {
+    from: f32,
+    to: f32,
+    velocity: f32,
+    since: f64,
+    transition: Transition,
+    /// The speed and distance at which it stops.
+    rest: (f32, f32),
+}
+
+impl MotionValue {
+    pub fn new(value: f32, now: f64) -> Self {
+        Self {
+            value,
+            updated: now,
+            before: None,
+            target: Some(value),
+            run: None,
+        }
+    }
+
+    pub fn get(&self) -> f32 {
+        self.value
+    }
+
+    /// Moves it by hand, which ends an animation.
+    pub fn set(&mut self, value: f32, now: f64) {
+        self.stop();
+        self.put(value, now);
+    }
+
+    /// Puts it somewhere else, at rest.
+    pub fn jump(&mut self, value: f32, now: f64) {
+        *self = Self::new(value, now);
+    }
+
+    /// Ends an animation where it is. For a moment it still has the speed it had.
+    pub fn stop(&mut self) {
+        self.run = None;
+        self.target = None;
+    }
+
+    /// Per second, between the last two times it changed, as `getVelocity()`: 0 if the last one was
+    /// more than 30 milliseconds ago.
+    pub fn velocity(&self, now: f64) -> f32 {
+        const MEMORY: f64 = 0.03;
+        match self.before {
+            Some((before, since)) if now - self.updated <= MEMORY && self.updated > since => {
+                (self.value - before) / (self.updated - since).min(MEMORY) as f32
+            }
+            _ => 0.,
+        }
+    }
+
+    /// Where an animation takes it, or took it if it has arrived. `None` once it was set by hand or
+    /// stopped.
+    pub fn target(&self) -> Option<f32> {
+        self.target
+    }
+
+    /// Sets off for `to`, with the speed it has now if `transition` is a spring.
+    pub fn animate(&mut self, to: f32, transition: Transition, now: f64) -> &mut Self {
+        self.target = Some(to);
+        self.run = Some(Run {
+            from: self.value,
+            to,
+            velocity: self.velocity(now),
+            since: now,
+            transition,
+            rest: rest((to - self.value).abs()),
+        });
+        self
+    }
+
+    /// Has the animation that was just started set off at another speed, such as that of a flick.
+    pub fn with_velocity(&mut self, velocity: f32) -> &mut Self {
+        if let Some(run) = &mut self.run {
+            run.velocity = velocity;
+        }
+        self
+    }
+
+    /// Has the animation that was just started stop this far from its target, `restDelta`, once it
+    /// is also slow enough. By default that depends on the way.
+    pub fn rest_delta(&mut self, distance: f32) -> &mut Self {
+        if let Some(run) = &mut self.run {
+            run.rest.1 = distance;
+        }
+        self
+    }
+
+    /// Has the animation that was just started stop at this speed, `restSpeed`, once it is also
+    /// close enough. By default that depends on the way.
+    pub fn rest_speed(&mut self, speed: f32) -> &mut Self {
+        if let Some(run) = &mut self.run {
+            run.rest.0 = speed;
+        }
+        self
+    }
+
+    pub fn is_moving(&self) -> bool {
+        self.run.is_some()
+    }
+
+    /// Moves an animation on to `now`, and returns the value.
+    pub fn step(&mut self, now: f64) -> f32 {
+        if let Some(run) = self.run {
+            let (value, _, arrived) = run.at(now);
+            self.put(value, now);
+            if arrived {
+                self.run = None;
+            }
+        }
+        self.value
+    }
+
+    /// Moves on to `now` on a spring behind `target`, which may move from frame to frame:
+    /// [`follow_moving`] for a value that is kept in a component's own state.
+    pub fn follow(&mut self, target: f32, spring: Transition, now: f64) -> f32 {
+        let velocity = self.run.map_or(0., |run| run.at(now).1);
+        self.step(now);
+        if self.target != Some(target) {
+            let (speed, distance) = FINE_REST;
+            self.animate(target, spring, now)
+                .with_velocity(velocity)
+                .rest_delta(distance)
+                .rest_speed(speed);
+        }
+        self.value
+    }
+
+    fn put(&mut self, value: f32, now: f64) {
+        if now > self.updated {
+            self.before = Some((self.value, self.updated));
+            self.updated = now;
+        }
+        self.value = value;
+    }
+}
+
+impl Run {
+    /// Where it is, its speed, and whether it has arrived.
+    fn at(&self, now: f64) -> (f32, f32, bool) {
+        let elapsed = (now - self.since) as f32;
+        let (value, velocity, arrived) = match self.transition {
+            Transition::Tween {
+                duration,
+                ease,
+                delay,
+                css,
+            } => {
+                let elapsed = elapsed - delay;
+                let progress = ease.played(elapsed / duration, css);
+                let value = self.from.between(&self.to, progress);
+                (value, 0., elapsed >= duration)
+            }
+            Transition::Spring {
+                stiffness,
+                damping,
+                mass,
+                delay,
+                cutoff,
+            } => {
+                let t = (elapsed - delay).max(0.);
+                // One with a fixed end always sets off from rest.
+                let velocity = if cutoff.is_some() { 0. } else { self.velocity };
+                let left = self.from - self.to;
+                let (left, speed) = solve([stiffness, damping, mass], left, velocity, t);
+                let (rest_speed, rest_distance) = self.rest;
+                let arrived = match cutoff {
+                    Some(cutoff) => t >= cutoff,
+                    None => {
+                        elapsed >= delay && speed.abs() <= rest_speed && left.abs() <= rest_distance
+                    }
+                };
+                (self.to + left, speed, arrived)
+            }
+        };
+        if arrived {
+            (self.to, 0., true)
+        } else {
+            (value, velocity, false)
+        }
     }
 }
 
@@ -944,5 +1198,88 @@ mod tests {
         assert_eq!(keyframes(&frames, &[0., 0.25, 1.], Ease::LINEAR, 0.25), 10.);
         assert_eq!(keyframes(&frames, &[], Ease::LINEAR, 0.75), 5.);
         assert_eq!(keyframes(&frames, &[], Ease::LINEAR, 2.), 0.);
+    }
+
+    /// Speed must be the slope of the distance for every kind of spring.
+    #[test]
+    fn a_motion_value_sets_off_at_its_speed_and_arrives() {
+        for damping in [12., 20., 40.] {
+            let physics = Transition::spring(100., damping, 1.);
+            let mut value = MotionValue::new(2., 0.);
+            value.animate(5., physics, 0.).with_velocity(-30.);
+            assert!((value.step(0.0001) - 1.997).abs() < 1e-4);
+            let mut now = 0.;
+            while value.is_moving() {
+                now += 0.016;
+                value.step(now);
+                assert!(now < 5., "{damping} never arrives");
+            }
+            assert_eq!((value.get(), value.target()), (5., Some(5.)));
+        }
+    }
+
+    #[test]
+    fn a_motion_value_remembers_its_speed_for_a_moment() {
+        let mut value = MotionValue::new(0., 0.);
+        assert_eq!(value.velocity(0.), 0.);
+        value.set(1., 0.016);
+        value.set(3., 0.032);
+        assert!((value.velocity(0.032) - 125.).abs() < 0.1);
+        assert!((value.velocity(0.048) - 125.).abs() < 0.1);
+        assert_eq!(value.velocity(0.1), 0.);
+        // Set again where it is, it stands still.
+        value.set(3., 0.048);
+        assert_eq!((value.velocity(0.048), value.target()), (0., None));
+        value.set(9., 0.064);
+        value.jump(7., 0.064);
+        assert_eq!(value.velocity(0.064), 0.);
+    }
+
+    #[test]
+    fn a_motion_value_keeps_its_exact_speed_behind_a_moving_target() {
+        let physics = Transition::spring(260., 12., 0.6);
+        let mut value = MotionValue::new(0., 0.);
+        value.follow(10., physics, 0.);
+        value.follow(10., physics, 0.05);
+        let speed = value.run.unwrap().at(0.05).1;
+        value.follow(12., physics, 0.05);
+        assert_eq!(value.run.unwrap().at(0.05).1, speed);
+        for frame in 0..400 {
+            value.follow(12., physics, 0.05 + f64::from(frame) * 0.016);
+        }
+        assert_eq!((value.get(), value.is_moving()), (12., false));
+    }
+
+    #[test]
+    fn a_motion_value_can_wait_and_take_any_transition() {
+        let mut value = MotionValue::new(0., 0.);
+        value.animate(10., Transition::tween(1., Ease::LINEAR).delay(1.), 0.);
+        assert_eq!((value.step(1.), value.step(1.5)), (0., 5.));
+        assert_eq!((value.step(2.), value.is_moving()), (10., false));
+        value.animate(0., Transition::NONE, 2.);
+        assert_eq!((value.step(2.), value.is_moving()), (0., false));
+        value.animate(0., SPRING_PANEL.delay(1.), 2.);
+        value.step(2.5);
+        assert!(value.is_moving());
+    }
+
+    #[test]
+    fn from_rest_forgets_the_speed_of_what_it_interrupts() {
+        for spring in [SPRING_SWAP, SPRING_GLIDE] {
+            let mut turned = Animated::new(0., 0.);
+            turned.step(100., spring, 0.);
+            let (from, _) = turned.step(100., spring, 0.05);
+            turned.step(0., spring.from_rest(), 0.05);
+            let (after, _) = turned.step(0., spring.from_rest(), 0.051);
+            assert!(after < from, "{after} {from}");
+            // The last step is too small to see.
+            let Transition::Spring { cutoff, .. } = spring.from_rest() else {
+                unreachable!()
+            };
+            let end = f64::from(cutoff.unwrap());
+            let (before, moving) = turned.step(0., spring.from_rest(), 0.049 + end);
+            assert!(before.abs() < 0.01 && !moving, "{before}");
+            assert_eq!(turned.step(0., spring.from_rest(), 0.051 + end), (0., true));
+        }
     }
 }

@@ -15,16 +15,9 @@ struct Decay {
 
 impl Decay {
     fn after(t: f32) -> Self {
-        // Its stiffness and damping, by its mass. It is overdamped, so both roots are real.
-        const STIFFNESS: f32 = 360. / 0.6;
-        const DAMPING: f32 = 32. / 0.6;
-        let half = (DAMPING * DAMPING / 4. - STIFFNESS).sqrt();
-        let (slow, fast) = (half - DAMPING / 2., -half - DAMPING / 2.);
-        let (a, b) = ((slow * t).exp(), (fast * t).exp());
-        let span = slow - fast;
         Self {
-            distance: ((slow * b - fast * a) / span, slow * fast * (b - a) / span),
-            speed: ((a - b) / span, (slow * a - fast * b) / span),
+            distance: motion::spring_at(motion::SPRING_LAYOUT, 1., 0., t),
+            speed: motion::spring_at(motion::SPRING_LAYOUT, 0., 1., t),
         }
     }
 }

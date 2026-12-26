@@ -24,7 +24,7 @@ pub use platform::{
     GlyphMask, application, emoji_image, glyph_mask, platform, without_font_smoothing,
 };
 #[cfg(feature = "test-support")]
-pub use platform::{headless_app, headless_renderer};
+pub use platform::{headless_app, headless_text, headless_renderer};
 pub use shader::{ShaderElement, shader};
 pub use snapshot::{Snapshot, snapshot};
 pub use transform::Transform;

@@ -236,6 +236,7 @@ impl Styled for StatusBar {
 /// What the parts read.
 struct Model {
     rows: Vec<(StatusBarDatum, StatusBarStatus)>,
+    ids: Rc<[SharedString]>,
     statuses: Vec<StatusBarStatus>,
     label: SharedString,
     labels: StatusBarLabels,
@@ -280,7 +281,7 @@ impl RenderOnce for StatusBar {
             .statuses
             .unwrap_or_else(|| self.labels.statuses(cx).to_vec());
         let rows = rows(self.data, &statuses, theme.muted_foreground);
-        let ids: Vec<_> = rows.iter().map(|(datum, _)| datum.id.clone()).collect();
+        let ids: Rc<[_]> = rows.iter().map(|(datum, _)| datum.id.clone()).collect();
         let id = self.id.clone();
         let (inspection, plot) = window.with_id(id.clone(), |window| {
             let inspection = use_inspection(
@@ -296,6 +297,7 @@ impl RenderOnce for StatusBar {
         let label = self.label.unwrap_or_else(|| self.labels.label.clone());
         let model = Rc::new(Model {
             rows,
+            ids,
             statuses,
             label: label.clone(),
             labels: self.labels,

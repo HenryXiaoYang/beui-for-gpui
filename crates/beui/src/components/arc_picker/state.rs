@@ -1,7 +1,7 @@
 //! How an [`ArcPicker`](super::ArcPicker) moves and what it picks, apart from drawing.
 
-use super::{ArcPickerOption, ArcPickerSide, motion_value::MotionValue};
-use crate::prelude::*;
+use super::{ArcPickerOption, ArcPickerSide};
+use crate::{motion::MotionValue, prelude::*};
 use std::rc::Rc;
 
 /// How far ahead a flick aims, in seconds, so that it coasts past several choices.
@@ -173,13 +173,15 @@ impl Follower {
             self.due = None;
             let velocity = self.value.velocity(now);
             self.value
-                .spring_to(self.target, velocity, self.spring, Some(0.001), due);
+                .animate(self.target, self.spring, due)
+                .with_velocity(velocity)
+                .rest_delta(0.001);
         }
         self.value.get()
     }
 
     pub fn is_moving(&self) -> bool {
-        self.due.is_some() || self.value.is_springing()
+        self.due.is_some() || self.value.is_moving()
     }
 }
 
@@ -344,9 +346,8 @@ impl Picker {
             self.position.jump(index as f32, now);
             self.arrive(now + FRAME);
         } else {
-            let velocity = self.position.velocity(now);
             self.position
-                .spring_to(index as f32, velocity, motion::SPRING_LAYOUT, None, now);
+                .animate(index as f32, motion::SPRING_LAYOUT, now);
         }
     }
 
@@ -376,6 +377,9 @@ impl Picker {
     pub fn release(&mut self, now: f64) -> Option<usize> {
         let drag = self.drag.take()?;
         if !drag.moved {
+            // The press may have caught the arc between two choices.
+            let picked = self.index_of(self.request.as_ref());
+            self.settle(picked.unwrap_or(self.index), false, now);
             return drag.pressed;
         }
         let velocity = if now - drag.time > 0.1 || self.setup.reduced {
@@ -400,7 +404,9 @@ impl Picker {
                 self.settle(index, false, wheel.at + WHEEL_SETTLE);
             }
         }
-        let arrived = self.position.step(now);
+        let moved = self.position.is_moving();
+        self.position.step(now);
+        let arrived = moved && !self.position.is_moving();
         let news = self.track(now);
         if arrived {
             self.arrive(now);
@@ -460,7 +466,7 @@ impl Picker {
     }
 
     pub fn is_moving(&self) -> bool {
-        self.position.is_springing()
+        self.position.is_moving()
             || self.wheel.is_some()
             || self.asked.is_some()
             || self.expansion.is_moving()
@@ -506,7 +512,7 @@ mod tests {
         loop {
             news.extend(picker.step(now));
             picker.update(picker.setup.clone(), None, now);
-            if !picker.position.is_springing() && picker.wheel.is_none() {
+            if !picker.position.is_moving() && picker.wheel.is_none() {
                 return news;
             }
             now += FRAME;
@@ -559,6 +565,26 @@ mod tests {
         }
         assert_eq!(picker.position.get(), 1.);
         assert_eq!(picker.request, Some("1".into()));
+    }
+
+    #[test]
+    fn an_arc_caught_on_its_way_goes_on_when_let_go() {
+        let mut picker = Picker::new(Some("0".into()), setup(&[]), 0.);
+        picker.select(5, false, 0.);
+        picker.step(0.1);
+        picker.stop(0.1);
+        assert!(picker.position.get() > 0.1 && picker.position.get() < 4.9);
+        picker.drag = Some(Drag {
+            from: picker.position.get(),
+            last: 0.,
+            time: 0.1,
+            velocity: 0.,
+            moved: false,
+            pressed: None,
+        });
+        assert_eq!(picker.release(0.5), None);
+        assert_eq!(settle(&mut picker, 0.5), [""; 0]);
+        assert_eq!(picker.position.get(), 5.);
     }
 
     #[test]

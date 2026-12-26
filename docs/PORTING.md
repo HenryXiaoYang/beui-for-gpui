@@ -80,7 +80,7 @@ Previews with `useAutoplay` use `crate::autoplay::autoplay` of the gallery.
 - `field(..)` takes `.tracking(em)`. Add `.snug()` when beUI's `<input>` is as high as its line, not counting padding (`py-*` rather than `h-*`): Chromium puts the text half a pixel higher there.
 - `height: "auto"` animations use `crate::reveal::reveal`, which opens a box to the measured height of its content without a first-frame jump.
 - `layout` and `layoutId` animations with `SPRING_LAYOUT` use `motion::SPRING_LAYOUT_FROM_REST`, because `motion` drops the velocity there.
-- `window.with_id` while rendering scopes keyed state, not the ids of elements. Two components side by side whose roots both have `.id("button")` share clicks: give the root the component's own id.
+- `window.with_id` while rendering keeps keyed state apart, not the ids of elements. Two components side by side whose roots both have `.id("button")` would share clicks and hover, and stop a debug build once a screen reader runs. Build a component's root, and every repeated part, in `crate::scope::scoped(id, window, |window| ..)`. `parity/audit.sh <unit>` finds clashes.
 - Ids must be unique among siblings. `animated` only moves when asked again next frame, which it does by itself; the component must call it on every render, also while closed.
 
 ## Scenarios

@@ -355,7 +355,13 @@ fn arrow(
             })
         };
         let place = |id: &'static str| {
-            let place = div().id(id).absolute().top_0().bottom_0().w(px(ARROW));
+            // `with_id` keeps the two arrows' state apart, not their elements.
+            let place = div()
+                .id((id, usize::from(direction > 0.)))
+                .absolute()
+                .top_0()
+                .bottom_0()
+                .w(px(ARROW));
             if direction < 0. {
                 place.left_0()
             } else {

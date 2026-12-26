@@ -1,8 +1,9 @@
 //! How a [`Timeline`](super::Timeline) moves, apart from drawing.
 
-use super::motion_value::MotionValue;
-use crate::prelude::*;
+use crate::{motion::MotionValue, prelude::*};
+use gpui::FocusHandle;
 use jiff::civil::Date;
+use std::collections::HashMap;
 
 /// The spring that takes over from a flick, so the track coasts on past the pointer and settles
 /// onto an event without a step.
@@ -56,6 +57,11 @@ impl Geometry {
         self.middle + x.copysign(offset)
     }
 
+    /// Whether any of a card is on the stage.
+    pub fn shows(&self, offset: f32) -> bool {
+        (self.x(offset) - self.middle).abs() < self.middle + self.half_width(offset)
+    }
+
     pub fn half_width(&self, offset: f32) -> f32 {
         self.card * scale(offset) / 2.
     }
@@ -79,12 +85,12 @@ pub(super) struct Track {
     /// Where the middle of the stage is, in events.
     pub scroll: MotionValue,
     pub active: usize,
-    /// The active event and the number of events that the track last went by.
-    pub followed: Option<(usize, usize)>,
     pub drag: Option<Drag>,
     /// The last press was a drag, so it doesn't click.
     pub dragged: bool,
     pub wheel: Option<f64>,
+    /// Of the cards that have been drawn.
+    pub handles: HashMap<SharedString, FocusHandle>,
 }
 
 impl Track {
@@ -99,7 +105,9 @@ impl Track {
         }
         let velocity = velocity.unwrap_or_else(|| self.scroll.velocity(now));
         self.scroll
-            .spring_to(to as f32, velocity, GLIDE, Some(0.001), now);
+            .animate(to as f32, GLIDE, now)
+            .with_velocity(velocity)
+            .rest_delta(0.001);
     }
 
     /// One frame. Returns where the track is and whether it needs another frame.
@@ -113,15 +121,16 @@ impl Track {
             self.glide(nearest(self.scroll.get()), Some(0.), reduced, due);
             self.scroll.step(now);
         }
-        // The value was changed from outside, or the list shrank.
-        if self.followed.replace((active, count)) != Some((active, count))
-            && self.drag.is_none()
-            && !self.scroll.is_springing()
-            && nearest(self.scroll.get()) != active
+        // The value was changed from outside, an app didn't take the new one, the list shrank, or a
+        // press caught the track on its way and let it go again.
+        if self.drag.is_none()
+            && self.wheel.is_none()
+            && !self.scroll.is_moving()
+            && self.scroll.get() != active as f32
         {
             self.glide(active, None, reduced, now);
         }
-        let moving = self.scroll.is_springing() || self.wheel.is_some();
+        let moving = self.scroll.is_moving() || self.wheel.is_some();
         (self.scroll.get(), moving)
     }
 }
@@ -195,14 +204,20 @@ mod tests {
             value: None,
             scroll: MotionValue::new(0., 0.),
             active: 0,
-            followed: Some((0, 5)),
             drag: None,
             dragged: false,
             wheel: None,
+            handles: HashMap::new(),
         };
         assert_eq!(track.step(0, 5, false, 0.), (0., false));
         assert_eq!(track.step(3, 5, false, 0.1), (0., true));
         assert_eq!(track.step(3, 5, false, 9.), (3., false));
         assert_eq!(track.step(1, 5, true, 9.1), (1., false));
+        // Caught on its way to another event.
+        track.glide(4, None, false, 10.);
+        track.step(4, 5, false, 10.1);
+        track.scroll.stop();
+        assert!(track.step(4, 5, false, 10.2).1);
+        assert_eq!(track.step(4, 5, false, 19.), (4., false));
     }
 }

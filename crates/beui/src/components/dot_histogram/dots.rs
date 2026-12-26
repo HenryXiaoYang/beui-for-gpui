@@ -4,6 +4,7 @@
 use super::{
     BinRange, Selection,
     model::{Grid, Layout, Model, histogram_layout, timeline_layout},
+    paint::Painted,
     simulation::{BrushBox, Scene, Simulation},
 };
 use std::rc::Rc;
@@ -37,7 +38,10 @@ pub(super) struct Dots {
     started: bool,
     awake: Option<Awake>,
     /// Whether there is anything to show yet.
-    pub painted: bool,
+    pub shown: bool,
+    /// How they were painted since they last moved. Anything else in the window can have them
+    /// painted again and again.
+    pub painted: Option<Painted>,
 }
 
 impl Dots {
@@ -106,6 +110,7 @@ impl Dots {
                 if resized {
                     self.sim.retarget(layout, pose.released);
                     self.sim.finish(&scene);
+                    self.painted = None;
                 } else {
                     let (mask, rank) = (&selection.mask, &selection.rank);
                     self.sim.pour(layout, pose.released, mask, rank);
@@ -116,7 +121,7 @@ impl Dots {
 
         if still && self.awake.take().is_some() {
             self.sim.finish(&scene);
-            self.painted = true;
+            (self.shown, self.painted) = (true, None);
         }
         if let Some(awake) = &mut self.awake
             && now > awake.since
@@ -132,7 +137,7 @@ impl Dots {
                 self.sim.finish(&scene);
                 self.awake = None;
             }
-            self.painted = true;
+            (self.shown, self.painted) = (true, None);
         }
         self.awake.is_some()
     }

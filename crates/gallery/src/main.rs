@@ -4,6 +4,7 @@
 //! cargo run -p beui-gallery                       # browse
 //! cargo run -p beui-gallery -- play <story>       # play its scenario to parity/out
 //! cargo run -p beui-gallery -- compare <story>    # compare with Chrome's images there
+//! cargo run -p beui-gallery -- audit <story>      # play it with a screen reader connected
 //! ```
 
 #[allow(dead_code)] // Only some stories play by themselves.
@@ -59,8 +60,11 @@ fn main() -> anyhow::Result<()> {
         [] => browser::open(None),
         ["play", key] => player::play(story(key)?)?,
         ["compare", key] => compare::compare(key)?,
+        ["audit", key] => player::audit(story(key)?)?,
         [key] => browser::open(Some(story(key)?)),
-        _ => anyhow::bail!("usage: beui-gallery [<story> | play <story> | compare <story>]"),
+        _ => anyhow::bail!(
+            "usage: beui-gallery [<story> | play <story> | compare <story> | audit <story>]"
+        ),
     }
     Ok(())
 }

@@ -187,6 +187,7 @@ pub struct Tab {
     disabled: bool,
     indicator_color: Option<Hsla>,
     selected_color: Option<Hsla>,
+    press_scale: f32,
     style: StyleRefinement,
 }
 
@@ -199,6 +200,7 @@ impl Tab {
             disabled: false,
             indicator_color: None,
             selected_color: None,
+            press_scale: 1.,
             style: StyleRefinement::default(),
         }
     }
@@ -223,6 +225,13 @@ impl Tab {
     /// The color of the label where the pill or underline marks it.
     pub fn selected_color(mut self, color: impl Into<Hsla>) -> Self {
         self.selected_color = Some(color.into());
+        self
+    }
+
+    /// How large the label is while the tab is held down: Tailwind's `active:scale-*`. As large as
+    /// ever by default. Tabs with an underline don't have it.
+    pub fn press_scale(mut self, scale: f32) -> Self {
+        self.press_scale = scale;
         self
     }
 }
@@ -312,7 +321,7 @@ struct TabParts {
 impl RenderOnce for Tabs {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let id = self.id.clone();
-        window.with_id(id, |window| self.render_in_scope(window, cx))
+        crate::scope::scoped(id, window, |window| self.render_in_scope(window, cx))
     }
 }
 
@@ -401,6 +410,7 @@ impl Tabs {
         };
 
         let mut items: Vec<AnyElement> = Vec::with_capacity(self.tabs.len() + 1);
+        let mut scales = vec![1.; self.tabs.len()];
         for (index, (tab, part)) in self.tabs.iter().zip(&parts).enumerate() {
             let active = selected == Some(index);
             let target = (active && !ahead).then(|| {
@@ -421,6 +431,9 @@ impl Tabs {
                 } else {
                     tab.style.text.color.unwrap_or(theme.muted_foreground)
                 };
+                if hover.pressed && hover.hovered && !tab.disabled {
+                    scales[index] = tab.press_scale;
+                }
                 let button = pill_tab(tab, part.fold, Some(&part.natural));
                 hover.track(button.id(tab.value.clone()).text_color(color))
             };
@@ -458,7 +471,7 @@ impl Tabs {
                     .flex_none()
                     .children(target)
                     .child(part.bounds.probe())
-                    .child(button)
+                    .child(scaled(button, scales[index]))
                     .into_any_element()
             };
             items.push(item);
@@ -477,9 +490,11 @@ impl Tabs {
         if !underline {
             // The labels again in the color they have on the pill, cut to its shape, so that they
             // change color where it passes.
-            let labels = self.tabs.iter().zip(&parts).map(|(tab, part)| {
-                pill_tab(tab, part.fold, None)
-                    .text_color(tab.selected_color.unwrap_or(theme.primary_foreground))
+            let labels = self.tabs.iter().zip(&parts).zip(scales);
+            let labels = labels.map(|((tab, part), scale)| {
+                let label = pill_tab(tab, part.fold, None)
+                    .text_color(tab.selected_color.unwrap_or(theme.primary_foreground));
+                scaled(label, scale)
             });
             glide = glide.over(row(false).size_full().children(labels));
         }
@@ -561,6 +576,10 @@ impl Tabs {
             }))
             .into_any_element()
     }
+}
+
+fn scaled(button: impl IntoElement, scale: f32) -> impl IntoElement {
+    effect(button).transform(Transform::new().scale(scale))
 }
 
 fn focus_handle(window: &mut Window, cx: &mut App) -> FocusHandle {

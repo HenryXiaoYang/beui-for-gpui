@@ -44,7 +44,7 @@ pub fn story(window: &mut Window, cx: &mut App) -> AnyElement {
         ArcPickerSide::Top | ArcPickerSide::Bottom => "horizontally",
         ArcPickerSide::Left | ArcPickerSide::Right => "vertically",
     };
-    div()
+    let preview = div()
         .w_full()
         .max_w(px(576.))
         .py_5()
@@ -100,6 +100,34 @@ pub fn story(window: &mut Window, cx: &mut App) -> AnyElement {
                 .type_xs()
                 .text_color(cx.theme().muted_foreground)
                 .child(text(format!("Drag {way}, scroll or use the arrow keys."))),
+        );
+    let options = || {
+        [
+            ArcPickerOption::new("a", "Short"),
+            ArcPickerOption::new("b", "Not today").disabled(true),
+            ArcPickerOption::new("c", "A label that is far too long for this"),
+            ArcPickerOption::new("d", "Last"),
+        ]
+    };
+    let others = div()
+        .flex()
+        .flex_col()
+        .w(px(240.))
+        .gap_4()
+        .child(ArcPicker::new("few").options(options()).visible_count(5))
+        .child(
+            ArcPicker::new("disabled")
+                .options(options())
+                .side(ArcPickerSide::Top)
+                .default_value("d")
+                .disabled(true),
         )
+        .child(ArcPicker::new("none").visible_count(3));
+    let cell = |width: f32| div().flex().flex_none().w(px(width)).justify_center();
+    div()
+        .flex()
+        .items_center()
+        .child(cell(680.).child(preview))
+        .child(cell(260.).child(others))
         .into_any_element()
 }

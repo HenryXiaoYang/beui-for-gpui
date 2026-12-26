@@ -11,7 +11,7 @@ use crate::{
     vector::{Placement, Stroke, SvgPath, SvgPathBuilder, drawing},
 };
 use gpui::{Bounds, CursorStyle, FocusHandle, Role};
-use std::rc::Rc;
+use std::{collections::HashMap, rc::Rc};
 
 const RADIUS: f32 = 8.;
 /// The border that keeps tiles apart, which has the page's color.
@@ -149,11 +149,12 @@ fn tiles(
 
     let appear = Transition::tween(0.18, Ease::OUT);
     let vanish = Transition::tween(0.1, Ease::OUT);
+    let places: HashMap<_, _> = ids.iter().zip(0..).collect();
     let present = motion::presence_list("present", &ids, appear, vanish, window, cx);
     let mut tiles = Vec::new();
     let mut hits = Vec::new();
     for tile in present {
-        let index = ids.iter().position(|id| *id == tile.key);
+        let index = places.get(&tile.key).copied();
         window.with_id(tile.key.clone(), |window| {
             // One that leaves keeps what it was.
             let last = window.use_keyed_state("last", cx, |_, _| None::<(TreemapItem, Area)>);

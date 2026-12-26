@@ -5,10 +5,10 @@ use crate::{Story, parity};
 use anyhow::{Context as _, Result};
 use beui::{ActiveTheme as _, TailwindExt as _, Theme};
 use gpui::{
-    AnyWindowHandle, Context, HeadlessAppContext, IntoElement, KeyUpEvent, Keystroke, Modifiers,
-    MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, ParentElement as _, Pixels,
-    PlatformInput, Point, Render, ScrollDelta, ScrollEvent, Styled as _, Window, div, point,
-    prelude::*, px, size,
+    AnyWindowHandle, App, Context, HeadlessAppContext, IntoElement, KeyUpEvent, Keystroke,
+    Modifiers, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, ParentElement as _,
+    Pixels, PlatformInput, Point, Render, ScrollDelta, ScrollEvent, Styled as _, TestAppContext,
+    TestDispatcher, VisualTestContext, Window, div, point, prelude::*, px, size,
 };
 use serde::Deserialize;
 use std::{fs, sync::Arc, time::Duration};
@@ -109,19 +109,84 @@ impl Render for Stage {
     }
 }
 
-pub fn play(story: &'static Story) -> Result<()> {
+fn scenario(story: &Story) -> Result<Scenario> {
     let file = parity().join(format!("scenarios/{}.json", story.key));
     let text = fs::read_to_string(&file).with_context(|| format!("reading {}", file.display()))?;
-    let scenario: Scenario =
-        serde_json::from_str(&text).with_context(|| format!("parsing {}", file.display()))?;
+    serde_json::from_str(&text).with_context(|| format!("parsing {}", file.display()))
+}
+
+thread_local! {
+    /// What a screen reader saw in the last frame.
+    static LAST_TREE: std::cell::RefCell<String> = const { std::cell::RefCell::new(String::new()) };
+}
+
+/// Plays the scenario with a screen reader connected. GPUI then stops the app if two elements that
+/// it reads share an id, which also mixes up their clicks and hover.
+pub fn audit(story: &'static Story) -> Result<()> {
+    let scenario = scenario(story)?;
+    let hook = std::panic::take_hook();
+    std::panic::set_hook(Box::new(|info| {
+        let message = info.payload_as_str().unwrap_or_default().to_string();
+        let id = message.split(['#', '.']).nth(1).unwrap_or_default();
+        let tree = LAST_TREE.take();
+        let tree: serde_json::Value = serde_json::from_str(&tree).unwrap_or_default();
+        let node = tree["nodes"].as_object().into_iter().flatten();
+        let node = node
+            .map(|(_, node)| node)
+            .find(|node| node["accesskit_id"] == id);
+        eprintln!("{message}\n{}", node.cloned().unwrap_or_default());
+    }));
+    let played = std::panic::catch_unwind(|| {
+        Player::new(story, &scenario, &scenario.themes[0], true)?.run(story, &scenario, "")
+    });
+    std::panic::set_hook(hook);
+    played.unwrap_or_else(|_| anyhow::bail!("{} does not work with a screen reader", story.key))
+}
+
+pub fn play(story: &'static Story) -> Result<()> {
+    let scenario = scenario(story)?;
     for theme in &scenario.themes {
-        Player::new(story, &scenario, theme)?.run(story, &scenario, theme)?;
+        Player::new(story, &scenario, theme, false)?.run(story, &scenario, theme)?;
     }
     Ok(())
 }
 
+/// What the player plays in: one that takes pictures, or one that a screen reader looks at.
+enum Screen {
+    Picture(HeadlessAppContext),
+    Reader(VisualTestContext),
+}
+
+impl Screen {
+    fn update_window<R>(
+        &mut self,
+        window: AnyWindowHandle,
+        update: impl FnOnce(&mut Window, &mut App) -> R,
+    ) -> Result<R> {
+        match self {
+            Self::Picture(cx) => cx.update_window(window, |_, window, cx| update(window, cx)),
+            Self::Reader(cx) => Ok(cx.update(update)),
+        }
+    }
+
+    fn advance_clock(&mut self, by: Duration) {
+        match self {
+            Self::Picture(cx) => cx.advance_clock(by),
+            Self::Reader(cx) => cx.background_executor.advance_clock(by),
+        }
+    }
+
+    fn finish_tasks(&self) {
+        let executor = match self {
+            Self::Picture(cx) => cx.background_executor(),
+            Self::Reader(cx) => &cx.background_executor,
+        };
+        while executor.tick() {}
+    }
+}
+
 struct Player {
-    cx: HeadlessAppContext,
+    cx: Screen,
     window: AnyWindowHandle,
     pointer: Point<Pixels>,
     pressed: Option<MouseButton>,
@@ -131,9 +196,8 @@ struct Player {
 }
 
 impl Player {
-    fn new(story: &'static Story, scenario: &Scenario, theme: &str) -> Result<Self> {
-        let mut cx = beui_enhance::headless_app(Arc::new(()));
-        cx.update(|cx| {
+    fn new(story: &'static Story, scenario: &Scenario, theme: &str, read: bool) -> Result<Self> {
+        let set_up = |cx: &mut App| {
             cx.set_http_client(Arc::new(crate::photos::Photos));
             beui::init(cx);
             beui::env::pin(1, scenario.time.to_zoned(jiff::tz::TimeZone::UTC), cx);
@@ -150,15 +214,28 @@ impl Player {
             };
             theme.set(cx);
             cx.set_reduce_motion(scenario.reduced_motion);
-        });
+        };
         let [width, height] = scenario.size;
-        let window: AnyWindowHandle = cx
-            .open_window(size(px(width), px(height)), |_, cx| {
-                cx.new(|_| Stage(story))
-            })?
-            .into();
-        cx.simulate_window_scale_factor_change(window, 2.);
-        cx.update_window(window, |_, window, _| window.activate_window())?;
+        let size = size(px(width), px(height));
+        let (mut cx, window) = if read {
+            let text = beui_enhance::headless_text();
+            let mut cx = TestAppContext::build_with_text_system(TestDispatcher::new(0), None, text);
+            cx.update(set_up);
+            let window: AnyWindowHandle = cx.open_window(size, |_, _| Stage(story)).into();
+            let mut cx = VisualTestContext::from_window(window, &cx);
+            cx.simulate_scale_factor_change(2.);
+            cx.simulate_accessibility_activation();
+            (Screen::Reader(cx), window)
+        } else {
+            let mut cx = beui_enhance::headless_app(Arc::new(()));
+            cx.update(set_up);
+            let window: AnyWindowHandle = cx
+                .open_window(size, |_, cx| cx.new(|_| Stage(story)))?
+                .into();
+            cx.simulate_window_scale_factor_change(window, 2.);
+            (Screen::Picture(cx), window)
+        };
+        cx.update_window(window, |window, _| window.activate_window())?;
         let mut player = Self {
             cx,
             window,
@@ -173,15 +250,17 @@ impl Player {
 
     fn run(mut self, story: &Story, scenario: &Scenario, theme: &str) -> Result<()> {
         let out = parity().join("out").join(story.key).join(theme);
-        fs::create_dir_all(&out)?;
         for step in &scenario.steps {
             match step {
                 Step::Wait(ms) => self.wait(*ms)?,
                 Step::Shot(name) => {
                     // Fresh layout state can take a second frame, as in the browser.
                     self.settle()?;
-                    let image = self.cx.capture_screenshot(self.window)?;
-                    image.save(out.join(format!("{name}.gpui.png")))?;
+                    if let Screen::Picture(cx) = &mut self.cx {
+                        fs::create_dir_all(&out)?;
+                        let image = cx.capture_screenshot(self.window)?;
+                        image.save(out.join(format!("{name}.gpui.png")))?;
+                    }
                 }
                 Step::Move(to) => self.move_to(*to)?,
                 Step::Down(button) => self.press(button.button())?,
@@ -244,16 +323,22 @@ impl Player {
     /// has marked it as changed, and only then, so a component that forgets to ask for its next
     /// frame stands still here as it would in an app. Returns how many callbacks waited for the frame.
     fn settle(&mut self) -> Result<usize> {
-        while self.cx.background_executor().tick() {}
+        self.cx.finish_tasks();
         let callbacks = self
             .cx
-            .update_window(self.window, |_, window, cx| window.simulate_next_frame(cx))?;
-        while self.cx.background_executor().tick() {}
+            .update_window(self.window, |window, cx| window.simulate_next_frame(cx))?;
+        self.cx.finish_tasks();
+        if let Screen::Reader(cx) = &mut self.cx {
+            LAST_TREE.set(
+                cx.update(|window, _| window.debug_a11y_tree_json())
+                    .unwrap_or_default(),
+            );
+        }
         Ok(callbacks)
     }
 
     fn send(&mut self, event: PlatformInput) -> Result<()> {
-        self.cx.update_window(self.window, |_, window, cx| {
+        self.cx.update_window(self.window, |window, cx| {
             window.dispatch_event(event, cx);
         })?;
         self.settle().map(drop)
@@ -327,7 +412,7 @@ impl Player {
             key: key.to_lowercase(),
             key_char: character.or_else(|| (key == "space").then(|| " ".into())),
         };
-        self.cx.update_window(self.window, |_, window, cx| {
+        self.cx.update_window(self.window, |window, cx| {
             window.dispatch_keystroke(keystroke.clone(), cx);
         })?;
         // Enter and Space click a focused element when they come up.

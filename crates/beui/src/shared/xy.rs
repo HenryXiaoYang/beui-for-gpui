@@ -37,7 +37,7 @@ pub(crate) use legend::{legend, on_focus_change};
 pub use model::XYSeries;
 pub(crate) use model::{Series, SeriesInput, use_series};
 pub use path::XYCurve;
-pub(crate) use path::{PathPoint, area_path, line_path};
+pub(crate) use path::{Area, PathPoint, line_path, paint_line};
 pub(crate) use points::{Plan, Way, animated_points, resized};
 pub(crate) use range::{RangeInput, range_key};
 pub(crate) use scale::{DomainOptions, XYDomain, label_stride, nice_domain};

@@ -1,5 +1,5 @@
 {
-  "size": [680, 680],
+  "size": [940, 680],
   "steps": [
     { "wait": 400 },
     { "shot": "right" },
@@ -51,6 +51,21 @@
     { "shot": "home-key" },
     { "key": "Shift+ArrowDown" },
     { "wait": 48 },
-    { "shot": "shift-down" }
+    { "shot": "shift-down" },
+    { "wait": 400 },
+    { "key": "Tab" },
+    { "wait": 100 },
+    { "shot": "focused" },
+    { "key": "ArrowDown" },
+    { "wait": 100 },
+    { "shot": "past-a-disabled-one" },
+    { "move": [760, 200] },
+    { "down": true },
+    { "drag": { "to": [760, 330], "ms": 160 } },
+    { "wait": 160 },
+    { "shot": "held-at-the-end" },
+    { "up": true },
+    { "wait": 600 },
+    { "shot": "let-go" }
   ]
 }

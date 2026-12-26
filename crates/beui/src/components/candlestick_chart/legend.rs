@@ -91,14 +91,18 @@ impl RenderOnce for CandlestickChartLegend {
             .join(", ");
         root = root.mono().type_xs();
         root.style().refine(&self.style);
-        // Text is measured in device pixels, whose rounding would add up along this many figures
-        // of the same width.
+        // Boxes are whole device pixels wide, which would add up along this many figures. Each makes
+        // up for what the ones before it lost.
         let mut style = window.text_style();
         style.refine(&root.style().text);
+        let scale = window.scale_factor();
+        let mut end = 0.;
         let mut plain = |content: SharedString, color: Hsla| {
             let content = text(content).tabular().nowrap();
             let line = content.shape(&style, window).wrap(None, None);
-            let width = line.first().map_or(0., |line| line.width);
+            let start = f32::round(end * scale);
+            end += line.first().map_or(0., |line| line.width);
+            let width = (f32::round(end * scale) - start) / scale;
             div()
                 .flex_none()
                 .w(px(width))

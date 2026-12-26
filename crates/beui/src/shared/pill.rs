@@ -321,24 +321,3 @@ pub fn done<K>(
         .transform(Transform::new().scale(scale))
         .opacity(opacity)
 }
-
-/// `transition` from rest, as `motion` plays springs over strings such as `blur(..)` and path data
-/// even when they interrupt another trip.
-pub fn from_rest(transition: Transition) -> Transition {
-    match transition {
-        Transition::Spring {
-            stiffness,
-            damping,
-            mass,
-            delay,
-            ..
-        } => Transition::Spring {
-            stiffness,
-            damping,
-            mass,
-            delay,
-            cutoff: Some(1.),
-        },
-        tween => tween,
-    }
-}

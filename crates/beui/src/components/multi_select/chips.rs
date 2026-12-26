@@ -161,7 +161,7 @@ impl Chips<'_> {
         let color = animated("remove-color", color, Transition::CSS, window, cx);
         let background = animated("remove-background", background, Transition::CSS, window, cx);
         let button = div()
-            .id("remove")
+            .id(SharedString::from(format!("remove {value}")))
             .relative()
             .flex()
             .flex_none()
