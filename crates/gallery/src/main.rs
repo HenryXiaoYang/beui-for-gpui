@@ -50,8 +50,12 @@ fn story(key: &str) -> anyhow::Result<&'static Story> {
 }
 
 /// The folder with scenarios and images.
+/// Where scenarios, images and pictures from the web are. parity/film.mjs has its own.
 fn parity() -> PathBuf {
-    PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/../../parity"))
+    std::env::var_os("PARITY_ROOT").map_or_else(
+        || PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/../../parity")),
+        PathBuf::from,
+    )
 }
 
 fn main() -> anyhow::Result<()> {

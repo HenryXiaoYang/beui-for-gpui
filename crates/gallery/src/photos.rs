@@ -3,7 +3,7 @@
 
 use anyhow::{Context as _, Result, ensure};
 use gpui::http_client::{AsyncBody, HttpClient, Request, Response, Url, http::HeaderValue};
-use std::{fs, path::Path, pin::Pin, process::Command};
+use std::{fs, pin::Pin, process::Command};
 
 pub struct Photos;
 
@@ -26,7 +26,7 @@ impl HttpClient for Photos {
 }
 
 fn load(url: &str) -> Result<Vec<u8>> {
-    let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../parity/photos");
+    let folder = crate::parity().join("photos");
     let file = folder.join(file_name(url));
     if !file.exists() {
         fs::create_dir_all(&folder)?;

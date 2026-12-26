@@ -3,12 +3,12 @@
 import { chromium } from "playwright-core";
 import { existsSync, mkdirSync, readFileSync, realpathSync, renameSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { loadScenario } from "./scenario.mjs";
+import { loadScenario, root } from "./scenario.mjs";
 
 const STEP = 16;
 const story = process.argv[2];
 const scenario = loadScenario(story);
-const out = process.argv[3] ?? join(import.meta.dirname, "out", story);
+const out = process.argv[3] ?? join(root, "out", story);
 const base = process.env.PARITY_URL ?? "http://127.0.0.1:4173";
 
 // The page's own scale factor below only enlarges. The browser's makes it place boxes on device
@@ -35,7 +35,7 @@ await Promise.all(scenario.themes.map(async (theme) => {
 process.exit();
 
 async function photo(url) {
-  const folder = join(import.meta.dirname, "photos");
+  const folder = join(root, "photos");
   // The same rule as in crates/gallery/src/photos.rs.
   const file = join(folder, url.replace(/[^a-zA-Z0-9]/g, "_"));
   if (!existsSync(file)) {
