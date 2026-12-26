@@ -1,6 +1,8 @@
 //! Axes, scales, legends and the inspector of the charts.
 
 mod axis;
+#[cfg(any(feature = "heat-calendar", feature = "returns-calendar"))]
+mod cells;
 mod context;
 mod data_table;
 mod glide;
@@ -20,6 +22,11 @@ mod tooltip_content;
 mod width;
 
 pub(crate) use axis::{Axis, Tick, paint_grid, spring, tick_labels, ticks};
+#[cfg(any(feature = "heat-calendar", feature = "returns-calendar"))]
+pub(crate) use cells::{
+    Cells, Fills, Part, Tip, appeared, cell_outline, cell_tooltip, focus_handles, follow_focus,
+    over,
+};
 pub(crate) use context::{context, provide};
 pub(crate) use data_table::data_table;
 pub(crate) use glide::glide;

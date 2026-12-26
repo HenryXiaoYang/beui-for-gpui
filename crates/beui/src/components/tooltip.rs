@@ -15,8 +15,10 @@ use gpui::{AbsoluteLength, Bounds, Element, GlobalElementId, InspectorElementId,
 use state::{Settings, State, TIMING, Timing};
 use std::{cell::Cell, panic::Location, rc::Rc, time::Duration};
 
-/// The frame and a half that beUI spends measuring a tooltip before it fades in.
-const MEASURING: f32 = 0.024;
+/// How long beUI measures a tooltip before it fades in, found by comparing the frames after it.
+const MEASURING: f32 = 0.008;
+/// The same for one that is opened from outside, with an [`anchor`](Tooltip::anchor).
+const MEASURING_ANCHORED: f32 = 0.016;
 
 type OnOpenChange = Rc<dyn Fn(bool, &mut Window, &mut App)>;
 
@@ -217,9 +219,13 @@ impl RenderOnce for Tooltip {
                 (state.open && !hidden, state.instant, state.placed)
             });
             let side = placed.map_or(self.side, |placed| placed.side);
+            let measuring = match self.anchor {
+                Some(_) => MEASURING_ANCHORED,
+                None => MEASURING,
+            };
             let (enter, exit) = match placed {
                 _ if instant => (Transition::NONE, Transition::NONE),
-                None => (TooltipSurface::ENTER.delay(MEASURING), TooltipSurface::EXIT),
+                None => (TooltipSurface::ENTER.delay(measuring), TooltipSurface::EXIT),
                 Some(_) => (TooltipSurface::ENTER, TooltipSurface::EXIT),
             };
             let presence = presence("presence", open, enter, exit, window, cx);
