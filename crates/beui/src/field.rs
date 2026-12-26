@@ -389,6 +389,36 @@ impl Field {
         self.move_head(target.unwrap_or(end), select, cx);
     }
 
+    /// What a press of the left button does: the caret goes to the pointer, two clicks take the word
+    /// and three take everything. The text listens by itself. This is for a box around it whose
+    /// padding belongs to the field too.
+    pub fn press(&mut self, event: &MouseDownEvent, window: &mut Window, cx: &mut Context<Self>) {
+        if self.disabled {
+            return;
+        }
+        window.focus(&self.focus, cx);
+        let at = self.index_at(event.position);
+        match event.click_count {
+            1 => {
+                self.move_head(at, event.modifiers.shift, cx);
+                self.selecting = true;
+            }
+            2 => {
+                let words = self.text.split_word_bound_indices();
+                let word = words.map(|(i, word)| i..i + word.len());
+                let word = word
+                    .clone()
+                    .find(|word| word.contains(&at))
+                    .or_else(|| word.clone().next_back());
+                if let Some(word) = word {
+                    self.anchor = word.start;
+                    self.move_head(word.end, true, cx);
+                }
+            }
+            _ => self.select_all(cx),
+        }
+    }
+
     fn index_at(&self, position: Point<Pixels>) -> usize {
         let Some(layout) = &self.layout else {
             return 0;
@@ -691,6 +721,8 @@ pub fn field(state: &Entity<Field>) -> FieldElement {
         placeholder_color: None,
         tracking: 0.,
         snug: false,
+        label: None,
+        description: None,
         style: StyleRefinement::default(),
     }
 }
@@ -701,6 +733,8 @@ pub struct FieldElement {
     placeholder_color: Option<Hsla>,
     tracking: f32,
     snug: bool,
+    label: Option<SharedString>,
+    description: Option<SharedString>,
     style: StyleRefinement,
 }
 
@@ -714,6 +748,18 @@ impl FieldElement {
     /// CSS `letter-spacing` in em, as in [`crate::text::tracking`].
     pub fn tracking(mut self, em: f32) -> Self {
         self.tracking = em;
+        self
+    }
+
+    /// What the field is for, for assistive technology.
+    pub fn aria_label(mut self, label: impl Into<SharedString>) -> Self {
+        self.label = Some(label.into());
+        self
+    }
+
+    /// More about it, such as what is wrong with the text.
+    pub fn aria_description(mut self, description: impl Into<SharedString>) -> Self {
+        self.description = Some(description.into());
         self
     }
 
@@ -736,10 +782,11 @@ impl RenderOnce for FieldElement {
         let color = self
             .placeholder_color
             .unwrap_or(cx.theme().muted_foreground);
-        let (focus, disabled, multiline) = {
-            let field = self.state.read(cx);
-            (field.focus.clone(), field.disabled, field.multiline)
-        };
+        let field = self.state.read(cx);
+        let (focus, disabled, multiline) = (field.focus.clone(), field.disabled, field.multiline);
+        let placeholder = field.placeholder.clone();
+        // What is typed into a password field is nobody's business.
+        let value = (!field.masked).then(|| SharedString::from(field.text.clone()));
         let state = self.state.clone();
         let mut root = div()
             .id(("field", self.state.entity_id()))
@@ -753,6 +800,12 @@ impl RenderOnce for FieldElement {
                 gpui::Role::MultilineTextInput
             } else {
                 gpui::Role::TextInput
+            })
+            .when_some(self.label, |this, label| this.aria_label(label))
+            .when_some(self.description, |this, text| this.aria_description(text))
+            .when_some(value, |this, value| this.aria_value(value))
+            .when(!placeholder.is_empty(), |this| {
+                this.aria_placeholder(placeholder)
             })
             .on_key_down(move |event, _, cx| {
                 if state.update(cx, |field, cx| field.key_down(event, cx)) {
@@ -1008,32 +1061,7 @@ impl FieldText {
             if !phase.bubble() || event.button != MouseButton::Left || !hitbox.is_hovered(window) {
                 return;
             }
-            state.update(cx, |field, cx| {
-                if field.disabled {
-                    return;
-                }
-                window.focus(&field.focus, cx);
-                let at = field.index_at(event.position);
-                match event.click_count {
-                    1 => {
-                        field.move_head(at, event.modifiers.shift, cx);
-                        field.selecting = true;
-                    }
-                    2 => {
-                        let words = field.text.split_word_bound_indices();
-                        let word = words.map(|(i, word)| i..i + word.len());
-                        let word = word
-                            .clone()
-                            .find(|word| word.contains(&at))
-                            .or_else(|| word.clone().next_back());
-                        if let Some(word) = word {
-                            field.anchor = word.start;
-                            field.move_head(word.end, true, cx);
-                        }
-                    }
-                    _ => field.select_all(cx),
-                }
-            });
+            state.update(cx, |field, cx| field.press(event, window, cx));
         });
         let state = self.state.clone();
         window.on_mouse_event(move |event: &MouseMoveEvent, phase, _, cx| {

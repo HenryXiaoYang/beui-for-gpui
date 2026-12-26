@@ -454,20 +454,19 @@ impl Shaped {
             if let (Some(width), Some(last), Some(dots)) = (width, lines.last_mut(), &self.ellipsis)
                 && (hidden || last.width > width + 1. / 64.)
             {
-                self.cut(last, width, layout_unit(f32::from(dots.width())), hidden);
+                self.cut(last, width, layout_unit(f32::from(dots.width())));
             }
         }
         lines
     }
 
     /// Makes room for an ellipsis at the end of `line`.
-    fn cut(&self, line: &mut Line, width: f32, dots: f32, hidden: bool) {
-        // A clamped line runs on into the text that is hidden.
-        let mut end = if hidden {
-            self.clusters.len()
-        } else {
-            line.end
-        };
+    fn cut(&self, line: &mut Line, width: f32, dots: f32) {
+        // The line still ends where it would have wrapped.
+        let mut end = line.end;
+        while end > line.start && self.clusters[end - 1].blank {
+            end -= 1;
+        }
         let left = self.clusters[line.start].x;
         while end > line.start && self.clusters[end - 1].right - left + dots > width {
             end -= 1;
@@ -556,12 +555,7 @@ impl Element for Text {
                         && one[0].width > width + 1. / 64.
                         && width > 0.
                     {
-                        shaped.cut(
-                            &mut one[0],
-                            width,
-                            layout_unit(f32::from(dots.width())),
-                            false,
-                        );
+                        shaped.cut(&mut one[0], width, layout_unit(f32::from(dots.width())));
                     }
                     one
                 } else {
