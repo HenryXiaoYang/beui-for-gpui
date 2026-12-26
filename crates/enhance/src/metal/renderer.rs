@@ -130,6 +130,7 @@ pub struct MetalRenderer {
     depth_test_state: Retained<ProtocolObject<dyn MTLDepthStencilState>>,
     /// By size, because layers of different sizes are drawn in one frame.
     depth_textures: HashMap<(usize, usize), Retained<ProtocolObject<dyn MTLTexture>>>,
+    /// `None` only while it draws.
     compositor: Option<Compositor>,
     last_frame: Rc<LastFrame>,
     instance_buffer_pool: Arc<Mutex<InstanceBufferPool>>,
@@ -314,6 +315,7 @@ impl MetalRenderer {
         // SAFETY: The successful create call transfers ownership of this non-null cache.
         let core_video_texture_cache = unsafe { CFRetained::from_raw(cache) };
 
+        let compositor = Some(Compositor::new(&device)?);
         let last_frame = LastFrame::new(layer.clone(), command_queue.clone());
         Ok(Self {
             device,
@@ -334,7 +336,7 @@ impl MetalRenderer {
             depth_write_state,
             depth_test_state,
             depth_textures: HashMap::new(),
-            compositor: None,
+            compositor,
             last_frame,
             instance_buffer_pool,
             sprite_atlas,

@@ -26,7 +26,7 @@ use objc2_metal::{
     MTLSamplerDescriptor, MTLSamplerMinMagFilter, MTLSamplerState, MTLScissorRect, MTLSize,
     MTLStorageMode, MTLStoreAction, MTLTexture, MTLTextureDescriptor, MTLTextureUsage,
 };
-use std::{collections::HashMap, ptr::NonNull};
+use std::{collections::HashMap, ptr::NonNull, thread::JoinHandle};
 
 type Pipeline = Retained<ProtocolObject<dyn MTLRenderPipelineState>>;
 
@@ -39,10 +39,13 @@ const MAX_SIGMA: f32 = 8.;
 /// Free textures kept between frames.
 const MAX_FREE_TEXTURES: usize = 32;
 
+type Passes = HashMap<&'static str, Pipeline>;
+
 pub(super) struct Compositor {
-    library: Retained<ProtocolObject<dyn MTLLibrary>>,
+    /// Compiles the passes, until the first frame with an effect takes them.
+    compiling: Option<JoinHandle<Result<Passes>>>,
+    passes: Passes,
     sampler: Retained<ProtocolObject<dyn MTLSamplerState>>,
-    pipelines: HashMap<(&'static str, bool), Pipeline>,
     custom: Vec<CustomShader>,
     free: Vec<Texture>,
 }
@@ -116,39 +119,32 @@ struct Draw<'a> {
 }
 
 impl Compositor {
-    fn new(device: &ProtocolObject<dyn MTLDevice>) -> Result<Self> {
-        let library = device
-            .newLibraryWithData_error(&DispatchData::from_static_bytes(PASSES_METALLIB))
-            .context("loading the effect passes")?;
+    /// Compiles the passes on another thread, so that they are there before the window's first
+    /// effect. The first time on a machine that takes tens of milliseconds.
+    pub fn new(device: &ProtocolObject<dyn MTLDevice>) -> Result<Self> {
         let descriptor = MTLSamplerDescriptor::new();
         descriptor.setMinFilter(MTLSamplerMinMagFilter::Linear);
         descriptor.setMagFilter(MTLSamplerMinMagFilter::Linear);
         descriptor.setSAddressMode(MTLSamplerAddressMode::ClampToEdge);
         descriptor.setTAddressMode(MTLSamplerAddressMode::ClampToEdge);
+        let compiled_on = device.retain();
         Ok(Self {
-            library,
+            compiling: Some(std::thread::spawn(move || {
+                objc2::rc::autoreleasepool(|_| compile_passes(&compiled_on))
+            })),
+            passes: Passes::new(),
             sampler: device
                 .newSamplerStateWithDescriptor(&descriptor)
                 .context("creating the effect sampler")?,
-            pipelines: HashMap::new(),
             custom: Vec::new(),
             free: Vec::new(),
         })
     }
 
-    fn pipeline(
-        &mut self,
-        device: &ProtocolObject<dyn MTLDevice>,
-        fragment: &'static str,
-        blending: bool,
-    ) -> Result<Pipeline> {
-        if let Some(pipeline) = self.pipelines.get(&(fragment, blending)) {
-            return Ok(pipeline.clone());
-        }
-        let pipeline = build_pipeline(device, &self.library, fragment, blending)?;
-        self.pipelines
-            .insert((fragment, blending), pipeline.clone());
-        Ok(pipeline)
+    fn pass(&self, name: &str) -> Result<&Pipeline> {
+        self.passes
+            .get(name)
+            .with_context(|| format!("the {name} pass did not compile"))
     }
 
     /// Compiles the shaders in `items` that are new, all at once: a page can bring several, and its
@@ -268,6 +264,31 @@ fn compile_shader(
         .newLibraryWithSource_options_error(&source, None)
         .map_err(|error| anyhow::anyhow!("{error}"))?;
     build_pipeline(device, &library, "custom_fragment", true)
+}
+
+fn compile_passes(device: &ProtocolObject<dyn MTLDevice>) -> Result<Passes> {
+    let library = &*device
+        .newLibraryWithData_error(&DispatchData::from_static_bytes(PASSES_METALLIB))
+        .context("loading the effect passes")?;
+    // Only drawing a layer onto its parent mixes with what is there.
+    let passes = [
+        ("composite", true),
+        ("blur", false),
+        ("resample", false),
+        ("color_matrix", false),
+        ("drop_shadow", false),
+    ];
+    let compiled = std::thread::scope(|scope| {
+        let threads = passes.map(|(name, blending)| {
+            let compile = move || Ok((name, build_pipeline(device, library, name, blending)?));
+            scope.spawn(move || objc2::rc::autoreleasepool(|_| compile()))
+        });
+        threads.map(|thread| thread.join())
+    });
+    let compiled = compiled
+        .into_iter()
+        .map(|pass| pass.unwrap_or_else(|panic| std::panic::resume_unwind(panic)));
+    compiled.collect()
 }
 
 fn build_pipeline(
@@ -450,11 +471,15 @@ impl MetalRenderer {
         size: Size<DevicePixels>,
         alpha: f64,
     ) -> Result<()> {
-        let mut compositor = match self.compositor.take() {
-            Some(compositor) => compositor,
-            None => Compositor::new(&self.device)?,
-        };
+        let mut compositor = self.compositor.take().context("drawing within a frame")?;
         compositor.compile_shaders(&self.device, items);
+        if let Some(thread) = compositor.compiling.take() {
+            match thread.join() {
+                Ok(Ok(passes)) => compositor.passes = passes,
+                Ok(Err(error)) => log::error!("{error:#}"),
+                Err(panic) => std::panic::resume_unwind(panic),
+            }
+        }
         let result = self.draw_root(&mut compositor, frame, items, texture, size, alpha);
         self.compositor = Some(compositor);
         result
@@ -483,7 +508,7 @@ impl MetalRenderer {
         // A window's drawable can't be read back, so draw elsewhere and copy.
         let root = compositor.texture(&self.device, rect)?;
         self.draw_items(compositor, frame, items, &root, alpha)?;
-        let pipeline = compositor.pipeline(&self.device, "resample", false)?;
+        let pipeline = compositor.pass("resample")?;
         let uniforms = PassUniforms {
             source: root.placement(),
             extra: [1., 0., 0., 0.],
@@ -494,7 +519,7 @@ impl MetalRenderer {
             frame,
             &target,
             Draw {
-                pipeline: &pipeline,
+                pipeline,
                 quad: quad(&Transform::IDENTITY, rect, rect),
                 uniforms: [bytemuck::bytes_of(&uniforms), &[]],
                 textures: [Some(&root.texture), None, None],
@@ -605,13 +630,13 @@ impl MetalRenderer {
             extra: [params.blend as u32 as f32, 0., 0., 0.],
             ..Default::default()
         };
-        let pipeline = compositor.pipeline(&self.device, "composite", true)?;
+        let pipeline = compositor.pass("composite")?;
         self.draw_quad(
             compositor,
             frame,
             target,
             Draw {
-                pipeline: &pipeline,
+                pipeline,
                 quad: quad(&params.transform, drawn, target_rect(target)),
                 uniforms: [bytemuck::bytes_of(&uniforms), &[]],
                 textures: [
@@ -841,13 +866,13 @@ impl MetalRenderer {
         rect: [f32; 4],
     ) -> Result<Tile> {
         let out = compositor.texture(&self.device, rect)?;
-        let pipeline = compositor.pipeline(&self.device, fragment, false)?;
+        let pipeline = compositor.pass(fragment)?;
         self.draw_quad(
             compositor,
             frame,
             &out,
             Draw {
-                pipeline: &pipeline,
+                pipeline,
                 quad: quad(&Transform::IDENTITY, rect, target_rect(&out)),
                 uniforms: [bytemuck::bytes_of(uniforms), &[]],
                 textures: [Some(&source.texture), mask.map(|tile| &*tile.texture), None],
@@ -874,13 +899,13 @@ impl MetalRenderer {
             layer: [1., 0., 0., 0.],
             ..Default::default()
         };
-        let pipeline = compositor.pipeline(&self.device, "composite", true)?;
+        let pipeline = compositor.pass("composite")?;
         self.draw_quad(
             compositor,
             frame,
             target,
             Draw {
-                pipeline: &pipeline,
+                pipeline,
                 quad: quad(&Transform::IDENTITY, rect, target_rect(target)),
                 uniforms: [bytemuck::bytes_of(&uniforms), &[]],
                 textures: [Some(&picture.texture), None, None],
