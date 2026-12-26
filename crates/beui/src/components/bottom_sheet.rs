@@ -10,7 +10,6 @@ use crate::{
 use gpui::CursorStyle;
 use std::rc::Rc;
 
-
 /// How tall a sheet is.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum SnapPoint {

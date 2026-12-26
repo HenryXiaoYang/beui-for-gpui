@@ -168,6 +168,9 @@ async function play(browser, theme) {
         animation.currentTime = 0;
         continue;
       }
+      // Every animation is paused here, so whether the stylesheet pauses it has to be asked.
+      const { target, pseudoElement } = animation.effect ?? {};
+      if (animation instanceof CSSAnimation && getComputedStyle(target, pseudoElement).animationPlayState.includes("paused")) continue;
       const end = animation.effect?.getComputedTiming().endTime ?? 0;
       const next = Number(animation.currentTime ?? 0) + ms;
       if (next >= end) animation.finish();
