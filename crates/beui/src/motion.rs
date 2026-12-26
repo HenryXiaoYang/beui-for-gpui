@@ -490,6 +490,24 @@ pub fn follow<T: Animatable>(
     value
 }
 
+/// As [`follow`], for a target that an animation moves: the two set off in the same frame, as with
+/// `useSpring(useTransform(x))` or `useSpring(useVelocity(x))`.
+pub fn follow_moving<T: Animatable>(
+    id: impl Into<ElementId>,
+    target: T,
+    spring: Transition,
+    window: &mut Window,
+    cx: &mut App,
+) -> T {
+    let now = now(cx);
+    let state = window.use_keyed_state(id, cx, |_, _| Follow::new(target.clone(), now));
+    let (value, arrived) = state.update(cx, |state, _| state.animated.step(target, spring, now));
+    if !arrived {
+        window.request_animation_frame();
+    }
+    value
+}
+
 struct Follow<T> {
     animated: Animated<T>,
     target: T,
@@ -673,6 +691,15 @@ pub struct Presence {
     pub open: bool,
 }
 
+/// How visible the arriving and the leaving one of two elements with the same `layoutId` are, after
+/// `progress` of the way between them. The one that leaves only fades once the other is there.
+#[cfg_attr(not(feature = "all"), allow(dead_code))]
+pub(crate) fn crossfade(progress: f32) -> (f32, f32) {
+    let missing = 1. - (progress / 0.5).clamp(0., 1.);
+    let leaves = 1. - ((progress - 0.5) / 0.45).clamp(0., 1.);
+    ((1. - missing * missing).sqrt(), leaves)
+}
+
 /// Keeps content mounted while it animates out, like `AnimatePresence`. `None` means don't render
 /// it. Animates in when it first opens, including when that is the first render.
 pub fn presence(
@@ -776,6 +803,14 @@ pub fn oscillate(seconds: f32, period: f32) -> f32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn what_arrives_shows_before_the_other_goes() {
+        let fades = [0., 0.5, 0.95, 1.1].map(crossfade);
+        assert_eq!((fades[0], fades[1]), ((0., 1.), (1., 1.)));
+        assert_eq!(fades.map(|(_, leaves)| leaves > 0.)[2..], [false, false]);
+        assert_eq!(fades[3], (1., 0.));
+    }
 
     fn trip(transition: Transition) -> Animated<f32> {
         let mut animated = Animated::new(0., 0.);

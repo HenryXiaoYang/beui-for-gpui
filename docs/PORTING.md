@@ -29,7 +29,7 @@ The build turns on only your unit's feature and what it depends on, so another u
 
 1. `crates/beui/src/components/button.rs` and `input.rs` with their stories and scenarios: the model to follow.
 2. The doc comments of the core modules you need:
-   - `motion.rs`: `animated`, `animated_from`, `presence`, `presence_list`, `keyframes`, `elapsed`, `Transition`, `Ease`, beUI's springs.
+   - `motion.rs`: `animated`, `animated_from`, `presence`, `presence_list`, `keyframes`, `elapsed`, `follow` (`useSpring` on something the user moves), `follow_moving` (`useSpring` on another moving value), `Transition`, `Ease`, beUI's springs.
    - `text.rs`: `text(..)`, `rich_text`, `.tracking(em)`, `.truncate()`, `.tabular()`. Glyphs the font lacks, such as ⌘ or ✕, and emoji come out as in Chrome, so don't set fonts for them. Every string goes through it. Never pass a bare string as a child. beUI's stylesheet gives every `h1`, `h2`, `h3` and `.font-display` the display font: use `.font_family(font::DISPLAY)` there, and `text(..)` adds the wider spaces that go with it.
    - `style.rs`: `type_sm()` and friends set size and line height as Tailwind does. `medium()`, `semibold()`, `mono()`, `cover()`.
    - `theme.rs`: `cx.theme()`. `palette.rs`: Tailwind's colors. `color.rs`: `alpha(color, 0.6)` is Tailwind's `/60`, `mix`, `oklch`.
