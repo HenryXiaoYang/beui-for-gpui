@@ -8,6 +8,15 @@ use std::rc::Rc;
 use surface::{Moves, Surface};
 
 const SPRING: Transition = Transition::spring(220., 17., 0.85);
+/// The same as the browser plays it for opacity and filters: from rest, also when it interrupts
+/// another trip. By then it has settled.
+const FADE: Transition = Transition::Spring {
+    stiffness: 220.,
+    damping: 17.,
+    mass: 0.85,
+    delay: 0.,
+    cutoff: Some(1.2),
+};
 
 type OnChange = Rc<dyn Fn(bool, &mut Window, &mut App)>;
 type OnClick = Rc<dyn Fn(&ClickEvent, &mut Window, &mut App)>;
@@ -195,8 +204,8 @@ impl RenderOnce for ExpandableButton {
             let focus = focus.unwrap_or_else(|| focus_handle("focus", window, cx));
             let ringed = focus_visible("focus-visible", &focus, window, cx);
             let mut surface = Surface::new(expanded, spring, window, cx);
-            let shown = if expanded { 1. } else { 0. };
-            let shown = animated("label", shown, spring, window, cx);
+            let fade = if reduced { Transition::NONE } else { FADE };
+            let shown = animated("shown", if expanded { 1. } else { 0. }, fade, window, cx);
             let pressed = pointer.pressed && !disabled && !reduced;
             let scale = animated("scale", if pressed { 0.97 } else { 1. }, spring, window, cx);
 
@@ -381,8 +390,8 @@ impl RenderOnce for ExpandableChip {
             let ringed = focus_visible("focus-visible", &focus, window, cx)
                 | focus_visible("action-focus-visible", &action_focus, window, cx);
             let surface = Surface::new(expanded, spring, window, cx);
-            let shown = if expanded { 1. } else { 0. };
-            let shown = animated("action", shown, spring, window, cx);
+            let fade = if reduced { Transition::NONE } else { FADE };
+            let shown = animated("shown", if expanded { 1. } else { 0. }, fade, window, cx);
 
             let pointer = pointer("pointer", window, cx);
             let live = expanded && !disabled;

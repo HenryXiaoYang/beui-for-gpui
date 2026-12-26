@@ -172,6 +172,24 @@ impl SwipeItem {
     }
 }
 
+/// The words of a [`SwipeableList`], for translation. `{title}` is filled in.
+#[derive(Clone, Debug, PartialEq)]
+pub struct SwipeableListLabels {
+    /// Names the button that shows the actions of a row.
+    pub actions_for: SharedString,
+    /// Names that button where the row has no title.
+    pub show_actions: SharedString,
+}
+
+impl Default for SwipeableListLabels {
+    fn default() -> Self {
+        Self {
+            actions_for: "Actions for {title}".into(),
+            show_actions: "Show actions".into(),
+        }
+    }
+}
+
 /// Rows that swipe left or right to show buttons behind them. One row is open at a time.
 ///
 /// With the keyboard, Tab reaches a button on each row: the arrow keys move the row as a swipe
@@ -200,6 +218,7 @@ pub struct SwipeableList {
     action_width: f32,
     reveal_threshold: f32,
     close_on_action: bool,
+    labels: SwipeableListLabels,
     style: StyleRefinement,
 }
 
@@ -215,6 +234,7 @@ impl SwipeableList {
             action_width: 56.,
             reveal_threshold: 34.,
             close_on_action: true,
+            labels: SwipeableListLabels::default(),
             style: StyleRefinement::default(),
         }
     }
@@ -274,6 +294,11 @@ impl SwipeableList {
     /// Whether a row closes after one of its actions, which it does by default.
     pub fn close_on_action(mut self, close: bool) -> Self {
         self.close_on_action = close;
+        self
+    }
+
+    pub fn labels(mut self, labels: SwipeableListLabels) -> Self {
+        self.labels = labels;
         self
     }
 }
@@ -338,6 +363,7 @@ struct List {
     action_width: f32,
     reveal_threshold: f32,
     close_on_action: bool,
+    labels: SwipeableListLabels,
 }
 
 impl RenderOnce for SwipeableList {
@@ -356,6 +382,7 @@ impl RenderOnce for SwipeableList {
                 action_width: self.action_width,
                 reveal_threshold: self.reveal_threshold,
                 close_on_action: self.close_on_action,
+                labels: self.labels,
             };
             let mut root = div().id(id).flex().flex_col().w_full().gap_2();
             for item in self.items {
@@ -416,8 +443,8 @@ impl List {
 
         let has_actions = reach.left > 0. || reach.right > 0.;
         let name = match &item.title {
-            Some(title) => SharedString::from(format!("Actions for {title}")),
-            None => "Show actions".into(),
+            Some(title) => self.labels.actions_for.replace("{title}", title).into(),
+            None => self.labels.show_actions.clone(),
         };
         let mut first = None;
         let mut rail = |actions: Vec<SwipeAction>, on: SwipeSide, window: &mut Window| {
@@ -475,7 +502,8 @@ impl List {
         }
 
         let content = item.content.unwrap_or_else(|| {
-            let line = |label: SharedString| div().child(text(label).truncate());
+            let line =
+                |id: &'static str, label: SharedString| div().child(text(label).truncate().id(id));
             div()
                 .flex()
                 .min_w_0()
@@ -487,10 +515,13 @@ impl List {
                         .min_w_0()
                         .flex_1()
                         .children(item.title.map(|title| {
-                            line(title).type_sm().medium().text_color(theme.foreground)
+                            line("title", title)
+                                .type_sm()
+                                .medium()
+                                .text_color(theme.foreground)
                         }))
                         .children(item.description.map(|description| {
-                            line(description)
+                            line("description", description)
                                 .mt_0p5()
                                 .type_xs()
                                 .text_color(theme.muted_foreground)
@@ -502,7 +533,7 @@ impl List {
                         .type_xs()
                         .medium()
                         .text_color(theme.muted_foreground)
-                        .child(text(meta).nowrap())
+                        .child(text(meta).nowrap().id("meta"))
                 }))
                 .into_any_element()
         });

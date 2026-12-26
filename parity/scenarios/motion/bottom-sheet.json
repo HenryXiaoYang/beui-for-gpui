@@ -62,6 +62,19 @@
     { "shot": "reversed-64ms" },
     { "click": [320, 100] },
     { "wait": 600 },
-    { "shot": "dismissed" }
+    { "shot": "dismissed" },
+    { "click": [60, 36] },
+    { "wait": 96 },
+    { "shot": "auto-96ms" },
+    { "wait": 500 },
+    { "shot": "auto-open" },
+    { "key": "Tab" },
+    { "wait": 32 },
+    { "shot": "auto-tabbed" },
+    { "key": "Enter" },
+    { "wait": 96 },
+    { "shot": "auto-closing-96ms" },
+    { "wait": 500 },
+    { "shot": "auto-closed" }
   ]
 }

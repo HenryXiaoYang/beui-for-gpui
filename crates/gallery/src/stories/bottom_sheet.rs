@@ -1,59 +1,102 @@
-use beui::{bottom_sheet::BottomSheet, interaction::focus_visible, prelude::*};
+use beui::{
+    bottom_sheet::{BottomSheet, SnapPoint},
+    interaction::focus_visible,
+    prelude::*,
+};
+use gpui::Entity;
+
+/// A button that opens or closes a sheet.
+fn button(
+    label: &'static str,
+    open: &Entity<bool>,
+    value: bool,
+    window: &mut Window,
+    cx: &mut App,
+) -> impl IntoElement + use<> {
+    let theme = *cx.theme();
+    let open = open.clone();
+    window.with_id(label, |window| {
+        let focus = window
+            .use_keyed_state("focus", cx, |_, cx| cx.focus_handle().tab_stop(true))
+            .read(cx)
+            .clone();
+        let trigger = pointer("trigger", window, cx);
+        let press = Transition::css(0.12, Ease::OUT);
+        let scale = if trigger.pressed { 0.97 } else { 1. };
+        let scale = animated("press", scale, press, window, cx);
+        // Chrome's own focus ring.
+        let ringed = focus_visible("focus-visible", &focus, window, cx);
+        let ring = |outset: f32| div().absolute().inset(px(-outset - 1.)).rounded_full();
+        let button = trigger
+            .track(div().id(label).track_focus(&focus))
+            .relative()
+            .flex()
+            .h_10()
+            .items_center()
+            .rounded_full()
+            .border_1()
+            .border_color(if trigger.hovered {
+                theme.border_strong
+            } else {
+                theme.border
+            })
+            .bg(theme.card)
+            .px_5()
+            .type_sm()
+            .medium()
+            .text_color(theme.foreground)
+            .cursor_pointer()
+            .role(gpui::Role::Button)
+            .aria_label(label)
+            .on_click(move |_, _, cx| {
+                open.update(cx, |open, cx| {
+                    *open = value;
+                    cx.notify();
+                })
+            })
+            .child(text(label).nowrap())
+            .when(ringed, |this| {
+                this.child(ring(1.).border_1().border_color(gpui::white()))
+                    .child(ring(0.).border_2().border_color(rgb(0x005fcc)))
+            });
+        effect(button).transform(beui::Transform::new().scale(scale))
+    })
+}
 
 pub fn story(window: &mut Window, cx: &mut App) -> AnyElement {
     let theme = *cx.theme();
     let open = window.use_keyed_state("open", cx, |_, _| false);
-    let focus = window
-        .use_keyed_state("focus", cx, |_, cx| cx.focus_handle().tab_stop(true))
-        .read(cx)
-        .clone();
-    let trigger = pointer("trigger", window, cx);
-    let press = Transition::css(0.12, Ease::OUT);
-    let scale = animated(
-        "press",
-        if trigger.pressed { 0.97 } else { 1. },
-        press,
-        window,
-        cx,
-    );
-    // Chrome's own focus ring.
-    let ringed = focus_visible("focus-visible", &focus, window, cx);
-    let ring = |outset: f32| div().absolute().inset(px(-outset - 1.)).rounded_full();
-    let button = trigger
-        .track(div().id("trigger").track_focus(&focus))
-        .relative()
+    let auto = window.use_keyed_state("auto", cx, |_, _| false);
+    let triggers = div()
+        .size_full()
         .flex()
-        .h_10()
         .items_center()
-        .rounded_full()
-        .border_1()
-        .border_color(if trigger.hovered {
-            theme.border_strong
-        } else {
-            theme.border
+        .justify_center()
+        .child(button("Open bottom sheet", &open, true, window, cx))
+        .child(div().absolute().left_4().top_4().child(button(
+            "Open auto",
+            &auto,
+            true,
+            window,
+            cx,
+        )));
+    let done = button("Done", &auto, false, window, cx);
+    let auto = BottomSheet::new("auto-sheet")
+        .open(*auto.read(cx))
+        .on_open_change(move |value, _, cx| {
+            auto.update(cx, |open, cx| {
+                *open = value;
+                cx.notify();
+            })
         })
-        .bg(theme.card)
-        .px_5()
-        .type_sm()
-        .medium()
-        .text_color(theme.foreground)
-        .cursor_pointer()
-        .role(gpui::Role::Button)
-        .aria_label("Open bottom sheet")
-        .on_click({
-            let open = open.clone();
-            move |_, _, cx| {
-                open.update(cx, |open, cx| {
-                    *open = true;
-                    cx.notify();
-                })
-            }
-        })
-        .child(text("Open bottom sheet").nowrap())
-        .when(ringed, |this| {
-            this.child(ring(1.).border_1().border_color(gpui::white()))
-                .child(ring(0.).border_2().border_color(rgb(0x005fcc)))
-        });
+        .snap_points([SnapPoint::Auto])
+        .child(
+            div()
+                .type_sm()
+                .text_color(theme.foreground)
+                .child(text("As tall as its content.")),
+        )
+        .child(div().mt_4().flex().child(done));
 
     let items = [
         "Share",
@@ -92,8 +135,5 @@ pub fn story(window: &mut Window, cx: &mut App) -> AnyElement {
                 .text_color(theme.muted_foreground)
                 .child(text("Fling up to expand, fling down to dismiss.")),
         );
-    div()
-        .child(effect(button).transform(beui::Transform::new().scale(scale)))
-        .child(sheet)
-        .into_any_element()
+    triggers.child(sheet).child(auto).into_any_element()
 }

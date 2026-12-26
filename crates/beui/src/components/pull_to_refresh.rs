@@ -557,6 +557,10 @@ impl RenderOnce for PullToRefresh {
                 .transform(Transform::new().scale(if reduce { 1. } else { 0.86 + 0.14 * progress }))
             });
 
+            // GPUI puts text on whole device pixels, so the rest of the way is an effect.
+            let shift = if reduce { 0. } else { y };
+            let scale = window.scale_factor();
+            let whole = (shift * scale).round() / scale;
             let mut root = div()
                 .id(id)
                 .relative()
@@ -566,6 +570,9 @@ impl RenderOnce for PullToRefresh {
                 .bg(theme.background)
                 .role(gpui::Role::Region)
                 .aria_label(self.aria_label)
+                .when(status == Status::Refreshing, |this| {
+                    this.aria(|node| node.set_busy())
+                })
                 .cursor(match status {
                     _ if disabled => CursorStyle::Arrow,
                     Status::Idle => CursorStyle::OpenHand,
@@ -573,12 +580,15 @@ impl RenderOnce for PullToRefresh {
                     Status::Refreshing => CursorStyle::Arrow,
                 })
                 .child(
-                    div()
-                        .relative()
-                        .top(px(if reduce { 0. } else { y }))
-                        .min_h_full()
-                        .bg(theme.background)
-                        .children(self.children),
+                    effect(
+                        div()
+                            .relative()
+                            .top(px(whole))
+                            .min_h_full()
+                            .bg(theme.background)
+                            .children(self.children),
+                    )
+                    .transform(Transform::new().translate(0., shift - whole)),
                 )
                 .children(indicator);
             root.style().refine(&self.style);
@@ -676,7 +686,7 @@ fn status_label(
                 // A label that doesn't fit runs over to the right.
                 .min_w_full()
                 .text_center()
-                .child(text(label).nowrap()),
+                .child(text(label).nowrap().id("label").live()),
         )
         .opacity(opacity)
         .transform(Transform::new().translate(0., y)),

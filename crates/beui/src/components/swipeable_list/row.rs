@@ -86,8 +86,10 @@ impl Settle {
         let (slow, fast) = (root - decay, -root - decay);
         let distance = self.from - self.to;
         let a = (self.velocity - fast * distance) / (slow - fast);
-        let left = a * (slow * t).exp() + (distance - a) * (fast * t).exp();
-        (t <= 0. || left.abs() > 0.5).then_some(self.to + left)
+        let (slowly, fastly) = (a * (slow * t).exp(), (distance - a) * (fast * t).exp());
+        let (left, speed) = (slowly + fastly, slow * slowly + fast * fastly);
+        // A flick can carry the row past its target, where it is close but not at rest.
+        (t <= 0. || left.abs() > 0.5 || speed.abs() > 8.).then_some(self.to + left)
     }
 }
 

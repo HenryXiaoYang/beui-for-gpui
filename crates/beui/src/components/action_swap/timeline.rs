@@ -15,6 +15,9 @@ const SETTLED: f32 = 0.45;
 /// How far back `motion` looks to tell how fast a value moves: one frame.
 const FRAME: f64 = 0.016;
 
+/// More layers than a person makes by pressing something quickly.
+const CROWD: usize = 6;
+
 /// Where content comes from and goes to.
 #[derive(Clone, Copy)]
 pub struct Variant {
@@ -60,7 +63,7 @@ impl Variant {
 /// A trip of one piece of content: a spring on the way in, a tween on the way out.
 ///
 /// `motion::animated` would do, but it starts a spring that interrupts a tween from rest. The
-/// `motion` package keeps the speed, which shows when a swap is reversed halfway.
+/// `motion` package keeps the speed of transforms, which shows when a swap is reversed halfway.
 #[derive(Clone, Copy)]
 struct Trip {
     from: Look,
@@ -100,8 +103,8 @@ impl Trip {
             // `motion` takes a percentage's speed as if the trip were 100 long.
             velocity[1] *= (SHOWN[1] - at[1]) / 100.;
         }
-        // It does not track the speed of a filter.
-        velocity[3] = 0.;
+        // The browser plays opacity and filters, and always from rest.
+        (velocity[0], velocity[3]) = (0., 0.);
         Self::enter(at, velocity, nth, variant, now)
     }
 
@@ -237,6 +240,10 @@ impl Swap {
         if reduced || self.layers.iter().all(left) {
             self.layers.retain(|layer| layer.present);
         }
+        // Something that changes all the time, such as a counter, never gets that far.
+        if self.layers.len() > CROWD {
+            self.layers.retain(|layer| layer.present || !left(layer));
+        }
     }
 
     pub fn shots(&self, now: f64) -> Vec<Shot> {
@@ -306,9 +313,22 @@ mod tests {
         assert_eq!(values(&swap), ["a", "b"]);
         assert_eq!(look(&swap, 1.03), before);
         assert!(look(&swap, 1.034)[1] < before[1], "kept moving away first");
+        assert!(look(&swap, 1.034)[0] > before[0], "came back at once");
         show(&mut swap, "a", 2.);
         assert_eq!(values(&swap), ["a"]);
         assert_eq!(look(&swap, 2.), SHOWN);
+    }
+
+    #[test]
+    fn a_counter_does_not_pile_up_layers() {
+        let mut swap = Swap::default();
+        for count in 0..1000 {
+            let key = (SwapAnimation::Roll, SharedString::from(format!("{count}")));
+            let variant = Variant::text(SwapAnimation::Roll);
+            let now = f64::from(count) * 0.05;
+            swap.show(key, "n".into(), variant, 1, false, now);
+            assert!(swap.layers.len() <= CROWD + 1);
+        }
     }
 
     #[test]

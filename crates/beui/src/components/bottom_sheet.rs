@@ -246,16 +246,18 @@ impl RenderOnce for BottomSheet {
                         .get(cx)
                         .map_or(view.height, |bounds| bounds.size.height + px(2.)),
                 };
-                // How much of its height the sheet is down, and how many pixels more.
+                // How much of its height the sheet is down, how many pixels more, and whether it is
+                // closed, so that closing without going down still ends the rebound.
                 let (target, transition) = match held {
-                    Some(y) => ([0., y], Transition::NONE),
-                    None if open && rebounds => ([0., 0.], REBOUND),
-                    None if open || reduce => ([0., 0.], transition),
-                    None if panel.is_some() => ([1., 0.], transition),
-                    None => ([1., 0.], Transition::NONE),
+                    Some(y) => ([0., y, 0.], Transition::NONE),
+                    None if open && rebounds => ([0., 0., 0.], REBOUND),
+                    None if open => ([0., 0., 0.], transition),
+                    None if reduce => ([0., 0., 1.], transition),
+                    None if panel.is_some() => ([1., 0., 1.], transition),
+                    None => ([1., 0., 1.], Transition::NONE),
                 };
-                let from = [if reduce { 0. } else { 1. }, 0.];
-                let [share, dragged] = animated_from("y", from, target, transition, window, cx);
+                let from = [if reduce { 0. } else { 1. }, 0., 1.];
+                let [share, dragged, _] = animated_from("y", from, target, transition, window, cx);
                 let y = share * f32::from(height) + dragged;
                 state.update(cx, |sheet, _| sheet.y = y);
                 let panel = panel?;
@@ -345,7 +347,7 @@ impl RenderOnce for BottomSheet {
                                             .type_base()
                                             .medium()
                                             .text_color(theme.foreground)
-                                            .child(heading(&title, window)),
+                                            .child(text(title)),
                                     )
                                 })
                                 .when_some(self.description.clone(), |this, description| {
@@ -384,6 +386,7 @@ impl RenderOnce for BottomSheet {
                     .bg(theme.background)
                     .occlude()
                     .role(gpui::Role::Dialog)
+                    .aria(|node| node.set_modal())
                     .aria_label(self.title.unwrap_or(self.aria_label))
                     .when_some(self.description, |this, description| {
                         this.aria_description(description)
@@ -486,22 +489,6 @@ fn on_later_frame(
             on_later_frame(since, window, then);
         }
     });
-}
-
-/// beUI's headings have wider spaces, which [`text`] can't do, so the words are laid out singly.
-fn heading(title: &str, window: &Window) -> impl IntoElement + use<> {
-    let mut style = window.text_style();
-    style.font_family = crate::font::DISPLAY.into();
-    style.font_weight = gpui::FontWeight::MEDIUM;
-    let space = window
-        .text_system()
-        .shape_line(" ".into(), px(16.), &[style.to_run(1)], None)
-        .width();
-    div()
-        .flex()
-        .flex_wrap()
-        .gap_x(space + px(16. * 0.08))
-        .children(title.split_whitespace().map(|word| text(word.to_string())))
 }
 
 #[cfg(test)]

@@ -25,6 +25,9 @@ type OnOpenChange = Rc<dyn Fn(bool, &mut Window, &mut App)>;
 /// or change its width. Focus moves into the panel as it opens, stays there, and returns as it
 /// closes.
 ///
+/// beUI also closes it with a swipe, but only by finger or pen, which GPUI doesn't tell from a
+/// mouse.
+///
 /// ```
 /// # use beui::{drawer::Drawer, prelude::*};
 /// # fn render(open: gpui::Entity<bool>, cx: &App) -> impl IntoElement {
@@ -204,6 +207,7 @@ impl RenderOnce for Drawer {
                     })
                     .occlude()
                     .role(gpui::Role::Dialog)
+                    .aria(|node| node.set_modal())
                     .when_some(self.aria_label, |this, label| this.aria_label(label))
                     .child(
                         box_shadow(

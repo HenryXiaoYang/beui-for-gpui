@@ -55,6 +55,14 @@ fn settling_starts_at_the_given_speed_and_ends_at_rest() {
     assert!((speed - 900.).abs() < 20., "started at {speed}");
     assert!(settle.at(1.05).unwrap() < 112.);
     assert_eq!(settle.at(1.5), None);
+    // Fast and close to the end, it passes it before it comes back.
+    let flick = Settle {
+        from: 104.,
+        velocity: 1500.,
+        ..settle
+    };
+    let path = (0..).map_while(|ms| flick.at(1. + f64::from(ms) * 0.001));
+    assert!(path.fold(0., f32::max) > 114.);
 }
 
 #[derive(Default)]
