@@ -20,7 +20,7 @@ use std::{
 };
 
 #[cfg(target_os = "macos")]
-use crate::metal::MetalRenderer;
+use crate::backend::Renderer;
 
 /// GPUI's platform for this system, with windows that draw effects where there is a renderer for
 /// them. Pass it to [`Application::with_platform`].
@@ -189,7 +189,7 @@ fn rasterize(
 pub(crate) struct EffectsWindow {
     inner: Box<dyn PlatformWindow>,
     #[cfg(target_os = "macos")]
-    renderer: RefCell<MetalRenderer>,
+    renderer: RefCell<Renderer>,
     #[cfg(target_os = "macos")]
     id: gpui::WindowId,
 }
@@ -210,7 +210,7 @@ impl EffectsPlatform {
         let inner = self.inner.open_window(handle, options)?;
         #[cfg(target_os = "macos")]
         {
-            let renderer = RefCell::new(MetalRenderer::for_window_layer(metal_layer(&*inner)?)?);
+            let renderer = RefCell::new(Renderer::for_window_layer(metal_layer(&*inner)?)?);
             crate::marker::renderer_installed();
             Ok(Box::new(EffectsWindow {
                 inner,
@@ -303,7 +303,7 @@ pub fn headless_renderer() -> anyhow::Result<Option<Box<dyn gpui::PlatformHeadle
     #[cfg(target_os = "macos")]
     {
         crate::marker::renderer_installed();
-        Ok(Some(Box::new(crate::metal::MetalHeadlessRenderer::new()?)))
+        Ok(Some(Box::new(crate::backend::HeadlessRenderer::new()?)))
     }
     #[cfg(not(target_os = "macos"))]
     gpui_platform::current_headless_renderer()

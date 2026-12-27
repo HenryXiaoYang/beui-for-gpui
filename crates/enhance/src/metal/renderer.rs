@@ -2,13 +2,14 @@
 // licensed under Apache-2.0. Changed to draw scenes into layers: a scene can be drawn into any
 // texture at an offset, and frames with effect markers go through `compositor`.
 
-#[path = "compositor.rs"]
-mod compositor;
+#[path = "canvas.rs"]
+mod canvas;
 
 use super::{atlas::MetalAtlas, last_frame::LastFrame, layout::*};
+use crate::compositor::Compositor;
 use anyhow::{Context as _, Result};
 use block2::RcBlock;
-use compositor::Compositor;
+pub(crate) use canvas::{Compiler, Pipeline, texture_size};
 use gpui::{
     AtlasTextureId, Bounds, ContentMask, DevicePixels, MonochromeSprite, PaintSurface, PaintedPath,
     PolychromeSprite, PrimitiveBatch, Quad, ScaledPixels, Scene, Shadow, Size, Underline,
@@ -29,8 +30,8 @@ use objc2_metal::{
     MTLCommandEncoder, MTLCommandQueue, MTLCompareFunction, MTLDepthStencilDescriptor,
     MTLDepthStencilState, MTLDevice, MTLDrawable, MTLGPUFamily, MTLLibrary, MTLLoadAction,
     MTLPixelFormat, MTLPrimitiveType, MTLRenderCommandEncoder, MTLRenderPassDescriptor,
-    MTLRenderPipelineDescriptor, MTLRenderPipelineState, MTLResourceOptions, MTLStorageMode,
-    MTLStoreAction, MTLTexture, MTLTextureDescriptor, MTLTextureUsage, MTLViewport,
+    MTLRenderPipelineDescriptor, MTLRenderPipelineState, MTLResourceOptions, MTLSamplerState,
+    MTLStorageMode, MTLStoreAction, MTLTexture, MTLTextureDescriptor, MTLTextureUsage, MTLViewport,
 };
 #[cfg(feature = "test-support")]
 use objc2_metal::{MTLBlitCommandEncoder, MTLOrigin, MTLRegion, MTLSize};
@@ -132,6 +133,9 @@ pub struct MetalRenderer {
     depth_textures: HashMap<(usize, usize), Retained<ProtocolObject<dyn MTLTexture>>>,
     /// `None` only while it draws.
     compositor: Option<Compositor>,
+    /// The frame that the compositor draws. `None` between those.
+    frame: Option<Frame>,
+    effect_sampler: Retained<ProtocolObject<dyn MTLSamplerState>>,
     last_frame: Rc<LastFrame>,
     instance_buffer_pool: Arc<Mutex<InstanceBufferPool>>,
     sprite_atlas: Arc<MetalAtlas>,
@@ -315,7 +319,8 @@ impl MetalRenderer {
         // SAFETY: The successful create call transfers ownership of this non-null cache.
         let core_video_texture_cache = unsafe { CFRetained::from_raw(cache) };
 
-        let compositor = Some(Compositor::new(&device)?);
+        let compositor = Some(Compositor::new(Compiler::new(&device)?));
+        let effect_sampler = canvas::linear_sampler(&device)?;
         let last_frame = LastFrame::new(layer.clone(), command_queue.clone());
         Ok(Self {
             device,
@@ -337,6 +342,8 @@ impl MetalRenderer {
             depth_test_state,
             depth_textures: HashMap::new(),
             compositor,
+            frame: None,
+            effect_sampler,
             last_frame,
             instance_buffer_pool,
             sprite_atlas,
@@ -344,6 +351,10 @@ impl MetalRenderer {
             #[cfg(feature = "test-support")]
             headless_render_target: None,
         })
+    }
+
+    fn frame(&self) -> Result<&Frame> {
+        self.frame.as_ref().context("drawing outside of a frame")
     }
 
     pub fn sprite_atlas(&self) -> &Arc<MetalAtlas> {
@@ -400,26 +411,36 @@ impl MetalRenderer {
         texture: &ProtocolObject<dyn MTLTexture>,
         viewport_size: Size<DevicePixels>,
     ) -> Result<Retained<ProtocolObject<dyn MTLCommandBuffer>>> {
-        let mut writer = InstanceBufferWriter::new(
-            &self.device,
-            &self.instance_buffer_pool,
-            self.is_unified_memory,
-        )?;
-        let mut surface_textures = Vec::new();
-        let command_buffer = self
-            .command_queue
-            .commandBuffer()
-            .context("creating command buffer")?;
         let mut frame = Frame {
-            command_buffer: &command_buffer,
-            writer: &mut writer,
-            surface_textures: &mut surface_textures,
+            command_buffer: self
+                .command_queue
+                .commandBuffer()
+                .context("creating command buffer")?,
+            writer: InstanceBufferWriter::new(
+                &self.device,
+                &self.instance_buffer_pool,
+                self.is_unified_memory,
+            )?,
+            surface_textures: Vec::new(),
         };
         let alpha = if self.opaque { 1. } else { 0. };
         match crate::scene_tree::split(scene) {
             None => self.draw_scene(&mut frame, scene, texture, [0.; 2], Some(alpha))?,
-            Some(items) => self.draw_layers(&mut frame, &items, texture, viewport_size, alpha)?,
+            Some(items) => {
+                let mut compositor = self.compositor.take().context("drawing within a frame")?;
+                self.frame = Some(frame);
+                let texture = &texture.retain();
+                let result = compositor.draw(self, &items, texture, viewport_size, alpha as f32);
+                self.compositor = Some(compositor);
+                frame = self.frame.take().context("drawing within a frame")?;
+                result?;
+            }
         }
+        let Frame {
+            command_buffer,
+            writer,
+            surface_textures,
+        } = frame;
 
         let instance_buffer_pool = self.instance_buffer_pool.clone();
         let atlas_frame = self.sprite_atlas.begin_frame();
@@ -595,7 +616,7 @@ impl MetalRenderer {
         origin: [f32; 2],
         clear_alpha: Option<f64>,
     ) -> Result<()> {
-        let instance_bindings = &write_instances(scene, frame.writer, origin).with_context(|| {
+        let instance_bindings = &write_instances(scene, &mut frame.writer, origin).with_context(|| {
             format!(
                 "writing instance data: {} paths, {} shadows, {} quads, {} underlines, {} mono, {} poly, {} surfaces",
                 scene.paths.len(),
@@ -613,7 +634,7 @@ impl MetalRenderer {
         );
         let depth_texture = self.depth_texture_matching(texture)?;
         let command_encoder = new_command_encoder_for_texture(
-            frame.command_buffer,
+            &frame.command_buffer,
             texture,
             &depth_texture,
             viewport_size,
@@ -701,7 +722,7 @@ impl MetalRenderer {
                         range.start,
                         instance_bindings,
                         &command_encoder,
-                        frame.surface_textures,
+                        &mut frame.surface_textures,
                     ) {
                         command_encoder.endEncoding();
                         return Err(error);
@@ -1326,10 +1347,10 @@ struct InstanceBindings {
 }
 
 /// The parts of a frame that all of its passes write to.
-struct Frame<'a> {
-    command_buffer: &'a ProtocolObject<dyn MTLCommandBuffer>,
-    writer: &'a mut InstanceBufferWriter,
-    surface_textures: &'a mut Vec<CFRetained<CVMetalTexture>>,
+struct Frame {
+    command_buffer: Retained<ProtocolObject<dyn MTLCommandBuffer>>,
+    writer: InstanceBufferWriter,
+    surface_textures: Vec<CFRetained<CVMetalTexture>>,
 }
 
 fn shifted(mut bounds: Bounds<ScaledPixels>, [x, y]: [f32; 2]) -> Bounds<ScaledPixels> {
