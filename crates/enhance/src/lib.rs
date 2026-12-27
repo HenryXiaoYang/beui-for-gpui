@@ -12,6 +12,8 @@
 // Most of it is there for the renderer.
 #![cfg_attr(not(target_os = "macos"), allow(dead_code))]
 
+#[cfg(target_os = "macos")]
+mod compositor;
 mod effect;
 mod marker;
 #[cfg(target_os = "macos")]
@@ -19,8 +21,13 @@ mod metal;
 mod platform;
 mod scene_tree;
 mod shader;
+#[cfg(target_os = "macos")]
+mod shaders;
 mod snapshot;
 mod transform;
+
+#[cfg(target_os = "macos")]
+use metal as backend;
 
 pub use effect::{BlendMode, Effect, Filter, displaced, effect};
 pub use marker::effects_available;

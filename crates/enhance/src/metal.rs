@@ -13,12 +13,11 @@ mod layout;
     )
 )]
 mod renderer;
-mod wgsl;
 
 pub(crate) use last_frame::last_picture;
 #[cfg(feature = "test-support")]
-pub(crate) use renderer::MetalHeadlessRenderer;
-pub(crate) use renderer::MetalRenderer;
+pub(crate) use renderer::MetalHeadlessRenderer as HeadlessRenderer;
+pub(crate) use renderer::{Compiler, MetalRenderer as Renderer, Pipeline, texture_size};
 
 pub(crate) type Texture =
     objc2::rc::Retained<objc2::runtime::ProtocolObject<dyn objc2_metal::MTLTexture>>;

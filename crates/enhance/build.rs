@@ -10,8 +10,8 @@ fn main() {
 
 #[cfg(target_os = "macos")]
 #[allow(dead_code)] // The rest of it translates custom shaders, while an app runs.
-#[path = "src/metal/wgsl.rs"]
-mod wgsl;
+#[path = "src/shaders.rs"]
+mod shaders;
 
 #[cfg(target_os = "macos")]
 mod apple_build {
@@ -31,10 +31,10 @@ mod apple_build {
         let include = ["-include".as_ref(), header_path.as_os_str()];
         compile_metal_shaders("shaders", &shaders, &include);
 
-        println!("cargo:rerun-if-changed=src/metal/wgsl.rs");
-        println!("cargo:rerun-if-changed=src/metal/prelude.wgsl");
-        println!("cargo:rerun-if-changed=src/metal/passes.wgsl");
-        let passes = super::wgsl::passes().expect("the effect passes do not translate");
+        println!("cargo:rerun-if-changed=src/shaders.rs");
+        println!("cargo:rerun-if-changed=src/shaders/prelude.wgsl");
+        println!("cargo:rerun-if-changed=src/shaders/passes.wgsl");
+        let passes = super::shaders::passes().expect("the effect passes do not translate");
         compile_metal_shaders("passes", &passes, &[]);
     }
 

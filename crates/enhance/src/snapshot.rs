@@ -7,7 +7,7 @@ pub(crate) struct Picture {
     /// In device pixels.
     pub size: [f32; 2],
     #[cfg(target_os = "macos")]
-    pub texture: crate::metal::Texture,
+    pub texture: crate::backend::Texture,
 }
 
 /// The frame a window last showed, from [`snapshot`]. Clones share one picture, which is freed
@@ -40,7 +40,7 @@ pub struct Snapshot(Option<Rc<Picture>>);
 /// so the change happens at once.
 pub fn snapshot(window: &Window) -> Snapshot {
     #[cfg(target_os = "macos")]
-    let picture = crate::metal::last_picture(window)
+    let picture = crate::backend::last_picture(window)
         .inspect_err(|error| log::error!("taking a snapshot of a window: {error:#}"))
         .ok();
     #[cfg(not(target_os = "macos"))]
