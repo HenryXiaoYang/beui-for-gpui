@@ -384,3 +384,74 @@ impl gpui::PlatformHeadlessRenderer for HeadlessRenderer {
         self.0.sprite_atlas()
     }
 }
+
+#[cfg(all(test, feature = "test-support"))]
+mod tests {
+    use super::*;
+    use gpui::{
+        AtlasKey, Bounds, ContentMask, Corners, ImageId, Point, PolychromeSprite, Quad,
+        RenderImageParams, ScaledPixels, rgb, size,
+    };
+    use std::borrow::Cow;
+
+    /// A red picture of 8 by 8 on blue.
+    fn scene(renderer: &Renderer) -> Scene {
+        let key = AtlasKey::Image(RenderImageParams {
+            image_id: ImageId(1),
+            frame_index: 0,
+        });
+        let side = size(DevicePixels(8), DevicePixels(8));
+        let red = || Ok(Some((side, Cow::Owned([0, 0, 255, 255].repeat(64)))));
+        let tile = renderer
+            .sprite_atlas()
+            .get_or_insert_with(key, &mut { red })
+            .unwrap()
+            .unwrap();
+        let area = |side: f32| Bounds {
+            origin: Point::default(),
+            size: size(ScaledPixels::from(side), ScaledPixels::from(side)),
+        };
+        let content_mask = ContentMask { bounds: area(16.) };
+        let mut scene = Scene::default();
+        scene.insert_primitive(Quad {
+            bounds: area(16.),
+            content_mask,
+            background: rgb(0x0000ff).into(),
+            ..Default::default()
+        });
+        scene.insert_primitive(PolychromeSprite {
+            order: 0,
+            pad: 0,
+            grayscale: false.into(),
+            opacity: 1.,
+            bounds: area(8.),
+            content_mask,
+            corner_radii: Corners::default(),
+            tile,
+        });
+        scene.finish();
+        scene
+    }
+
+    #[test]
+    fn pictures_are_uploaded_again_after_the_device_was_lost() {
+        let mut renderer = Renderer::new(None).unwrap();
+        let side = size(DevicePixels(16), DevicePixels(16));
+        let colors = |renderer: &mut Renderer, scene: &Scene| {
+            renderer.render(scene, side, true).unwrap();
+            let image = renderer.read_back().unwrap();
+            [(4, 4), (12, 12)].map(|(x, y)| image.get_pixel(x, y).0)
+        };
+        let (red, blue) = ([255, 0, 0, 255], [0, 0, 255, 255]);
+        let old = scene(&renderer);
+        assert_eq!(colors(&mut renderer, &old), [red, blue]);
+        renderer.sprite_atlas().take_glyphs_invalidated();
+
+        renderer.recover().unwrap();
+        // GPUI forgets its glyphs then, and a scene from before draws without its pictures.
+        assert!(renderer.sprite_atlas().take_glyphs_invalidated());
+        assert_eq!(colors(&mut renderer, &old), [blue, blue]);
+        let new = scene(&renderer);
+        assert_eq!(colors(&mut renderer, &new), [red, blue]);
+    }
+}
