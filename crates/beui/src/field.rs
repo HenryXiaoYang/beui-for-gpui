@@ -475,10 +475,23 @@ impl Field {
         if self.masked {
             return self.text.len();
         }
-        self.text[at..]
-            .split_word_bound_indices()
-            .find(|(_, word)| !word.trim().is_empty())
-            .map_or(self.text.len(), |(i, word)| at + i + word.len())
+        let mut words = self.text[at..].split_word_bound_indices();
+        let end = words
+            // Windows stops at the end of a line too.
+            .find(|(_, word)| {
+                !word.trim().is_empty() || cfg!(target_os = "windows") && *word == "\n"
+            })
+            .map_or(self.text.len(), |(i, word)| at + i + word.len());
+        self.after_spaces(end)
+    }
+
+    /// On Windows the spaces after a word belong to it.
+    fn after_spaces(&self, at: usize) -> usize {
+        if !cfg!(target_os = "windows") {
+            return at;
+        }
+        let rest = &self.text[at..];
+        self.text.len() - rest.trim_start_matches([' ', '\t']).len()
     }
 
     /// Where the row of the caret starts and ends.
@@ -605,12 +618,13 @@ impl Field {
         let mut words = words.map(|(i, word)| start + i..start + i + word.len());
         // After the last word that one is taken.
         let mut last = at..at;
-        words
+        let word = words
             .find(|word| {
                 last = word.clone();
                 word.contains(&at)
             })
-            .unwrap_or(last)
+            .unwrap_or(last);
+        word.start..self.after_spaces(word.end)
     }
 
     /// The offset nearest to `position`, and its row.
@@ -636,15 +650,17 @@ impl Field {
     /// Whether the key meant something here.
     fn key_down(&mut self, event: &KeyDownEvent, cx: &mut Context<Self>) -> bool {
         let keys = event.keystroke.modifiers;
-        let (word, jump) = if cfg!(target_os = "macos") {
+        let mac = cfg!(target_os = "macos");
+        let (word, jump) = if mac {
             (keys.alt, keys.platform)
         } else {
-            (keys.control, false)
+            (keys.control && !keys.alt, false)
         };
-        let command = if cfg!(target_os = "macos") {
+        // Windows sends AltGr, which types letters, as both of these.
+        let command = if mac {
             keys.platform
         } else {
-            keys.control
+            keys.control && !keys.alt
         };
         let select = keys.shift;
         let selection = self.selection();
@@ -653,7 +669,7 @@ impl Field {
             // It confirms what an input method writes, and does nothing else.
             return true;
         }
-        if cfg!(target_os = "macos") && keys.control && !keys.platform && !keys.alt {
+        if mac && keys.control && !keys.platform && !keys.alt {
             // Every text field of the system knows these.
             key = match key {
                 "a" => "home",
@@ -693,7 +709,9 @@ impl Field {
                 };
                 self.move_head(to, select, cx);
             }
-            "up" | "down" if jump || (cfg!(target_os = "macos") && !self.multiline) => {
+            "home" if command && !mac => self.move_head(0, select, cx),
+            "end" if command && !mac => self.move_head(self.text.len(), select, cx),
+            "up" | "down" if jump || (cfg!(not(target_os = "linux")) && !self.multiline) => {
                 let end = if key == "up" { 0 } else { self.text.len() };
                 self.move_head(end, select, cx);
             }
@@ -710,6 +728,7 @@ impl Field {
                 };
                 self.delete(start..selection.end, cx);
             }
+            "delete" if keys.shift && !mac => self.cut(cx),
             "delete" => {
                 let end = match (selection.is_empty(), word) {
                     (false, _) => selection.end,
@@ -722,23 +741,29 @@ impl Field {
             "enter" if !self.multiline => cx.emit(FieldEvent::Submit),
             "a" if command => self.select_all(cx),
             "c" if command => self.copy(cx),
-            "x" if command => {
-                self.copy(cx);
-                if !self.masked {
-                    self.replace(selection, "", cx);
-                }
-            }
-            "v" if command => {
-                if let Some(text) = cx.read_from_clipboard().and_then(|item| item.text()) {
-                    self.insert(&text, cx);
-                }
-            }
+            "insert" if command && !mac => self.copy(cx),
+            "x" if command => self.cut(cx),
+            "v" if command => self.paste(cx),
+            "insert" if keys.shift && !mac => self.paste(cx),
             "z" if command && keys.shift => self.redo(cx),
             "z" if command => self.undo(cx),
-            "y" if keys.control => self.redo(cx),
+            "y" if keys.control && !keys.alt => self.redo(cx),
             _ => return false,
         }
         true
+    }
+
+    fn cut(&mut self, cx: &mut Context<Self>) {
+        self.copy(cx);
+        if !self.masked {
+            self.replace(self.selection(), "", cx);
+        }
+    }
+
+    fn paste(&mut self, cx: &mut Context<Self>) {
+        if let Some(text) = cx.read_from_clipboard().and_then(|item| item.text()) {
+            self.insert(&text, cx);
+        }
     }
 
     /// Scrolls to the caret if it has moved since the last time.

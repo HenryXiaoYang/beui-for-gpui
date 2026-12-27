@@ -5,6 +5,7 @@ use anyhow::{Context as _, Result};
 use std::{
     cell::RefCell,
     rc::{Rc, Weak},
+    sync::{Arc, OnceLock},
 };
 use windows::{
     Win32::{
@@ -82,6 +83,7 @@ impl Device {
             texture: texture.context("allocating a texture")?,
             shown: shown.context("viewing a texture")?,
             target: target.context("viewing a texture")?,
+            depth: Arc::default(),
         })
     }
 }
@@ -93,6 +95,39 @@ pub(crate) struct Texture {
     pub(super) texture: ID3D11Texture2D,
     pub(super) shown: ID3D11ShaderResourceView,
     pub(super) target: ID3D11RenderTargetView,
+    /// Made when a scene is drawn to it first, and kept with it, so that both are released together.
+    depth: Arc<OnceLock<ID3D11DepthStencilView>>,
+}
+
+impl Texture {
+    pub(super) fn depth(&self, device: &ID3D11Device) -> Result<&ID3D11DepthStencilView> {
+        if let Some(depth) = self.depth.get() {
+            return Ok(depth);
+        }
+        let description = D3D11_TEXTURE2D_DESC {
+            Width: self.size[0] as u32,
+            Height: self.size[1] as u32,
+            MipLevels: 1,
+            ArraySize: 1,
+            Format: DXGI_FORMAT_D32_FLOAT,
+            SampleDesc: DXGI_SAMPLE_DESC {
+                Count: 1,
+                Quality: 0,
+            },
+            Usage: D3D11_USAGE_DEFAULT,
+            BindFlags: D3D11_BIND_DEPTH_STENCIL.0 as u32,
+            ..Default::default()
+        };
+        let (mut texture, mut view) = (None, None);
+        // SAFETY: The description is complete, and the view is of the texture made from it.
+        unsafe {
+            device.CreateTexture2D(&description, None, Some(&mut texture))?;
+            let texture = texture.context("allocating a depth texture")?;
+            device.CreateDepthStencilView(&texture, None, Some(&mut view))?;
+        }
+        let view = view.context("viewing a depth texture")?;
+        Ok(self.depth.get_or_init(|| view))
+    }
 }
 
 fn create() -> Result<(ID3D11Device, ID3D11DeviceContext)> {
@@ -160,5 +195,27 @@ pub(super) fn factory(device: &ID3D11Device) -> Result<IDXGIFactory2> {
     unsafe {
         let adapter = device.cast::<IDXGIDevice>()?.GetAdapter()?;
         Ok(adapter.GetParent()?)
+    }
+}
+
+/// Of all renderers of this process on the graphics card that this thread draws with.
+#[cfg(feature = "test-support")]
+pub(crate) fn memory() -> Option<u64> {
+    let gpu = Device::shared().ok()?;
+    // SAFETY: Only asks live objects, after sending off what is waiting to be released.
+    unsafe {
+        gpu.context.Flush();
+        let adapter = gpu.device.cast::<IDXGIDevice>().ok()?.GetAdapter().ok()?;
+        let adapter = adapter.cast::<IDXGIAdapter3>().ok()?;
+        let mut used = 0;
+        for group in [
+            DXGI_MEMORY_SEGMENT_GROUP_LOCAL,
+            DXGI_MEMORY_SEGMENT_GROUP_NON_LOCAL,
+        ] {
+            let mut info = DXGI_QUERY_VIDEO_MEMORY_INFO::default();
+            adapter.QueryVideoMemoryInfo(0, group, &mut info).ok()?;
+            used += info.CurrentUsage;
+        }
+        Some(used)
     }
 }

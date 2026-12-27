@@ -99,6 +99,7 @@ impl State {
         let shortcut = cx.intercept_keystrokes(move |event, window, cx| {
             let keys = event.keystroke.modifiers;
             if window.window_handle() != handle
+                || keys.alt
                 || !(keys.platform || keys.control)
                 || !event.keystroke.key.eq_ignore_ascii_case("b")
             {

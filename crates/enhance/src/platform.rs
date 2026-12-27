@@ -73,6 +73,8 @@ impl EffectsTextSystem {
     }
 
     fn find(&self, font: &Font) -> anyhow::Result<FontId> {
+        #[cfg(target_os = "windows")]
+        let font = &with_kerning(font);
         let id = self.inner.font_id(font)?;
         #[cfg(target_os = "macos")]
         self.added.found(font, id);
@@ -104,6 +106,17 @@ impl EffectsTextSystem {
         #[cfg(not(target_os = "macos"))]
         self.inner.rasterize_glyph(params, bounds)
     }
+}
+
+/// GPUI leaves it to DirectWrite whether pairs such as "Yo" move together, and that only does it when
+/// asked. Browsers always do, and so does macOS.
+#[cfg(target_os = "windows")]
+fn with_kerning(font: &Font) -> Font {
+    let mut font = font.clone();
+    if !font.features.0.iter().any(|(tag, _)| tag == "kern") {
+        Arc::make_mut(&mut font.features.0).push(("kern".into(), 1));
+    }
+    font
 }
 
 /// Marks glyphs to draw without smoothing. GPUI's own levels are 0 to 4, and even 0 is smoothed.
@@ -360,6 +373,15 @@ pub fn headless_renderer() -> anyhow::Result<Option<Box<dyn gpui::PlatformHeadle
 #[cfg(feature = "test-support")]
 pub fn headless_app(assets: Arc<dyn gpui::AssetSource>) -> gpui::HeadlessAppContext {
     gpui::HeadlessAppContext::with_platform(headless_text(), assets, headless_renderer)
+}
+
+/// How many bytes of graphics memory this process uses, on macOS and Windows.
+#[cfg(feature = "test-support")]
+pub fn graphics_memory() -> Option<u64> {
+    #[cfg(any(target_os = "macos", target_os = "windows"))]
+    return crate::backend::memory();
+    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
+    None
 }
 
 /// The text of [`headless_app`], for GPUI's other test contexts.

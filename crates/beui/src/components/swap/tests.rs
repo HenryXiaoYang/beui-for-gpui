@@ -75,7 +75,7 @@ fn press(cx: &mut VisualTestContext, (x, y): (f32, f32)) {
 fn paste(cx: &mut VisualTestContext, text: &str) {
     cx.update(|_, cx| cx.write_to_clipboard(ClipboardItem::new_string(text.into())));
     press(cx, FIELD);
-    cx.simulate_keystrokes("cmd-a cmd-v");
+    cx.simulate_keystrokes("secondary-a secondary-v");
     pass(cx, 32);
 }
 
@@ -157,7 +157,7 @@ fn small_and_huge_amounts_are_typed_in_full(cx: &mut TestAppContext) {
 fn the_wallet_changes_while_the_user_types(cx: &mut TestAppContext) {
     let cx = stage(vec![token("eth-eth", 5.), token("sol-sol", 9.)], cx);
     press(cx, FIELD);
-    cx.simulate_keystrokes("cmd-a 4");
+    cx.simulate_keystrokes("secondary-a 4");
     set(cx, |demo| {
         demo.tokens = vec![token("eth-eth", 3.), token("sol-sol", 9.)]
     });

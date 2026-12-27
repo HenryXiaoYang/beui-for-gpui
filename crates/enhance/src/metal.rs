@@ -21,3 +21,11 @@ pub(crate) use renderer::{Compiler, MetalRenderer as Renderer, Pipeline, texture
 
 pub(crate) type Texture =
     objc2::rc::Retained<objc2::runtime::ProtocolObject<dyn objc2_metal::MTLTexture>>;
+
+/// Of all renderers of this process.
+#[cfg(feature = "test-support")]
+pub(crate) fn memory() -> Option<u64> {
+    use objc2_metal::MTLDevice as _;
+    let device = objc2_metal::MTLCreateSystemDefaultDevice()?;
+    Some(device.currentAllocatedSize() as u64)
+}

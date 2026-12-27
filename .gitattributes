@@ -1,0 +1,2 @@
+# The same files on every system: tests compare some of them, and shells read others.
+* text=auto eol=lf
