@@ -89,13 +89,12 @@ impl Places {
     }
 }
 
-/// The whole pixels that GPUI draws the box `at` on, given as x, y, width and height in the window,
-/// and the transform around its top left corner that brings it from there to `at`.
+/// The whole pixels at `scale` that GPUI draws the box `at` on, given as x, y, width and height in the
+/// window, and the transform around its top left corner that brings it from there to `at`.
 ///
 /// GPUI rounds every picture and box to whole pixels, so one that moves or grows slowly shakes.
 /// A picture needs the box's `aspect_ratio` too, or GPUI makes it as high as its file says.
-pub(crate) fn exactly(at: [f32; 4], window: &Window) -> ([f32; 4], Transform) {
-    let scale = window.scale_factor();
+pub(crate) fn exactly(at: [f32; 4], scale: f32) -> ([f32; 4], Transform) {
     let [x, y, width, height] = at;
     let round = |edge: f32| (edge * scale).round() / scale;
     let (left, top) = (round(x), round(y));
@@ -302,8 +301,6 @@ impl Element for Placed {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::testing::window;
-    use gpui::TestAppContext;
 
     fn list(y: f32, width: f32, height: f32) -> Bounds<Pixels> {
         Bounds::new(point(px(0.), px(y)), size(px(width), px(height)))
@@ -345,31 +342,30 @@ mod tests {
         assert_eq!(places.travel(&key, 1.), [0., 80.]);
     }
 
-    #[gpui::test]
-    fn a_box_between_pixels_is_drawn_on_whole_ones_and_brought_back(cx: &mut TestAppContext) {
-        let cx = window(None, |_, _| gpui::Empty, cx);
-        cx.update(|window, _| {
-            let close = |a: f32, b: f32| assert!((a - b).abs() < 1e-3, "{a} {b}");
+    #[test]
+    fn a_box_between_pixels_is_drawn_on_whole_ones_and_brought_back() {
+        let close = |a: f32, b: f32| assert!((a - b).abs() < 1e-3, "{a} {b}");
+        for scale in [1., 1.25, 1.5, 2.] {
             for step in 0..40 {
                 let nudge = step as f32 * 0.07;
                 let at = [10. + nudge, 20. - nudge, 100. + nudge, 50. - nudge];
-                let ([x, y, width, height], rest) = exactly(at, window);
+                let ([x, y, width, height], rest) = exactly(at, scale);
                 for edge in [x, y, x + width, y + height] {
-                    let edge = edge * window.scale_factor();
-                    close(edge, edge.round());
+                    close(edge * scale, (edge * scale).round());
                 }
+                let near = rest.apply(0., 0.).unwrap();
                 let far = rest.apply(width, height).unwrap();
-                close(x + rest.apply(0., 0.).unwrap().0, at[0]);
+                close(x + near.0, at[0]);
+                close(y + near.1, at[1]);
                 close(x + far.0, at[0] + at[2]);
                 close(y + far.1, at[1] + at[3]);
                 // What a picture that fits leaves free on each side.
-                let (short, long) = (width.min(height), width.max(height));
-                let free = (long - short * at[2].max(at[3]) / at[2].min(at[3])) / 2.;
-                assert!(free.abs() * window.scale_factor() <= 0.251, "{free}");
+                let free = (width - height * at[2] / at[3]) / 2.;
+                assert!(free.abs() * scale <= 0.251, "{free}");
             }
-            let whole = [10., 20., 100., 50.];
-            assert_eq!(exactly(whole, window), (whole, Transform::new()));
-            assert_eq!(exactly([1.2, 0., 0., 0.], window).0[2..], [0., 0.]);
-        });
+            let (whole, rest) = exactly([10., 20., 100., 48.], scale);
+            assert_eq!(exactly(whole, scale), (whole, Transform::new()), "{rest:?}");
+        }
+        assert_eq!(exactly([1.2, 0., 0., 0.], 2.).0[2..], [0., 0.]);
     }
 }

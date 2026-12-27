@@ -150,7 +150,7 @@ impl RenderOnce for ImageViewerThumbnail {
             let full: DefiniteLength = relative(1.);
             let (left, top, width, height, opacity, rest, shape) = match away.zip(bounds) {
                 Some(((at, opacity), bounds)) => {
-                    let ([x, y, width, height], rest) = exactly(at, window);
+                    let ([x, y, width, height], rest) = exactly(at, window.scale_factor());
                     (
                         px(x) - bounds.left(),
                         px(y) - bounds.top(),

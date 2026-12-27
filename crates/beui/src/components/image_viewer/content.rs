@@ -265,11 +265,10 @@ fn picture(
     let pan = viewer.state.read(cx).pan.at;
 
     // At rest it is as sharp as any other picture.
-    let (at, rest) = if moving {
-        exactly(at, window)
-    } else {
-        (at, Transform::new())
-    };
+    let (at, mut rest) = exactly(at, window.scale_factor());
+    if !moving {
+        rest = Transform::new();
+    }
     let [x, y, width, height] = at;
     // The frame's own pixels are smaller while it grows.
     let pan = pan.map(|by| by * width / resting[0].max(1.));
@@ -293,7 +292,7 @@ fn picture(
             let (w, h) = (width * scale, height * scale);
             let left = x + side * width + pan[0] + (width - w) / 2.;
             let top = y + pan[1] + (height - h) / 2.;
-            let ([left, top, w, h], rest) = exactly([left, top, w, h], window);
+            let ([left, top, w, h], rest) = exactly([left, top, w, h], window.scale_factor());
             let picture = gpui::img(slide.image.source)
                 .size_full()
                 .when(h > 0., |this| this.aspect_ratio(w / h))

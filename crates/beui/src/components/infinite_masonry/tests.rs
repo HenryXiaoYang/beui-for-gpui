@@ -203,10 +203,11 @@ fn keys_scroll_it_once_it_has_focus(cx: &mut TestAppContext) {
         }
         drawn(cx, &log)
     };
-    // Three times 280px and twice 40px, and it draws one item above.
+    // Three pages, which are longer on macOS, and twice 40px. It draws one item above.
+    let first = if cfg!(target_os = "macos") { 17 } else { 16 };
     assert_eq!(
         after("pagedown space pagedown down down").first(),
-        Some(&17)
+        Some(&first)
     );
     assert_eq!(after("up up pageup shift-space pageup").first(), Some(&0));
     assert_eq!(after("end").last(), Some(&999));

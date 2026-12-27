@@ -130,6 +130,16 @@ impl Transform {
         m[2][0] * x + m[2][1] * y + m[2][3]
     }
 
+    pub(crate) fn only_moves(&self) -> bool {
+        let mut still = *self;
+        (still.0[0][3], still.0[1][3]) = (0., 0.);
+        // Going to device pixels and back rounds a little.
+        let (now, never) = (still.0.as_flattened(), Self::IDENTITY.0);
+        now.iter()
+            .zip(never.as_flattened())
+            .all(|(a, b)| (a - b).abs() < 1e-5)
+    }
+
     /// Whether the element faces the viewer, for CSS `backface-visibility: hidden`.
     pub fn faces_viewer(&self) -> bool {
         let corners = [(0., 0.), (1., 0.), (0., 1.)].map(|(x, y)| self.apply(x, y));

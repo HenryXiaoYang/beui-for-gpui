@@ -285,7 +285,7 @@ impl RenderOnce for AspectRatio {
                 // At rest it is as sharp as any other picture.
                 let settle = |at: [f32; 4]| {
                     if moving {
-                        exactly(at, window)
+                        exactly(at, window.scale_factor())
                     } else {
                         (at, Transform::new())
                     }
