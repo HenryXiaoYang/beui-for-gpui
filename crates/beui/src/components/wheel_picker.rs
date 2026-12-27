@@ -715,6 +715,7 @@ impl WheelPicker {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::testing::{frames, stroke};
     use gpui::{
         Context, Entity, Modifiers, MouseButton, Render, TestAppContext, VisualTestContext,
     };
@@ -766,17 +767,6 @@ mod tests {
         cx.simulate_resize(size(px(200.), px(200.)));
         frames(cx, 2);
         (stage, cx)
-    }
-
-    /// Returns in how many of the frames something waited for the next one.
-    fn frames(cx: &mut VisualTestContext, count: usize) -> usize {
-        let mut busy = 0;
-        for _ in 0..count {
-            cx.executor().advance_clock(Duration::from_millis(16));
-            busy += usize::from(cx.update(|window, cx| window.simulate_next_frame(cx)) > 0);
-            cx.run_until_parked();
-        }
-        busy
     }
 
     fn drag(cx: &mut VisualTestContext, ys: &[f32]) {
@@ -837,9 +827,7 @@ mod tests {
             cx.update(|window, cx| window.focus_next(cx));
             frames(cx, 2);
         }
-        cx.simulate_keystrokes("enter");
-        let keystroke = gpui::Keystroke::parse("enter").unwrap();
-        cx.simulate_event(gpui::KeyUpEvent { keystroke });
+        stroke(cx, "enter");
         assert_eq!(heard(&stage, cx), ["199"]);
         cx.simulate_event(gpui::ScrollEvent {
             position: point(px(100.), px(60.)),

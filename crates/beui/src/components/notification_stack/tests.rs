@@ -1,4 +1,5 @@
 use super::*;
+use crate::testing::stroke;
 use gpui::{Global, Modifiers, Render, TestAppContext, VisualTestContext};
 use std::time::Duration;
 
@@ -108,10 +109,7 @@ fn the_keyboard_opens_it_by_focus(cx: &mut TestAppContext) {
     assert_eq!(events(cx), ["open"]);
     cx.simulate_keystrokes("escape escape");
     assert_eq!(events(cx), ["close"]);
-    cx.simulate_keystrokes("enter");
-    cx.simulate_event(gpui::KeyUpEvent {
-        keystroke: gpui::Keystroke::parse("enter").unwrap(),
-    });
+    stroke(cx, "enter");
     assert_eq!(events(cx), ["open"], "the focus stayed");
     cx.update(|window, cx| window.blur(cx));
     assert_eq!(events(cx), ["close"]);

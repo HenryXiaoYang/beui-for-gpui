@@ -1,8 +1,6 @@
 use super::*;
-use gpui::{
-    Context, KeyUpEvent, Keystroke, Modifiers, MouseButton, Point, Render, TestAppContext,
-    VisualTestContext,
-};
+use crate::testing::stroke;
+use gpui::{Context, Modifiers, MouseButton, Point, Render, TestAppContext, VisualTestContext};
 use std::time::Duration;
 
 /// In a stage of 400 by 400 pixels.
@@ -132,9 +130,7 @@ fn focus_goes_in_and_comes_back(cx: &mut TestAppContext) {
     wait(cx, 500);
     assert_eq!(focused(cx), trigger);
 
-    cx.simulate_keystrokes("enter");
-    let keystroke = Keystroke::parse("enter").expect("a key");
-    cx.simulate_event(KeyUpEvent { keystroke });
+    stroke(cx, "enter");
     wait(cx, 500);
     assert_ne!(focused(cx), trigger);
     click(SUBMIT_AT, cx);

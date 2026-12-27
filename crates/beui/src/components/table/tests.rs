@@ -1,9 +1,9 @@
 use super::*;
+use crate::testing::{Test, frames, lines, log, stroke};
 use gpui::{
-    Context, Global, KeyUpEvent, Keystroke, Modifiers, MouseButton, Point, Render, ScrollDelta,
-    ScrollEvent, TestAppContext, VisualTestContext, relative,
+    Context, Modifiers, MouseButton, Point, Render, ScrollDelta, ScrollEvent, TestAppContext,
+    VisualTestContext, relative,
 };
-use std::time::Duration;
 
 type Row = (usize, &'static str);
 type Build = Box<dyn Fn(&mut App) -> Table<Row>>;
@@ -17,41 +17,19 @@ impl Render for Stage {
     }
 }
 
-#[derive(Default)]
-struct Log(Vec<String>);
-
-impl Global for Log {}
-
-fn log(cx: &mut App, line: impl ToString) {
-    cx.global_mut::<Log>().0.push(line.to_string());
-}
-
-/// What happened since the last call.
-fn lines(cx: &mut VisualTestContext) -> String {
-    cx.update(|_, cx| std::mem::take(&mut cx.global_mut::<Log>().0).join(" "))
-}
-
 fn stage(
     cx: &mut TestAppContext,
     build: impl Fn(&mut App) -> Table<Row> + 'static,
 ) -> &mut VisualTestContext {
     cx.update(|cx| {
         crate::init(cx);
-        cx.set_global(Log::default());
+        cx.set_global(Test::default());
     });
     let (_, cx) = cx.add_window_view(move |_, _| Stage(Box::new(build)));
     cx.simulate_resize(size(px(602.), px(600.)));
     cx.update(|window, _| window.activate_window());
     frames(cx, 2);
     cx
-}
-
-fn frames(cx: &mut VisualTestContext, count: usize) {
-    for _ in 0..count {
-        cx.executor().advance_clock(Duration::from_millis(16));
-        cx.update(|window, cx| window.simulate_next_frame(cx));
-        cx.run_until_parked();
-    }
 }
 
 fn at(x: f32, y: f32) -> Point<Pixels> {
@@ -79,9 +57,7 @@ fn click(cx: &mut VisualTestContext, x: f32, y: f32) {
 
 fn key(cx: &mut VisualTestContext, key: &'static str, count: usize) {
     for _ in 0..count {
-        cx.simulate_keystrokes(key);
-        let keystroke = Keystroke::parse(key).expect("a key");
-        cx.simulate_event(KeyUpEvent { keystroke });
+        stroke(cx, key);
         frames(cx, 1);
     }
 }

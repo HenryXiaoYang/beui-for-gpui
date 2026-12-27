@@ -1,4 +1,5 @@
 use super::*;
+use crate::testing::{frames, move_to};
 use gpui::{Context, FocusHandle, Global, Modifiers, Render, TestAppContext, VisualTestContext};
 
 struct Stage(fn(&mut App) -> AnyElement);
@@ -76,19 +77,6 @@ fn stage_of(page: fn(&mut App) -> AnyElement, cx: &mut TestAppContext) -> &mut V
     cx.update(|window, _| window.activate_window());
     frames(cx, 2);
     cx
-}
-
-fn frames(cx: &mut VisualTestContext, count: usize) {
-    for _ in 0..count {
-        cx.executor().advance_clock(Duration::from_millis(16));
-        cx.update(|window, cx| window.simulate_next_frame(cx));
-        cx.run_until_parked();
-    }
-}
-
-fn move_to(cx: &mut VisualTestContext, x: f32, y: f32) {
-    cx.simulate_mouse_move(point(px(x), px(y)), None, Modifiers::default());
-    frames(cx, 1);
 }
 
 fn press(cx: &mut VisualTestContext, x: f32, y: f32) {

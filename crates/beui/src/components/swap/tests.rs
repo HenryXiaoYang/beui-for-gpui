@@ -1,4 +1,5 @@
 use super::*;
+use crate::testing::stroke;
 use gpui::{
     ClipboardItem, Context, Global, Modifiers, MouseButton, Render, TestAppContext,
     VisualTestContext,
@@ -205,10 +206,7 @@ fn the_picker_keeps_and_returns_focus(cx: &mut TestAppContext) {
     pass(cx, 100);
     assert!(reads(cx, "t199 t199") && !reads(cx, "t198 t198"));
     let key = |cx: &mut VisualTestContext, key: &'static str| {
-        cx.simulate_keystrokes(key);
-        cx.simulate_event(gpui::KeyUpEvent {
-            keystroke: gpui::Keystroke::parse(key).unwrap(),
-        });
+        stroke(cx, key);
         pass(cx, 32);
     };
     // Past the button for closing, both chips, to the row, and round again.

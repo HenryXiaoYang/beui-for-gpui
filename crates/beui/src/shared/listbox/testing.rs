@@ -1,11 +1,12 @@
 //! A window to try Combobox and Multi Select in.
 
 use crate::prelude::*;
+pub(crate) use crate::testing::frames;
+use crate::testing::stroke;
 use gpui::{
-    Context, FocusHandle, Global, Keystroke, Modifiers, MouseButton, Render, TestAppContext,
-    VisualTestContext,
+    Context, FocusHandle, Global, Modifiers, MouseButton, Render, TestAppContext, VisualTestContext,
 };
-use std::{cell::Cell, rc::Rc, time::Duration};
+use std::{cell::Cell, rc::Rc};
 
 /// The component goes at 20, 20 and is 300 wide. Another tab stop follows it.
 struct Stage {
@@ -65,14 +66,6 @@ pub(crate) fn stage(
     cx
 }
 
-pub(crate) fn frames(cx: &mut VisualTestContext, count: usize) {
-    for _ in 0..count {
-        cx.executor().advance_clock(Duration::from_millis(16));
-        cx.update(|window, cx| window.simulate_next_frame(cx));
-        cx.run_until_parked();
-    }
-}
-
 pub(crate) fn click(cx: &mut VisualTestContext, x: f32, y: f32) {
     let at = point(px(x), px(y));
     cx.simulate_mouse_move(at, None, Modifiers::default());
@@ -83,10 +76,7 @@ pub(crate) fn click(cx: &mut VisualTestContext, x: f32, y: f32) {
 
 pub(crate) fn keys(cx: &mut VisualTestContext, keys: &'static str) {
     for key in keys.split(' ') {
-        cx.simulate_keystrokes(key);
-        // Enter and Space click a focused button as they come up.
-        let keystroke = Keystroke::parse(key).expect("a key");
-        cx.simulate_event(gpui::KeyUpEvent { keystroke });
+        stroke(cx, key);
         frames(cx, 1);
     }
     frames(cx, 1);

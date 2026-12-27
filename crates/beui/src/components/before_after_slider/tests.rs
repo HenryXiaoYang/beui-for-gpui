@@ -1,6 +1,7 @@
 use super::*;
+use crate::testing::frames;
 use gpui::{Context, Modifiers, MouseButton, Render, TestAppContext, VisualTestContext};
-use std::{cell::RefCell, time::Duration};
+use std::cell::RefCell;
 
 /// 300 by 200 pixels in the corner of the window.
 struct Stage {
@@ -38,14 +39,6 @@ fn stage(
     });
     frames(cx, 4);
     (view, log, cx)
-}
-
-fn frames(cx: &mut VisualTestContext, count: usize) {
-    for _ in 0..count {
-        cx.executor().advance_clock(Duration::from_millis(16));
-        cx.update(|window, cx| window.simulate_next_frame(cx));
-        cx.run_until_parked();
-    }
 }
 
 fn down(cx: &mut VisualTestContext, x: f32) {

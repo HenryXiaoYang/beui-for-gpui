@@ -247,8 +247,9 @@ impl Link {
 
 #[cfg(test)]
 mod tests {
+    use crate::testing::stroke;
     use crate::{not_found::*, prelude::*};
-    use gpui::{Context, Global, KeyUpEvent, Keystroke, Render, TestAppContext, VisualTestContext};
+    use gpui::{Context, Global, Render, TestAppContext, VisualTestContext};
 
     #[derive(Default)]
     struct Clicks(Vec<&'static str>);
@@ -279,9 +280,7 @@ mod tests {
     }
 
     fn key(cx: &mut VisualTestContext, key: &'static str) {
-        cx.simulate_keystrokes(key);
-        let keystroke = Keystroke::parse(key).expect("a key");
-        cx.simulate_event(KeyUpEvent { keystroke });
+        stroke(cx, key);
         cx.run_until_parked();
     }
 

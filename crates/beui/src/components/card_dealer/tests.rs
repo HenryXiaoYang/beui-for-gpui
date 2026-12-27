@@ -1,6 +1,6 @@
 use super::*;
+use crate::testing::{frames, stroke};
 use gpui::{Context, Modifiers, Render, TestAppContext, VisualTestContext};
-use std::time::Duration;
 
 fn layout(hand: usize, lifted: Option<usize>) -> Layout {
     Layout {
@@ -84,14 +84,6 @@ impl Render for Page {
     }
 }
 
-fn wait(cx: &mut VisualTestContext, frames: usize) {
-    for _ in 0..frames {
-        cx.executor().advance_clock(Duration::from_millis(16));
-        cx.update(|window, cx| window.simulate_next_frame(cx));
-        cx.run_until_parked();
-    }
-}
-
 #[gpui::test]
 fn a_card_is_played_once_however_fast_the_clicks(cx: &mut TestAppContext) {
     cx.update(crate::init);
@@ -99,7 +91,7 @@ fn a_card_is_played_once_however_fast_the_clicks(cx: &mut TestAppContext) {
     let (page, cx) = cx.add_window_view(|_, _| Page {
         cards: ["a", "b", "c"].map(hand).to_vec(),
     });
-    wait(cx, 120);
+    frames(cx, 120);
     let played = |cx: &mut VisualTestContext| {
         page.read_with(cx, |page, _| {
             let pile = page
@@ -114,7 +106,7 @@ fn a_card_is_played_once_however_fast_the_clicks(cx: &mut TestAppContext) {
     cx.simulate_mouse_move(middle, None, Modifiers::default());
     for _ in 0..2 {
         cx.simulate_click(middle, Modifiers::default());
-        wait(cx, 1);
+        frames(cx, 1);
     }
     // It left the hand with the first click, and what is left there took the second.
     let after = played(cx);
@@ -123,7 +115,7 @@ fn a_card_is_played_once_however_fast_the_clicks(cx: &mut TestAppContext) {
         page.cards.clear();
         cx.notify();
     });
-    wait(cx, 2);
+    frames(cx, 2);
     cx.simulate_click(middle, Modifiers::default());
 }
 
@@ -136,12 +128,10 @@ fn a_hand_is_played_by_keyboard(cx: &mut TestAppContext) {
             .map(|id| DealerCard::new(id, DealerZone::Hand, id))
             .to_vec(),
     });
-    wait(cx, 2);
+    frames(cx, 2);
     let enter = |cx: &mut VisualTestContext| {
-        cx.simulate_keystrokes("enter");
-        let keystroke = gpui::Keystroke::parse("enter").unwrap();
-        cx.simulate_event(gpui::KeyUpEvent { keystroke });
-        wait(cx, 2);
+        stroke(cx, "enter");
+        frames(cx, 2);
     };
     let left = |cx: &mut VisualTestContext| {
         page.read_with(cx, |page, _| {
@@ -152,7 +142,7 @@ fn a_hand_is_played_by_keyboard(cx: &mut TestAppContext) {
     };
     let tab = |cx: &mut VisualTestContext| {
         cx.update(|window, cx| window.focus_next(cx));
-        wait(cx, 2);
+        frames(cx, 2);
     };
     tab(cx);
     tab(cx);
@@ -164,7 +154,7 @@ fn a_hand_is_played_by_keyboard(cx: &mut TestAppContext) {
     enter(cx);
     assert_eq!(left(cx), "ad", "Tab goes on from where the card was");
     cx.update(|window, cx| window.focus_prev(cx));
-    wait(cx, 2);
+    frames(cx, 2);
     enter(cx);
     assert_eq!(left(cx), "d");
 }
@@ -185,12 +175,12 @@ fn the_cards_may_change_at_any_time(cx: &mut TestAppContext) {
         });
         cx.simulate_mouse_move(middle, None, Modifiers::default());
         cx.simulate_mouse_down(middle, MouseButton::Left, Modifiers::default());
-        wait(cx, 3);
+        frames(cx, 3);
         cx.simulate_mouse_up(middle, MouseButton::Left, Modifiers::default());
     }
     page.update(cx, |page, cx| {
         page.cards.clear();
         cx.notify();
     });
-    wait(cx, 3);
+    frames(cx, 3);
 }

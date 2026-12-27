@@ -1,6 +1,6 @@
 use super::*;
+use crate::testing::frames;
 use gpui::{Context, Entity, Modifiers, Render, TestAppContext, VisualTestContext};
-use std::time::Duration;
 
 #[test]
 fn a_target_reaches_the_cards_edges_and_no_less_than_its_own() {
@@ -58,14 +58,6 @@ impl Render for Stage {
         crate::interaction::browser_focus(div(), window, cx)
             .size_full()
             .child(card)
-    }
-}
-
-fn frames(cx: &mut VisualTestContext, count: usize) {
-    for _ in 0..count {
-        cx.executor().advance_clock(Duration::from_millis(16));
-        cx.update(|window, cx| window.simulate_next_frame(cx));
-        cx.run_until_parked();
     }
 }
 

@@ -921,6 +921,7 @@ impl Trigger {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::testing::stroke;
     use gpui::{Context, Modifiers, MouseButton, Render, TestAppContext, VisualTestContext};
 
     struct Stage {
@@ -1042,10 +1043,7 @@ mod tests {
     }
 
     fn enter(cx: &mut VisualTestContext) {
-        cx.simulate_keystrokes("enter");
-        cx.simulate_event(gpui::KeyUpEvent {
-            keystroke: gpui::Keystroke::parse("enter").unwrap(),
-        });
+        stroke(cx, "enter");
     }
 
     /// Every action is a tab stop, and the arrows go round.

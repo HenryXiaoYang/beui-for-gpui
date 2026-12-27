@@ -1,11 +1,11 @@
 //! All six sliders in a window, with an app that keeps the value.
 
 use super::*;
+use crate::testing::frames;
 use gpui::{
     Context, Entity, Modifiers, MouseButton, MouseMoveEvent, Render, TestAppContext,
     VisualTestContext,
 };
-use std::time::Duration;
 
 /// The app: what it passes to the slider, and what it does with the answer.
 #[derive(Clone)]
@@ -83,17 +83,6 @@ fn open(stage: Stage, cx: &mut TestAppContext) -> (Entity<Stage>, &mut VisualTes
     cx.update(|window, _| window.activate_window());
     frames(cx, 2);
     (stage, cx)
-}
-
-/// Returns in how many of the frames something waited for the next one.
-fn frames(cx: &mut VisualTestContext, count: usize) -> usize {
-    let mut busy = 0;
-    for _ in 0..count {
-        cx.executor().advance_clock(Duration::from_millis(16));
-        busy += usize::from(cx.update(|window, cx| window.simulate_next_frame(cx)) > 0);
-        cx.run_until_parked();
-    }
-    busy
 }
 
 fn y(kind: usize) -> f32 {

@@ -390,8 +390,9 @@ impl PasswordReveal {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::testing::pass;
     use gpui::{Context, Modifiers, Render, TestAppContext, VisualTestContext};
-    use std::{cell::Cell, time::Duration};
+    use std::cell::Cell;
 
     struct Form {
         password: Entity<Field>,
@@ -422,19 +423,8 @@ mod tests {
             visible,
             asked: Rc::default(),
         });
-        pass(100, cx);
+        pass(cx, 100);
         (form, cx)
-    }
-
-    /// Runs the clock for `ms`, a frame at a time. Returns whether it still moves.
-    fn pass(ms: u64, cx: &mut VisualTestContext) -> bool {
-        let mut callbacks = 0;
-        for _ in 0..ms.div_ceil(16) {
-            cx.executor().advance_clock(Duration::from_millis(16));
-            callbacks = cx.update(|window, cx| window.simulate_next_frame(cx));
-            cx.run_until_parked();
-        }
-        callbacks > 0
     }
 
     /// Presses the eye. Returns the state it asked for.
@@ -482,11 +472,11 @@ mod tests {
             let (form, cx) = open(text, None, cx);
             for _ in 0..5 {
                 press(&form, cx);
-                pass(48, cx);
+                pass(cx, 48);
             }
             let password = form.read_with(cx, |form, _| form.password.clone());
             password.update(cx, |field, cx| field.insert("x", cx));
-            assert!(!pass(3000, cx), "{} letters", text.len());
+            assert!(!pass(cx, 3000), "{} letters", text.len());
         }
     }
 }

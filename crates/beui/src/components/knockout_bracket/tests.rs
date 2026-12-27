@@ -1,5 +1,6 @@
 use super::*;
-use gpui::{Context, Global, KeyUpEvent, Keystroke, Render, TestAppContext, VisualTestContext};
+use crate::testing::stroke;
+use gpui::{Context, Global, Render, TestAppContext, VisualTestContext};
 use std::time::Duration;
 
 struct Rounds(usize);
@@ -46,9 +47,7 @@ fn reads(cx: &mut VisualTestContext, what: &str) -> bool {
 }
 
 fn enter(cx: &mut VisualTestContext) {
-    let keystroke = Keystroke::parse("enter").unwrap();
-    cx.simulate_keystrokes("enter");
-    cx.simulate_event(KeyUpEvent { keystroke });
+    stroke(cx, "enter");
     pass(cx, 5);
 }
 

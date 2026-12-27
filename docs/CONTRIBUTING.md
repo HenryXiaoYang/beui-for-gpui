@@ -70,9 +70,11 @@ Read the documentation of the modules you need in `crates/beui/src` first:
   icon an old name exports. `vector.rs`: SVG paths, strokes, dashes, `drawing`.
 - `interaction.rs`: `pointer`, `bounds_tracker`, `draggable`, `in_view`, `focus_visible`, `Roving`.
   `overlay.rs`: `overlay`, `place`. `field.rs`: editable text.
-- `glide.rs`: a `layoutId` pill that moves between items. `modal.rs`: `trap_focus`, `cycle_focus`, `inert`.
-  `reveal.rs`: opens a box to the height of its content. `scope.rs`: keeps ids apart. `work.rs`: handlers
-  that take time.
+- `glide.rs`: a `layoutId` pill that moves between items. `movement.rs`: `placed` items that glide as their
+  list changes, and `shifted`, which shows anything away from where the layout puts it. `modal.rs`:
+  `trap_focus`, `cycle_focus`, `HeldFocus`, `inert`. `reveal.rs`: opens a box to the height of its content.
+  `scope.rs`: keeps ids apart. `work.rs`: handlers that take time.
+- `ambient.rs`: a React context. `provide` tells it to everything inside a child.
 - `sound.rs` and `components/sounds.rs`. `env.rs`: `random` and `now` replace `Math.random()` and
   `new Date()`.
 - `beui_enhance`: `effect(child)` for transform, group opacity, `blur`, `filter`, `backdrop`, `mask`, `clip`
@@ -248,7 +250,8 @@ Never change a scenario, a limit or a story to make a mismatch disappear.
 - Every picture matches when you look at it, or the reason why it can't is written down.
 - `scripts/check-alone.sh <slug>` lints the component with only its own feature. Do the same for the gallery:
   `cargo clippy -p beui-gallery --no-default-features --features <slug> -- -D warnings`.
-- Logic that isn't drawing has a small unit test. What a screen reader gets is one line:
+- Logic that isn't drawing has a small unit test. `testing.rs` has the window, the frames, the pointer and the
+  keys for one that needs them: `stage`, `frames`, `press`, `key`, `log`, `lines`. What a screen reader gets is one line:
   `aria::testing::read(cx, || Checkbox::new("a").label("A"))` gives `CheckBox "A" off`.
   `cargo test -p beui --no-default-features --features <slug>` passes.
 - `parity/audit.sh <slug>` prints nothing. It plays the stories with a screen reader connected and finds ids

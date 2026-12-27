@@ -579,7 +579,8 @@ fn check(done: bool, window: &mut Window, cx: &mut App) -> Option<gpui::Div> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use gpui::{Context, Render, TestAppContext, VisualTestContext};
+    use crate::testing::pass;
+    use gpui::{Context, Render, TestAppContext};
 
     struct Stage {
         handle: ButtonHandle,
@@ -633,20 +634,11 @@ mod tests {
                 handle.press(window, cx);
             }
         });
-        pass(wait, cx);
+        pass(cx, wait);
         (
             handle.is_ready(),
             stage.read_with(cx, |stage, _| stage.starts),
         )
-    }
-
-    /// Runs the clock for `ms`, a frame at a time.
-    fn pass(ms: u64, cx: &mut VisualTestContext) {
-        for _ in 0..ms.div_ceil(16) {
-            cx.executor().advance_clock(Duration::from_millis(16));
-            cx.update(|window, cx| window.simulate_next_frame(cx));
-            cx.run_until_parked();
-        }
     }
 
     #[gpui::test]
@@ -673,12 +665,12 @@ mod tests {
             shown: true,
         });
         cx.update(|window, cx| handle.press(window, cx));
-        pass(100, cx);
+        pass(cx, 100);
         stage.update(cx, |stage, cx| {
             stage.shown = false;
             cx.notify();
         });
-        pass(1000, cx);
+        pass(cx, 1000);
         assert_eq!(stage.read_with(cx, |stage, _| stage.ends), 1);
     }
 

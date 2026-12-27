@@ -1,8 +1,6 @@
 use super::*;
-use gpui::{
-    Context, Global, KeyUpEvent, Keystroke, Modifiers, MouseButton, Render, TestAppContext,
-    VisualTestContext,
-};
+use crate::testing::{frames, keys};
+use gpui::{Context, Global, Modifiers, MouseButton, Render, TestAppContext, VisualTestContext};
 use jiff::civil::date;
 use std::time::Duration;
 
@@ -41,14 +39,6 @@ fn stage<'a>(now: &str, draw: Draw, cx: &'a mut TestAppContext) -> &'a mut Visua
     cx
 }
 
-fn frames(cx: &mut VisualTestContext, count: usize) {
-    for _ in 0..count {
-        cx.executor().advance_clock(Duration::from_millis(16));
-        cx.update(|window, cx| window.simulate_next_frame(cx));
-        cx.run_until_parked();
-    }
-}
-
 fn click(cx: &mut VisualTestContext, x: f32, y: f32) {
     let at = point(px(x), px(y));
     cx.simulate_mouse_move(at, None, Modifiers::default());
@@ -61,15 +51,6 @@ fn click(cx: &mut VisualTestContext, x: f32, y: f32) {
 fn click_day(cx: &mut VisualTestContext, week: usize, column: usize) {
     let (x, y) = (35.7 + 41.43 * column as f32, 107. + 36. * week as f32);
     click(cx, x, y);
-}
-
-fn keys(cx: &mut VisualTestContext, keys: &'static str) {
-    for key in keys.split(' ') {
-        cx.simulate_keystrokes(key);
-        let keystroke = Keystroke::parse(key).expect("a key");
-        cx.simulate_event(KeyUpEvent { keystroke });
-        frames(cx, 1);
-    }
 }
 
 fn lines(cx: &mut VisualTestContext) -> String {

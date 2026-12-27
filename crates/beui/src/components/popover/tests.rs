@@ -1,9 +1,8 @@
 use super::*;
+use crate::testing::{frames, keys, move_to};
 use gpui::{
-    Context, FocusHandle, Global, KeyUpEvent, Keystroke, Modifiers, MouseButton, Render,
-    TestAppContext, VisualTestContext,
+    Context, FocusHandle, Global, Modifiers, MouseButton, Render, TestAppContext, VisualTestContext,
 };
-use std::time::Duration;
 
 type Draw = fn(&mut Window, &mut App) -> AnyElement;
 
@@ -45,34 +44,12 @@ fn stage(draw: Draw, cx: &mut TestAppContext) -> &mut VisualTestContext {
     cx
 }
 
-fn frames(cx: &mut VisualTestContext, count: usize) {
-    for _ in 0..count {
-        cx.executor().advance_clock(Duration::from_millis(16));
-        cx.update(|window, cx| window.simulate_next_frame(cx));
-        cx.run_until_parked();
-    }
-}
-
-fn move_to(cx: &mut VisualTestContext, x: f32, y: f32) {
-    cx.simulate_mouse_move(point(px(x), px(y)), None, Modifiers::default());
-    frames(cx, 1);
-}
-
 fn click(cx: &mut VisualTestContext, x: f32, y: f32) {
     let at = point(px(x), px(y));
     move_to(cx, x, y);
     cx.simulate_mouse_down(at, MouseButton::Left, Modifiers::default());
     cx.simulate_mouse_up(at, MouseButton::Left, Modifiers::default());
     frames(cx, 1);
-}
-
-fn keys(cx: &mut VisualTestContext, keys: &'static str) {
-    for key in keys.split(' ') {
-        cx.simulate_keystrokes(key);
-        let keystroke = Keystroke::parse(key).expect("a key");
-        cx.simulate_event(KeyUpEvent { keystroke });
-        frames(cx, 1);
-    }
 }
 
 /// What happened since the last call.

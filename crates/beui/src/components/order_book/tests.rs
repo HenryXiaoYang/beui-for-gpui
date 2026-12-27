@@ -1,6 +1,7 @@
 use super::*;
-use gpui::{Context, KeyUpEvent, Keystroke, Modifiers, Render, TestAppContext, VisualTestContext};
-use std::{cell::RefCell, time::Duration};
+use crate::testing::{frames, stroke};
+use gpui::{Context, Modifiers, Render, TestAppContext, VisualTestContext};
+use std::cell::RefCell;
 
 fn levels(pairs: &[(f64, f64)]) -> Vec<OrderBookLevel> {
     pairs.iter().map(|pair| (*pair).into()).collect()
@@ -80,14 +81,6 @@ impl Render for Stage {
     }
 }
 
-fn frames(cx: &mut VisualTestContext, count: usize) {
-    for _ in 0..count {
-        cx.executor().advance_clock(Duration::from_millis(16));
-        cx.update(|window, cx| window.simulate_next_frame(cx));
-        cx.run_until_parked();
-    }
-}
-
 type Log = Rc<RefCell<Vec<String>>>;
 
 fn stage(cx: &mut TestAppContext) -> (Entity<Stage>, Log, &mut VisualTestContext) {
@@ -113,9 +106,7 @@ fn hover(cx: &mut VisualTestContext, y: f32) {
 
 fn keys(cx: &mut VisualTestContext, keys: &'static str) {
     for key in keys.split(' ') {
-        let keystroke = Keystroke::parse(key).unwrap();
-        cx.simulate_keystrokes(key);
-        cx.simulate_event(KeyUpEvent { keystroke });
+        stroke(cx, key);
         frames(cx, 2);
     }
 }

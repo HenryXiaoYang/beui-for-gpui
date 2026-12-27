@@ -892,10 +892,8 @@ impl Bookshelf {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use gpui::{
-        Context, KeyUpEvent, Keystroke, Modifiers, Render, TestAppContext, VisualTestContext,
-    };
-    use std::time::Duration;
+    use crate::testing::{frames, stroke};
+    use gpui::{Context, Modifiers, Render, TestAppContext, VisualTestContext};
 
     fn shelf() -> Bookshelf {
         let book = |id: &'static str, thickness: f32| {
@@ -965,14 +963,6 @@ mod tests {
         assert_eq!(pan.at(6.), 0.);
     }
 
-    fn frames(cx: &mut VisualTestContext, count: usize) {
-        for _ in 0..count {
-            cx.executor().advance_clock(Duration::from_millis(16));
-            cx.update(|window, cx| window.simulate_next_frame(cx));
-            cx.run_until_parked();
-        }
-    }
-
     struct Stage {
         books: Vec<BookshelfBook>,
         /// The app's own value, if it keeps one, and whether it takes changes.
@@ -1036,9 +1026,7 @@ mod tests {
         // They move along without opening anything while the shelf is closed.
         cx.simulate_keystrokes("tab right right right escape home");
         assert_eq!(changes(&stage, cx), []);
-        cx.simulate_keystrokes("enter");
-        let keystroke = Keystroke::parse("enter").expect("a key");
-        cx.simulate_event(KeyUpEvent { keystroke });
+        stroke(cx, "enter");
         frames(cx, 3);
         cx.simulate_keystrokes("right");
         frames(cx, 3);

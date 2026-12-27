@@ -296,6 +296,7 @@ fn paint(origin: Point<Pixels>, pieces: &[Piece], seconds: f32, window: &mut Win
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::testing::stroke;
     use gpui::{Context, FocusHandle, Modifiers, Render, TestAppContext, VisualTestContext};
     use std::cell::RefCell;
 
@@ -328,9 +329,7 @@ mod tests {
     }
 
     fn enter(cx: &mut VisualTestContext) {
-        cx.simulate_keystrokes("enter");
-        let keystroke = gpui::Keystroke::parse("enter").unwrap();
-        cx.simulate_event(gpui::KeyUpEvent { keystroke });
+        stroke(cx, "enter");
     }
 
     #[gpui::test]

@@ -1,5 +1,6 @@
 use super::*;
 use crate::prelude::*;
+use crate::testing::frames;
 use gpui::{
     Context, ExternalPaths, FileDropEvent, Global, Modifiers, Render, TestAppContext,
     VisualTestContext,
@@ -92,14 +93,6 @@ fn stage<V: Render>(view: V, log: Log, cx: &mut TestAppContext) -> &mut VisualTe
     let (_, cx) = cx.add_window_view(|_, _| view);
     frames(cx, 1);
     cx
-}
-
-fn frames(cx: &mut VisualTestContext, count: usize) {
-    for _ in 0..count {
-        cx.executor().advance_clock(Duration::from_millis(16));
-        cx.update(|window, cx| window.simulate_next_frame(cx));
-        cx.run_until_parked();
-    }
 }
 
 fn events(cx: &mut VisualTestContext) -> Vec<String> {

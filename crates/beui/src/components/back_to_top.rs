@@ -447,8 +447,8 @@ fn icon(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::testing::pass;
     use gpui::{Context, Modifiers, Render, TestAppContext, VisualTestContext};
-    use std::time::Duration;
 
     struct Page(ScrollHandle);
 
@@ -477,19 +477,8 @@ mod tests {
         let (page, cx) = cx.add_window_view(|_, _| Page(scroll.clone()));
         scroll.set_offset(point(px(0.), px(-scrolled)));
         page.update(cx, |_, cx| cx.notify());
-        pass(1000, cx);
+        pass(cx, 1000);
         (scroll, cx)
-    }
-
-    /// Runs the clock for `ms`, a frame at a time. Returns whether it still moves.
-    fn pass(ms: u64, cx: &mut VisualTestContext) -> bool {
-        let mut callbacks = 0;
-        for _ in 0..ms.div_ceil(16) {
-            cx.executor().advance_clock(Duration::from_millis(16));
-            callbacks = cx.update(|window, cx| window.simulate_next_frame(cx));
-            cx.run_until_parked();
-        }
-        callbacks > 0
     }
 
     /// In the corner that the page puts the button in.
@@ -501,9 +490,9 @@ mod tests {
     fn a_press_scrolls_to_the_top_and_then_it_rests(cx: &mut TestAppContext) {
         let (scroll, cx) = open(2000., cx);
         click(cx);
-        assert!(pass(160, cx));
+        assert!(pass(cx, 160));
         assert!(scroll.offset().y > px(-2000.) && scroll.offset().y < px(0.));
-        assert!(!pass(3000, cx));
+        assert!(!pass(cx, 3000));
         assert_eq!(scroll.offset().y, px(0.));
     }
 
@@ -511,7 +500,7 @@ mod tests {
     fn it_only_shows_past_the_threshold(cx: &mut TestAppContext) {
         let (scroll, cx) = open(300., cx);
         click(cx);
-        pass(1000, cx);
+        pass(cx, 1000);
         assert_eq!(scroll.offset().y, px(-300.));
     }
 
@@ -519,10 +508,10 @@ mod tests {
     fn the_user_can_stop_it_by_scrolling(cx: &mut TestAppContext) {
         let (scroll, cx) = open(2000., cx);
         click(cx);
-        pass(160, cx);
+        pass(cx, 160);
         let stopped = scroll.offset().y - px(50.);
         scroll.set_offset(point(px(0.), stopped));
-        assert!(!pass(3000, cx));
+        assert!(!pass(cx, 3000));
         assert_eq!(scroll.offset().y, stopped);
     }
 

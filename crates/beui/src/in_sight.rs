@@ -82,6 +82,7 @@ impl Element for InSight {
 #[cfg(all(test, feature = "all"))]
 mod tests {
     use super::in_sight;
+    use crate::testing::frames;
     use crate::{
         Transform,
         animated_badge::{AnimatedBadge, AnimatedBadgeStatus},
@@ -93,7 +94,7 @@ mod tests {
         todo_list::{TodoItem, TodoItemStatus, TodoList},
     };
     use gpui::{Context, Render, TestAppContext, VisualTestContext};
-    use std::{cell::Cell, rc::Rc, time::Duration};
+    use std::{cell::Cell, rc::Rc};
 
     type Draw = Box<dyn Fn(&mut Window, &mut App) -> AnyElement>;
     /// A name and what draws it.
@@ -113,18 +114,6 @@ mod tests {
                 .overflow_hidden()
                 .child(content)
         }
-    }
-
-    /// Lets frames of 16ms pass, and says how many asked for another one.
-    fn frames(cx: &mut VisualTestContext, count: usize) -> usize {
-        (0..count)
-            .filter(|_| {
-                cx.executor().advance_clock(Duration::from_millis(16));
-                let asked = cx.update(|window, cx| window.simulate_next_frame(cx));
-                cx.run_until_parked();
-                asked > 0
-            })
-            .count()
     }
 
     fn stage(

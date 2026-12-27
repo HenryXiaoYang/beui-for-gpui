@@ -1,6 +1,6 @@
 use super::*;
+use crate::testing::{frames, keys};
 use gpui::{Context, Global, Modifiers, MouseButton, Render, TestAppContext, VisualTestContext};
-use std::time::Duration;
 
 type Draw = fn(&mut Window, &mut App) -> AnyElement;
 
@@ -43,24 +43,6 @@ fn stage(draw: Draw, cx: &mut TestAppContext) -> &mut VisualTestContext {
     });
     frames(cx, 2);
     cx
-}
-
-fn frames(cx: &mut VisualTestContext, count: usize) {
-    for _ in 0..count {
-        cx.executor().advance_clock(Duration::from_millis(16));
-        cx.update(|window, cx| window.simulate_next_frame(cx));
-        cx.run_until_parked();
-    }
-}
-
-fn keys(cx: &mut VisualTestContext, keys: &'static str) {
-    for key in keys.split(' ') {
-        cx.simulate_keystrokes(key);
-        // Enter clicks a focused button as it comes up.
-        let keystroke = gpui::Keystroke::parse(key).unwrap();
-        cx.simulate_event(gpui::KeyUpEvent { keystroke });
-        frames(cx, 1);
-    }
 }
 
 fn click(cx: &mut VisualTestContext, x: f32, y: f32) {

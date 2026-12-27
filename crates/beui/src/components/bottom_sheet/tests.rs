@@ -1,6 +1,6 @@
 use super::*;
+use crate::testing::frames;
 use gpui::{Context, Global, Modifiers, MouseButton, Render, TestAppContext, VisualTestContext};
-use std::time::Duration;
 
 #[derive(Default)]
 struct Log {
@@ -57,14 +57,6 @@ fn open(cx: &mut TestAppContext) -> (&mut VisualTestContext, f32, f32) {
     frames(cx, 60);
     let view = cx.update(|window, _| window.viewport_size());
     (cx, f32::from(view.width) / 2., view.height.into())
-}
-
-fn frames(cx: &mut VisualTestContext, count: usize) {
-    for _ in 0..count {
-        cx.executor().advance_clock(Duration::from_millis(16));
-        cx.update(|window, cx| window.simulate_next_frame(cx));
-        cx.run_until_parked();
-    }
 }
 
 fn top(cx: &mut VisualTestContext) -> f32 {

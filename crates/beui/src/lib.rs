@@ -35,6 +35,8 @@ pub mod shadow;
 mod shared;
 pub mod sound;
 mod style;
+#[cfg(test)]
+mod testing;
 pub mod text;
 mod theme;
 pub mod vector;

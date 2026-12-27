@@ -768,9 +768,9 @@ fn pill(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::testing::stroke;
     use gpui::{
-        Context, Entity, KeyUpEvent, Keystroke, Modifiers, MouseButton, Render, TestAppContext,
-        VisualTestContext,
+        Context, Entity, Modifiers, MouseButton, Render, TestAppContext, VisualTestContext,
     };
     use std::time::Duration;
 
@@ -824,9 +824,7 @@ mod tests {
     }
 
     fn enter(cx: &mut VisualTestContext) {
-        cx.simulate_keystrokes("enter");
-        let keystroke = Keystroke::parse("enter").expect("a key");
-        cx.simulate_event(KeyUpEvent { keystroke });
+        stroke(cx, "enter");
     }
 
     fn heard(stage: &Entity<Stage>, cx: &mut VisualTestContext) -> Vec<SharedString> {

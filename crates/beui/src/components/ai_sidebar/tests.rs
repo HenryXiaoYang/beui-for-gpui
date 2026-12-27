@@ -1,8 +1,6 @@
 use super::*;
-use gpui::{
-    Context, Global, KeyUpEvent, Keystroke, Modifiers, MouseButton, Render, TestAppContext,
-    VisualTestContext,
-};
+use crate::testing::{frames, stroke};
+use gpui::{Context, Global, Modifiers, MouseButton, Render, TestAppContext, VisualTestContext};
 use std::time::Duration;
 
 #[test]
@@ -75,19 +73,9 @@ fn stage(change: Change, cx: &mut TestAppContext) -> &mut VisualTestContext {
     cx
 }
 
-fn frames(cx: &mut VisualTestContext, count: usize) {
-    for _ in 0..count {
-        cx.executor().advance_clock(Duration::from_millis(16));
-        cx.update(|window, cx| window.simulate_next_frame(cx));
-        cx.run_until_parked();
-    }
-}
-
 fn keys(cx: &mut VisualTestContext, keys: &'static str) {
     for key in keys.split(' ') {
-        cx.simulate_keystrokes(key);
-        let keystroke = Keystroke::parse(key).unwrap();
-        cx.simulate_event(KeyUpEvent { keystroke });
+        stroke(cx, key);
         frames(cx, 2);
     }
 }

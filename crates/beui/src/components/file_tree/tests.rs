@@ -1,9 +1,7 @@
 use super::*;
-use gpui::{Context, KeyUpEvent, Keystroke, Modifiers, Render, TestAppContext, VisualTestContext};
-use std::{
-    cell::{Cell, RefCell},
-    time::Duration,
-};
+use crate::testing::{frames, key};
+use gpui::{Context, Modifiers, Render, TestAppContext, VisualTestContext};
+use std::cell::{Cell, RefCell};
 
 fn rows(expanded: &[&'static str]) -> Vec<Row> {
     let expanded = expanded.iter().map(|id| (*id).into()).collect();
@@ -104,26 +102,11 @@ fn stage(
     cx
 }
 
-fn frames(cx: &mut VisualTestContext, count: usize) {
-    for _ in 0..count {
-        cx.executor().advance_clock(Duration::from_millis(16));
-        cx.update(|window, cx| window.simulate_next_frame(cx));
-        cx.run_until_parked();
-    }
-}
-
 fn click(cx: &mut VisualTestContext, row: usize) {
     let at = point(px(100.), px((row as f32 + 0.5) * ROW));
     cx.simulate_mouse_move(at, None, Modifiers::default());
     frames(cx, 1);
     cx.simulate_click(at, Modifiers::default());
-    frames(cx, 1);
-}
-
-fn key(cx: &mut VisualTestContext, key: &'static str) {
-    cx.simulate_keystrokes(key);
-    let keystroke = Keystroke::parse(key).expect("a key");
-    cx.simulate_event(KeyUpEvent { keystroke });
     frames(cx, 1);
 }
 

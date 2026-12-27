@@ -670,6 +670,7 @@ impl RenderOnce for FlightSeatMap {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::testing::stroke;
     use gpui::{Context, Global, Render, TestAppContext, VisualTestContext};
 
     #[derive(Default)]
@@ -722,9 +723,7 @@ mod tests {
 
     fn press(keys: &'static str, cx: &mut VisualTestContext) {
         for key in keys.split(' ') {
-            let keystroke = gpui::Keystroke::parse(key).unwrap();
-            cx.simulate_keystrokes(key);
-            cx.simulate_event(gpui::KeyUpEvent { keystroke });
+            stroke(cx, key);
             cx.run_until_parked();
         }
     }

@@ -1,9 +1,9 @@
 use super::*;
+use crate::testing::frames;
 use gpui::{
     Context, Div, Global, Modifiers, MouseButton, Render, Stateful, TestAppContext,
     VisualTestContext,
 };
-use std::time::Duration;
 
 type Draw = fn(&mut Window, &mut App) -> AnyElement;
 
@@ -43,14 +43,6 @@ fn stage(draw: Draw, cx: &mut TestAppContext) -> &mut VisualTestContext {
     let (_, cx) = cx.add_window_view(move |_, _| Stage(draw));
     frames(cx, 1);
     cx
-}
-
-fn frames(cx: &mut VisualTestContext, count: usize) {
-    for _ in 0..count {
-        cx.executor().advance_clock(Duration::from_millis(16));
-        cx.update(|window, cx| window.simulate_next_frame(cx));
-        cx.run_until_parked();
-    }
 }
 
 fn click(cx: &mut VisualTestContext, x: f32, y: f32) {

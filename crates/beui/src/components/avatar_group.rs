@@ -727,6 +727,7 @@ impl Count {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::testing::{frames, stroke};
     use gpui::{Context, Global, Modifiers, Render, TestAppContext, VisualTestContext};
 
     /// The members, whether the group is controlled, and what it reports.
@@ -760,14 +761,6 @@ mod tests {
         cx.add_window_view(|_, _| Stage).1
     }
 
-    fn frames(cx: &mut VisualTestContext, count: usize) {
-        for _ in 0..count {
-            cx.executor().advance_clock(Duration::from_millis(16));
-            cx.update(|window, cx| window.simulate_next_frame(cx));
-            cx.run_until_parked();
-        }
-    }
-
     #[gpui::test]
     fn the_count_brings_out_the_rest(cx: &mut TestAppContext) {
         let cx = stage(5, None, cx);
@@ -777,10 +770,7 @@ mod tests {
         frames(cx, 60);
         cx.simulate_click(slot(5.), Modifiers::default());
         frames(cx, 3);
-        cx.simulate_keystrokes("space");
-        cx.simulate_event(gpui::KeyUpEvent {
-            keystroke: gpui::Keystroke::parse("space").unwrap(),
-        });
+        stroke(cx, "space");
         frames(cx, 60);
         assert_eq!(
             cx.update(|_, cx| cx.global::<Log>().2.clone()),
@@ -821,10 +811,7 @@ mod tests {
         frames(cx, 60);
         assert!(cx.debug_bounds("slot 0").unwrap().origin.x < rest.origin.x);
         // The count has the focus since it was clicked.
-        cx.simulate_keystrokes("space");
-        cx.simulate_event(gpui::KeyUpEvent {
-            keystroke: gpui::Keystroke::parse("space").unwrap(),
-        });
+        stroke(cx, "space");
         frames(cx, 60);
         cx.simulate_mouse_move(point(px(400.), px(300.)), None, Modifiers::default());
         frames(cx, 60);

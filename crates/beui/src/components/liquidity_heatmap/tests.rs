@@ -2,8 +2,8 @@ use super::{
     grid::{Grid, Layout, heat, step},
     *,
 };
+use crate::testing::frames;
 use gpui::{Context, Entity, Modifiers, Render, TestAppContext, VisualTestContext};
-use std::time::Duration;
 
 fn snapshot(id: usize, levels: &[(f64, f64)], price: Option<f64>) -> LiquiditySnapshot {
     LiquiditySnapshot::new(id.to_string(), format!("#{id}"), levels.iter().copied()).price(price)
@@ -117,14 +117,6 @@ impl Render for Stage {
             LiquidityHeatmap::new("chart", self.0.clone()).child(LiquidityHeatmapPlot::new());
         let page = div().size_full().child(div().w(px(600.)).child(chart));
         crate::interaction::browser_focus(page, window, cx)
-    }
-}
-
-fn frames(cx: &mut VisualTestContext, count: usize) {
-    for _ in 0..count {
-        cx.executor().advance_clock(Duration::from_millis(16));
-        cx.update(|window, cx| window.simulate_next_frame(cx));
-        cx.run_until_parked();
     }
 }
 

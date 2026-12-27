@@ -1,7 +1,7 @@
 use super::*;
+use crate::testing::stroke;
 use gpui::{
-    Context, KeyUpEvent, Keystroke, Modifiers, MouseButton, Pixels, Point, Render, TestAppContext,
-    VisualTestContext,
+    Context, Modifiers, MouseButton, Pixels, Point, Render, TestAppContext, VisualTestContext,
 };
 
 struct Stage {
@@ -68,9 +68,7 @@ fn point_at(x: f32, y: f32, cx: &mut VisualTestContext) {
 }
 
 fn enter(cx: &mut VisualTestContext) {
-    cx.simulate_keystrokes("enter");
-    let keystroke = Keystroke::parse("enter").expect("a key");
-    cx.simulate_event(KeyUpEvent { keystroke });
+    stroke(cx, "enter");
 }
 
 fn heard(stage: &Entity<Stage>, cx: &mut VisualTestContext) -> Vec<String> {

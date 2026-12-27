@@ -1,7 +1,7 @@
 use super::*;
+use crate::testing::frames;
 use gpui::{Context, Global, Modifiers, MouseButton, Render, TestAppContext, VisualTestContext};
 use jiff::civil::time;
-use std::time::Duration;
 
 fn range(start: i8, end: i8) -> TimeRange {
     TimeRange::new(time(start, 0, 0, 0), time(end, 0, 0, 0))
@@ -84,14 +84,6 @@ fn stage(
     cx.simulate_resize(size(px(700.), px(700.)));
     frames(cx, 2);
     cx
-}
-
-fn frames(cx: &mut VisualTestContext, count: usize) {
-    for _ in 0..count {
-        cx.executor().advance_clock(Duration::from_millis(16));
-        cx.update(|window, cx| window.simulate_next_frame(cx));
-        cx.run_until_parked();
-    }
 }
 
 fn click(cx: &mut VisualTestContext, x: f32, y: f32) {

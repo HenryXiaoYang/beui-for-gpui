@@ -622,8 +622,8 @@ impl RenderOnce for CylinderCarousel {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::testing::frames;
     use gpui::{Context, Modifiers, MouseButton, Render, TestAppContext, VisualTestContext};
-    use std::time::Duration;
 
     fn wall(variant: CylinderCarouselVariant) -> Wall {
         let carousel = CylinderCarousel::new("test").variant(variant);
@@ -710,14 +710,6 @@ mod tests {
         roll.step(1., 9., false);
         while roll.advance(20., Some(0.5), true, false) {}
         assert_eq!(roll.scroll, 2.);
-    }
-
-    fn frames(cx: &mut VisualTestContext, count: usize) {
-        for _ in 0..count {
-            cx.executor().advance_clock(Duration::from_millis(16));
-            cx.update(|window, cx| window.simulate_next_frame(cx));
-            cx.run_until_parked();
-        }
     }
 
     struct Stage {

@@ -382,7 +382,8 @@ fn arrows(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use gpui::{Context, Render, TestAppContext, VisualTestContext};
+    use crate::testing::pass;
+    use gpui::{Context, Render, TestAppContext};
 
     #[test]
     fn the_spin_winds_back_speeds_up_and_lands_upright() {
@@ -452,20 +453,11 @@ mod tests {
                 handle.press(window, cx);
             }
         });
-        pass(wait, cx);
+        pass(cx, wait);
         (
             handle.is_ready(),
             stage.read_with(cx, |stage, _| stage.starts),
         )
-    }
-
-    /// Runs the clock for `ms`, a frame at a time.
-    fn pass(ms: u64, cx: &mut VisualTestContext) {
-        for _ in 0..ms.div_ceil(16) {
-            cx.executor().advance_clock(Duration::from_millis(16));
-            cx.update(|window, cx| window.simulate_next_frame(cx));
-            cx.run_until_parked();
-        }
     }
 
     #[gpui::test]
@@ -490,12 +482,12 @@ mod tests {
             ..Default::default()
         });
         cx.update(|window, cx| handle.press(window, cx));
-        pass(100, cx);
+        pass(cx, 100);
         stage.update(cx, |stage, cx| {
             stage.gone = true;
             cx.notify();
         });
-        pass(5000, cx);
+        pass(cx, 5000);
         assert!(stage.read_with(cx, |stage, _| stage.ended));
         // Nothing is left to press.
         assert!(!handle.is_ready());
@@ -511,13 +503,13 @@ mod tests {
             handle: handle.clone(),
             ..Default::default()
         });
-        pass(32, cx);
+        pass(cx, 32);
         assert!(handle.is_ready());
         stage.update(cx, |stage, cx| {
             stage.gone = true;
             cx.notify();
         });
-        pass(32, cx);
+        pass(cx, 32);
         assert!(!handle.is_ready());
     }
 }

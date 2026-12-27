@@ -608,6 +608,7 @@ fn roll(value: f64, direction: f32, reduce: bool, window: &mut Window, cx: &mut 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::testing::{frames, stroke, window};
     use gpui::{TestAppContext, VisualTestContext};
     use std::{cell::RefCell, rc::Rc};
 
@@ -637,35 +638,15 @@ mod tests {
         assert_eq!(Range::new(f64::NAN, f64::INFINITY, -1.).clamp(3.), 0.);
     }
 
-    struct Stage(Box<dyn Fn(&mut App) -> AnyElement>);
-
-    impl gpui::Render for Stage {
-        fn render(&mut self, _: &mut Window, cx: &mut gpui::Context<Self>) -> impl IntoElement {
-            div().size_full().p_5().child((self.0)(cx))
-        }
-    }
-
     fn open(
         draw: impl Fn(&mut App) -> AnyElement + 'static,
         cx: &mut TestAppContext,
     ) -> &mut VisualTestContext {
-        cx.update(crate::init);
-        let (_, cx) = cx.add_window_view(|_, _| Stage(Box::new(draw)));
-        cx.update(|window, _| window.activate_window());
-        frames(cx, 2);
-        cx
-    }
-
-    /// Returns in how many of the frames something waited for the next one.
-    fn frames(cx: &mut VisualTestContext, count: usize) -> usize {
-        let mut busy = 0;
-        for _ in 0..count {
-            cx.executor()
-                .advance_clock(std::time::Duration::from_millis(16));
-            busy += usize::from(cx.update(|window, cx| window.simulate_next_frame(cx)) > 0);
-            cx.run_until_parked();
-        }
-        busy
+        window(
+            None,
+            move |_, cx| div().size_full().p_5().child(draw(cx)),
+            cx,
+        )
     }
 
     fn click(cx: &mut VisualTestContext, x: f32) {
@@ -724,10 +705,7 @@ mod tests {
         });
         for key in ["enter", "enter"] {
             frames(cx, 2);
-            cx.simulate_keystrokes(key);
-            cx.simulate_event(gpui::KeyUpEvent {
-                keystroke: gpui::Keystroke::parse(key).unwrap(),
-            });
+            stroke(cx, key);
         }
         assert_eq!(*heard.borrow(), [3., 2.]);
     }

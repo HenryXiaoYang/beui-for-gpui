@@ -1,6 +1,6 @@
 use super::*;
-use gpui::{Context, Render, TestAppContext, VisualTestContext};
-use std::time::Duration;
+use crate::testing::frames;
+use gpui::{Context, Render, TestAppContext};
 
 struct Stage(Vec<FunnelStage>, FunnelChartDirection);
 
@@ -9,14 +9,6 @@ impl Render for Stage {
         let chart = FunnelChart::new("chart", self.0.clone()).direction(self.1);
         let page = div().size_full().child(div().w(px(200.)).child(chart));
         crate::interaction::browser_focus(page, window, cx)
-    }
-}
-
-fn frames(cx: &mut VisualTestContext, count: usize) {
-    for _ in 0..count {
-        cx.executor().advance_clock(Duration::from_millis(16));
-        cx.update(|window, cx| window.simulate_next_frame(cx));
-        cx.run_until_parked();
     }
 }
 

@@ -422,8 +422,8 @@ fn close_button(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::testing::{frames, stroke};
     use gpui::{Context, Global, Modifiers, Render, TestAppContext, VisualTestContext};
-    use std::time::Duration;
 
     #[derive(Default)]
     struct Log {
@@ -476,18 +476,8 @@ mod tests {
         cx
     }
 
-    fn frames(cx: &mut VisualTestContext, count: usize) {
-        for _ in 0..count {
-            cx.executor().advance_clock(Duration::from_millis(16));
-            cx.update(|window, cx| window.simulate_next_frame(cx));
-            cx.run_until_parked();
-        }
-    }
-
     fn press(key: &'static str, cx: &mut VisualTestContext) {
-        cx.simulate_keystrokes(key);
-        let keystroke = gpui::Keystroke::parse(key).unwrap();
-        cx.simulate_event(gpui::KeyUpEvent { keystroke });
+        stroke(cx, key);
         frames(cx, 3);
     }
 

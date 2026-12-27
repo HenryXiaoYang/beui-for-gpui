@@ -1,5 +1,6 @@
 use super::*;
 use crate::interaction::in_view;
+use crate::testing::frames;
 use gpui::{Context, Render, TestAppContext, VisualTestContext};
 use std::time::Duration;
 
@@ -21,14 +22,6 @@ fn stage(
     let (_, cx) = cx.add_window_view(move |_, _| Stage(Box::new(draw)));
     cx.simulate_resize(size(px(400.), px(300.)));
     cx
-}
-
-fn frames(cx: &mut VisualTestContext, count: usize) {
-    for _ in 0..count {
-        cx.executor().advance_clock(Duration::from_millis(16));
-        cx.update(|window, cx| window.simulate_next_frame(cx));
-        cx.run_until_parked();
-    }
 }
 
 #[gpui::test]

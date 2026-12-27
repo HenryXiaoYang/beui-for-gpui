@@ -1,16 +1,9 @@
 use super::*;
+use crate::testing::frames;
 use gpui::{Context, Modifiers, Render, TestAppContext, VisualTestContext};
-use std::{cell::RefCell, time::Duration};
+use std::cell::RefCell;
 
 type Log = Rc<RefCell<Vec<String>>>;
-
-fn frames(cx: &mut VisualTestContext, count: usize) {
-    for _ in 0..count {
-        cx.executor().advance_clock(Duration::from_millis(16));
-        cx.update(|window, cx| window.simulate_next_frame(cx));
-        cx.run_until_parked();
-    }
-}
 
 fn drain(log: &Log) -> Vec<String> {
     std::mem::take(&mut *log.borrow_mut())

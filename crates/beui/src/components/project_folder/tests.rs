@@ -1,8 +1,8 @@
 use super::*;
+use crate::testing::{frames, stroke};
 use gpui::{
     Context, Global, Modifiers, MouseButton, Point, Render, TestAppContext, VisualTestContext,
 };
-use std::time::Duration;
 
 #[derive(Default)]
 struct Setup {
@@ -47,14 +47,6 @@ fn stage(setup: Setup, cx: &mut TestAppContext) -> &mut VisualTestContext {
     let (_, cx) = cx.add_window_view(|_, _| Stage);
     frames(cx, 2);
     cx
-}
-
-fn frames(cx: &mut VisualTestContext, count: usize) {
-    for _ in 0..count {
-        cx.executor().advance_clock(Duration::from_millis(16));
-        cx.update(|window, cx| window.simulate_next_frame(cx));
-        cx.run_until_parked();
-    }
 }
 
 const FRONT: Point<Pixels> = point(px(140.), px(180.));
@@ -111,10 +103,7 @@ fn the_pointer_opens_it_and_a_click_lays_the_cards_out(cx: &mut TestAppContext) 
 fn it_works_with_the_keyboard_alone(cx: &mut TestAppContext) {
     let cx = stage(Setup::default(), cx);
     let enter = |cx: &mut VisualTestContext| {
-        cx.simulate_keystrokes("enter");
-        cx.simulate_event(gpui::KeyUpEvent {
-            keystroke: gpui::Keystroke::parse("enter").expect("a key"),
-        });
+        stroke(cx, "enter");
         frames(cx, 2);
     };
     cx.simulate_mouse_move(BESIDE, None, Modifiers::default());

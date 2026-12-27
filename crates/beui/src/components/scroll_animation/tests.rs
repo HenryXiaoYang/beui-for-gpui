@@ -1,10 +1,10 @@
 use super::*;
 use crate::prelude::*;
+use crate::testing::{pass, stroke};
 use gpui::{
     Context, Modifiers, MouseButton, Render, ScrollDelta, ScrollEvent, TestAppContext,
     VisualTestContext,
 };
-use std::time::Duration;
 
 /// Ten steps of 100px in a box that shows 200px of them.
 struct Stage {
@@ -61,14 +61,6 @@ fn stage(
     });
     pass(cx, 16);
     (handle, view, cx)
-}
-
-fn pass(cx: &mut VisualTestContext, ms: u64) {
-    for _ in 0..ms.div_ceil(16) {
-        cx.executor().advance_clock(Duration::from_millis(16));
-        cx.update(|window, cx| window.simulate_next_frame(cx));
-        cx.run_until_parked();
-    }
 }
 
 fn wheel(cx: &mut VisualTestContext, x: f32, y: f32, source: gpui::ScrollSource) {
@@ -206,11 +198,7 @@ fn a_link_works_by_keyboard(cx: &mut TestAppContext) {
     let (handle, _, cx) = stage(false, cx);
     cx.update(|window, cx| window.focus_next(cx));
     pass(cx, 16);
-    cx.simulate_keystrokes("enter");
-    // The click comes with the release.
-    cx.simulate_event(gpui::KeyUpEvent {
-        keystroke: gpui::Keystroke::parse("enter").unwrap(),
-    });
+    stroke(cx, "enter");
     pass(cx, 1300);
     assert_eq!(at(&handle, cx), 481.);
 }

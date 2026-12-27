@@ -1,4 +1,5 @@
 use super::*;
+use crate::testing::stroke;
 use gpui::{Context, Modifiers, Render, TestAppContext, VisualTestContext};
 
 struct Page;
@@ -134,9 +135,7 @@ fn it_works_by_keyboard(cx: &mut TestAppContext) {
     wait(cx, 0.1);
     cx.update(|window, cx| window.focus_next(cx));
     wait(cx, 0.1);
-    cx.simulate_keystrokes("enter");
-    let keystroke = Keystroke::parse("enter").unwrap();
-    cx.simulate_event(gpui::KeyUpEvent { keystroke });
+    stroke(cx, "enter");
     wait(cx, 0.5);
     assert_eq!(count(cx), 0);
 }
@@ -369,9 +368,7 @@ fn focus_goes_back_where_it_was(cx: &mut TestAppContext) {
     wait(cx, 0.3);
     cx.update(|window, cx| window.focus_next(cx));
     let enter = |cx: &mut VisualTestContext| {
-        cx.simulate_keystrokes("enter");
-        let keystroke = Keystroke::parse("enter").unwrap();
-        cx.simulate_event(gpui::KeyUpEvent { keystroke });
+        stroke(cx, "enter");
         wait(cx, 0.5);
     };
     enter(cx);

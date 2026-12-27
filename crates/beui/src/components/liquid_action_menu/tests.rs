@@ -1,6 +1,6 @@
 use super::*;
+use crate::testing::{frames, stroke};
 use gpui::{Context, Modifiers, Render, TestAppContext, VisualTestContext};
-use std::time::Duration;
 
 const TRIGGER: Rect = [100., 200., 44., 44.];
 const PILL: Rect = [20., 100., 124., 36.];
@@ -57,25 +57,15 @@ impl Render for Page {
     }
 }
 
-fn wait(cx: &mut VisualTestContext, frames: usize) {
-    for _ in 0..frames {
-        cx.executor().advance_clock(Duration::from_millis(16));
-        cx.update(|window, cx| window.simulate_next_frame(cx));
-        cx.run_until_parked();
-    }
-}
-
 fn keys(cx: &mut VisualTestContext, keys: &'static str) {
     for key in keys.split(' ') {
         match key {
             "tab" => cx.update(|window, cx| window.focus_next(cx)),
             _ => {
-                cx.simulate_keystrokes(key);
-                let keystroke = gpui::Keystroke::parse(key).unwrap();
-                cx.simulate_event(gpui::KeyUpEvent { keystroke });
+                stroke(cx, key);
             }
         }
-        wait(cx, 2);
+        frames(cx, 2);
     }
 }
 
@@ -90,13 +80,13 @@ fn only_open_and_enabled_actions_can_be_picked(cx: &mut TestAppContext) {
         cx.set_global(Log::default());
     });
     let (_, cx) = cx.add_window_view(|_, _| Page);
-    wait(cx, 2);
+    frames(cx, 2);
     let height = cx.update(|window, _| window.viewport_size().height);
     // The rows above the trigger, whose pills start at the left edge.
     let row = |i: usize| point(px(40.), height - px(44. + 28. + 46. * (2 - i) as f32));
     let click = |cx: &mut VisualTestContext, at| {
         cx.simulate_click(at, Modifiers::default());
-        wait(cx, 1);
+        frames(cx, 1);
     };
     for i in 0..3 {
         click(cx, row(i));
@@ -120,7 +110,7 @@ fn only_open_and_enabled_actions_can_be_picked(cx: &mut TestAppContext) {
     cx.update(|window, cx| window.blur(cx));
     keys(cx, "tab enter tab");
     click(cx, point(px(400.), px(4.)));
-    wait(cx, 80);
+    frames(cx, 80);
     keys(cx, "enter tab enter");
     assert_eq!(picked(cx), [0]);
 }
@@ -136,7 +126,7 @@ fn closed_actions_are_not_there(cx: &mut TestAppContext) {
     cx.simulate_accessibility_activation();
     let tree = |cx: &mut VisualTestContext| {
         cx.update(|window, _| window.refresh());
-        wait(cx, 2);
+        frames(cx, 2);
         cx.update(|window, _| window.debug_a11y_tree_json())
             .unwrap()
     };

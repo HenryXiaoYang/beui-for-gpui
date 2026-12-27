@@ -1,6 +1,7 @@
 use super::*;
-use gpui::{Context, Modifiers, Render, TestAppContext, VisualTestContext};
-use std::{cell::RefCell, time::Duration};
+use crate::testing::frames;
+use gpui::{Context, Modifiers, Render, TestAppContext};
+use std::cell::RefCell;
 
 #[test]
 fn equal_totals_keep_their_order() {
@@ -37,14 +38,6 @@ impl Render for Stage {
             });
         let page = div().size_full().child(div().w(px(460.)).child(chart));
         crate::interaction::browser_focus(page, window, cx)
-    }
-}
-
-fn frames(cx: &mut VisualTestContext, count: usize) {
-    for _ in 0..count {
-        cx.executor().advance_clock(Duration::from_millis(16));
-        cx.update(|window, cx| window.simulate_next_frame(cx));
-        cx.run_until_parked();
     }
 }
 

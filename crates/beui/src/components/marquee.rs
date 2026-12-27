@@ -287,6 +287,7 @@ fn fade(vertical: bool) -> impl IntoElement {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::testing::frames;
     use gpui::{Context, Render, TestAppContext, VisualTestContext};
     use std::{cell::Cell, rc::Rc, time::Duration};
 
@@ -323,18 +324,6 @@ mod tests {
         cx.simulate_mouse_move(point(px(9.), px(390.)), None, gpui::Modifiers::default());
         frames(cx, 1);
         cx
-    }
-
-    /// Lets frames of 16ms pass, and says how many asked for another one.
-    fn frames(cx: &mut VisualTestContext, count: usize) -> usize {
-        (0..count)
-            .filter(|_| {
-                cx.executor().advance_clock(Duration::from_millis(16));
-                let asked = cx.update(|window, cx| window.simulate_next_frame(cx));
-                cx.run_until_parked();
-                asked > 0
-            })
-            .count()
     }
 
     fn marquee(top: f32, picked: &Rc<Cell<usize>>) -> AnyElement {

@@ -1,6 +1,6 @@
 use super::*;
+use crate::testing::{frames, stroke};
 use gpui::{Context, Global, Modifiers, MouseButton, Render, TestAppContext, VisualTestContext};
-use std::time::Duration;
 
 #[derive(Default)]
 struct Log {
@@ -35,14 +35,6 @@ fn stage(reduce: bool, cx: &mut TestAppContext) -> &mut VisualTestContext {
     let (_, cx) = cx.add_window_view(|_, _| Stage);
     frames(cx, 60);
     cx
-}
-
-fn frames(cx: &mut VisualTestContext, count: usize) {
-    for _ in 0..count {
-        cx.executor().advance_clock(Duration::from_millis(16));
-        cx.update(|window, cx| window.simulate_next_frame(cx));
-        cx.run_until_parked();
-    }
 }
 
 fn changes(cx: &mut VisualTestContext) -> Vec<Option<&'static str>> {
@@ -108,10 +100,7 @@ fn removing_the_open_image_closes_it(cx: &mut TestAppContext) {
 }
 
 fn enter(cx: &mut VisualTestContext) {
-    cx.simulate_keystrokes("enter");
-    cx.simulate_event(gpui::KeyUpEvent {
-        keystroke: gpui::Keystroke::parse("enter").expect("a key"),
-    });
+    stroke(cx, "enter");
     frames(cx, 3);
 }
 

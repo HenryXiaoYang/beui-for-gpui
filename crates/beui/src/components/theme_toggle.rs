@@ -443,8 +443,8 @@ impl Covered {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use gpui::{Context, KeyUpEvent, Keystroke, Render, TestAppContext, VisualTestContext};
-    use std::time::Duration;
+    use crate::testing::{frames, stroke};
+    use gpui::{Context, Render, TestAppContext, VisualTestContext};
 
     #[test]
     fn a_reveal_starts_with_nothing_and_ends_with_everything() {
@@ -475,18 +475,8 @@ mod tests {
         }
     }
 
-    fn frames(cx: &mut VisualTestContext, count: usize) {
-        for _ in 0..count {
-            cx.executor().advance_clock(Duration::from_millis(16));
-            cx.update(|window, cx| window.simulate_next_frame(cx));
-            cx.run_until_parked();
-        }
-    }
-
     fn key(cx: &mut VisualTestContext, key: &'static str) {
-        cx.simulate_keystrokes(key);
-        let keystroke = Keystroke::parse(key).expect("a key");
-        cx.simulate_event(KeyUpEvent { keystroke });
+        stroke(cx, key);
     }
 
     fn showing(cx: &mut VisualTestContext) -> bool {

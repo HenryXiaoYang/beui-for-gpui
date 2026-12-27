@@ -1,6 +1,7 @@
 use super::*;
+use crate::testing::frames;
 use gpui::{Context, Keystroke, Modifiers, MouseButton, Render, TestAppContext, VisualTestContext};
-use std::{cell::RefCell, time::Duration};
+use std::cell::RefCell;
 
 type Reported = Rc<RefCell<Vec<String>>>;
 
@@ -40,14 +41,6 @@ fn stage(
     cx.update(|window, _| window.activate_window());
     frames(cx, 3);
     (stage, reported, cx)
-}
-
-fn frames(cx: &mut VisualTestContext, count: usize) {
-    for _ in 0..count {
-        cx.executor().advance_clock(Duration::from_millis(16));
-        cx.update(|window, cx| window.simulate_next_frame(cx));
-        cx.run_until_parked();
-    }
 }
 
 fn keys(cx: &mut VisualTestContext, keys: &'static str) {

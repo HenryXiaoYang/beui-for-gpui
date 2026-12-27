@@ -1,7 +1,8 @@
 use super::*;
+use crate::testing::frames;
 use gpui::{Context, Keystroke, Modifiers, MouseButton, Render, TestAppContext, VisualTestContext};
 use jiff::civil::date;
-use std::{cell::RefCell, time::Duration};
+use std::cell::RefCell;
 
 struct Stage {
     data: Rc<[DotHistogramPoint]>,
@@ -39,14 +40,6 @@ fn stage(cx: &mut TestAppContext) -> (gpui::Entity<Stage>, Reported, &mut Visual
     cx.simulate_resize(size(px(700.), px(600.)));
     frames(cx, 200);
     (stage, reported, cx)
-}
-
-fn frames(cx: &mut VisualTestContext, count: usize) {
-    for _ in 0..count {
-        cx.executor().advance_clock(Duration::from_millis(16));
-        cx.update(|window, cx| window.simulate_next_frame(cx));
-        cx.run_until_parked();
-    }
 }
 
 fn keys(cx: &mut VisualTestContext, keys: &'static str) {

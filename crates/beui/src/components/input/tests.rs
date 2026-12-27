@@ -1,20 +1,6 @@
 use super::*;
-use gpui::{Global, Modifiers, Render, TestAppContext, VisualTestContext};
-use std::time::Duration;
-
-#[derive(Default)]
-struct Log(Vec<String>);
-
-impl Global for Log {}
-
-fn log(cx: &mut App, line: impl ToString) {
-    cx.global_mut::<Log>().0.push(line.to_string());
-}
-
-/// What happened since the last call.
-fn lines(cx: &mut VisualTestContext) -> String {
-    cx.update(|_, cx| std::mem::take(&mut cx.global_mut::<Log>().0).join(" "))
-}
+use crate::testing::{Test, frames, lines, log};
+use gpui::{Modifiers, Render, TestAppContext, VisualTestContext};
 
 /// A form of one input, which `draw` makes from the text the app has.
 struct Form {
@@ -36,7 +22,7 @@ fn form(
 ) -> (Entity<Form>, &mut VisualTestContext) {
     cx.update(|cx| {
         crate::init(cx);
-        cx.set_global(Log::default());
+        cx.set_global(Test::default());
     });
     let (form, cx) = cx.add_window_view(move |window, cx| Form {
         text: "abc".into(),
@@ -47,14 +33,6 @@ fn form(
     cx.update(|window, _| window.activate_window());
     frames(cx, 2);
     (form, cx)
-}
-
-fn frames(cx: &mut VisualTestContext, count: usize) {
-    for _ in 0..count {
-        cx.executor().advance_clock(Duration::from_millis(16));
-        cx.update(|window, cx| window.simulate_next_frame(cx));
-        cx.run_until_parked();
-    }
 }
 
 fn click(cx: &mut VisualTestContext, x: f32, y: f32) {

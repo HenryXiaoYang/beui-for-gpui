@@ -1,6 +1,6 @@
 use super::*;
+use crate::testing::{frames, stroke};
 use gpui::{Context, Modifiers, Render, TestAppContext, VisualTestContext};
-use std::time::Duration;
 
 #[test]
 fn arrow_keys_stop_at_the_edges() {
@@ -50,25 +50,15 @@ fn show(cx: &mut TestAppContext, items: usize) -> (&mut VisualTestContext, gpui:
         cx.set_global(Log::default());
     });
     let (_, cx) = cx.add_window_view(|_, _| Page(items));
-    wait(cx, 2);
+    frames(cx, 2);
     let view = cx.update(|window, _| window.viewport_size());
     (cx, point(view.width / 2., view.height / 2.))
 }
 
-fn wait(cx: &mut VisualTestContext, frames: usize) {
-    for _ in 0..frames {
-        cx.executor().advance_clock(Duration::from_millis(16));
-        cx.update(|window, cx| window.simulate_next_frame(cx));
-        cx.run_until_parked();
-    }
-}
-
 fn keys(cx: &mut VisualTestContext, keys: &'static str) {
     for key in keys.split(' ') {
-        cx.simulate_keystrokes(key);
-        let keystroke = gpui::Keystroke::parse(key).unwrap();
-        cx.simulate_event(gpui::KeyUpEvent { keystroke });
-        wait(cx, 2);
+        stroke(cx, key);
+        frames(cx, 2);
     }
 }
 
@@ -80,12 +70,12 @@ fn picked(cx: &mut VisualTestContext) -> Vec<SharedString> {
 fn it_opens_and_picks_by_pointer(cx: &mut TestAppContext) {
     let (cx, middle) = show(cx, 6);
     cx.simulate_click(middle, Modifiers::default());
-    wait(cx, 80);
+    frames(cx, 80);
     // The middle column, in the first row, which is above the middle of the menu.
     cx.simulate_click(middle, Modifiers::default());
     assert_eq!(picked(cx), ["Item 1"]);
     // While it closes there is nothing to pick.
-    wait(cx, 3);
+    frames(cx, 3);
     cx.simulate_click(middle - point(px(120.), px(0.)), Modifiers::default());
     assert!(picked(cx).is_empty());
 }
@@ -94,7 +84,7 @@ fn it_opens_and_picks_by_pointer(cx: &mut TestAppContext) {
 fn it_works_by_keyboard(cx: &mut TestAppContext) {
     let (cx, middle) = show(cx, 6);
     cx.simulate_click(middle, Modifiers::default());
-    wait(cx, 2);
+    frames(cx, 2);
     keys(cx, "right down enter");
     assert_eq!(picked(cx), ["Item 4"]);
     // The trigger has focus again, also halfway through closing.
@@ -108,11 +98,11 @@ fn it_works_by_keyboard(cx: &mut TestAppContext) {
 fn it_holds_with_no_items_and_with_many(cx: &mut TestAppContext) {
     let (cx, middle) = show(cx, 0);
     cx.simulate_click(middle, Modifiers::default());
-    wait(cx, 80);
+    frames(cx, 80);
     keys(cx, "down escape");
     let (cx, middle) = show(cx, 100);
     cx.simulate_click(middle, Modifiers::default());
-    wait(cx, 80);
+    frames(cx, 80);
     keys(cx, "end enter");
     assert_eq!(picked(cx), ["Item 99"]);
 }
@@ -128,7 +118,7 @@ fn items_may_go_while_it_is_open(cx: &mut TestAppContext) {
             page.0 = count;
             cx.notify();
         });
-        wait(cx, 3);
+        frames(cx, 3);
     };
     set(cx, 3);
     keys(cx, "right enter");
@@ -145,9 +135,9 @@ fn items_may_go_while_it_is_open(cx: &mut TestAppContext) {
 fn a_press_beside_it_leaves_the_focus_with_the_button(cx: &mut TestAppContext) {
     let (cx, middle) = show(cx, 6);
     cx.simulate_click(middle, Modifiers::default());
-    wait(cx, 80);
+    frames(cx, 80);
     cx.simulate_click(point(px(2.), px(2.)), Modifiers::default());
-    wait(cx, 80);
+    frames(cx, 80);
     keys(cx, "enter enter");
     assert_eq!(picked(cx), ["Item 0"]);
 }

@@ -1,9 +1,9 @@
 use super::*;
+use crate::testing::{frames, stroke};
 use gpui::{
     Context, FocusHandle, Global, Modifiers, MouseButton, Render, Stateful, TestAppContext,
     VisualTestContext,
 };
-use std::time::Duration;
 
 #[derive(Default)]
 struct Log {
@@ -68,14 +68,6 @@ fn stage(cx: &mut TestAppContext) -> &mut VisualTestContext {
     cx
 }
 
-fn frames(cx: &mut VisualTestContext, count: usize) {
-    for _ in 0..count {
-        cx.executor().advance_clock(Duration::from_millis(16));
-        cx.update(|window, cx| window.simulate_next_frame(cx));
-        cx.run_until_parked();
-    }
-}
-
 /// Clicks this far above the panel's first control, whose bottom is 53px above the window's.
 fn click(cx: &mut VisualTestContext, above: f32) {
     let view = cx.update(|window, _| window.viewport_size());
@@ -102,10 +94,7 @@ fn focus_follows_the_view(cx: &mut TestAppContext) {
     let cx = stage(cx);
     click(cx, 0.);
     assert_eq!(focused(cx), Some(1));
-    cx.simulate_keystrokes("enter");
-    cx.simulate_event(gpui::KeyUpEvent {
-        keystroke: gpui::Keystroke::parse("enter").expect("a key"),
-    });
+    stroke(cx, "enter");
     frames(cx, 2);
     assert_eq!(focused(cx), Some(2), "while the old view still fades");
     let mut seen = Vec::new();

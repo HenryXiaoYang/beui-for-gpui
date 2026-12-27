@@ -1,8 +1,6 @@
 use super::*;
-use gpui::{
-    Context, Global, KeyUpEvent, Keystroke, Modifiers, MouseButton, Render, TestAppContext,
-    VisualTestContext,
-};
+use crate::testing::{Test, frames, lines, log, stroke};
+use gpui::{Context, Modifiers, MouseButton, Render, TestAppContext, VisualTestContext};
 use std::time::Duration;
 
 type Build = Box<dyn Fn() -> SignUpForm>;
@@ -15,27 +13,13 @@ impl Render for Stage {
     }
 }
 
-#[derive(Default)]
-struct Log(Vec<String>);
-
-impl Global for Log {}
-
-fn log(cx: &mut App, line: impl ToString) {
-    cx.global_mut::<Log>().0.push(line.to_string());
-}
-
-/// What happened since the last call.
-fn lines(cx: &mut VisualTestContext) -> String {
-    cx.update(|_, cx| std::mem::take(&mut cx.global_mut::<Log>().0).join(" "))
-}
-
 fn stage(
     cx: &mut TestAppContext,
     build: impl Fn() -> SignUpForm + 'static,
 ) -> &mut VisualTestContext {
     cx.update(|cx| {
         crate::init(cx);
-        cx.set_global(Log::default());
+        cx.set_global(Test::default());
     });
     let (_, cx) = cx.add_window_view(move |_, _| Stage(Box::new(build)));
     cx.simulate_resize(size(px(400.), px(900.)));
@@ -44,18 +28,8 @@ fn stage(
     cx
 }
 
-fn frames(cx: &mut VisualTestContext, count: usize) {
-    for _ in 0..count {
-        cx.executor().advance_clock(Duration::from_millis(16));
-        cx.update(|window, cx| window.simulate_next_frame(cx));
-        cx.run_until_parked();
-    }
-}
-
 fn key(cx: &mut VisualTestContext, key: &'static str) {
-    cx.simulate_keystrokes(key);
-    let keystroke = Keystroke::parse(key).expect("a key");
-    cx.simulate_event(KeyUpEvent { keystroke });
+    stroke(cx, key);
     frames(cx, 2);
 }
 

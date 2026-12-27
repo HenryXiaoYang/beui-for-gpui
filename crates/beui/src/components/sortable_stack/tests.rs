@@ -1,8 +1,8 @@
 use super::*;
+use crate::testing::frames;
 use gpui::{
     Context, Global, Modifiers, MouseButton, Point, Render, TestAppContext, VisualTestContext,
 };
-use std::time::Duration;
 
 #[derive(Default)]
 struct Setup {
@@ -57,14 +57,6 @@ fn stage(setup: Setup, cx: &mut TestAppContext) -> &mut VisualTestContext {
     let (_, cx) = cx.add_window_view(|_, _| Stage);
     frames(cx, 2);
     cx
-}
-
-fn frames(cx: &mut VisualTestContext, count: usize) {
-    for _ in 0..count {
-        cx.executor().advance_clock(Duration::from_millis(16));
-        cx.update(|window, cx| window.simulate_next_frame(cx));
-        cx.run_until_parked();
-    }
 }
 
 /// On the handle of a row.

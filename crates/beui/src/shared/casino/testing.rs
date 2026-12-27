@@ -1,10 +1,8 @@
 //! A window with one game in it, for the tests of the games.
 
 use crate::prelude::*;
-use gpui::{
-    Context, Global, KeyUpEvent, Keystroke, Render, Task, TestAppContext, VisualTestContext,
-    private::anyhow,
-};
+use crate::testing::stroke;
+use gpui::{Context, Global, Render, Task, TestAppContext, VisualTestContext, private::anyhow};
 use std::time::Duration;
 
 pub(crate) type Draw = fn() -> AnyElement;
@@ -62,9 +60,7 @@ pub(crate) fn seconds(cx: &mut VisualTestContext, seconds: f32) {
 /// Presses keys one after the other, with a frame after each.
 pub(crate) fn keys(cx: &mut VisualTestContext, keys: &'static str) {
     for key in keys.split(' ') {
-        cx.simulate_keystrokes(key);
-        let keystroke = Keystroke::parse(key).expect("a key");
-        cx.simulate_event(KeyUpEvent { keystroke });
+        stroke(cx, key);
         seconds(cx, 0.016);
     }
 }

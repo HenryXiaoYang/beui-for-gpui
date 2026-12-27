@@ -505,8 +505,8 @@ impl RenderOnce for ColorPicker {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::testing::frames;
     use gpui::{Context, Modifiers, MouseButton, Render, TestAppContext, VisualTestContext};
-    use std::time::Duration;
 
     #[derive(Default)]
     struct Stage {
@@ -561,17 +561,6 @@ mod tests {
         cx.simulate_resize(size(px(400.), px(600.)));
         frames(cx, 3);
         (stage, cx)
-    }
-
-    /// Returns in how many of the frames something waited for the next one.
-    fn frames(cx: &mut VisualTestContext, count: usize) -> usize {
-        let mut busy = 0;
-        for _ in 0..count {
-            cx.executor().advance_clock(Duration::from_millis(16));
-            busy += usize::from(cx.update(|window, cx| window.simulate_next_frame(cx)) > 0);
-            cx.run_until_parked();
-        }
-        busy
     }
 
     fn heard(

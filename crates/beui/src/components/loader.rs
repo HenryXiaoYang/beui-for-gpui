@@ -698,7 +698,8 @@ impl Outline {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use gpui::{Context, Render, TestAppContext, VisualTestContext};
+    use crate::testing::{frames, window};
+    use gpui::{TestAppContext, VisualTestContext};
     use std::{cell::Cell, rc::Rc, time::Duration};
 
     #[test]
@@ -731,37 +732,14 @@ mod tests {
         assert_eq!(ticks(0.079, 40.), 1);
     }
 
-    struct Page(Rc<dyn Fn() -> AnyElement>);
-
-    impl Render for Page {
-        fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-            let page = div().size_full().child((self.0)());
-            crate::interaction::browser_focus(page, window, cx)
-        }
-    }
-
     fn stage(
         cx: &mut TestAppContext,
         draw: impl Fn() -> AnyElement + 'static,
     ) -> &mut VisualTestContext {
-        cx.update(crate::init);
-        let (_, cx) = cx.add_window_view(move |_, _| Page(Rc::new(draw)));
-        cx.simulate_resize(size(px(400.), px(400.)));
-        cx.update(|window, _| window.activate_window());
-        frames(cx, 2);
-        cx
-    }
-
-    /// Lets frames of 16ms pass, and says how many asked for another one.
-    fn frames(cx: &mut VisualTestContext, count: usize) -> usize {
-        (0..count)
-            .filter(|_| {
-                cx.executor().advance_clock(Duration::from_millis(16));
-                let asked = cx.update(|window, cx| window.simulate_next_frame(cx));
-                cx.run_until_parked();
-                asked > 0
-            })
-            .count()
+        let page = move |window: &mut Window, cx: &mut App| {
+            crate::interaction::browser_focus(div().size_full().child(draw()), window, cx)
+        };
+        window(Some([400.; 2]), page, cx)
     }
 
     /// Draws a loader at this height and counts how often.

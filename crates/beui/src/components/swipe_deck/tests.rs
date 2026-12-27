@@ -1,8 +1,6 @@
 use super::*;
-use gpui::{
-    Context, KeyUpEvent, Keystroke, Modifiers, MouseButton, Render, TestAppContext,
-    VisualTestContext,
-};
+use crate::testing::stroke;
+use gpui::{Context, Modifiers, MouseButton, Render, TestAppContext, VisualTestContext};
 use std::time::Duration;
 
 /// A deck 240px wide in the corner of the window. Its cards are 320px high.
@@ -96,9 +94,7 @@ fn up(cx: &mut VisualTestContext, [x, y]: [f32; 2]) {
 
 fn press(cx: &mut VisualTestContext, keys: &'static str) {
     for key in keys.split(' ') {
-        cx.simulate_keystrokes(key);
-        let keystroke = Keystroke::parse(key).unwrap();
-        cx.simulate_event(KeyUpEvent { keystroke });
+        stroke(cx, key);
         frames(cx, 2);
     }
 }

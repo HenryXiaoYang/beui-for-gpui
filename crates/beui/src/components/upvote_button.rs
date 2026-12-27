@@ -428,39 +428,21 @@ fn plus_one(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::testing::{frames, window};
     use gpui::{MouseButton, TestAppContext, VisualTestContext};
-    use std::{cell::RefCell, rc::Rc, time::Duration};
+    use std::{cell::RefCell, rc::Rc};
 
     type Log<T> = Rc<RefCell<Vec<T>>>;
-
-    struct Stage(Box<dyn Fn() -> AnyElement>);
-
-    impl gpui::Render for Stage {
-        fn render(&mut self, _: &mut Window, _: &mut gpui::Context<Self>) -> impl IntoElement {
-            div().size_full().pt(px(100.)).child((self.0)())
-        }
-    }
 
     fn open(
         draw: impl Fn() -> AnyElement + 'static,
         cx: &mut TestAppContext,
     ) -> &mut VisualTestContext {
-        cx.update(crate::init);
-        let (_, cx) = cx.add_window_view(|_, _| Stage(Box::new(draw)));
-        cx.update(|window, _| window.activate_window());
-        frames(cx, 2);
-        cx
-    }
-
-    /// Returns in how many of the frames something waited for the next one.
-    fn frames(cx: &mut VisualTestContext, count: usize) -> usize {
-        let mut busy = 0;
-        for _ in 0..count {
-            cx.executor().advance_clock(Duration::from_millis(16));
-            busy += usize::from(cx.update(|window, cx| window.simulate_next_frame(cx)) > 0);
-            cx.run_until_parked();
-        }
-        busy
+        window(
+            None,
+            move |_, _| div().size_full().pt(px(100.)).child(draw()),
+            cx,
+        )
     }
 
     /// Presses twice before anything is drawn again.

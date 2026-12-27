@@ -1,6 +1,7 @@
 use super::*;
-use gpui::{Context, Keystroke, Modifiers, Render, TestAppContext, VisualTestContext};
-use std::{cell::RefCell, time::Duration};
+use crate::testing::frames;
+use gpui::{Context, Keystroke, Modifiers, Render, TestAppContext};
+use std::cell::RefCell;
 
 fn candle(id: usize, open: f64, close: f64) -> Candle {
     let (high, low) = (open.max(close) + 1., open.min(close) - 1.);
@@ -50,14 +51,6 @@ impl Render for Stage {
             .child(CandlestickChartPlot::new());
         let page = div().size_full().child(div().w(px(164.)).child(chart));
         crate::interaction::browser_focus(page, window, cx)
-    }
-}
-
-fn frames(cx: &mut VisualTestContext, count: usize) {
-    for _ in 0..count {
-        cx.executor().advance_clock(Duration::from_millis(16));
-        cx.update(|window, cx| window.simulate_next_frame(cx));
-        cx.run_until_parked();
     }
 }
 

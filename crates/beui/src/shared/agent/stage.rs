@@ -1,8 +1,9 @@
 //! A window for the tests of agent components.
 
 use crate::prelude::*;
+pub(crate) use crate::testing::frames;
+use crate::testing::stroke;
 use gpui::{Context, Global, Modifiers, Render, TestAppContext, VisualTestContext};
-use std::time::Duration;
 
 type Draw<S> = fn(&S, &mut Window, &mut App) -> AnyElement;
 
@@ -37,14 +38,6 @@ pub(crate) fn stage<S: Clone + Global>(
     cx
 }
 
-pub(crate) fn frames(cx: &mut VisualTestContext, count: usize) {
-    for _ in 0..count {
-        cx.executor().advance_clock(Duration::from_millis(16));
-        cx.update(|window, cx| window.simulate_next_frame(cx));
-        cx.run_until_parked();
-    }
-}
-
 pub(crate) fn click(cx: &mut VisualTestContext, x: f32, y: f32) {
     let at = point(px(x), px(y));
     cx.simulate_mouse_move(at, None, Modifiers::default());
@@ -55,10 +48,7 @@ pub(crate) fn click(cx: &mut VisualTestContext, x: f32, y: f32) {
 /// Presses and releases keys, one after the other.
 pub(crate) fn press(cx: &mut VisualTestContext, keys: &'static str) {
     for key in keys.split(' ') {
-        cx.simulate_keystrokes(key);
-        cx.simulate_event(gpui::KeyUpEvent {
-            keystroke: gpui::Keystroke::parse(key).unwrap(),
-        });
+        stroke(cx, key);
         frames(cx, 1);
     }
 }

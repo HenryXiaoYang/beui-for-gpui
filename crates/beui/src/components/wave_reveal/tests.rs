@@ -1,4 +1,5 @@
 use super::*;
+use crate::testing::stroke;
 use gpui::{Context, Entity, Modifiers, Render, TestAppContext, VisualTestContext};
 use std::time::Duration;
 
@@ -106,9 +107,7 @@ fn heard(stage: &Entity<Stage>, cx: &mut VisualTestContext) -> Vec<&'static str>
 }
 
 fn enter(cx: &mut VisualTestContext) {
-    cx.simulate_keystrokes("enter");
-    let keystroke = gpui::Keystroke::parse("enter").expect("a key");
-    cx.simulate_event(gpui::KeyUpEvent { keystroke });
+    stroke(cx, "enter");
 }
 
 #[gpui::test]
