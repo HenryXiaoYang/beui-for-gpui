@@ -14,6 +14,10 @@ env:
   # Fixed, so that a new version's lints don't fail a push that has nothing to do with them.
   RUSTUP_TOOLCHAIN: 1.101.0
 
+defaults:
+  run:
+    shell: bash
+
 jobs:
   test:
     name: test on ${{ matrix.os }}

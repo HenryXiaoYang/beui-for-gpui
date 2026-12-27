@@ -574,6 +574,9 @@ impl RenderOnce for Chip {
   each row. Without `beui::application()`, and on Linux, it draws the child as it is.
 - `window.with_id` keeps state apart, not the ids of elements. Give the component's root its id too, as above.
 
+On Windows the effects are drawn in front of everything that GPUI's window contains, so a native child window
+in it, such as a WebView2, stays hidden behind them.
+
 ## Several windows
 
 `beui::init` runs once, for all windows. The theme and the sound settings are the app's: setting them changes

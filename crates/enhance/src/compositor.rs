@@ -15,7 +15,10 @@ use gpui::{DevicePixels, Rgba, Scene, SharedString, Size};
 use parking_lot::Mutex;
 use std::{
     collections::HashMap,
-    sync::Arc,
+    sync::{
+        Arc,
+        atomic::{AtomicBool, Ordering},
+    },
     thread::JoinHandle,
     time::{Duration, Instant},
 };
@@ -97,6 +100,10 @@ pub(crate) struct Compositor {
     free: Arc<Mutex<FreeTextures>>,
 }
 
+/// Whether textures were released since a renderer looked last. Direct3D keeps their memory until the
+/// thread that draws tells it to go on.
+pub(crate) static RELEASED: AtomicBool = AtomicBool::new(false);
+
 type Passes = HashMap<&'static str, Pipeline>;
 
 /// Textures for the layers of later frames.
@@ -122,6 +129,7 @@ fn release_unused(free: &Arc<Mutex<FreeTextures>>) {
             let mut lock = shared.lock();
             lock.textures
                 .retain(|(since, _)| since.elapsed() < KEEP_FREE_TEXTURES);
+            RELEASED.store(true, Ordering::Release);
             lock.watched = !lock.textures.is_empty();
             if !lock.watched {
                 return;

@@ -13,9 +13,9 @@ mod renderer;
 mod window;
 
 pub(crate) use canvas::{Compiler, Pipeline, texture_size};
-pub(crate) use device::Texture;
 #[cfg(feature = "test-support")]
 pub(crate) use device::memory;
+pub(crate) use device::{Texture, free_released};
 #[cfg(feature = "test-support")]
 pub(crate) use renderer::HeadlessRenderer;
 pub(crate) use renderer::Renderer;

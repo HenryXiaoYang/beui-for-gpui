@@ -308,6 +308,7 @@ impl EffectsWindow {
     fn request_frames(&self, mut callback: Box<dyn FnMut(gpui::RequestFrameOptions)>) {
         let lost = self.lost.clone();
         self.inner.on_request_frame(Box::new(move |mut options| {
+            crate::backend::free_released();
             options.force_render |= lost.take();
             callback(options);
         }));
