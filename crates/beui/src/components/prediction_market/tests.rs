@@ -129,7 +129,7 @@ fn changing_the_order_takes_a_trade_back(cx: &mut TestAppContext) {
 fn paste(cx: &mut VisualTestContext, text: &str) {
     let text = gpui::ClipboardItem::new_string(text.into());
     cx.update(|_, cx| cx.write_to_clipboard(text));
-    typed(cx, "cmd-a cmd-v");
+    typed(cx, "secondary-a secondary-v");
 }
 
 fn amount(cx: &mut VisualTestContext) -> String {
@@ -158,7 +158,7 @@ fn takes_pasted_amounts_as_they_are_meant(cx: &mut TestAppContext) {
     pass(cx, 700);
     assert!(trades(cx).is_empty());
     // A comma that is typed in the middle leaves the caret there.
-    typed(cx, "cmd-a 1 2 3 4 left left , 9");
+    typed(cx, "secondary-a 1 2 3 4 left left , 9");
     assert_eq!(amount(cx), "12.93");
 }
 

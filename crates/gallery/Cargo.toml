@@ -183,6 +183,3 @@ liquid-action-menu = ["beui/liquid-action-menu"]
 feedback-widget = ["beui/feedback-widget"]
 not-found = ["beui/not-found"]
 # END GENERATED FEATURES
-
-[target.'cfg(target_os = "macos")'.dependencies]
-objc2-metal = { version = "0.3.2", default-features = false, features = ["std", "MTLDevice"] }

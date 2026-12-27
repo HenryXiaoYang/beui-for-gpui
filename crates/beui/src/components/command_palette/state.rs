@@ -42,7 +42,8 @@ impl Palette {
             // Ahead of everything else, as nothing around the palette may take its shortcut.
             cx.intercept_keystrokes(move |event, window, cx| {
                 let keys = event.keystroke.modifiers;
-                if window.window_handle() != handle || !(keys.platform || keys.control) {
+                if window.window_handle() != handle || keys.alt || !(keys.platform || keys.control)
+                {
                     return;
                 }
                 let toggle = this

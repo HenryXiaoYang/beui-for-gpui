@@ -166,7 +166,7 @@ fn it_is_sent_though_the_widget_is_gone(cx: &mut TestAppContext) {
     wait(cx, 500);
     let long = "long words ".repeat(2000);
     cx.write_to_clipboard(gpui::ClipboardItem::new_string(long));
-    cx.simulate_keystrokes("cmd-v");
+    cx.simulate_keystrokes("secondary-v");
     wait(cx, 32);
     click(SUBMIT_AT, cx);
     wait(cx, 100);

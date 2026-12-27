@@ -15,11 +15,8 @@ use gpui::{
     AtlasTextureId, DevicePixels, PaintedPath, PlatformAtlas, PrimitiveBatch, Scene, Size,
     quad_depth, quad_depth_scale,
 };
-use std::{collections::HashMap, rc::Rc, sync::Arc, time::Duration};
-use windows::Win32::{
-    Foundation::HWND,
-    Graphics::{Direct3D11::*, Dxgi::Common::*},
-};
+use std::{rc::Rc, sync::Arc, time::Duration};
+use windows::Win32::{Foundation::HWND, Graphics::Direct3D11::*};
 
 pub(crate) struct Renderer {
     pub(super) gpu: Rc<Device>,
@@ -29,8 +26,6 @@ pub(crate) struct Renderer {
     atlas: Arc<DirectXAtlas>,
     /// `None` only while it draws.
     compositor: Option<Compositor>,
-    /// By size, because layers of different sizes are drawn in one frame.
-    depths: HashMap<[usize; 2], ID3D11DepthStencilView>,
     last_frame: Rc<LastFrame>,
     lost: bool,
 }
@@ -43,10 +38,6 @@ impl Renderer {
 
     fn new(window: Option<HWND>) -> Result<Self> {
         let gpu = Device::shared()?;
-        #[expect(
-            clippy::arc_with_non_send_sync,
-            reason = "PlatformWindow::sprite_atlas requires Arc, not Send or Sync"
-        )]
         let atlas = Arc::new(DirectXAtlas::new(&gpu.device, &gpu.context));
         Ok(Self {
             surface: window
@@ -55,7 +46,6 @@ impl Renderer {
             window,
             atlas,
             compositor: Some(Compositor::new(Compiler::new(&gpu.device)?)),
-            depths: HashMap::new(),
             last_frame: LastFrame::new(window),
             lost: false,
             gpu,
@@ -99,7 +89,6 @@ impl Renderer {
     fn recover(&mut self) -> Result<()> {
         // A window has room for one surface like this.
         self.surface = None;
-        self.depths.clear();
         self.last_frame.clear();
         // A device made too soon after the loss can leave windows blank.
         std::thread::sleep(Duration::from_millis(350));
@@ -136,7 +125,7 @@ impl Renderer {
     }
 
     pub(super) fn draw_scene(
-        &mut self,
+        &self,
         scene: &Scene,
         texture: &Texture,
         origin: [f32; 2],
@@ -144,7 +133,7 @@ impl Renderer {
     ) -> Result<()> {
         let gpu = self.gpu.clone();
         let context = &gpu.context;
-        let depth = self.depth(texture.size)?;
+        let depth = texture.depth(&gpu.device)?;
         let pipelines = &mut *gpu.pipelines.borrow_mut();
         let depth_scale = quad_depth_scale(scene.quads.len());
         let [width, height] = texture.size.map(|side| side as f32);
@@ -179,8 +168,8 @@ impl Renderer {
             if let Some(alpha) = clear_alpha {
                 context.ClearRenderTargetView(&texture.target, &[0., 0., 0., alpha]);
             }
-            context.ClearDepthStencilView(&depth, D3D11_CLEAR_DEPTH.0, 0., 0);
-            context.OMSetRenderTargets(Some(&[Some(texture.target.clone())]), &depth);
+            context.ClearDepthStencilView(depth, D3D11_CLEAR_DEPTH.0, 0., 0);
+            context.OMSetRenderTargets(Some(&[Some(texture.target.clone())]), depth);
             context.RSSetState(&pipelines.rasterizer);
             context.VSSetConstantBuffers(0, Some(&buffers));
             context.PSSetConstantBuffers(0, Some(&buffers));
@@ -315,41 +304,6 @@ impl Renderer {
             self.gpu.context.PSSetShaderResources(0, Some(&view));
         }
         true
-    }
-
-    fn depth(&mut self, size: [usize; 2]) -> Result<ID3D11DepthStencilView> {
-        if let Some(depth) = self.depths.get(&size) {
-            return Ok(depth.clone());
-        }
-        // Window resizes and animated layers would otherwise collect sizes without end.
-        if self.depths.len() >= 64 {
-            self.depths.clear();
-        }
-        let description = D3D11_TEXTURE2D_DESC {
-            Width: size[0] as u32,
-            Height: size[1] as u32,
-            MipLevels: 1,
-            ArraySize: 1,
-            Format: DXGI_FORMAT_D32_FLOAT,
-            SampleDesc: DXGI_SAMPLE_DESC {
-                Count: 1,
-                Quality: 0,
-            },
-            Usage: D3D11_USAGE_DEFAULT,
-            BindFlags: D3D11_BIND_DEPTH_STENCIL.0 as u32,
-            ..Default::default()
-        };
-        let (mut texture, mut view) = (None, None);
-        let device = &self.gpu.device;
-        // SAFETY: The description is complete, and the view is of the texture made from it.
-        unsafe {
-            device.CreateTexture2D(&description, None, Some(&mut texture))?;
-            let texture = texture.context("allocating a depth texture")?;
-            device.CreateDepthStencilView(&texture, None, Some(&mut view))?;
-        }
-        let depth = view.context("viewing a depth texture")?;
-        self.depths.insert(size, depth.clone());
-        Ok(depth)
     }
 
     /// What the window would show, without showing it.

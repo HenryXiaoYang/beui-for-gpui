@@ -201,12 +201,7 @@ pub fn measure(story: &'static Story) -> Result<()> {
     // The clock above is not the real one, by which unused textures are released. Waiting
     // slows the processor down, so this comes after the timing.
     std::thread::sleep(Duration::from_millis(2100));
-    #[cfg(target_os = "macos")]
-    let graphics = objc2_metal::MTLCreateSystemDefaultDevice().map_or(0., |device| {
-        objc2_metal::MTLDevice::currentAllocatedSize(&*device) as f64 / 1e6
-    });
-    #[cfg(not(target_os = "macos"))]
-    let graphics = 0.;
+    let graphics = beui_enhance::graphics_memory().unwrap_or(0) as f64 / 1e6;
     println!(
         "{}\t{idle}\t{wasted}\t{:.0}\t{:.0}\t{allocations}\t{first:.1}\t{:.1}\t{graphics:.1}",
         story.key,

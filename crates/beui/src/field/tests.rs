@@ -290,6 +290,61 @@ fn two_clicks_take_words_and_three_paragraphs(cx: &mut TestAppContext) {
     assert_eq!(shown(&field, cx), "one two\n[three four\n]five");
 }
 
+/// What Chrome 159 does on Windows with the same keys and clicks.
+#[cfg(target_os = "windows")]
+#[gpui::test]
+fn keys_and_clicks_are_those_of_windows(cx: &mut TestAppContext) {
+    let (field, cx) = page(
+        400.,
+        |field| {
+            field
+                .multiline(true)
+                .with_text("foo bar  baz, it's x-y\nend")
+        },
+        cx,
+    );
+    cx.simulate_keystrokes("ctrl-home");
+    let caret = |cx: &mut VisualTestContext| shown(&field, cx).find('|').unwrap();
+    for stop in [4, 9, 12, 14, 19, 20, 21, 22, 23] {
+        cx.simulate_keystrokes("ctrl-right");
+        assert_eq!(caret(cx), stop);
+    }
+    cx.simulate_keystrokes("ctrl-end");
+    assert_eq!(caret(cx), 26);
+    cx.simulate_keystrokes("ctrl-home right right right right ctrl-delete");
+    assert_eq!(shown(&field, cx), "foo |baz, it's x-y\nend");
+    cx.simulate_keystrokes("ctrl-home ctrl-shift-right shift-delete");
+    assert_eq!(shown(&field, cx), "|baz, it's x-y\nend");
+    cx.simulate_keystrokes("shift-insert shift-insert shift-left ctrl-insert right shift-insert");
+    assert_eq!(shown(&field, cx), "foo foo  |baz, it's x-y\nend");
+    // AltGr with a letter writes another letter.
+    cx.simulate_keystrokes("ctrl-alt-a ctrl-alt-x ctrl-alt-v");
+    assert_eq!(shown(&field, cx), "foo foo  |baz, it's x-y\nend");
+
+    field.update(cx, |field, cx| field.set_text("foo bar  baz", cx));
+    cx.run_until_parked();
+    for (x, taken) in [(5., "[foo ]bar  baz"), (300., "foo bar  [baz]")] {
+        cx.simulate_event(MouseDownEvent {
+            button: MouseButton::Left,
+            position: point(px(x), px(10.)),
+            modifiers: Modifiers::default(),
+            click_count: 2,
+            first_mouse: false,
+        });
+        assert_eq!(shown(&field, cx), taken);
+    }
+}
+
+#[cfg(not(target_os = "linux"))]
+#[gpui::test]
+fn up_and_down_reach_the_ends_of_a_line(cx: &mut TestAppContext) {
+    let (field, cx) = page(400., |field| field.with_text("one two"), cx);
+    cx.simulate_keystrokes("up");
+    assert_eq!(shown(&field, cx), "|one two");
+    cx.simulate_keystrokes("down");
+    assert_eq!(shown(&field, cx), "one two|");
+}
+
 #[gpui::test]
 fn keys_that_come_before_the_next_frame_find_their_way(cx: &mut TestAppContext) {
     let (field, cx) = page(
@@ -384,5 +439,10 @@ fn a_scrolling_element_follows_the_caret(cx: &mut TestAppContext) {
     assert_eq!(after("b"), 138.5);
     assert_eq!(after("up up"), 138.5, "still in sight");
     assert_eq!(after("up"), 100., "to the middle");
-    assert_eq!(after("cmd-up"), 0.);
+    let to_start = if cfg!(target_os = "macos") {
+        "cmd-up"
+    } else {
+        "ctrl-home"
+    };
+    assert_eq!(after(to_start), 0.);
 }
