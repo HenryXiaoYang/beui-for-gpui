@@ -16,7 +16,13 @@ env:
 
 jobs:
   test:
-    runs-on: macos-26
+    name: test on ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        # Windows draws without a graphics card there, with the same renderer.
+        os: [macos-26, windows-2025]
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v7

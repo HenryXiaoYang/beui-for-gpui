@@ -571,7 +571,7 @@ impl RenderOnce for Chip {
   are constants, such as `SPRING_PRESS`.
 - `effect(..)` draws its child as one layer. `transform` moves only the picture: clicks still go to the old
   place. Each effect costs a render pass while it does something, so put one around a list, not one around
-  each row. Without `beui::application()`, and on Windows and Linux, it draws the child as it is.
+  each row. Without `beui::application()`, and on Linux, it draws the child as it is.
 - `window.with_id` keeps state apart, not the ids of elements. Give the component's root its id too, as above.
 
 ## Several windows
@@ -672,7 +672,7 @@ picture.save("page.png")?;
 | What you see | Why |
 | --- | --- |
 | Panic "call beui::init(cx) before showing beUI components" | `beui::init(cx)` has to run before a window opens, in tests too. |
-| No blur, shadows, focus rings or slider tracks, and nothing scales when pressed | The app was started with GPUI's own `application()`. Use `beui::application()`. On Windows and Linux there is no renderer for them yet. |
+| No blur, shadows, focus rings or slider tracks, and nothing scales when pressed | The app was started with GPUI's own `application()`. Use `beui::application()`. On Linux there is no renderer for them yet. |
 | Tab does nothing | The root view isn't wrapped in `interaction::browser_focus`. |
 | A toast never shows | No `Toaster` in the root view, or one with another `name`. The toast waits for one. |
 | "confetti needs a confetti_layer()" in the terminal | Put a `confetti_layer()` in the root view. |

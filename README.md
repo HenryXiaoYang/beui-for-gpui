@@ -276,10 +276,15 @@ effect(div().size_8().bg(rgb(0x4f46e5)))
 
 ## Platforms
 
-macOS is where the library is developed and tested, and the only system with the effects renderer. On
-Windows and Linux the markers stay invisible: components work without blur, masks and transforms, and
-parts that are drawn by shaders, such as sliders, shadows and focus rings, don't show. Every push is
-compiled on Linux, but nobody has tried either system yet.
+| System | State |
+| --- | --- |
+| macOS | Developed, tested and compared with Chrome here |
+| Windows 11 | All effects, through Direct3D 11. Every push is tested, and the stories were compared with Chrome on Windows |
+| Linux | Every push is compiled, but nobody has tried it yet. There is no effects renderer: components work without blur, masks and transforms, and parts that are drawn by shaders, such as sliders, shadows and focus rings, don't show |
+
+On Windows letters are drawn in shades of gray and not with colored edges (ClearType), as on macOS, because
+layers that move or fade have nothing behind them to mix the colors with. Building needs the C++ tools of
+Visual Studio with the Windows SDK, as GPUI does.
 
 ## Work on it
 
@@ -294,7 +299,7 @@ are next to them:
 
 | Part | License |
 | --- | --- |
-| Metal renderer in `crates/enhance`, derived from GPUI | Apache 2.0, `crates/enhance/LICENSE-APACHE` |
+| Metal and Direct3D renderers in `crates/enhance`, derived from GPUI | Apache 2.0, `crates/enhance/LICENSE-APACHE` |
 | Paper Shaders | Apache 2.0, `LICENSE` and `NOTICE` in `crates/beui/src/components/shader_background/paper` |
 | Fonts Inter, JetBrains Mono, Plus Jakarta Sans | OFL 1.1, `crates/beui/assets/fonts` |
 | Lucide icons | ISC, `crates/beui/src/icon/LICENSE-lucide` |
