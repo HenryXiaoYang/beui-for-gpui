@@ -57,7 +57,12 @@ pub fn story(window: &mut Window, cx: &mut App) -> AnyElement {
 }
 
 /// Says that the answer is on its way, and a little later how it ended.
-fn finish(status: &gpui::Entity<ApprovalStatus>, end: ApprovalStatus, after: u64, cx: &mut App) {
+pub fn finish(
+    status: &gpui::Entity<ApprovalStatus>,
+    end: ApprovalStatus,
+    after: u64,
+    cx: &mut App,
+) {
     status.update(cx, |status, cx| {
         *status = ApprovalStatus::Submitting;
         cx.notify();
@@ -76,7 +81,7 @@ fn finish(status: &gpui::Entity<ApprovalStatus>, end: ApprovalStatus, after: u64
 }
 
 /// beUI's button in the corner of a preview.
-fn replay(
+pub fn replay(
     runs: gpui::Entity<usize>,
     window: &mut Window,
     cx: &mut App,

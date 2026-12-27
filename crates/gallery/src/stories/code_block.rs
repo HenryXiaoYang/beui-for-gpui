@@ -1,3 +1,4 @@
+use crate::replay::replay_button;
 use beui::{
     code_block::{CodeBlock, CodeBlockStatus, CodeLanguage},
     prelude::*,
@@ -75,12 +76,15 @@ pub fn story(window: &mut Window, cx: &mut App) -> AnyElement {
                 .highlight_lines([4, 5, 6, 7])
                 .max_height(224.),
         )
-        .child(replay_button(window, cx, move |cx| {
-            demo.update(cx, |demo, cx| {
-                demo.start(cx);
-                cx.notify();
+        .child(
+            replay_button(window, cx, move |cx| {
+                demo.update(cx, |demo, cx| {
+                    demo.start(cx);
+                    cx.notify();
+                })
             })
-        }));
+            .px_2(),
+        );
     // Under it a block without line numbers and copy button, whose lines go on out of view.
     let script = CodeBlock::new("script", SCRIPT)
         .language(CodeLanguage::Bash)
@@ -95,50 +99,4 @@ pub fn story(window: &mut Window, cx: &mut App) -> AnyElement {
         .child(preview)
         .child(script)
         .into_any_element()
-}
-
-fn replay_button(
-    window: &mut Window,
-    cx: &mut App,
-    replay: impl Fn(&mut App) + 'static,
-) -> impl IntoElement {
-    let theme = *cx.theme();
-    let pointer = pointer("replay-pointer", window, cx);
-    let (background, color) = if pointer.hovered {
-        (theme.muted, theme.foreground)
-    } else {
-        (gpui::transparent_black(), theme.muted_foreground)
-    };
-    let background = animated("replay-background", background, Transition::CSS, window, cx);
-    let color = animated("replay-color", color, Transition::CSS, window, cx);
-    let focus = window
-        .use_keyed_state("replay-focus", cx, |_, cx| cx.focus_handle().tab_stop(true))
-        .read(cx)
-        .clone();
-    let ringed = beui::interaction::focus_visible("replay-ring", &focus, window, cx);
-    pointer
-        .track(div().id("replay"))
-        .track_focus(&focus)
-        .role(gpui::Role::Button)
-        .aria_label("Replay")
-        .when(ringed, |this| {
-            this.child(box_shadow(px(99.), [ring(2., theme.ring)]))
-        })
-        .absolute()
-        .bottom_0()
-        .left_0()
-        .flex()
-        .items_center()
-        .gap_1p5()
-        .rounded_full()
-        .px_2()
-        .py_1()
-        .type_xs()
-        .medium()
-        .bg(background)
-        .text_color(color)
-        .cursor_pointer()
-        .on_click(move |_, _, cx| replay(cx))
-        .child(lucide::ROTATE_CCW.size_3())
-        .child(text("Replay").nowrap())
 }

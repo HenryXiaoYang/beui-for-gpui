@@ -20,6 +20,8 @@ mod chat_preview;
 mod compare;
 mod photos;
 mod player;
+#[allow(dead_code)] // Only some stories can be played again.
+mod replay;
 mod stories;
 
 use gpui::{AnyElement, App, IntoElement as _, ParentElement as _, Window, div};
