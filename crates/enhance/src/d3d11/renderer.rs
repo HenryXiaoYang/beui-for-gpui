@@ -15,7 +15,11 @@ use gpui::{
     AtlasTextureId, DevicePixels, PaintedPath, PlatformAtlas, PrimitiveBatch, Scene, Size,
     quad_depth, quad_depth_scale,
 };
-use std::{rc::Rc, sync::Arc, time::Duration};
+use std::{
+    rc::Rc,
+    sync::Arc,
+    time::{Duration, Instant},
+};
 use windows::Win32::{Foundation::HWND, Graphics::Direct3D11::*};
 
 pub(crate) struct Renderer {
@@ -27,8 +31,12 @@ pub(crate) struct Renderer {
     /// `None` only while it draws.
     compositor: Option<Compositor>,
     last_frame: Rc<LastFrame>,
-    lost: bool,
+    /// Since when the graphics device is lost, or since the last try to replace it.
+    lost: Option<Instant>,
 }
+
+/// A device made sooner after the loss can leave windows blank.
+const RECOVER_AFTER: Duration = Duration::from_millis(350);
 
 impl Renderer {
     /// Draws over what GPUI's own renderer shows in the window.
@@ -47,7 +55,7 @@ impl Renderer {
             atlas,
             compositor: Some(Compositor::new(Compiler::new(&gpu.device)?)),
             last_frame: LastFrame::new(window),
-            lost: false,
+            lost: None,
             gpu,
         })
     }
@@ -59,20 +67,22 @@ impl Renderer {
     /// Shows `scene` in the window. Returns `true` if the graphics device was lost: then the scene
     /// names pictures that are gone, and GPUI has to paint everything again.
     pub fn draw(&mut self, scene: &Scene, opaque: bool) -> bool {
-        if self.lost || self.gpu.is_lost() {
-            self.lost = true;
-            if let Err(error) = self.recover() {
-                log::error!("the graphics device is lost: {error:#}");
-            }
-            return true;
-        }
-        if let Err(error) = self.present(scene, opaque) {
-            self.lost = self.gpu.is_lost();
-            if !self.lost {
+        if self.lost.is_none() && !self.gpu.is_lost() {
+            if let Err(error) = self.present(scene, opaque)
+                && !self.gpu.is_lost()
+            {
                 log::error!("failed to render: {error:#}");
             }
+            return self.gpu.is_lost();
         }
-        self.lost
+        let since = *self.lost.get_or_insert_with(Instant::now);
+        if since.elapsed() >= RECOVER_AFTER
+            && let Err(error) = self.recover()
+        {
+            log::error!("the graphics device is lost: {error:#}");
+            self.lost = Some(Instant::now());
+        }
+        true
     }
 
     fn present(&mut self, scene: &Scene, opaque: bool) -> Result<()> {
@@ -90,8 +100,6 @@ impl Renderer {
         // A window has room for one surface like this.
         self.surface = None;
         self.last_frame.clear();
-        // A device made too soon after the loss can leave windows blank.
-        std::thread::sleep(Duration::from_millis(350));
         self.gpu = Device::shared()?;
         self.atlas
             .handle_device_lost(&self.gpu.device, &self.gpu.context);
@@ -99,7 +107,7 @@ impl Renderer {
         if let Some(window) = self.window {
             self.surface = Some(Surface::new(&self.gpu.device, window)?);
         }
-        self.lost = false;
+        self.lost = None;
         Ok(())
     }
 

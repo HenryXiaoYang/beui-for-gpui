@@ -1,11 +1,12 @@
 //! The graphics device, which all windows share, and what is made on it.
 
 use super::pipelines::Pipelines;
+use crate::compositor::RELEASED;
 use anyhow::{Context as _, Result};
 use std::{
     cell::RefCell,
     rc::{Rc, Weak},
-    sync::{Arc, OnceLock},
+    sync::{Arc, OnceLock, atomic::Ordering},
 };
 use windows::{
     Win32::{
@@ -85,6 +86,16 @@ impl Device {
             target: target.context("viewing a texture")?,
             depth: Arc::default(),
         })
+    }
+}
+
+/// Gives back the memory of textures that were released on other threads.
+pub(crate) fn free_released() {
+    if RELEASED.swap(false, Ordering::Acquire)
+        && let Some(device) = SHARED.with_borrow(Weak::upgrade)
+    {
+        // SAFETY: This is the thread that draws with the context.
+        unsafe { device.context.Flush() };
     }
 }
 
