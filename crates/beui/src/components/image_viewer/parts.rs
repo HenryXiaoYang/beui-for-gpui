@@ -158,7 +158,7 @@ impl RenderOnce for ImageViewerThumbnail {
                         px(height).into(),
                         opacity,
                         rest,
-                        (height > 0.).then(|| width / height),
+                        (height > 0.).then_some(width / height),
                     )
                 }
                 None => (px(0.), px(0.), full, full, 1., Transform::new(), None),
