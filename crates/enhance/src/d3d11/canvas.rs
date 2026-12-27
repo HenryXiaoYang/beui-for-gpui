@@ -3,7 +3,7 @@
 use super::{
     compile::{Stage, compile},
     device::Texture,
-    pipelines::{pixel_shader, vertex_shader, write_buffer},
+    pipelines::{pixel_shader, table, vertex_shader, write_buffer},
     renderer::Renderer,
 };
 use crate::{
@@ -39,6 +39,7 @@ pub(crate) struct Pipeline {
     vertex: ID3D11VertexShader,
     pixel: ID3D11PixelShader,
     blending: bool,
+    table: Option<ID3D11ShaderResourceView>,
 }
 
 #[derive(Clone)]
@@ -60,6 +61,7 @@ impl Compiler {
             vertex: self.vertex.clone(),
             pixel: pixel_shader(&self.device, code)?,
             blending,
+            table: None,
         })
     }
 }
@@ -73,7 +75,15 @@ impl Compile for Compiler {
 
     fn custom(&self, source: &str, reads_layer: bool) -> Result<Pipeline> {
         let source = shaders::custom(source, reads_layer)?;
-        self.pipeline(&compile(&source, "custom_fragment", Stage::Pixel)?, true)
+        let build =
+            |source: &str| self.pipeline(&compile(source, "custom_fragment", Stage::Pixel)?, true);
+        let Some((source, numbers)) = shaders::take_table(&source) else {
+            return build(&source);
+        };
+        Ok(Pipeline {
+            table: Some(table(&self.device, &numbers)?),
+            ..build(&source)?
+        })
     }
 }
 
@@ -198,6 +208,10 @@ impl Canvas for Renderer {
             context.PSSetSamplers(shaders::LINEAR_SAMPLER as u32, Some(sampler));
             let first = shaders::SOURCE_TEXTURE as u32;
             context.PSSetShaderResources(first, Some(&textures));
+            if draw.pipeline.table.is_some() {
+                let table = std::slice::from_ref(&draw.pipeline.table);
+                context.PSSetShaderResources(shaders::TABLE_BUFFER as u32, Some(table));
+            }
             context.Draw(4, 0);
             // A texture can't be drawn to while a shader could read it.
             context.PSSetShaderResources(first, Some(&[None, None, None]));
