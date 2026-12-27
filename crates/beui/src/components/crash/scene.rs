@@ -222,16 +222,7 @@ pub(super) fn rect([x, y]: [f32; 2], width: f32, height: f32, radius: f32) -> Sv
             .build();
     }
     SvgPath::builder()
-        .move_to(x + r, y)
-        .line_to(right - r, y)
-        .arc_to(r, r, false, true, [right, y + r])
-        .line_to(right, bottom - r)
-        .arc_to(r, r, false, true, [right - r, bottom])
-        .line_to(x + r, bottom)
-        .arc_to(r, r, false, true, [x, bottom - r])
-        .line_to(x, y + r)
-        .arc_to(r, r, false, true, [x + r, y])
-        .close()
+        .rounded_rect([x, y, width, height], [r; 2])
         .build()
 }
 

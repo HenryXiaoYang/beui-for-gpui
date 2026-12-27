@@ -3,7 +3,7 @@
 use super::{OnOpenChange, geometry::Grace};
 use crate::{overlay::Placed, prelude::*};
 use gpui::{Bounds, Context, FocusHandle, Global, Hitbox, Point, Subscription, Task, WeakEntity};
-use std::{cell::Cell, time::Duration};
+use std::{cell::RefCell, time::Duration};
 
 /// How long tooltips wait.
 #[derive(Clone, Copy)]
@@ -15,7 +15,7 @@ pub(super) struct Timing {
 
 thread_local! {
     /// What the `TooltipProvider`s around the element being laid out say.
-    pub(super) static TIMING: Cell<Timing> = const { Cell::new(Timing {
+    pub(super) static TIMING: RefCell<Timing> = const { RefCell::new(Timing {
         delay: Duration::from_millis(120),
         close_delay: Duration::ZERO,
         skip_delay: Duration::from_millis(300),
@@ -161,9 +161,10 @@ impl State {
     }
 
     fn timing(&self) -> Timing {
-        self.settings
-            .as_ref()
-            .map_or_else(|| TIMING.get(), |settings| settings.timing)
+        self.settings.as_ref().map_or_else(
+            || TIMING.with_borrow(Timing::clone),
+            |settings| settings.timing,
+        )
     }
 
     fn hidden(&self) -> bool {

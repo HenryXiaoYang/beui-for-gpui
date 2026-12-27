@@ -439,18 +439,9 @@ fn spoken(model: &Model, item: &TreemapItem) -> SharedString {
     parts.join(". ").into()
 }
 
-fn rounded(path: SvgPathBuilder, [x, y, w, h]: [f32; 4], [rx, ry]: [f32; 2]) -> SvgPathBuilder {
-    let (rx, ry) = (rx.clamp(0., w / 2.), ry.clamp(0., h / 2.));
-    path.move_to(x + rx, y)
-        .line_to(x + w - rx, y)
-        .arc_to(rx, ry, false, true, [x + w, y + ry])
-        .line_to(x + w, y + h - ry)
-        .arc_to(rx, ry, false, true, [x + w - rx, y + h])
-        .line_to(x + rx, y + h)
-        .arc_to(rx, ry, false, true, [x, y + h - ry])
-        .line_to(x, y + ry)
-        .arc_to(rx, ry, false, true, [x + rx, y])
-        .close()
+fn rounded(path: SvgPathBuilder, area: [f32; 4], [rx, ry]: [f32; 2]) -> SvgPathBuilder {
+    let (rx, ry) = (rx.clamp(0., area[2] / 2.), ry.clamp(0., area[3] / 2.));
+    path.rounded_rect(area, [rx, ry])
 }
 
 /// `path` with a tile's box without its border, which stretches with the tile.

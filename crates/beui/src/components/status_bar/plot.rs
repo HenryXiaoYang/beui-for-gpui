@@ -4,7 +4,7 @@ use super::{Model, StatusBarStatus};
 use crate::{
     interaction::{DragPhase, draggable, focus_visible},
     prelude::*,
-    shared::xy::{RangeInput, Way, animated_points, fill, in_view, measured, rounded_rect, sm},
+    shared::xy::{RangeInput, Way, animated_points, fill, in_view, measured, sm},
     vector::{Placement, Stroke, SvgPath, SvgPathBuilder, drawing},
 };
 use gpui::{Bounds, Context, CursorStyle, FocusHandle, Subscription};
@@ -378,14 +378,14 @@ fn bars(
                 };
                 let path = std::mem::take(&mut fills[at].1);
                 let area = [x, middle - h / 2., w, h];
-                fills[at].1 = rounded_rect(path, area, [round, round * stretch]);
+                fills[at].1 = path.rounded_rect(area, [round, round * stretch]);
             }
             let [ring] = ringed[index].unwrap_or_default();
             if ring > 0. {
                 // One pixel wide, two pixels away.
                 let out = 2.5;
                 let area = [x - out, middle - h / 2. - out, w + out * 2., h + out * 2.];
-                let path = rounded_rect(SvgPath::builder(), area, [round + out; 2]);
+                let path = SvgPath::builder().rounded_rect(area, [round + out; 2]);
                 rings.push((foreground.opacity(0.6 * ring * shown), path.build()));
             }
         });

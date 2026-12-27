@@ -1,4 +1,4 @@
-use super::{SmoothScrollHandle, frame};
+use super::{SmoothScrollHandle, smooth::enclosing};
 use crate::prelude::*;
 use gpui::{Bounds, ScrollHandle};
 
@@ -31,7 +31,7 @@ impl ScrollSource {
     /// The [`SmoothScroll`](super::SmoothScroll) around the component, or else the window.
     pub(super) fn or_enclosing(source: Option<Self>) -> Self {
         source.unwrap_or_else(|| {
-            Self(match frame::enclosing() {
+            Self(match enclosing() {
                 Some(handle) => Kind::Smooth(handle),
                 None => Kind::Window,
             })

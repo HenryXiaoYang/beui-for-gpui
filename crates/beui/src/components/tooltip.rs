@@ -5,15 +5,16 @@ mod geometry;
 mod state;
 
 use crate::{
+    ambient::provide,
     overlay::{Align, Dismiss, Side, overlay},
     prelude::*,
     vector::{Placement, Stroke, drawing},
 };
 use elements::{Floating, Tip, Trigger};
 use geometry::{MARGIN, arrow_shape};
-use gpui::{AbsoluteLength, Bounds, Element, GlobalElementId, InspectorElementId, LayoutId};
+use gpui::{AbsoluteLength, Bounds};
 use state::{Settings, State, TIMING, Timing};
-use std::{cell::Cell, panic::Location, rc::Rc, time::Duration};
+use std::{cell::Cell, rc::Rc, time::Duration};
 
 /// How long beUI measures a tooltip before it fades in, found by comparing the frames after it.
 const MEASURING: f32 = 0.008;
@@ -198,7 +199,7 @@ impl Styled for Tooltip {
 
 impl RenderOnce for Tooltip {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
-        let timing = TIMING.get();
+        let timing = TIMING.with_borrow(Timing::clone);
         let id = self.id.clone();
         window.with_id(id.clone(), |window| {
             let default_open = self.open.unwrap_or(self.default_open);
@@ -429,6 +430,7 @@ impl RenderOnce for TooltipSurface {
 }
 
 /// Sets how long the tooltips inside its child wait. They work without one.
+#[derive(IntoElement)]
 pub struct TooltipProvider {
     delay: Option<Duration>,
     close_delay: Option<Duration>,
@@ -465,67 +467,16 @@ impl TooltipProvider {
         self.skip_delay = Some(delay);
         self
     }
+}
 
-    fn within<R>(&mut self, run: impl FnOnce(&mut AnyElement) -> R) -> R {
-        let outer = TIMING.get();
-        TIMING.set(Timing {
+impl RenderOnce for TooltipProvider {
+    fn render(self, _: &mut Window, _: &mut App) -> impl IntoElement {
+        let timing = move |outer: &Timing| Timing {
             delay: self.delay.unwrap_or(outer.delay),
             close_delay: self.close_delay.unwrap_or(outer.close_delay),
             skip_delay: self.skip_delay.unwrap_or(outer.skip_delay),
-        });
-        let result = run(&mut self.child);
-        TIMING.set(outer);
-        result
-    }
-}
-
-impl Element for TooltipProvider {
-    type RequestLayoutState = ();
-    type PrepaintState = ();
-
-    fn id(&self) -> Option<ElementId> {
-        None
-    }
-
-    fn source_location(&self) -> Option<&'static Location<'static>> {
-        None
-    }
-
-    fn request_layout(
-        &mut self,
-        _: Option<&GlobalElementId>,
-        _: Option<&InspectorElementId>,
-        window: &mut Window,
-        cx: &mut App,
-    ) -> (LayoutId, ()) {
-        let layout = self.within(|child| child.request_layout(window, cx));
-        (layout, ())
-    }
-
-    fn prepaint(
-        &mut self,
-        _: Option<&GlobalElementId>,
-        _: Option<&InspectorElementId>,
-        _: Bounds<Pixels>,
-        _: &mut (),
-        window: &mut Window,
-        cx: &mut App,
-    ) {
-        // Lists render their items here.
-        self.within(|child| child.prepaint(window, cx));
-    }
-
-    fn paint(
-        &mut self,
-        _: Option<&GlobalElementId>,
-        _: Option<&InspectorElementId>,
-        _: Bounds<Pixels>,
-        _: &mut (),
-        _: &mut (),
-        window: &mut Window,
-        cx: &mut App,
-    ) {
-        self.child.paint(window, cx);
+        };
+        provide(&TIMING, timing, self.child)
     }
 }
 

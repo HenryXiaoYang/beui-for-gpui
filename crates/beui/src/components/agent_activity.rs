@@ -15,11 +15,12 @@ pub use items::{
 pub use labels::AgentActivityLabels;
 
 use crate::{
+    ambient::provide,
     interaction::focus_visible,
     loading_states::ThinkingShimmer,
     motion::SPRING_SWAP,
     prelude::*,
-    shared::agent::{Disclosure, Openness, Toggle, provide, scroller},
+    shared::agent::{Disclosure, Openness, Toggle, scroller},
     text::LIVE,
 };
 use gpui::{Role, accesskit::Live};
@@ -276,7 +277,7 @@ impl AgentActivity {
             .items_center()
             .text_color(cx.theme().muted_foreground)
             .child(content);
-        provide(&LIVE, Some(Live::Polite), row)
+        provide(&LIVE, |_| Some(Live::Polite), row)
     }
 
     fn completed_header(

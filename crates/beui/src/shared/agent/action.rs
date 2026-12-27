@@ -1,3 +1,4 @@
+use super::{OnCopy, copy_state};
 use crate::{
     Transform, interaction::focus_visible, motion::SPRING_PRESS, prelude::*, tooltip::Tooltip,
 };
@@ -8,6 +9,7 @@ pub(crate) struct Action {
     id: &'static str,
     label: SharedString,
     active: Option<bool>,
+    /// Its background while hovered, instead of a tint of the foreground.
     hover: Option<Hsla>,
 }
 
@@ -24,12 +26,6 @@ impl Action {
     /// Makes it a toggle. An active one keeps the hovered look.
     pub(crate) fn active(mut self, active: bool) -> Self {
         self.active = Some(active);
-        self
-    }
-
-    /// Its background while hovered, instead of a tint of the foreground.
-    pub(crate) fn hover(mut self, color: Hsla) -> Self {
-        self.hover = Some(color);
         self
     }
 
@@ -94,4 +90,27 @@ impl Action {
                 .into_any_element()
         })
     }
+}
+
+/// Runs `on_copy`, or else copies `text`, and says so for a moment. Without either there is no button.
+/// `labels` are for before and after, and `hover` is the background while hovered, if not a tint of the foreground.
+pub(crate) fn copy_button(
+    text: Option<SharedString>,
+    on_copy: Option<OnCopy>,
+    labels: [&SharedString; 2],
+    hover: Option<Hsla>,
+    window: &mut Window,
+    cx: &mut App,
+) -> Option<AnyElement> {
+    if text.is_none() && on_copy.is_none() {
+        return None;
+    }
+    let state = copy_state(window, cx);
+    let icon = state.icon("copy-icon", window, cx);
+    let mut action = Action::new("copy", labels[usize::from(state.copied)].clone());
+    action.hover = hover;
+    let copy = move |window: &mut Window, cx: &mut App| {
+        state.copy(text.as_ref(), on_copy.as_ref(), window, cx);
+    };
+    Some(action.render(icon, copy, window, cx))
 }

@@ -2,14 +2,12 @@
 
 use crate::{
     interaction::{PointerTracker, focus_visible},
+    movement::shifted,
     prelude::*,
     vector::{Placement, SvgPath, SvgPathBuilder, drawing},
 };
-use gpui::{
-    Bounds, CursorStyle, Element, Entity, FocusHandle, GlobalElementId, InspectorElementId,
-    LayoutId, Refineable as _, Role, TextStyle, TextStyleRefinement,
-};
-use std::{panic::Location, rc::Rc};
+use gpui::{CursorStyle, FocusHandle, Refineable as _, Role, TextStyle, TextStyleRefinement};
+use std::rc::Rc;
 
 /// How large the buttons of [`OverflowActions`] are.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -708,11 +706,17 @@ impl OverflowActions {
             .type_px(metrics.font.0, metrics.font.1)
             .medium();
         root.style().refine(&self.style);
-        root.child(Glided {
-            child: rail.into_any_element(),
-            glide,
-            progress,
-        })
+        // The rail glides in the window, and the pointer finds it there too.
+        root.child(shifted(rail, move |bounds, _, cx| {
+            let left = f32::from(bounds.left());
+            let shift = glide.update(cx, |glide, _| {
+                let from = glide.from_left.unwrap_or(left);
+                let shift = (from - left) * (1. - progress);
+                glide.shown_left = Some(left + shift);
+                shift
+            });
+            point(px(shift), px(0.))
+        }))
     }
 }
 
@@ -761,75 +765,11 @@ fn pill(
     .close()
 }
 
-/// The rail, drawn where it has glided to in the window. The pointer finds it there too.
-struct Glided {
-    child: AnyElement,
-    glide: Entity<Glide>,
-    progress: f32,
-}
-
-impl Element for Glided {
-    type RequestLayoutState = ();
-    type PrepaintState = ();
-
-    fn id(&self) -> Option<ElementId> {
-        None
-    }
-
-    fn source_location(&self) -> Option<&'static Location<'static>> {
-        None
-    }
-
-    fn request_layout(
-        &mut self,
-        _: Option<&GlobalElementId>,
-        _: Option<&InspectorElementId>,
-        window: &mut Window,
-        cx: &mut App,
-    ) -> (LayoutId, ()) {
-        (self.child.request_layout(window, cx), ())
-    }
-
-    fn prepaint(
-        &mut self,
-        _: Option<&GlobalElementId>,
-        _: Option<&InspectorElementId>,
-        bounds: Bounds<Pixels>,
-        _: &mut (),
-        window: &mut Window,
-        cx: &mut App,
-    ) {
-        let left = f32::from(bounds.left());
-        let shift = self.glide.update(cx, |glide, _| {
-            let from = glide.from_left.unwrap_or(left);
-            let shift = (from - left) * (1. - self.progress);
-            glide.shown_left = Some(left + shift);
-            shift
-        });
-        window.with_element_offset(point(px(shift), px(0.)), |window| {
-            self.child.prepaint(window, cx);
-        });
-    }
-
-    fn paint(
-        &mut self,
-        _: Option<&GlobalElementId>,
-        _: Option<&InspectorElementId>,
-        _: Bounds<Pixels>,
-        _: &mut (),
-        _: &mut (),
-        window: &mut Window,
-        cx: &mut App,
-    ) {
-        self.child.paint(window, cx);
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
     use gpui::{
-        Context, KeyUpEvent, Keystroke, Modifiers, MouseButton, Render, TestAppContext,
+        Context, Entity, KeyUpEvent, Keystroke, Modifiers, MouseButton, Render, TestAppContext,
         VisualTestContext,
     };
     use std::time::Duration;

@@ -341,19 +341,10 @@ fn silhouette(unfolded: f32) -> impl IntoElement {
         let (width, height) = (f32::from(bounds.size.width), f32::from(bounds.size.height));
         let inset = 0.48 * (1. - unfolded);
         let (left, top) = (width * inset, height * inset);
-        let (right, bottom) = (width - left, height - top);
-        let r = RADIUS.min((right - left) / 2.).min((bottom - top) / 2.);
+        let (width, height) = (width - 2. * left, height - 2. * top);
+        let r = RADIUS.min(width / 2.).min(height / 2.);
         SvgPath::builder()
-            .move_to(left + r, top)
-            .line_to(right - r, top)
-            .arc_to(r, r, false, true, [right, top + r])
-            .line_to(right, bottom - r)
-            .arc_to(r, r, false, true, [right - r, bottom])
-            .line_to(left + r, bottom)
-            .arc_to(r, r, false, true, [left, bottom - r])
-            .line_to(left, top + r)
-            .arc_to(r, r, false, true, [left + r, top])
-            .close()
+            .rounded_rect([left, top, width, height], [r; 2])
             .build()
             .fill(Placement::at(bounds.origin, 1.), gpui::black(), window);
     })

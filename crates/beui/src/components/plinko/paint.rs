@@ -56,7 +56,8 @@ impl Picture {
         }
         for (slot, value) in self.values.iter().enumerate() {
             let [middle, top] = self.board.peg((self.board.rows, slot as i32));
-            let rect = rounded_rect(middle - GAP / 2. + 2., top, GAP - 4., SLOT - 4., 6.);
+            let area = [middle - GAP / 2. + 2., top, GAP - 4., SLOT - 4.];
+            let rect = SvgPath::builder().rounded_rect(area, [6.; 2]).build();
             let fill = if self.last_slot == Some(slot) {
                 alpha(theme.primary, 0.2)
             } else {
@@ -86,22 +87,6 @@ fn circle(x: f32, y: f32, radius: f32) -> SvgPath {
         .move_to(x - radius, y)
         .arc_to(radius, radius, false, true, [x + radius, y])
         .arc_to(radius, radius, false, true, [x - radius, y])
-        .close()
-        .build()
-}
-
-fn rounded_rect(x: f32, y: f32, width: f32, height: f32, r: f32) -> SvgPath {
-    let (right, bottom) = (x + width, y + height);
-    SvgPath::builder()
-        .move_to(x + r, y)
-        .line_to(right - r, y)
-        .arc_to(r, r, false, true, [right, y + r])
-        .line_to(right, bottom - r)
-        .arc_to(r, r, false, true, [right - r, bottom])
-        .line_to(x + r, bottom)
-        .arc_to(r, r, false, true, [x, bottom - r])
-        .line_to(x, y + r)
-        .arc_to(r, r, false, true, [x + r, y])
         .close()
         .build()
 }

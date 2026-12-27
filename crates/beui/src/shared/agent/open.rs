@@ -1,6 +1,6 @@
 //! What agent components remember between renders: whether they are open, and a recent copy.
 
-use super::use_lasting_state;
+use super::{icon_swap, use_lasting_state};
 use crate::prelude::*;
 use gpui::{ClipboardItem, Entity, Task};
 use std::{rc::Rc, time::Duration};
@@ -125,6 +125,18 @@ pub(crate) fn copy_state(window: &mut Window, cx: &mut App) -> CopyState {
 pub(crate) type OnCopy = Rc<dyn Fn(&mut Window, &mut App)>;
 
 impl CopyState {
+    /// Two sheets, and for a moment a check.
+    pub(crate) fn icon(&self, id: &'static str, window: &mut Window, cx: &mut App) -> gpui::Div {
+        let key = if self.copied { "copied" } else { "copy" };
+        icon_swap(id, key, window, cx, |key, _, _| {
+            if key == "copied" {
+                lucide::CHECK.size_3p5()
+            } else {
+                lucide::COPY.size_3p5()
+            }
+        })
+    }
+
     /// Runs `on_copy`, or else puts `text` on the clipboard.
     pub(crate) fn copy(
         &self,

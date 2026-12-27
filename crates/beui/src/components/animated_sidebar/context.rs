@@ -1,7 +1,7 @@
 //! What the parts of a sidebar know about each other.
 
 use super::{OnOpen, SidebarVariant};
-use crate::{prelude::*, scope::Names};
+use crate::{ambient::within, prelude::*, scope::Names};
 use gpui::{
     Bounds, Context, Element, EntityId, GlobalElementId, InspectorElementId, LayoutId, Point,
     ScrollHandle, Subscription, WeakEntity,
@@ -210,7 +210,7 @@ impl AnimatedSidebarContext {
 
     /// The sidebar around what is being built, if there is one.
     pub(crate) fn find() -> Option<Self> {
-        STACK.with_borrow(|stack| stack.last().cloned())
+        CURRENT.with_borrow(Clone::clone)
     }
 
     pub(super) fn current() -> Self {
@@ -304,8 +304,8 @@ impl RenderOnce for WithSidebar {
 }
 
 thread_local! {
-    /// The sidebars around the element that is being built, innermost last.
-    static STACK: RefCell<Vec<AnimatedSidebarContext>> = const { RefCell::new(Vec::new()) };
+    /// The sidebar around the element that is being built.
+    static CURRENT: RefCell<Option<AnimatedSidebarContext>> = const { RefCell::new(None) };
 }
 
 /// Lets everything in `child` find `context`, like a React context provider.
@@ -332,16 +332,11 @@ impl Provide {
     }
 
     fn within<R>(&mut self, run: impl FnOnce(&mut AnyElement) -> R) -> R {
-        /// Also leaves the context when something in it panics, which tests may catch.
-        struct Leave;
-        impl Drop for Leave {
-            fn drop(&mut self) {
-                STACK.with_borrow_mut(|stack| stack.pop());
-            }
-        }
-        STACK.with_borrow_mut(|stack| stack.push(self.context.clone()));
-        let _leave = Leave;
-        run(&mut self.child)
+        within(
+            &CURRENT,
+            Some(self.context.clone()),
+            || run(&mut self.child),
+        )
     }
 }
 

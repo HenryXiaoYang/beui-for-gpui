@@ -1,9 +1,8 @@
 //! Lists of buttons, and the lists that open under one.
 
 use super::context::AnimatedSidebarContext;
-use crate::{prelude::*, shared_layout_bg::SharedLayoutBg};
-use gpui::{Bounds, Element, GlobalElementId, InspectorElementId, LayoutId, Role, relative};
-use std::panic::Location;
+use crate::{movement::shifted, prelude::*, shared_layout_bg::SharedLayoutBg};
+use gpui::{Role, relative};
 
 type Restyle = Box<dyn FnOnce(StyleRefinement) -> StyleRefinement>;
 
@@ -124,82 +123,24 @@ impl RenderOnce for AnimatedSidebarMenuItem {
             .role(Role::ListItem)
             .children(self.children);
         item.style().refine(&self.style);
-        SpringAlong {
-            id: self.id,
-            context: AnimatedSidebarContext::current(),
-            child: item.into_any_element(),
-        }
-    }
-}
-
-/// `motion`'s `layout="position"`: shows its child on the way from where it was to where it is
-/// laid out now, both relative to the sidebar's anchor.
-struct SpringAlong {
-    id: ElementId,
-    context: AnimatedSidebarContext,
-    child: AnyElement,
-}
-
-impl Element for SpringAlong {
-    type RequestLayoutState = ();
-    type PrepaintState = ();
-
-    fn id(&self) -> Option<ElementId> {
-        None
-    }
-
-    fn source_location(&self) -> Option<&'static Location<'static>> {
-        None
-    }
-
-    fn request_layout(
-        &mut self,
-        _: Option<&GlobalElementId>,
-        _: Option<&InspectorElementId>,
-        window: &mut Window,
-        cx: &mut App,
-    ) -> (LayoutId, ()) {
-        (self.child.request_layout(window, cx), ())
-    }
-
-    fn prepaint(
-        &mut self,
-        _: Option<&GlobalElementId>,
-        _: Option<&InspectorElementId>,
-        bounds: Bounds<Pixels>,
-        _: &mut (),
-        window: &mut Window,
-        cx: &mut App,
-    ) {
-        let place = f32::from(bounds.top() - self.context.anchor.get().y);
-        let collapsed = self.context.is_collapsed();
-        let at = window.with_id(self.id.clone(), |window| {
-            // Items don't move for the sidebar itself, which closes the submenus as it folds.
-            let was = window.use_keyed_state("collapsed", cx, |_, _| collapsed);
-            let folds = was.update(cx, |was, _| std::mem::replace(was, collapsed) != collapsed);
-            let spring = if folds {
-                Transition::NONE
-            } else {
-                motion::SPRING_LAYOUT_FROM_REST
-            };
-            animated("place", place, spring, window, cx)
-        });
-        window.with_element_offset(point(px(0.), px(at - place)), |window| {
-            self.child.prepaint(window, cx);
-        });
-    }
-
-    fn paint(
-        &mut self,
-        _: Option<&GlobalElementId>,
-        _: Option<&InspectorElementId>,
-        _: Bounds<Pixels>,
-        _: &mut (),
-        _: &mut (),
-        window: &mut Window,
-        cx: &mut App,
-    ) {
-        self.child.paint(window, cx);
+        let (id, context) = (self.id, AnimatedSidebarContext::current());
+        // `motion`'s `layout="position"`, relative to the sidebar's anchor.
+        shifted(item, move |bounds, window, cx| {
+            let place = f32::from(bounds.top() - context.anchor.get().y);
+            let collapsed = context.is_collapsed();
+            let at = window.with_id(id.clone(), |window| {
+                // Items don't move for the sidebar itself, which closes the submenus as it folds.
+                let was = window.use_keyed_state("collapsed", cx, |_, _| collapsed);
+                let folds = was.update(cx, |was, _| std::mem::replace(was, collapsed) != collapsed);
+                let spring = if folds {
+                    Transition::NONE
+                } else {
+                    motion::SPRING_LAYOUT_FROM_REST
+                };
+                animated("place", place, spring, window, cx)
+            });
+            point(px(0.), px(at - place))
+        })
     }
 }
 

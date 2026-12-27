@@ -1,12 +1,11 @@
 //! The button that opens the calendar, and how it changes its width.
 
 use super::{labels::DateStyle, parts::part, state::DateRangePickerHandle};
-use crate::{interaction::focus_visible, prelude::*};
+use crate::{interaction::focus_visible, movement::shifted, prelude::*};
 use gpui::{
-    BorderStyle, Bounds, CursorStyle, Element, Entity, GlobalElementId, InspectorElementId,
-    LayoutId, Refineable as _, Role, accesskit::HasPopup, quad,
+    BorderStyle, Bounds, CursorStyle, Entity, Refineable as _, Role, accesskit::HasPopup, quad,
 };
-use std::{cell::Cell, panic::Location, rc::Rc};
+use std::{cell::Cell, rc::Rc};
 
 /// Shows what is selected and opens the calendar. When that changes its width, it grows or shrinks
 /// to it.
@@ -261,12 +260,17 @@ impl Glide {
         )
     }
 
-    fn carry(&self, end: End, child: impl IntoElement) -> Carried {
-        Carried {
-            glide: self.clone(),
-            end,
-            child: child.into_any_element(),
-        }
+    /// A child that goes along with one end of the trigger.
+    fn carry(&self, end: End, child: impl IntoElement) -> impl IntoElement {
+        let off = self.off.clone();
+        shifted(child, move |_, _, _| {
+            let [left, right] = off.get();
+            let x = match end {
+                End::Left => left,
+                End::Right => right,
+            };
+            point(x, px(0.))
+        })
     }
 
     /// Where the panel takes the trigger to be, whose box is `home`. It doesn't follow the trigger
@@ -328,66 +332,6 @@ impl Surface {
         )
         .absolute()
         .inset(px(-1.))
-    }
-}
-
-/// A child that goes along with one end of the trigger.
-struct Carried {
-    glide: Glide,
-    end: End,
-    child: AnyElement,
-}
-
-impl Element for Carried {
-    type RequestLayoutState = ();
-    type PrepaintState = ();
-
-    fn id(&self) -> Option<ElementId> {
-        None
-    }
-
-    fn source_location(&self) -> Option<&'static Location<'static>> {
-        None
-    }
-
-    fn request_layout(
-        &mut self,
-        _: Option<&GlobalElementId>,
-        _: Option<&InspectorElementId>,
-        window: &mut Window,
-        cx: &mut App,
-    ) -> (LayoutId, ()) {
-        (self.child.request_layout(window, cx), ())
-    }
-
-    fn prepaint(
-        &mut self,
-        _: Option<&GlobalElementId>,
-        _: Option<&InspectorElementId>,
-        _: Bounds<Pixels>,
-        _: &mut (),
-        window: &mut Window,
-        cx: &mut App,
-    ) {
-        let [left, right] = self.glide.off.get();
-        let x = match self.end {
-            End::Left => left,
-            End::Right => right,
-        };
-        window.with_element_offset(point(x, px(0.)), |window| self.child.prepaint(window, cx));
-    }
-
-    fn paint(
-        &mut self,
-        _: Option<&GlobalElementId>,
-        _: Option<&InspectorElementId>,
-        _: Bounds<Pixels>,
-        _: &mut (),
-        _: &mut (),
-        window: &mut Window,
-        cx: &mut App,
-    ) {
-        self.child.paint(window, cx);
     }
 }
 

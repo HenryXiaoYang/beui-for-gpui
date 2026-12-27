@@ -432,6 +432,22 @@ impl SvgPathBuilder {
         self
     }
 
+    /// A whole box `[x, y, width, height]`, clockwise, whose corners are `rx` wide and `ry` high.
+    /// They have to fit.
+    #[cfg_attr(not(feature = "all"), allow(dead_code))]
+    pub(crate) fn rounded_rect(self, [x, y, w, h]: [f32; 4], [rx, ry]: [f32; 2]) -> Self {
+        self.move_to(x + rx, y)
+            .line_to(x + w - rx, y)
+            .arc_to(rx, ry, false, true, [x + w, y + ry])
+            .line_to(x + w, y + h - ry)
+            .arc_to(rx, ry, false, true, [x + w - rx, y + h])
+            .line_to(x + rx, y + h)
+            .arc_to(rx, ry, false, true, [x, y + h - ry])
+            .line_to(x, y + ry)
+            .arc_to(rx, ry, false, true, [x + rx, y])
+            .close()
+    }
+
     /// A line back to where this part of the path began.
     pub fn close(mut self) -> Self {
         self.0.push(Command::Close);

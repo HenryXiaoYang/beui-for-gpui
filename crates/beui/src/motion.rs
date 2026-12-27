@@ -480,6 +480,25 @@ fn solve([stiffness, damping, mass]: [f32; 3], left: f32, velocity: f32, t: f32)
     }
 }
 
+/// Runs `then` on the first frame after this one. A frame can come without time having passed.
+#[cfg_attr(not(feature = "all"), allow(dead_code))]
+pub(crate) fn on_later_frame(
+    window: &mut Window,
+    cx: &App,
+    then: impl FnOnce(&mut Window, &mut App) + 'static,
+) {
+    fn after(since: f64, window: &mut Window, then: impl FnOnce(&mut Window, &mut App) + 'static) {
+        window.on_next_frame(move |window, cx| {
+            if now(cx) > since {
+                then(window, cx);
+            } else {
+                after(since, window, then);
+            }
+        });
+    }
+    after(now(cx), window, then);
+}
+
 /// Seconds on a clock shared by the whole app, which tests can drive.
 pub fn now(cx: &App) -> f64 {
     let now = cx.background_executor().now();

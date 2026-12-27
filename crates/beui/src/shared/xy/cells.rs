@@ -1,7 +1,6 @@
 //! What calendars of cells share: one cell is pointed at or has the focus, a click pins it, a
 //! second one ends a range, and a tooltip hangs from the cell that counts.
 
-use super::rounded_rect;
 use crate::{
     motion::Present,
     prelude::*,
@@ -264,7 +263,7 @@ pub(crate) fn cell_outline(
 
 fn rounded(path: SvgPathBuilder, area: [f32; 4], radius: f32) -> SvgPathBuilder {
     let radius = radius.min(area[2] / 2.).min(area[3] / 2.);
-    rounded_rect(path, area, [radius; 2])
+    path.rounded_rect(area, [radius; 2])
 }
 
 /// `area` grown by `by` on every side and then scaled around its middle.

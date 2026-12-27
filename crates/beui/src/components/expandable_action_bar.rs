@@ -6,7 +6,7 @@ mod state;
 mod tests;
 
 use crate::{Filter, interaction::focus_visible, prelude::*};
-use glide::{Bar, Glided, Layout};
+use glide::{Bar, Layout, glided};
 use gpui::{
     AvailableSpace::MaxContent, CursorStyle, Entity, HoverListenerMode, Role, ScrollHandle,
 };
@@ -713,7 +713,7 @@ fn track(this: Track, buttons: Vec<crate::Effect>, cx: &mut App) -> impl IntoEle
             buttons
                 .into_iter()
                 .enumerate()
-                .map(|(index, button)| Glided::new(button, index, layout, &bar)),
+                .map(|(index, button)| glided(button, index, layout, &bar)),
         );
     let row = effect(row).rounded(full);
     // Only a bar that scrolls has buttons where its round ends would cut them.

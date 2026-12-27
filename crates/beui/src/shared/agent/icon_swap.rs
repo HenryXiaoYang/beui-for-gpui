@@ -1,6 +1,7 @@
-use crate::{Effect, Transform, in_sight::in_sight, motion::SPRING_SWAP, prelude::*};
-use gpui::{Bounds, Element, Entity, GlobalElementId, InspectorElementId, LayoutId};
-use std::panic::Location;
+use crate::{
+    Effect, Transform, in_sight::in_sight, motion::SPRING_SWAP, movement::shifted, prelude::*,
+};
+use gpui::Entity;
 
 /// Crossfades one status icon into the next with a little scale and a 2px blur, so that the change
 /// reads as one icon morphing. `draw` gets the key of the icon to draw, which may be one on its
@@ -34,12 +35,8 @@ pub(crate) fn icon_swap<E: IntoElement>(
                 .justify_center()
                 .when(!icon.presence.open, |this| this.cover())
                 .child(content);
-            Placed {
-                key: icon.key,
-                leaving: !icon.presence.open,
-                places: places.clone(),
-                child: swapped(slot, shown, reduce).into_any_element(),
-            }
+            let icon = (icon.key, !icon.presence.open);
+            staying(icon, &places, swapped(slot, shown, reduce))
         });
         div()
             .relative()
@@ -57,73 +54,27 @@ fn swapped(slot: gpui::Div, shown: f32, reduce: bool) -> Effect {
         .blur((2. * (1. - shown)).max(0.))
 }
 
-/// An icon that notes where it is, and stays there from side to side while it leaves.
-struct Placed {
-    key: &'static str,
-    leaving: bool,
-    /// The middle of each icon there has been. They can differ in width.
-    places: Entity<Vec<(&'static str, Pixels)>>,
-    child: AnyElement,
-}
-
-impl Element for Placed {
-    type RequestLayoutState = ();
-    type PrepaintState = ();
-
-    fn id(&self) -> Option<ElementId> {
-        None
-    }
-
-    fn source_location(&self) -> Option<&'static Location<'static>> {
-        None
-    }
-
-    fn request_layout(
-        &mut self,
-        _: Option<&GlobalElementId>,
-        _: Option<&InspectorElementId>,
-        window: &mut Window,
-        cx: &mut App,
-    ) -> (LayoutId, ()) {
-        (self.child.request_layout(window, cx), ())
-    }
-
-    fn prepaint(
-        &mut self,
-        _: Option<&GlobalElementId>,
-        _: Option<&InspectorElementId>,
-        bounds: Bounds<Pixels>,
-        _: &mut (),
-        window: &mut Window,
-        cx: &mut App,
-    ) {
+/// Notes where an icon is, and keeps it there from side to side while it leaves. `places` has the
+/// middle of each icon there has been, because they can differ in width.
+fn staying(
+    (key, leaving): (&'static str, bool),
+    places: &Entity<Vec<(&'static str, Pixels)>>,
+    icon: Effect,
+) -> impl IntoElement + use<> {
+    let places = places.clone();
+    shifted(icon, move |bounds, _, cx| {
         let middle = bounds.center().x;
-        let at = self.places.update(cx, |places, _| {
-            let known = places.iter_mut().find(|(key, _)| *key == self.key);
+        let at = places.update(cx, |places, _| {
+            let known = places.iter_mut().find(|(known, _)| *known == key);
             match known {
-                Some((_, at)) if self.leaving => return *at,
+                Some((_, at)) if leaving => return *at,
                 Some((_, at)) => *at = middle,
-                None => places.push((self.key, middle)),
+                None => places.push((key, middle)),
             }
             middle
         });
-        window.with_element_offset(point(at - middle, px(0.)), |window| {
-            self.child.prepaint(window, cx);
-        });
-    }
-
-    fn paint(
-        &mut self,
-        _: Option<&GlobalElementId>,
-        _: Option<&InspectorElementId>,
-        _: Bounds<Pixels>,
-        _: &mut (),
-        _: &mut (),
-        window: &mut Window,
-        cx: &mut App,
-    ) {
-        self.child.paint(window, cx);
-    }
+        point(at - middle, px(0.))
+    })
 }
 
 /// Lucide's `LoaderCircle`, turning once a second. It stands still with reduced motion.

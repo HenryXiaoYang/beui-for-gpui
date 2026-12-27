@@ -1,10 +1,8 @@
-use super::{
-    frame::{Frame, enclosing},
-    source::fraction,
-};
-use crate::{prelude::*, scroll::KeyScroll};
+use super::source::fraction;
+use crate::{ambient::provide, movement::shifted, prelude::*, scroll::KeyScroll};
 use gpui::{
-    AbsoluteLength, FocusHandle, KeyDownEvent, MouseButton, ScrollDelta, ScrollEvent, ScrollHandle,
+    AbsoluteLength, FocusHandle, KeyDownEvent, MouseButton, Point, ScrollDelta, ScrollEvent,
+    ScrollHandle,
 };
 use std::{
     cell::{Cell, RefCell},
@@ -15,6 +13,15 @@ use std::{
 
 /// What a wheel that turns in lines scrolls per line. In Chrome a notch of three lines is 100px.
 const LINE: f32 = 100. / 3.;
+
+thread_local! {
+    static ENCLOSING: RefCell<Option<SmoothScrollHandle>> = const { RefCell::new(None) };
+}
+
+/// The handle of the [`SmoothScroll`] around what is being rendered.
+pub(super) fn enclosing() -> Option<SmoothScrollHandle> {
+    ENCLOSING.with_borrow(Clone::clone)
+}
 
 /// Where to scroll to: an offset in pixels, or the name of a [`scroll_target`].
 #[derive(Clone, Debug, PartialEq)]
@@ -371,7 +378,7 @@ impl SmoothScrollHandle {
 /// ```
 pub fn scroll_target(name: impl Into<SharedString>, child: impl IntoElement) -> impl IntoElement {
     let name = name.into();
-    Frame::new(child).on_bounds(move |bounds, _, _| {
+    shifted(child, move |bounds, _, _| {
         if let Some(handle) = enclosing() {
             let at = bounds.origin - handle.0.scroll.bounds().origin - handle.0.scroll.offset();
             let at = if handle.horizontal() { at.x } else { at.y };
@@ -381,6 +388,7 @@ pub fn scroll_target(name: impl Into<SharedString>, child: impl IntoElement) -> 
                 .borrow_mut()
                 .insert(name.clone(), at.into());
         }
+        Point::default()
     })
 }
 
@@ -589,7 +597,11 @@ impl RenderOnce for SmoothScroll {
                     keys.on_key(event, focused, window, cx);
                 });
             outer.style().refine(&self.style);
-            Frame::new(outer.child(inside)).scope(handle)
+            provide(
+                &ENCLOSING,
+                move |_| Some(handle.clone()),
+                outer.child(inside),
+            )
         })
     }
 }

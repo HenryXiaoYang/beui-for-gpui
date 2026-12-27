@@ -196,6 +196,52 @@ pub(crate) fn step_focus(panel: &FocusHandle, back: bool, window: &mut Window, c
     }
 }
 
+/// Focus that something open keeps for as long as it is open, and what had it before.
+#[derive(Default)]
+pub(crate) struct HeldFocus {
+    held: bool,
+    before: Option<WeakFocusHandle>,
+}
+
+impl HeldFocus {
+    pub fn is_held(&self) -> bool {
+        self.held
+    }
+
+    /// Whether `panel` has to take focus, for the first time or again: what had it may be gone, such
+    /// as a row that was filtered out. Then nothing has it, or what is around the panel.
+    pub fn is_missing(&self, panel: &FocusHandle, window: &mut Window, cx: &mut App) -> bool {
+        let around = panel.within_focused(window, cx) && !panel.is_focused(window);
+        !self.held || around || window.focused(cx).is_none()
+    }
+
+    pub fn take(&mut self, to: &FocusHandle, window: &mut Window, cx: &mut App) {
+        if !std::mem::replace(&mut self.held, true) {
+            self.before = window.focused(cx).map(|focus| focus.downgrade());
+        }
+        to.focus(window, cx);
+    }
+
+    /// Lets focus go back to where it was, or else to `otherwise`, unless it has gone elsewhere.
+    pub fn give_back(
+        &mut self,
+        panel: &FocusHandle,
+        otherwise: Option<&FocusHandle>,
+        window: &mut Window,
+        cx: &mut App,
+    ) {
+        let kept = window.focused(cx).is_none() || panel.contains_focused(window, cx);
+        if !std::mem::take(&mut self.held) || !kept {
+            return;
+        }
+        let before = self.before.take().and_then(|focus| focus.upgrade());
+        match before.as_ref().or(otherwise) {
+            Some(focus) => focus.focus(window, cx),
+            None => window.blur(cx),
+        }
+    }
+}
+
 /// The key context of what is inert. GPUI has no way to take what is inside an element out of the
 /// Tab order, but it tells the contexts around what has the focus.
 pub(crate) const INERT: &str = "BeuiInert";

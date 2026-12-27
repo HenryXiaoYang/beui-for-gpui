@@ -1,11 +1,8 @@
 //! The pill that becomes the panel: `motion`'s shared layout between the two.
 
-use crate::{motion::Animatable as _, prelude::*};
-use gpui::{
-    BorderStyle, Bounds, Edges, Element, Entity, GlobalElementId, InspectorElementId, LayoutId,
-    canvas,
-};
-use std::{cell::Cell, panic::Location, rc::Rc};
+use crate::{motion::Animatable as _, movement::shifted, prelude::*};
+use gpui::{BorderStyle, Bounds, Edges, Entity, canvas};
+use std::{cell::Cell, rc::Rc};
 
 const RADIUS: f32 = 16.;
 
@@ -227,12 +224,17 @@ impl Morph {
 
     /// The contents of a shape. They keep their size, and those of the shape that arrives stay by
     /// its top left corner.
-    pub(super) fn shifted(&self, part: Part, child: impl IntoElement) -> Shifted {
-        Shifted {
-            places: self.places.clone(),
-            part,
-            child: child.into_any_element(),
-        }
+    pub(super) fn shifted<E: IntoElement>(
+        &self,
+        part: Part,
+        child: E,
+    ) -> impl IntoElement + use<E> {
+        let places = self.places.clone();
+        shifted(child, move |_, _, _| match part {
+            Part::Pill => places.get().pill_shift,
+            Part::Header => places.get().header,
+            Part::Contents => places.get().contents,
+        })
     }
 
     /// What of the panel shows, as a mask.
@@ -316,66 +318,6 @@ fn advance(
         pill.origin + point(x, y),
         size(width.max(px(0.)), height.max(px(0.))),
     )
-}
-
-pub(super) struct Shifted {
-    places: Rc<Cell<Places>>,
-    part: Part,
-    child: AnyElement,
-}
-
-impl Element for Shifted {
-    type RequestLayoutState = ();
-    type PrepaintState = ();
-
-    fn id(&self) -> Option<ElementId> {
-        None
-    }
-
-    fn source_location(&self) -> Option<&'static Location<'static>> {
-        None
-    }
-
-    fn request_layout(
-        &mut self,
-        _: Option<&GlobalElementId>,
-        _: Option<&InspectorElementId>,
-        window: &mut Window,
-        cx: &mut App,
-    ) -> (LayoutId, ()) {
-        (self.child.request_layout(window, cx), ())
-    }
-
-    fn prepaint(
-        &mut self,
-        _: Option<&GlobalElementId>,
-        _: Option<&InspectorElementId>,
-        _: Bounds<Pixels>,
-        _: &mut (),
-        window: &mut Window,
-        cx: &mut App,
-    ) {
-        let places = self.places.get();
-        let shift = match self.part {
-            Part::Pill => places.pill_shift,
-            Part::Header => places.header,
-            Part::Contents => places.contents,
-        };
-        window.with_element_offset(shift, |window| self.child.prepaint(window, cx));
-    }
-
-    fn paint(
-        &mut self,
-        _: Option<&GlobalElementId>,
-        _: Option<&InspectorElementId>,
-        _: Bounds<Pixels>,
-        _: &mut (),
-        _: &mut (),
-        window: &mut Window,
-        cx: &mut App,
-    ) {
-        self.child.paint(window, cx);
-    }
 }
 
 #[cfg(test)]

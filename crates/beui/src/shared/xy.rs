@@ -39,7 +39,7 @@ pub(crate) use path::{Area, PathPoint, line_path, paint_line};
 pub(crate) use points::{Plan, Way, animated_points, resized};
 pub(crate) use range::{RangeInput, range_key};
 pub(crate) use scale::{DomainOptions, XYDomain, label_stride, nice_domain};
-pub(crate) use shape::{backdrop, rounded_rect};
+pub(crate) use shape::backdrop;
 pub(crate) use template::{Format, fill};
 #[cfg(any(feature = "bar-chart", feature = "line-chart"))]
 pub(crate) use tooltip_content::TooltipContent;

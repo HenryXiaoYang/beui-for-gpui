@@ -4,9 +4,8 @@
 //! The labels unfold in the layout itself at the same time. As in `motion`, a glide only makes up
 //! for the jump there was when it started, so the two add up.
 
-use crate::{prelude::*, vector::drawing};
-use gpui::{Bounds, Element, Entity, GlobalElementId, InspectorElementId, LayoutId};
-use std::panic::Location;
+use crate::{movement::shifted, prelude::*, vector::drawing};
+use gpui::{Bounds, Entity};
 
 /// What makes the layout jump: whether the bar is expanded, the highlighted item, and the count.
 type Key = (bool, Option<usize>, usize);
@@ -212,77 +211,19 @@ pub fn highlight(
 }
 
 /// A button of the bar, drawn where it has glided to. The pointer finds it there too.
-pub struct Glided {
-    child: AnyElement,
+pub fn glided<E: IntoElement>(
+    button: E,
     index: usize,
     layout: Layout,
-    bar: Entity<Bar>,
-}
-
-impl Glided {
-    pub fn new(child: impl IntoElement, index: usize, layout: Layout, bar: &Entity<Bar>) -> Self {
-        Self {
-            child: child.into_any_element(),
-            index,
-            layout,
-            bar: bar.clone(),
-        }
-    }
-}
-
-impl Element for Glided {
-    type RequestLayoutState = ();
-    type PrepaintState = ();
-
-    fn id(&self) -> Option<ElementId> {
-        None
-    }
-
-    fn source_location(&self) -> Option<&'static Location<'static>> {
-        None
-    }
-
-    fn request_layout(
-        &mut self,
-        _: Option<&GlobalElementId>,
-        _: Option<&InspectorElementId>,
-        window: &mut Window,
-        cx: &mut App,
-    ) -> (LayoutId, ()) {
-        (self.child.request_layout(window, cx), ())
-    }
-
-    fn prepaint(
-        &mut self,
-        _: Option<&GlobalElementId>,
-        _: Option<&InspectorElementId>,
-        bounds: Bounds<Pixels>,
-        _: &mut (),
-        window: &mut Window,
-        cx: &mut App,
-    ) {
+    bar: &Entity<Bar>,
+) -> impl IntoElement + use<E> {
+    let bar = bar.clone();
+    shifted(button, move |bounds, _, cx| {
         let center = f32::from(bounds.center().x);
         let width = f32::from(bounds.size.width);
-        let shown = self.bar.update(cx, |bar, _| {
-            bar.place(self.index, center, width, self.layout)
-        });
-        window.with_element_offset(point(px(shown - center), px(0.)), |window| {
-            self.child.prepaint(window, cx);
-        });
-    }
-
-    fn paint(
-        &mut self,
-        _: Option<&GlobalElementId>,
-        _: Option<&InspectorElementId>,
-        _: Bounds<Pixels>,
-        _: &mut (),
-        _: &mut (),
-        window: &mut Window,
-        cx: &mut App,
-    ) {
-        self.child.paint(window, cx);
-    }
+        let shown = bar.update(cx, |bar, _| bar.place(index, center, width, layout));
+        point(px(shown - center), px(0.))
+    })
 }
 
 #[cfg(test)]

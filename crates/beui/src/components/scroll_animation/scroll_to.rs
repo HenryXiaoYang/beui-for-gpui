@@ -1,4 +1,4 @@
-use super::{ScrollTarget, ScrollToOptions, SmoothScrollHandle, frame::enclosing};
+use super::{ScrollTarget, ScrollToOptions, SmoothScrollHandle, smooth::enclosing};
 use crate::{interaction::focus_visible, prelude::*, shadow::browser_ring};
 use gpui::FocusHandle;
 use std::time::Duration;

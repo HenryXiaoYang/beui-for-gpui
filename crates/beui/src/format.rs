@@ -10,6 +10,31 @@ pub fn round(value: f64) -> f64 {
     }
 }
 
+/// An amount as typed, with a point where it has a decimal comma, and without the commas between thousands, so
+/// that a pasted `1,5` isn't 15 as in beUI. A lone comma before three digits is taken for one
+/// between thousands, as in `1,234`, unless nothing but a zero comes before it.
+#[cfg_attr(not(feature = "all"), allow(dead_code))]
+pub(crate) fn pointed(input: &str) -> String {
+    let Some((whole, decimals)) = input.rsplit_once(',') else {
+        return input.into();
+    };
+    let digits = |text: &str| text.chars().filter(char::is_ascii_digit).count();
+    let decimal = if decimals.contains('.') || whole.contains(',') {
+        false
+    } else if let Some((_, thousands)) = whole.split_once('.') {
+        // As in 1.234,5. A comma typed after a point is a slip.
+        digits(decimals) > 0 && thousands.split('.').all(|group| digits(group) == 3)
+    } else {
+        let whole = whole.trim_start_matches(|c: char| !c.is_ascii_digit());
+        digits(decimals) != 3 || matches!(whole, "" | "0")
+    };
+    if decimal {
+        format!("{}.{decimals}", whole.replace('.', ""))
+    } else {
+        input.replace(',', "")
+    }
+}
+
 /// How to write a number in American English: `Intl.NumberFormat("en-US", ..)` and
 /// `toLocaleString("en-US", ..)`.
 ///

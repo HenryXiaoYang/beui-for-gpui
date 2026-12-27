@@ -1,8 +1,7 @@
 //! What a chart shares with its parts, in place of a React context.
 
-use crate::prelude::*;
-use gpui::{Bounds, Element, GlobalElementId, InspectorElementId, LayoutId};
-use std::{any::Any, cell::RefCell, panic::Location, rc::Rc};
+use crate::{ambient, prelude::*};
+use std::{any::Any, cell::RefCell, rc::Rc};
 
 thread_local! {
     /// The contexts around the element being laid out, innermost last.
@@ -10,11 +9,13 @@ thread_local! {
 }
 
 /// Lets the parts in `child` find `context` with [`context`]. Lays out and paints as the child.
-pub(crate) fn provide<T: 'static>(context: Rc<T>, child: impl IntoElement) -> Provider {
-    Provider {
-        context,
-        child: child.into_any_element(),
-    }
+pub(crate) fn provide<T: 'static>(context: Rc<T>, child: impl IntoElement) -> impl IntoElement {
+    let inner = move |outer: &Vec<Rc<dyn Any>>| {
+        let mut contexts = outer.clone();
+        contexts.push(context.clone());
+        contexts
+    };
+    ambient::provide(&CONTEXTS, inner, child)
 }
 
 /// The nearest `T` around the part that is being rendered. Parts render as they are laid out, or
@@ -24,67 +25,4 @@ pub(crate) fn context<T: 'static>() -> Option<Rc<T>> {
         let mut known = contexts.iter().rev();
         known.find_map(|context| context.clone().downcast().ok())
     })
-}
-
-pub(crate) struct Provider {
-    context: Rc<dyn Any>,
-    child: AnyElement,
-}
-
-impl Provider {
-    fn within<R>(&mut self, run: impl FnOnce(&mut AnyElement) -> R) -> R {
-        CONTEXTS.with_borrow_mut(|contexts| contexts.push(self.context.clone()));
-        let result = run(&mut self.child);
-        CONTEXTS.with_borrow_mut(|contexts| contexts.pop());
-        result
-    }
-}
-
-impl Element for Provider {
-    type RequestLayoutState = ();
-    type PrepaintState = ();
-
-    fn id(&self) -> Option<ElementId> {
-        None
-    }
-
-    fn source_location(&self) -> Option<&'static Location<'static>> {
-        None
-    }
-
-    fn request_layout(
-        &mut self,
-        _: Option<&GlobalElementId>,
-        _: Option<&InspectorElementId>,
-        window: &mut Window,
-        cx: &mut App,
-    ) -> (LayoutId, ()) {
-        let layout = self.within(|child| child.request_layout(window, cx));
-        (layout, ())
-    }
-
-    fn prepaint(
-        &mut self,
-        _: Option<&GlobalElementId>,
-        _: Option<&InspectorElementId>,
-        _: Bounds<Pixels>,
-        _: &mut (),
-        window: &mut Window,
-        cx: &mut App,
-    ) {
-        self.within(|child| child.prepaint(window, cx));
-    }
-
-    fn paint(
-        &mut self,
-        _: Option<&GlobalElementId>,
-        _: Option<&InspectorElementId>,
-        _: Bounds<Pixels>,
-        _: &mut (),
-        _: &mut (),
-        window: &mut Window,
-        cx: &mut App,
-    ) {
-        self.child.paint(window, cx);
-    }
 }

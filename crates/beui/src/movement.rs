@@ -1,12 +1,13 @@
 //! `motion`'s `layout="position"` for the items of a list, and `popLayout` for those that leave.
-//! They glide when the list changes, and not when it scrolls or the window is resized.
+//! They glide when the list changes, and not when it scrolls or the window is resized. For what moves by
+//! rules of its own there is [`shifted`].
 
 // Each component uses only some of this.
 #![cfg_attr(not(feature = "all"), allow(dead_code))]
 
 use crate::prelude::*;
 use gpui::{
-    Bounds, Element, Entity, GlobalElementId, InspectorElementId, LayoutId, Position, Style,
+    Bounds, Element, Entity, GlobalElementId, InspectorElementId, LayoutId, Point, Position, Style,
 };
 use std::{collections::HashMap, panic::Location};
 
@@ -85,6 +86,75 @@ impl Places {
         };
         item.at = [0, 1].map(|axis| item.from[axis] + (item.home[axis] - item.from[axis]) * t);
         item.at
+    }
+}
+
+/// Shows `child` away from where the layout puts it, by what `offset` makes of that place. The pointer
+/// finds it there too, unlike what a [`Transform`](crate::Transform) moves.
+pub(crate) fn shifted(
+    child: impl IntoElement,
+    offset: impl Fn(Bounds<Pixels>, &mut Window, &mut App) -> Point<Pixels> + 'static,
+) -> impl IntoElement {
+    Shifted {
+        child: child.into_any_element(),
+        offset,
+    }
+}
+
+struct Shifted<F> {
+    child: AnyElement,
+    offset: F,
+}
+
+impl<F> Element for Shifted<F>
+where
+    F: Fn(Bounds<Pixels>, &mut Window, &mut App) -> Point<Pixels> + 'static,
+{
+    type RequestLayoutState = ();
+    type PrepaintState = ();
+
+    fn id(&self) -> Option<ElementId> {
+        None
+    }
+
+    fn source_location(&self) -> Option<&'static Location<'static>> {
+        None
+    }
+
+    fn request_layout(
+        &mut self,
+        _: Option<&GlobalElementId>,
+        _: Option<&InspectorElementId>,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> (LayoutId, ()) {
+        (self.child.request_layout(window, cx), ())
+    }
+
+    fn prepaint(
+        &mut self,
+        _: Option<&GlobalElementId>,
+        _: Option<&InspectorElementId>,
+        bounds: Bounds<Pixels>,
+        _: &mut (),
+        window: &mut Window,
+        cx: &mut App,
+    ) {
+        let offset = (self.offset)(bounds, window, cx);
+        window.with_element_offset(offset, |window| self.child.prepaint(window, cx));
+    }
+
+    fn paint(
+        &mut self,
+        _: Option<&GlobalElementId>,
+        _: Option<&InspectorElementId>,
+        _: Bounds<Pixels>,
+        _: &mut (),
+        _: &mut (),
+        window: &mut Window,
+        cx: &mut App,
+    ) {
+        self.child.paint(window, cx);
     }
 }
 

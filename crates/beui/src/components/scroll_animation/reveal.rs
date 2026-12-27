@@ -1,6 +1,6 @@
-use super::{ScrollSource, frame::Frame};
-use crate::prelude::*;
-use gpui::Bounds;
+use super::ScrollSource;
+use crate::{movement::shifted, prelude::*};
+use gpui::{Bounds, Point};
 use std::time::Duration;
 
 /// Fades, slides and sharpens its children in when they scroll into view. With reduced motion they
@@ -121,7 +121,7 @@ impl RenderOnce for ScrollReveal {
                 .blur(blur)
                 .opacity(progress);
             let (once, amount) = (self.once, self.amount);
-            Frame::new(root).on_bounds(move |mut bounds, window, cx| {
+            shifted(root, move |mut bounds, window, cx| {
                 // As a browser measures it, where it is drawn.
                 bounds.origin.y += px(y);
                 let visible = shows(bounds, source.viewport(window), amount);
@@ -131,6 +131,7 @@ impl RenderOnce for ScrollReveal {
                         window.request_animation_frame();
                     }
                 });
+                Point::default()
             })
         })
     }

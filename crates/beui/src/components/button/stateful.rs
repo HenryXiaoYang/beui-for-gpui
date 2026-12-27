@@ -4,12 +4,9 @@ use crate::{
     in_sight::in_sight,
     motion::{Present, SPRING_SWAP, presence_list},
     prelude::*,
-    text::{Shaped, paint_line},
-    vector::drawing,
+    text::Letters,
 };
-use beui_enhance::without_font_smoothing;
 use gpui::{ClickEvent, FocusHandle};
-use std::rc::Rc;
 use unicode_segmentation::UnicodeSegmentation as _;
 
 /// What a [`StatefulButton`] is doing.
@@ -292,45 +289,6 @@ fn icon_look(
     })
 }
 
-/// A label set letter by letter, without kerning, as inline blocks are.
-struct Letters {
-    letters: Vec<(Shaped, f32)>,
-    width: f32,
-}
-
-impl Letters {
-    fn new(label: &str, window: &mut Window) -> Rc<Self> {
-        let style = window.text_style();
-        let mut width = 0.;
-        let mut letters = Vec::new();
-        for letter in label.graphemes(true) {
-            let shaped = text(letter.to_string()).shape(&style, window);
-            let advance = shaped.clusters.last().map_or(0., |cluster| cluster.right);
-            letters.push((shaped, width));
-            // Chromium's boxes are whole 1/64 pixels.
-            width += (advance * 64.).ceil() / 64.;
-        }
-        Rc::new(Self { letters, width })
-    }
-
-    fn element(self: &Rc<Self>, nth: usize) -> impl IntoElement + use<> {
-        let this = self.clone();
-        drawing(move |bounds, window, _| {
-            let Some((shaped, x)) = this.letters.get(nth) else {
-                return;
-            };
-            let origin = bounds.origin + point(px(*x), px(shaped.baseline));
-            let style = window.text_style();
-            without_font_smoothing(|| {
-                for line in shaped.wrap(None, None) {
-                    paint_line(shaped, &line, origin, &style, window);
-                }
-            });
-        })
-        .cover()
-    }
-}
-
 /// The label and those it is taking over from, in a box that glides to the label's width.
 fn labels(
     state: ButtonState,
@@ -345,7 +303,7 @@ fn labels(
         let shaped = text(label.clone()).shape(&window.text_style(), window);
         shaped.clusters.last().map_or(0., |cluster| cluster.right)
     } else {
-        Letters::new(&label, window).width
+        Letters::new(&label, &window.text_style(), window, text).width
     }
     .round();
     let glide = if reduced {
@@ -402,10 +360,10 @@ fn letters(
     window: &mut Window,
     cx: &mut App,
 ) -> AnyElement {
-    let set = Letters::new(&layer.key.1, window);
+    let set = Letters::new(&layer.key.1, &window.text_style(), window, text);
     // Opacity, offset as a percentage of the height, and blur.
     const SHOWN: [f32; 3] = [1., 0., 0.];
-    let letters = (0..set.letters.len()).map(|nth| {
+    let letters = (0..set.len()).map(|nth| {
         let delay = nth as f32 * STAGGER;
         let (target, transition) = if layer.presence.open {
             (SHOWN, SPRING_SWAP.delay(delay))

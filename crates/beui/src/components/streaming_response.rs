@@ -8,13 +8,14 @@ pub use crate::shared::agent::ResponseText;
 
 use crate::{
     Transform,
+    ambient::provide,
     citations::{CitationList, CitationStack},
     interaction::focus_visible,
     motion::SPRING_SWAP,
     prelude::*,
     shared::agent::{
-        Action, CodeLanguage, CodeRows, Disclosure, Flow, OnCopy, Openness, Toggle, copy_state,
-        highlight, icon_swap, provide, scroller, use_lasting_state,
+        Action, CodeLanguage, CodeRows, Disclosure, Flow, OnCopy, Openness, Toggle, copy_button,
+        highlight, icon_swap, scroller, use_lasting_state,
     },
     text::{self, LIVE},
 };
@@ -334,11 +335,8 @@ impl RenderOnce for StreamingResponse {
                 .children(
                     blocks.map(|(nth, block)| div().when(nth > 0, |this| this.mt_3()).child(block)),
                 );
-            let content = provide(
-                &LIVE,
-                Some(if read_by_blocks { live } else { Live::Off }),
-                content,
-            );
+            let live = if read_by_blocks { live } else { Live::Off };
+            let content = provide(&LIVE, move |_| Some(live), content);
             let footer = self.footer(window, cx);
             let mut root = div().id(id).w_full();
             root.style().refine(&self.style);
@@ -516,28 +514,9 @@ impl StreamingResponse {
     }
 
     fn copy_button(&mut self, window: &mut Window, cx: &mut App) -> Option<AnyElement> {
-        let on_copy = self.on_copy.take();
-        if self.copy_text.is_none() && on_copy.is_none() {
-            return None;
-        }
-        let state = copy_state(window, cx);
-        let (key, label) = if state.copied {
-            ("copied", self.labels.copied.clone())
-        } else {
-            ("copy", self.labels.copy.clone())
-        };
-        let icon = icon_swap("copy-icon", key, window, cx, |key, _, _| {
-            if key == "copied" {
-                lucide::CHECK.size_3p5()
-            } else {
-                lucide::COPY.size_3p5()
-            }
-        });
+        let labels = [&self.labels.copy, &self.labels.copied];
         let text = self.copy_text.clone();
-        let copy = move |window: &mut Window, cx: &mut App| {
-            state.copy(text.as_ref(), on_copy.as_ref(), window, cx);
-        };
-        Some(Action::new("copy", label).render(icon, copy, window, cx))
+        copy_button(text, self.on_copy.take(), labels, None, window, cx)
     }
 
     fn retry_button(&mut self, window: &mut Window, cx: &mut App) -> Option<AnyElement> {

@@ -4,8 +4,7 @@ use super::Model;
 use crate::{
     prelude::*,
     shared::xy::{
-        Axis, Inspector, Plan, Reactions, Snap, Way, animated_points, fill, measured, placed,
-        rounded_rect, sm,
+        Axis, Inspector, Plan, Reactions, Snap, Way, animated_points, fill, measured, placed, sm,
     },
     vector::{Placement, SvgPath, SvgPathBuilder, dash_gap, drawing},
 };
@@ -287,7 +286,8 @@ fn marker(model: &Model, height: f32, snap: impl Fn(f32) -> f32, cx: &App) -> Op
         .child(
             drawing(move |bounds, window, _| {
                 let [w, h] = [bounds.size.width, bounds.size.height].map(f32::from);
-                rounded_rect(SvgPath::builder(), [0., 0., w, h], [h / 2.; 2])
+                SvgPath::builder()
+                    .rounded_rect([0., 0., w, h], [h / 2.; 2])
                     .build()
                     .fill(Placement::at(bounds.origin, 1.), theme.background, window);
             })

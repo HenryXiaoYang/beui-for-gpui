@@ -172,20 +172,9 @@ impl Face {
     }
 }
 
-fn outline([x, y, w, h]: Rect, radii: [f32; 2]) -> SvgPath {
-    let [rx, ry] = [radii[0].min(w / 2.).max(0.), radii[1].min(h / 2.).max(0.)];
-    SvgPath::builder()
-        .move_to(x + rx, y)
-        .line_to(x + w - rx, y)
-        .arc_to(rx, ry, false, true, [x + w, y + ry])
-        .line_to(x + w, y + h - ry)
-        .arc_to(rx, ry, false, true, [x + w - rx, y + h])
-        .line_to(x + rx, y + h)
-        .arc_to(rx, ry, false, true, [x, y + h - ry])
-        .line_to(x, y + ry)
-        .arc_to(rx, ry, false, true, [x + rx, y])
-        .close()
-        .build()
+fn outline(rect: Rect, radii: [f32; 2]) -> SvgPath {
+    let radii = [0, 1].map(|axis| radii[axis].min(rect[axis + 2] / 2.).max(0.));
+    SvgPath::builder().rounded_rect(rect, radii).build()
 }
 
 /// A border of one pixel, stretched by `scale`.
@@ -196,16 +185,7 @@ fn ringed(rect: Rect, radius: f32, [sx, sy]: [f32; 2]) -> SvgPath {
     let (rx, ry) = ((r - sx).max(0.), (r - sy).max(0.));
     // The inside is traced the other way round, which makes it a hole.
     SvgPath::builder()
-        .move_to(x + r, y)
-        .line_to(x + w - r, y)
-        .arc_to(r, r, false, true, [x + w, y + r])
-        .line_to(x + w, y + h - r)
-        .arc_to(r, r, false, true, [x + w - r, y + h])
-        .line_to(x + r, y + h)
-        .arc_to(r, r, false, true, [x, y + h - r])
-        .line_to(x, y + r)
-        .arc_to(r, r, false, true, [x + r, y])
-        .close()
+        .rounded_rect(rect, [r; 2])
         .move_to(left + rx, top)
         .arc_to(rx, ry, false, false, [left, top + ry])
         .line_to(left, bottom - ry)

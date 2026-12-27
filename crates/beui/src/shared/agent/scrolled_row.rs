@@ -1,7 +1,6 @@
 //! What a message in a scroller remembers while it is out of view, where GPUI forgets it.
 
-use super::ambient::within;
-use crate::prelude::*;
+use crate::{ambient::within, prelude::*};
 use gpui::{AnyEntity, Entity, GlobalElementId};
 use std::{any::TypeId, cell::RefCell, collections::HashMap, rc::Rc};
 

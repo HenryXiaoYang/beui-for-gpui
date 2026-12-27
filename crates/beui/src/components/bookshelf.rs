@@ -7,7 +7,7 @@ use crate::{
     interaction::{DragEvent, DragPhase, draggable, focus_visible},
     prelude::*,
 };
-use gpui::{ClickEvent, CursorStyle, FocusHandle, ImageSource, MouseMoveEvent, Rgba, Role};
+use gpui::{ClickEvent, CursorStyle, Entity, FocusHandle, ImageSource, MouseMoveEvent, Rgba, Role};
 use scene::{Dimensions, Finish, Frame, Planes, Pose};
 use std::rc::Rc;
 
@@ -438,6 +438,22 @@ fn key_target(key: &str, index: usize, count: usize) -> Option<usize> {
     })
 }
 
+/// How the shelf stands in one frame, by which each book is drawn.
+struct View {
+    open: Option<usize>,
+    closing: Option<SharedString>,
+    hovered: Option<SharedString>,
+    /// Where the pointer is on the open cover, from -1 to 1 both ways.
+    lean: [f32; 2],
+    row: Row,
+    /// Where the row starts from the middle of the shelf, and how far it is panned.
+    row_x: f32,
+    pan: f32,
+    cover: f32,
+    frame: Frame,
+    reduced: bool,
+}
+
 impl RenderOnce for Bookshelf {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let id = self.id.clone();
@@ -449,7 +465,6 @@ impl Bookshelf {
     fn render_in_scope(self, window: &mut Window, cx: &mut App) -> gpui::Stateful<gpui::Div> {
         let now = motion::now(cx);
         let reduced = motion::reduced_motion(cx);
-        let ring_color = cx.theme().ring;
         let seed = self.default_value.clone();
         let state = window.use_keyed_state("shelf", cx, |_, _| Shelf {
             own: seed.clone(),
@@ -530,120 +545,21 @@ impl Bookshelf {
         }
         let pan = pan.at(now);
 
-        // Neighbours make room as the open book turns, so they share its lag.
-        let slide = TURN.delay(if open.is_some() { LAG } else { 0. });
-        let pick = |transition: Transition| {
-            if reduced {
-                Transition::NONE
-            } else {
-                transition
-            }
+        let view = View {
+            open,
+            closing,
+            hovered,
+            lean,
+            row_x,
+            pan,
+            row,
+            cover,
+            frame,
+            reduced,
         };
-        let mut books = Vec::with_capacity(self.books.len());
-        for (i, book) in self.books.iter().enumerate() {
-            let is_open = open == Some(i);
-            let is_closing = closing.as_ref() == Some(&book.id);
-            let turned = is_open && !reduced;
-            let lifted = hovered.as_ref() == Some(&book.id) && !is_open && !reduced;
-            let size = Dimensions {
-                thickness: book.thickness,
-                cover,
-                height,
-            };
-            let drawn = window.with_id(book.id.clone(), |window| {
-                let mut moved = |id: &'static str, to: f32, transition: Transition| {
-                    animated(id, to, pick(transition), window, cx)
-                };
-                let x = moved("x", row_x + row.slots[i], slide) + pan;
-                let pull = PULL.delay(if is_closing && !is_open { LAG } else { 0. });
-                let pulled = match (turned, lifted) {
-                    (true, _) => [0., PULL_DEPTH, 0.],
-                    (_, true) => HOVER,
-                    _ => [0.; 3],
-                };
-                let pull = [
-                    moved("lift", pulled[0], pull),
-                    moved("depth", pulled[1], pull),
-                    moved("tip", pulled[2], pull),
-                ];
-                if is_closing && !is_open && pull == pulled {
-                    state.update(cx, |shelf, _| shelf.closing = None);
-                }
-                let mut moved = |id: &'static str, to: f32, transition: Transition| {
-                    animated(id, to, pick(transition), window, cx)
-                };
-                // Keeps the turned cover inside its slot and level with the spines.
-                let slot = (cover - book.thickness) / 2.;
-                let turn = if turned { [slot, slot, -90.] } else { [0.; 3] };
-                let turning = TURN.delay(if is_open { LAG } else { 0. });
-                let turn = [
-                    moved("right", turn[0], turning),
-                    moved("forward", turn[1], turning),
-                    moved("angle", turn[2], turning),
-                ];
-                let leaning = turned && self.tilt && hovered.as_ref() == Some(&book.id);
-                let lean = if leaning { lean } else { [0.; 2] };
-                let tilt = [-lean[1] * MAX_TILT, lean[0] * MAX_TILT];
-                let tilt = motion::follow("tilt", tilt, motion::SPRING_MOUSE, window, cx);
-                let mut faded = |id: &'static str, to: f32, transition: Transition| {
-                    let transition = if reduced { FADE } else { transition };
-                    animated(id, to, transition, window, cx)
-                };
-                let shadow = faded("shadow", if is_open { 1. } else { 0. }, PULL);
-                let spread = if is_open || reduced { 1. } else { 0.6 };
-                let spread = faded("spread", spread, PULL);
-                let spine = if is_open && reduced { 0. } else { 1. };
-                let spine = faded("spine", spine, FADE);
-                let front = if reduced && !is_open { 0. } else { 1. };
-                let front = faded("front", front, FADE);
-
-                let outline = focus_visible("ring", &handles[i], window, cx);
-                let pose = Pose {
-                    x,
-                    pull,
-                    tilt,
-                    turn,
-                };
-                let planes = Planes::new(frame, size, pose, spread, reduced);
-                let round = (turn[2] / -90.).clamp(0., 1.);
-                let finish = |shade: f32, opacity: f32| Finish {
-                    text: book.text_color.unwrap_or_else(|| readable_text(book.color)),
-                    shade: if reduced { 0. } else { shade * SIDE_SHADE },
-                    opacity,
-                    outline: outline.then_some(ring_color),
-                    draft: frame.draft(size),
-                };
-                let mut faces = Vec::with_capacity(4);
-                faces.extend(scene::shadow(size, &planes, shadow, true, frame));
-                if planes.spine.faces_viewer() && spine > 0. {
-                    let finish = finish(round, spine);
-                    faces.push(scene::spine(book, size, planes.spine, finish, frame));
-                }
-                if planes.cover.faces_viewer() && front > 0. {
-                    let finish = finish(1. - round, front);
-                    faces.push(scene::cover(book, size, planes.cover, finish, frame));
-                }
-                faces.extend(scene::shadow(size, &planes, shadow, false, frame));
-                // While the cover is more than half turned to the viewer, the book is in front of
-                // its neighbours, and an opening one in front of a closing one. After that its
-                // side runs back into the shelf, and must stay behind the next spine.
-                let level = match (reduced, is_open, is_closing) {
-                    (true, true, _) => 3,
-                    (true, ..) => 1,
-                    (_, true, _) if turn[2] < -45. => 3,
-                    (_, _, true) if turn[2] < -45. => 2,
-                    _ => 1,
-                };
-                let width = if is_open { cover } else { book.thickness };
-                let footprint = Footprint {
-                    index: i,
-                    left: frame.width / 2. + x * fit,
-                    width: width * fit,
-                };
-                (level, footprint, faces)
-            });
-            books.push(drawn);
-        }
+        let mut books: Vec<_> = (0..self.books.len())
+            .map(|i| self.draw(i, &view, &state, &handles[i], window, cx))
+            .collect();
         books.sort_by_key(|(level, ..)| *level);
         let footprints: Rc<[Footprint]> = books.iter().map(|(_, foot, _)| *foot).collect();
         let find = {
@@ -838,6 +754,137 @@ impl Bookshelf {
                 shelf.drag(event, range, now, reduced);
                 cx.notify();
             });
+        })
+    }
+
+    /// The faces of the book at `index`, where it takes the input, and how far in front it is.
+    fn draw(
+        &self,
+        index: usize,
+        view: &View,
+        state: &Entity<Shelf>,
+        focus: &FocusHandle,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> (u8, Footprint, Vec<crate::Effect>) {
+        let View {
+            cover,
+            frame,
+            reduced,
+            ..
+        } = *view;
+        let (book, height) = (&self.books[index], self.height);
+        let is_open = view.open == Some(index);
+        let is_closing = view.closing.as_ref() == Some(&book.id);
+        let is_hovered = view.hovered.as_ref() == Some(&book.id);
+        let turned = is_open && !reduced;
+        let lifted = is_hovered && !is_open && !reduced;
+        let size = Dimensions {
+            thickness: book.thickness,
+            cover,
+            height,
+        };
+        // Neighbours make room as the open book turns, so they share its lag.
+        let slide = TURN.delay(if view.open.is_some() { LAG } else { 0. });
+        let pick = |transition: Transition| {
+            if reduced {
+                Transition::NONE
+            } else {
+                transition
+            }
+        };
+        window.with_id(book.id.clone(), |window| {
+            let mut moved = |id: &'static str, to: f32, transition: Transition| {
+                animated(id, to, pick(transition), window, cx)
+            };
+            let x = moved("x", view.row_x + view.row.slots[index], slide) + view.pan;
+            let pull = PULL.delay(if is_closing && !is_open { LAG } else { 0. });
+            let pulled = match (turned, lifted) {
+                (true, _) => [0., PULL_DEPTH, 0.],
+                (_, true) => HOVER,
+                _ => [0.; 3],
+            };
+            let pull = [
+                moved("lift", pulled[0], pull),
+                moved("depth", pulled[1], pull),
+                moved("tip", pulled[2], pull),
+            ];
+            if is_closing && !is_open && pull == pulled {
+                state.update(cx, |shelf, _| shelf.closing = None);
+            }
+            let mut moved = |id: &'static str, to: f32, transition: Transition| {
+                animated(id, to, pick(transition), window, cx)
+            };
+            // Keeps the turned cover inside its slot and level with the spines.
+            let slot = (cover - book.thickness) / 2.;
+            let turn = if turned { [slot, slot, -90.] } else { [0.; 3] };
+            let turning = TURN.delay(if is_open { LAG } else { 0. });
+            let turn = [
+                moved("right", turn[0], turning),
+                moved("forward", turn[1], turning),
+                moved("angle", turn[2], turning),
+            ];
+            let leaning = turned && self.tilt && is_hovered;
+            let lean = if leaning { view.lean } else { [0.; 2] };
+            let tilt = [-lean[1] * MAX_TILT, lean[0] * MAX_TILT];
+            let tilt = motion::follow("tilt", tilt, motion::SPRING_MOUSE, window, cx);
+            let mut faded = |id: &'static str, to: f32, transition: Transition| {
+                let transition = if reduced { FADE } else { transition };
+                animated(id, to, transition, window, cx)
+            };
+            let shadow = faded("shadow", if is_open { 1. } else { 0. }, PULL);
+            let spread = if is_open || reduced { 1. } else { 0.6 };
+            let spread = faded("spread", spread, PULL);
+            let spine = if is_open && reduced { 0. } else { 1. };
+            let spine = faded("spine", spine, FADE);
+            let front = if reduced && !is_open { 0. } else { 1. };
+            let front = faded("front", front, FADE);
+
+            let ring = cx.theme().ring;
+            let outline = focus_visible("ring", focus, window, cx);
+            let pose = Pose {
+                x,
+                pull,
+                tilt,
+                turn,
+            };
+            let planes = Planes::new(frame, size, pose, spread, reduced);
+            let round = (turn[2] / -90.).clamp(0., 1.);
+            let finish = |shade: f32, opacity: f32| Finish {
+                text: book.text_color.unwrap_or_else(|| readable_text(book.color)),
+                shade: if reduced { 0. } else { shade * SIDE_SHADE },
+                opacity,
+                outline: outline.then_some(ring),
+                draft: frame.draft(size),
+            };
+            let mut faces = Vec::with_capacity(4);
+            faces.extend(scene::shadow(size, &planes, shadow, true, frame));
+            if planes.spine.faces_viewer() && spine > 0. {
+                let finish = finish(round, spine);
+                faces.push(scene::spine(book, size, planes.spine, finish, frame));
+            }
+            if planes.cover.faces_viewer() && front > 0. {
+                let finish = finish(1. - round, front);
+                faces.push(scene::cover(book, size, planes.cover, finish, frame));
+            }
+            faces.extend(scene::shadow(size, &planes, shadow, false, frame));
+            // While the cover is more than half turned to the viewer, the book is in front of
+            // its neighbours, and an opening one in front of a closing one. After that its
+            // side runs back into the shelf, and must stay behind the next spine.
+            let level = match (reduced, is_open, is_closing) {
+                (true, true, _) => 3,
+                (true, ..) => 1,
+                (_, true, _) if turn[2] < -45. => 3,
+                (_, _, true) if turn[2] < -45. => 2,
+                _ => 1,
+            };
+            let width = if is_open { cover } else { book.thickness };
+            let footprint = Footprint {
+                index,
+                left: frame.width / 2. + x * frame.fit,
+                width: width * frame.fit,
+            };
+            (level, footprint, faces)
         })
     }
 }

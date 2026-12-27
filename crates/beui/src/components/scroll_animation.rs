@@ -1,6 +1,5 @@
 //! Smooth scrolling, and things that move as something scrolls.
 
-mod frame;
 mod parallax;
 mod progress;
 mod reveal;

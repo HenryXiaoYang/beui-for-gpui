@@ -2,7 +2,6 @@
 
 #[cfg(feature = "tooltip")]
 mod action;
-mod ambient;
 mod code;
 mod disclosure;
 mod flow;
@@ -22,8 +21,7 @@ pub use flow::ResponseText;
 pub use message_side::MessageSide;
 
 #[cfg(feature = "tooltip")]
-pub(crate) use action::Action;
-pub(crate) use ambient::{provide, within};
+pub(crate) use action::{Action, copy_button};
 pub(crate) use code::{AgentCode, CodeLine, highlight};
 pub(crate) use disclosure::Disclosure;
 pub(crate) use flow::Flow;

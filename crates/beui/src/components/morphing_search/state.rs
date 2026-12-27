@@ -3,12 +3,10 @@
 use super::{Handler, OnText, motion_parts::Cursor};
 use crate::{
     field::{Field, FieldEvent},
+    modal::HeldFocus,
     prelude::*,
 };
-use gpui::{
-    Context, Entity, FocusHandle, Focusable as _, ScrollHandle, Subscription, WeakEntity,
-    WeakFocusHandle,
-};
+use gpui::{Context, Entity, FocusHandle, Focusable as _, ScrollHandle, Subscription, WeakEntity};
 
 pub(super) struct Search {
     pub open: bool,
@@ -17,9 +15,7 @@ pub(super) struct Search {
     pub field: Entity<Field>,
     pub trigger: FocusHandle,
     pub panel: FocusHandle,
-    /// Whether focus is the panel's to keep, and what had it before.
-    holds_focus: bool,
-    restore: Option<WeakFocusHandle>,
+    focus: HeldFocus,
     pub cursor: Cursor,
     /// What was last searched, which a leaving panel goes on showing.
     pub query: String,
@@ -77,8 +73,7 @@ impl Search {
             field,
             trigger: cx.focus_handle(),
             panel: cx.focus_handle(),
-            holds_focus: false,
-            restore: None,
+            focus: HeldFocus::default(),
             cursor: Cursor::default(),
             query: String::new(),
             scroll: ScrollHandle::new(),
@@ -103,15 +98,12 @@ impl Search {
             }
         }
         if !open {
-            if self.holds_focus {
+            if self.focus.is_held() {
                 cx.defer_in(window, |this, window, cx| this.give_focus_back(window, cx));
             }
             return;
         }
-        // What had focus may be gone, such as a row that was filtered out. Then nothing has it, or
-        // what is around the panel.
-        let around = self.panel.within_focused(window, cx) && !self.panel.is_focused(window);
-        if !self.holds_focus || around || window.focused(cx).is_none() {
+        if self.focus.is_missing(&self.panel, window, cx) {
             // Its element has to be painted before it can take focus, and a menu that opened the
             // panel gives focus back first.
             cx.defer_in(window, |_, window, cx| {
@@ -121,25 +113,16 @@ impl Search {
     }
 
     fn take_focus(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if !self.was_open {
-            return;
+        if self.was_open {
+            let field = self.field.focus_handle(cx);
+            self.focus.take(&field, window, cx);
         }
-        if !std::mem::replace(&mut self.holds_focus, true) {
-            self.restore = window.focused(cx).map(|focus| focus.downgrade());
-        }
-        self.field.focus_handle(cx).focus(window, cx);
     }
 
     /// Lets focus go back to where it was, unless it has gone elsewhere.
     pub fn give_focus_back(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let kept = window.focused(cx).is_none() || self.panel.contains_focused(window, cx);
-        if !std::mem::take(&mut self.holds_focus) || !kept {
-            return;
-        }
-        let restore = self.restore.take().and_then(|focus| focus.upgrade());
-        restore
-            .unwrap_or_else(|| self.trigger.clone())
-            .focus(window, cx);
+        let trigger = Some(&self.trigger);
+        self.focus.give_back(&self.panel, trigger, window, cx);
     }
 }
 

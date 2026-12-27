@@ -373,7 +373,7 @@ impl BottomSheet {
                 let (offset, velocity) = (event.offset.y.into(), event.velocity.y.into());
                 let (state, dismiss) = (state.clone(), dismiss.clone());
                 // As in `motion`, the sheet turns back first and learns where to a frame later.
-                on_later_frame(motion::now(cx), window, move |window, cx| {
+                motion::on_later_frame(window, cx, move |window, cx| {
                     let snap = state.read(cx).snap.min(last);
                     match (release(snap, last, offset, velocity, threshold), dismiss) {
                         (Some(snap), _) => state.update(cx, |sheet, cx| {
@@ -528,21 +528,6 @@ impl Sheet {
         self.rebounds = true;
         event.phase == DragPhase::End && self.grab.take().is_some_and(|grab| grab.dragging)
     }
-}
-
-/// Runs `then` on the first frame after `since`. A frame can come without time having passed.
-fn on_later_frame(
-    since: f64,
-    window: &mut Window,
-    then: impl FnOnce(&mut Window, &mut App) + 'static,
-) {
-    window.on_next_frame(move |window, cx| {
-        if motion::now(cx) > since {
-            then(window, cx);
-        } else {
-            on_later_frame(since, window, then);
-        }
-    });
 }
 
 #[cfg(test)]

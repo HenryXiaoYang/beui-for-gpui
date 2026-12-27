@@ -161,17 +161,7 @@ fn map(game: &Rc<Game>, serial: usize, window: &mut Window, cx: &mut App) -> imp
 fn square(x: f32, y: f32, side: f32, radius: f32) -> SvgPath {
     let half = side / 2.;
     let r = radius.min(half);
-    let (left, top, right, bottom) = (x - half, y - half, x + half, y + half);
     SvgPath::builder()
-        .move_to(left + r, top)
-        .line_to(right - r, top)
-        .arc_to(r, r, false, true, [right, top + r])
-        .line_to(right, bottom - r)
-        .arc_to(r, r, false, true, [right - r, bottom])
-        .line_to(left + r, bottom)
-        .arc_to(r, r, false, true, [left, bottom - r])
-        .line_to(left, top + r)
-        .arc_to(r, r, false, true, [left + r, top])
-        .close()
+        .rounded_rect([x - half, y - half, side, side], [r; 2])
         .build()
 }

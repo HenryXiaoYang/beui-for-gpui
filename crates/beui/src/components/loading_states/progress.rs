@@ -202,16 +202,7 @@ fn grid(t: f32, reduce: bool) -> impl IntoElement {
 /// A box with its corners rounded by 1.
 fn rounded([left, top, right, bottom]: [f32; 4]) -> SvgPath {
     SvgPath::builder()
-        .move_to(left + 1., top)
-        .line_to(right - 1., top)
-        .arc_to(1., 1., false, true, [right, top + 1.])
-        .line_to(right, bottom - 1.)
-        .arc_to(1., 1., false, true, [right - 1., bottom])
-        .line_to(left + 1., bottom)
-        .arc_to(1., 1., false, true, [left, bottom - 1.])
-        .line_to(left, top + 1.)
-        .arc_to(1., 1., false, true, [left + 1., top])
-        .close()
+        .rounded_rect([left, top, right - left, bottom - top], [1.; 2])
         .build()
 }
 

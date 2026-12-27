@@ -6,13 +6,7 @@ mod timeline;
 
 pub use button::{ActionSwapButton, ActionSwapButtonSize, ActionSwapButtonVariant, ActionSwapItem};
 
-use crate::{
-    aria::spoken,
-    prelude::*,
-    text::{Shaped, paint_line},
-    vector::drawing,
-};
-use beui_enhance::without_font_smoothing;
+use crate::{aria::spoken, prelude::*, text::Letters};
 use gpui::{Refineable as _, TextStyle};
 use std::rc::Rc;
 use timeline::{Look, SHOWN, Shot, Swap, Variant};
@@ -199,44 +193,6 @@ impl Setting {
     }
 }
 
-/// A label set letter by letter, without kerning, as inline blocks are.
-struct Letters {
-    letters: Vec<(Shaped, f32)>,
-    width: f32,
-}
-
-impl Letters {
-    fn new(label: &str, setting: Setting, style: &TextStyle, window: &mut Window) -> Rc<Self> {
-        let mut width = 0.;
-        let mut letters = Vec::new();
-        for letter in label.graphemes(true) {
-            let shaped = setting.text(letter.to_string().into()).shape(style, window);
-            let advance = shaped.clusters.last().map_or(0., |cluster| cluster.right);
-            letters.push((shaped, width));
-            // Chromium's boxes are whole 1/64 pixels.
-            width += (advance * 64.).ceil() / 64.;
-        }
-        Rc::new(Self { letters, width })
-    }
-
-    fn element(self: &Rc<Self>, nth: usize) -> impl IntoElement + use<> {
-        let this = self.clone();
-        drawing(move |bounds, window, _| {
-            let Some((shaped, x)) = this.letters.get(nth) else {
-                return;
-            };
-            let origin = bounds.origin + point(px(*x), px(shaped.baseline));
-            let style = window.text_style();
-            without_font_smoothing(|| {
-                for line in shaped.wrap(None, None) {
-                    paint_line(shaped, &line, origin, &style, window);
-                }
-            });
-        })
-        .cover()
-    }
-}
-
 /// One layer of an [`ActionSwapText`], in a box of its natural size.
 fn text_layer(
     shot: &Shot,
@@ -250,7 +206,7 @@ fn text_layer(
     let unit = line / 100.;
     match (&shot.content.0, &shot.looks[..]) {
         (Content::Text(label), looks) if shot.cascade => {
-            let letters = Letters::new(label, setting, style, window);
+            let letters = Letters::new(label, style, window, |letter| setting.text(letter));
             let looks = looks.iter().enumerate();
             div()
                 .relative()

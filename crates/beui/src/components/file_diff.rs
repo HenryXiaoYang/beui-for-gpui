@@ -612,18 +612,12 @@ impl FileDiff {
             let scale = if pressed { 0.95 } else { 1. };
             let scale = animated("scale", scale, SPRING_PRESS, window, cx);
             let ringed = focus_visible("ring", &focus, window, cx);
-            let (key, label) = if state.copied {
-                ("copied", self.labels.copied.clone())
+            let label = if state.copied {
+                self.labels.copied.clone()
             } else {
-                ("copy", self.labels.copy.clone())
+                self.labels.copy.clone()
             };
-            let icon = icon_swap("icon", key, window, cx, |key, _, _| {
-                if key == "copied" {
-                    lucide::CHECK.size_3p5()
-                } else {
-                    lucide::COPY.size_3p5()
-                }
-            });
+            let icon = state.icon("icon", window, cx);
             let (copy_text, on_copy) = (self.copy_text.clone(), self.on_copy.clone());
             let button = pointer
                 .track(div().id("button"))

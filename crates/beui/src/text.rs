@@ -1,18 +1,18 @@
 //! Text laid out by Chromium's rules, so that lines break and sit where beUI's do.
 
-use crate::line_break;
+use crate::{line_break, style::TailwindExt as _, vector::drawing};
 use beui_enhance::without_font_smoothing;
 use gpui::{
     App, Bounds, Element, ElementId, Font, FontFeatures, FontId, FontWeight, GlobalElementId,
-    GlyphId, Hsla, InspectorElementId, LayoutId, Pixels, SharedString, Size, Style, TextAlign,
-    TextRun, TextStyle, UnderlineStyle, Window, accesskit::Live, point, px, size,
+    GlyphId, Hsla, InspectorElementId, IntoElement, LayoutId, Pixels, SharedString, Size, Style,
+    TextAlign, TextRun, TextStyle, UnderlineStyle, Window, accesskit::Live, point, px, size,
 };
 use std::{cell::RefCell, collections::HashMap, panic::Location, rc::Rc, sync::Arc};
 use unicode_segmentation::UnicodeSegmentation as _;
 
 thread_local! {
-    /// What `aria-live` is for the texts in the element that is being drawn, which `shared::agent`
-    /// provides. AccessKit announces a text only when that changes on the text itself.
+    /// What `aria-live` is for the texts in the element that is being drawn, which
+    /// `ambient::provide` sets. AccessKit announces a text only when that changes on the text itself.
     pub(crate) static LIVE: RefCell<Option<Live>> = const { RefCell::new(None) };
 }
 
@@ -678,6 +678,57 @@ impl Element for Text {
                 paint_line(shaped, line, origin, &style, window);
             }
         });
+    }
+}
+
+/// A label set letter by letter, without kerning, as inline blocks are.
+#[cfg_attr(not(feature = "all"), allow(dead_code))]
+pub(crate) struct Letters {
+    letters: Vec<(Shaped, f32)>,
+    pub(crate) width: f32,
+}
+
+#[cfg_attr(not(feature = "all"), allow(dead_code))]
+impl Letters {
+    /// `set` makes each letter's text.
+    pub(crate) fn new(
+        label: &str,
+        style: &TextStyle,
+        window: &mut Window,
+        set: impl Fn(SharedString) -> Text,
+    ) -> Rc<Self> {
+        let mut width = 0.;
+        let mut letters = Vec::new();
+        for letter in label.graphemes(true) {
+            let shaped = set(letter.to_string().into()).shape(style, window);
+            let advance = shaped.clusters.last().map_or(0., |cluster| cluster.right);
+            letters.push((shaped, width));
+            // Chromium's boxes are whole 1/64 pixels.
+            width += (advance * 64.).ceil() / 64.;
+        }
+        Rc::new(Self { letters, width })
+    }
+
+    pub(crate) fn len(&self) -> usize {
+        self.letters.len()
+    }
+
+    /// The `nth` letter at its place, in a box that covers the label's.
+    pub(crate) fn element(self: &Rc<Self>, nth: usize) -> impl IntoElement + use<> {
+        let this = self.clone();
+        drawing(move |bounds, window, _| {
+            let Some((shaped, x)) = this.letters.get(nth) else {
+                return;
+            };
+            let origin = bounds.origin + point(px(*x), px(shaped.baseline));
+            let style = window.text_style();
+            without_font_smoothing(|| {
+                for line in shaped.wrap(None, None) {
+                    paint_line(shaped, &line, origin, &style, window);
+                }
+            });
+        })
+        .cover()
     }
 }
 

@@ -1,9 +1,5 @@
 use super::scroll::{Goal, Scroll};
-use crate::{
-    prelude::*,
-    shared::agent::{ScrolledRow, within},
-    text::LIVE,
-};
+use crate::{ambient::within, prelude::*, shared::agent::ScrolledRow, text::LIVE};
 use gpui::{
     AvailableSpace, Bounds, ContentMask, DispatchPhase, Element, Entity, GlobalElementId, Hitbox,
     HitboxBehavior, InspectorElementId, LayoutId, ScrollEvent, Style, accesskit::Live,

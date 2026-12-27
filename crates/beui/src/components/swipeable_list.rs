@@ -346,21 +346,6 @@ impl Styled for SwipeableList {
     }
 }
 
-/// Runs `then` on the first frame after `since`. A frame can come without time having passed.
-fn on_later_frame(
-    since: f64,
-    window: &mut Window,
-    then: impl FnOnce(&mut Window, &mut App) + 'static,
-) {
-    window.on_next_frame(move |window, cx| {
-        if motion::now(cx) > since {
-            then(window, cx);
-        } else {
-            on_later_frame(since, window, then);
-        }
-    });
-}
-
 /// Which row is open, and how to change it.
 #[derive(Clone)]
 struct Opening {
@@ -619,7 +604,7 @@ impl List {
                     Dragged::Started => {
                         if opening.get(cx).is_some_and(|open| open.item != id) {
                             let opening = opening.clone();
-                            on_later_frame(motion::now(cx), window, move |window, cx| {
+                            motion::on_later_frame(window, cx, move |window, cx| {
                                 opening.set(None, window, cx)
                             });
                         }
@@ -627,7 +612,7 @@ impl List {
                     Dragged::Ended(velocity) => {
                         let (state, opening, id) = (state.clone(), opening.clone(), id.clone());
                         // As in `motion`, which tells about the end of a drag on the next frame.
-                        on_later_frame(motion::now(cx), window, move |window, cx| {
+                        motion::on_later_frame(window, cx, move |window, cx| {
                             let (now, reduce) = (motion::now(cx), motion::reduced_motion(cx));
                             let next = state.update(cx, |row, cx| {
                                 cx.notify();

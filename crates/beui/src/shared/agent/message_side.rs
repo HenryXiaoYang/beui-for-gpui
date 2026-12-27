@@ -1,5 +1,4 @@
-use super::ambient::provide;
-use crate::prelude::*;
+use crate::{ambient::provide, prelude::*};
 use std::cell::RefCell;
 
 /// Which side of a conversation a message is on.
@@ -33,5 +32,5 @@ pub(crate) fn with_message_context(
     context: MessageContext,
     child: impl IntoElement,
 ) -> impl IntoElement {
-    provide(&MESSAGE, context, child)
+    provide(&MESSAGE, move |_| context, child)
 }

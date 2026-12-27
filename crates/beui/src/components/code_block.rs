@@ -9,9 +9,7 @@ use crate::{
     action_swap::ActionSwapText,
     palette,
     prelude::*,
-    shared::agent::{
-        Action, CodeRows, OnCopy, copy_state, highlight, icon_swap, scroller, spinner,
-    },
+    shared::agent::{CodeRows, OnCopy, copy_button, highlight, icon_swap, scroller, spinner},
 };
 use gpui::{Role, accesskit::Live};
 use std::{collections::HashSet, rc::Rc};
@@ -283,31 +281,11 @@ impl CodeBlock {
             .children(self.copy_button(window, cx))
     }
 
-    fn copy_button(&self, window: &mut Window, cx: &mut App) -> Option<impl IntoElement + use<>> {
-        if !self.copyable && self.on_copy.is_none() {
-            return None;
-        }
-        let state = copy_state(window, cx);
-        let (key, label) = if state.copied {
-            ("copied", self.labels.copied.clone())
-        } else {
-            ("copy", self.labels.copy.clone())
-        };
-        let icon = icon_swap("copy-icon", key, window, cx, |key, _, _| {
-            if key == "copied" {
-                lucide::CHECK.size_3p5()
-            } else {
-                lucide::COPY.size_3p5()
-            }
-        });
-        let (code, on_copy) = (self.code.clone(), self.on_copy.clone());
+    fn copy_button(&self, window: &mut Window, cx: &mut App) -> Option<AnyElement> {
+        let code = self.copyable.then(|| self.code.clone());
+        let labels = [&self.labels.copy, &self.labels.copied];
         let hover = alpha(cx.theme().background, 0.7);
-        Some(Action::new("copy", label).hover(hover).render(
-            icon,
-            move |window, cx| state.copy(Some(&code), on_copy.as_ref(), window, cx),
-            window,
-            cx,
-        ))
+        copy_button(code, self.on_copy.clone(), labels, Some(hover), window, cx)
     }
 
     fn viewport(&self, window: &mut Window, cx: &mut App) -> impl IntoElement + use<> {

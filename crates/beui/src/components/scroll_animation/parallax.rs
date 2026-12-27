@@ -1,5 +1,5 @@
-use super::{ScrollSource, frame::Frame, source::TRAIL};
-use crate::prelude::*;
+use super::{ScrollSource, source::TRAIL};
+use crate::{movement::shifted, prelude::*};
 
 /// The direction a [`Parallax`] drifts in while the page scrolls up or down.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -128,22 +128,21 @@ impl RenderOnce for Parallax {
             };
             let mut root = div();
             root.style().refine(&self.style);
-            Frame::new(root.children(self.children))
-                .shift(shift)
-                .on_bounds(move |bounds, window, cx| {
-                    let view = source.viewport(window);
-                    let now = Place {
-                        top: f32::from(bounds.top() - view.top()) + source.scroll_y(cx),
-                        height: bounds.size.height.into(),
-                        view: view.size.height.into(),
-                    };
-                    place.update(cx, |place, _| {
-                        if *place != now {
-                            *place = now;
-                            window.request_animation_frame();
-                        }
-                    });
-                })
+            shifted(root.children(self.children), move |bounds, window, cx| {
+                let view = source.viewport(window);
+                let now = Place {
+                    top: f32::from(bounds.top() - view.top()) + source.scroll_y(cx),
+                    height: bounds.size.height.into(),
+                    view: view.size.height.into(),
+                };
+                place.update(cx, |place, _| {
+                    if *place != now {
+                        *place = now;
+                        window.request_animation_frame();
+                    }
+                });
+                shift
+            })
         })
     }
 }

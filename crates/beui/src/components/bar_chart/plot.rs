@@ -7,7 +7,7 @@ use crate::{
     prelude::*,
     shared::xy::{
         Axis, Inspector, LAST, Plan, Reactions, Snap, Way, XYSeries, animated_points, fill,
-        label_stride, measured, paint_grid, placed, rounded_rect, spring, tick_labels, ticks,
+        label_stride, measured, paint_grid, placed, spring, tick_labels, ticks,
     },
     vector::{Placement, SvgPath, SvgPathBuilder, drawing},
 };
@@ -306,7 +306,8 @@ impl Frame {
         drawing(move |bounds, window, _| {
             if color.a > 0. {
                 let radius = 4f32.min(shape[2] / 2.);
-                rounded_rect(SvgPath::builder(), shape, [radius; 2])
+                SvgPath::builder()
+                    .rounded_rect(shape, [radius; 2])
                     .build()
                     .fill(Placement::at(bounds.origin, 1.), color, window);
             }
@@ -649,7 +650,7 @@ fn into(paths: &mut Vec<(SvgPathBuilder, f32)>, opacity: f32, shape: [f32; 4], r
     let [x, y, w, h] = shape;
     // Smaller corners don't show.
     paths[at].0 = if radius > 0.5 {
-        rounded_rect(path, shape, [radius; 2])
+        path.rounded_rect(shape, [radius; 2])
     } else {
         path.move_to(x, y)
             .line_to(x + w, y)
