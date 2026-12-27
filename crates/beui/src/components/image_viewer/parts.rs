@@ -1,7 +1,7 @@
 //! The parts that a gallery and the open viewer are made of.
 
 use super::{LightboxImage, Viewer, state::rect};
-use crate::{Transform, interaction::focus_visible, prelude::*};
+use crate::{Transform, interaction::focus_visible, movement::exactly, prelude::*};
 use gpui::{
     DefiniteLength, Div, FocusHandle, ObjectFit, Role, Stateful, accesskit::HasPopup, relative,
     white,
@@ -148,15 +148,20 @@ impl RenderOnce for ImageViewerThumbnail {
             });
             // On its way the image is where the picture is, and this button cuts it off.
             let full: DefiniteLength = relative(1.);
-            let (left, top, width, height, opacity) = match away.zip(bounds) {
-                Some((([x, y, width, height], opacity), bounds)) => (
-                    px(x) - bounds.left(),
-                    px(y) - bounds.top(),
-                    px(width).into(),
-                    px(height).into(),
-                    opacity,
-                ),
-                None => (px(0.), px(0.), full, full, 1.),
+            let (left, top, width, height, opacity, rest, shape) = match away.zip(bounds) {
+                Some(((at, opacity), bounds)) => {
+                    let ([x, y, width, height], rest) = exactly(at, window);
+                    (
+                        px(x) - bounds.left(),
+                        px(y) - bounds.top(),
+                        px(width).into(),
+                        px(height).into(),
+                        opacity,
+                        rest,
+                        (height > 0.).then(|| width / height),
+                    )
+                }
+                None => (px(0.), px(0.), full, full, 1., Transform::new(), None),
             };
             let alt = picture.alt.clone();
             let image = gpui::img(picture.source.clone())
@@ -165,6 +170,7 @@ impl RenderOnce for ImageViewerThumbnail {
                 .top(top)
                 .w(width)
                 .h(height)
+                .when_some(shape, |this, shape| this.aspect_ratio(shape))
                 .object_fit(ObjectFit::Fill)
                 .with_fallback(move || {
                     div()
@@ -182,7 +188,8 @@ impl RenderOnce for ImageViewerThumbnail {
                     .aspect_ratio(ratio)
                     .child(place.probe())
                     .when(opacity > 0., |this| {
-                        this.child(effect(image).opacity(opacity))
+                        let image = effect(image).origin(0., 0.).transform(rest);
+                        this.child(image.opacity(opacity))
                     })
             };
             let label = viewer.labels.open.replace("{alt}", &picture.alt);

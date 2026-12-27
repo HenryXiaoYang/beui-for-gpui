@@ -1,6 +1,6 @@
 //! A box that keeps its shape, and morphs when that shape changes.
 
-use crate::{Transform, motion::Animatable as _, prelude::*};
+use crate::{Transform, motion::Animatable as _, movement::exactly, prelude::*};
 use gpui::{Bounds, Corners, Entity, ImageSource, Length, ObjectFit, Role, Size, canvas};
 use std::mem::take;
 
@@ -279,25 +279,48 @@ impl RenderOnce for AspectRatio {
                 let target = [rest, covered];
                 let [at, picture] =
                     advance(&state, shape, bounds.origin, target, animate, window, cx);
-                let inside =
-                    |[x, y, width, height]: [f32; 4]| [x - at[0], y - at[1], width, height];
+                // A spring that overshoots must not turn the frame inside out.
+                let at = [at[0], at[1], at[2].max(0.), at[3].max(0.)];
+                let moving = [at, picture] != target;
+                // At rest it is as sharp as any other picture.
+                let settle = |at: [f32; 4]| {
+                    if moving {
+                        exactly(at, window)
+                    } else {
+                        (at, Transform::new())
+                    }
+                };
+                let [left, top] = [bounds.left(), bounds.top()].map(f32::from);
+                let (whole, rest_of_frame) = settle([left + at[0], top + at[1], at[2], at[3]]);
+                let inside = {
+                    let share = |of: f32, whole: f32| if of > 0. { whole / of } else { 1. };
+                    let (across, down) = (share(at[2], whole[2]), share(at[3], whole[3]));
+                    let [x, y, width, height] = picture;
+                    [
+                        whole[0] + (x - at[0]) * across,
+                        whole[1] + (y - at[1]) * down,
+                        width.max(0.) * across,
+                        height.max(0.) * down,
+                    ]
+                };
                 let image = image.map(|image| {
+                    let ([x, y, width, height], rest) = settle(inside);
                     let mut picture_element = gpui::img(image.source)
                         .id("image")
                         .size_full()
+                        .when(height > 0., |this| this.aspect_ratio(width / height))
                         .object_fit(ObjectFit::Fill);
                     picture_element.style().refine(&image.style);
                     // GPUI ignores the role of an `img`.
                     // It fills any box by itself. Moved there by an effect, it would lack what is
                     // outside the window before the move.
-                    let [x, y, width, height] = inside(picture);
                     div()
                         .absolute()
-                        .left(px(x))
-                        .top(px(y))
-                        .w(px(width.max(0.)))
-                        .h(px(height.max(0.)))
-                        .child(picture_element)
+                        .left(px(x - whole[0]))
+                        .top(px(y - whole[1]))
+                        .w(px(width))
+                        .h(px(height))
+                        .child(effect(picture_element).origin(0., 0.).transform(rest))
                         .id("picture")
                         .when(!image.alt.is_empty(), |this| {
                             this.role(Role::Image).aria_label(image.alt)
@@ -305,13 +328,17 @@ impl RenderOnce for AspectRatio {
                 });
                 let content = (!children.is_empty()).then(|| {
                     let layer = div().relative().size_full().children(children);
-                    stretched(layer, rest, inside(at))
+                    stretched(layer, rest, [0., 0., whole[2], whole[3]])
                 });
-                // A spring that overshoots must not turn the frame inside out.
-                let shown = size(px(at[2].max(0.)), px(at[3].max(0.)));
+                let shown = size(px(whole[2]), px(whole[3]));
                 let frame = frame.size_full().children(image).children(content);
-                let mut frame = effect(frame).rounded(radii).clip().into_any_element();
-                let origin = bounds.origin + point(px(at[0]), px(at[1]));
+                let mut frame = effect(frame)
+                    .rounded(radii)
+                    .clip()
+                    .origin(0., 0.)
+                    .transform(rest_of_frame)
+                    .into_any_element();
+                let origin = point(px(whole[0]), px(whole[1]));
                 frame.prepaint_as_root(origin, shown.map(Into::into), window, cx);
                 frame
             },

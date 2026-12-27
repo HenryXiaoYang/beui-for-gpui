@@ -5,7 +5,7 @@
 // Each component uses only some of this.
 #![cfg_attr(not(feature = "all"), allow(dead_code))]
 
-use crate::prelude::*;
+use crate::{Transform, prelude::*};
 use gpui::{
     Bounds, Element, Entity, GlobalElementId, InspectorElementId, LayoutId, Point, Position, Style,
 };
@@ -87,6 +87,35 @@ impl Places {
         item.at = [0, 1].map(|axis| item.from[axis] + (item.home[axis] - item.from[axis]) * t);
         item.at
     }
+}
+
+/// The whole pixels that GPUI draws the box `at` on, given as x, y, width and height in the window,
+/// and the transform around its top left corner that brings it from there to `at`.
+///
+/// GPUI rounds every picture and box to whole pixels, so one that moves or grows slowly shakes.
+/// A picture needs the box's `aspect_ratio` too, or GPUI makes it as high as its file says.
+pub(crate) fn exactly(at: [f32; 4], window: &Window) -> ([f32; 4], Transform) {
+    let scale = window.scale_factor();
+    let [x, y, width, height] = at;
+    let round = |edge: f32| (edge * scale).round() / scale;
+    let (left, top) = (round(x), round(y));
+    // The longer side follows from the shorter one. That keeps the proportions so close that a
+    // picture which fits `at` isn't rounded again inside.
+    let (across, down) = if width < height {
+        let across = round(width);
+        (
+            across,
+            round(across * height / width.max(f32::MIN_POSITIVE)),
+        )
+    } else {
+        let down = round(height);
+        (round(down * width / height.max(f32::MIN_POSITIVE)), down)
+    };
+    let grown = |to: f32, from: f32| if from > 0. { to / from } else { 1. };
+    let rest = Transform::new()
+        .translate(x - left, y - top)
+        .scale_xy(grown(width, across), grown(height, down));
+    ([left, top, across, down], rest)
 }
 
 /// Shows `child` away from where the layout puts it, by what `offset` makes of that place. The pointer
@@ -273,6 +302,8 @@ impl Element for Placed {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::testing::window;
+    use gpui::TestAppContext;
 
     fn list(y: f32, width: f32, height: f32) -> Bounds<Pixels> {
         Bounds::new(point(px(0.), px(y)), size(px(width), px(height)))
@@ -312,5 +343,33 @@ mod tests {
         // In the window it was at 100, and will be at 120.
         assert_eq!(places.travel(&key, 0.), [0., 60.]);
         assert_eq!(places.travel(&key, 1.), [0., 80.]);
+    }
+
+    #[gpui::test]
+    fn a_box_between_pixels_is_drawn_on_whole_ones_and_brought_back(cx: &mut TestAppContext) {
+        let cx = window(None, |_, _| gpui::Empty, cx);
+        cx.update(|window, _| {
+            let close = |a: f32, b: f32| assert!((a - b).abs() < 1e-3, "{a} {b}");
+            for step in 0..40 {
+                let nudge = step as f32 * 0.07;
+                let at = [10. + nudge, 20. - nudge, 100. + nudge, 50. - nudge];
+                let ([x, y, width, height], rest) = exactly(at, window);
+                for edge in [x, y, x + width, y + height] {
+                    let edge = edge * window.scale_factor();
+                    close(edge, edge.round());
+                }
+                let far = rest.apply(width, height).unwrap();
+                close(x + rest.apply(0., 0.).unwrap().0, at[0]);
+                close(x + far.0, at[0] + at[2]);
+                close(y + far.1, at[1] + at[3]);
+                // What a picture that fits leaves free on each side.
+                let (short, long) = (width.min(height), width.max(height));
+                let free = (long - short * at[2].max(at[3]) / at[2].min(at[3])) / 2.;
+                assert!(free.abs() * window.scale_factor() <= 0.251, "{free}");
+            }
+            let whole = [10., 20., 100., 50.];
+            assert_eq!(exactly(whole, window), (whole, Transform::new()));
+            assert_eq!(exactly([1.2, 0., 0., 0.], window).0[2..], [0., 0.]);
+        });
     }
 }

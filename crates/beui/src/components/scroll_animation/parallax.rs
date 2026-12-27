@@ -1,5 +1,8 @@
 use super::{ScrollSource, source::TRAIL};
-use crate::{movement::shifted, prelude::*};
+use crate::{
+    movement::{exactly, shifted},
+    prelude::*,
+};
 
 /// The direction a [`Parallax`] drifts in while the page scrolls up or down.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -122,13 +125,16 @@ impl RenderOnce for Parallax {
             } else {
                 drift
             };
-            let shift = match self.axis {
-                ParallaxAxis::X => point(px(drift), px(0.)),
-                ParallaxAxis::Y => point(px(0.), px(drift)),
+            let (x, y) = match self.axis {
+                ParallaxAxis::X => (drift, 0.),
+                ParallaxAxis::Y => (0., drift),
             };
+            let ([x, y, ..], rest) = exactly([x, y, 0., 0.], window);
+            let shift = point(px(x), px(y));
             let mut root = div();
             root.style().refine(&self.style);
-            shifted(root.children(self.children), move |bounds, window, cx| {
+            let root = effect(root.children(self.children)).transform(rest);
+            shifted(root, move |bounds, window, cx| {
                 let view = source.viewport(window);
                 let now = Place {
                     top: f32::from(bounds.top() - view.top()) + source.scroll_y(cx),
