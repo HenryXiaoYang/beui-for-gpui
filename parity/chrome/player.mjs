@@ -3,6 +3,7 @@
 import { chromium } from "playwright-core";
 import { existsSync, mkdirSync, readFileSync, realpathSync, renameSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { pathToFileURL } from "node:url";
 import { loadScenario, root } from "./scenario.mjs";
 
 const STEP = 16;
@@ -228,7 +229,7 @@ async function play(browser, theme) {
   await network.send("Fetch.enable", { patterns: [{ urlPattern: "http*" }] });
   let custom = join(import.meta.dirname, "../stories", `${story}.tsx`);
   // The server keeps what it has read, so the address changes with the file.
-  custom = existsSync(custom) ? `${realpathSync(custom)}?at=${Math.round(statSync(custom).mtimeMs)}` : null;
+  custom = existsSync(custom) ? `${pathToFileURL(realpathSync(custom)).pathname}?at=${Math.round(statSync(custom).mtimeMs)}` : null;
   const query = new URLSearchParams({ story, theme, ...(custom && { custom }) });
   await page.goto(`${base}/index.html?${query}`);
   await until(page, () => window.__ready?.());
