@@ -6,8 +6,10 @@ use super::{
     state::{Slide, covers, frame, swipe},
 };
 use crate::{
+    Transform,
     interaction::{DragPhase, draggable},
     modal::{cycle_focus, inert, step_focus, trap_focus},
+    movement::exactly,
     overlay::overlay,
     prelude::*,
 };
@@ -197,7 +199,7 @@ fn picture(
     let transition = if reduce { FADE } else { SLIDE };
     let keys = std::slice::from_ref(&image.id);
     let present = motion::presence_list("slides", keys, transition, transition, window, cx);
-    let (at, opacity, slides, zoomed) = viewer.state.update(cx, |state, _| {
+    let (at, moving, opacity, slides, zoomed) = viewer.state.update(cx, |state, _| {
         state.pan.measure(resting, stage.size);
         let side = if state.forward { 1. } else { -1. };
         let zoomed = state.zoomed && open;
@@ -236,7 +238,8 @@ fn picture(
                 Some((slide.clone(), item))
             })
             .collect();
-        Some((state.at?, state.frame_opacity, slides, state.zoomed))
+        let moving = !state.arrived();
+        Some((state.at?, moving, state.frame_opacity, slides, state.zoomed))
     })?;
 
     let spring = if reduce {
@@ -261,6 +264,12 @@ fn picture(
     }
     let pan = viewer.state.read(cx).pan.at;
 
+    // At rest it is as sharp as any other picture.
+    let (at, rest) = if moving {
+        exactly(at, window)
+    } else {
+        (at, Transform::new())
+    };
     let [x, y, width, height] = at;
     // The frame's own pixels are smaller while it grows.
     let pan = pan.map(|by| by * width / resting[0].max(1.));
@@ -281,16 +290,20 @@ fn picture(
             let scale = if slide.zoomed { 2. } else { 1. };
             let scale = animated("zoom", scale, spring, window, cx);
             let error = viewer.labels.load_error.clone();
+            let (w, h) = (width * scale, height * scale);
+            let left = x + side * width + pan[0] + (width - w) / 2.;
+            let top = y + pan[1] + (height - h) / 2.;
+            let ([left, top, w, h], rest) = exactly([left, top, w, h], window);
             let picture = gpui::img(slide.image.source)
                 .size_full()
+                .when(h > 0., |this| this.aspect_ratio(w / h))
                 .object_fit(ObjectFit::Contain)
                 .with_fallback(move || load_error(error.clone()));
-            let (w, h) = (width * scale, height * scale);
             let holder = div()
                 .id(id)
                 .absolute()
-                .left(px(side * width + pan[0] + (width - w) / 2.))
-                .top(px(pan[1] + (height - h) / 2.))
+                .left(px(left - x))
+                .top(px(top - y))
                 .w(px(w))
                 .h(px(h))
                 .role(gpui::Role::Image)
@@ -301,7 +314,8 @@ fn picture(
             } else {
                 holder
             };
-            effect(holder).opacity(opacity)
+            let holder = effect(holder).origin(0., 0.).transform(rest);
+            holder.opacity(opacity)
         }));
     }
     let frame = div()
@@ -318,7 +332,8 @@ fn picture(
             cx.stop_propagation();
         })
         .children(images);
-    Some(effect(frame).opacity(opacity).into_any_element())
+    let frame = effect(frame).origin(0., 0.).transform(rest);
+    Some(frame.opacity(opacity).into_any_element())
 }
 
 fn load_error(message: SharedString) -> AnyElement {
