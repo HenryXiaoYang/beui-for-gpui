@@ -6,13 +6,12 @@
 mod canvas;
 
 use super::{atlas::MetalAtlas, last_frame::LastFrame, layout::*};
-use crate::compositor::Compositor;
+use crate::{compositor::Compositor, shift};
 use anyhow::{Context as _, Result};
 use block2::RcBlock;
 pub(crate) use canvas::{Compiler, Pipeline, texture_size};
 use gpui::{
-    AtlasTextureId, Bounds, ContentMask, DevicePixels, MonochromeSprite, PaintSurface, PaintedPath,
-    PolychromeSprite, PrimitiveBatch, Quad, ScaledPixels, Scene, Shadow, Size, Underline,
+    AtlasTextureId, DevicePixels, PaintSurface, PaintedPath, PrimitiveBatch, Scene, Size,
     quad_depth, quad_depth_scale, size,
 };
 #[cfg(feature = "test-support")]
@@ -1353,99 +1352,44 @@ struct Frame {
     surface_textures: Vec<CFRetained<CVMetalTexture>>,
 }
 
-fn shifted(mut bounds: Bounds<ScaledPixels>, [x, y]: [f32; 2]) -> Bounds<ScaledPixels> {
-    bounds.origin.x -= ScaledPixels::from(x);
-    bounds.origin.y -= ScaledPixels::from(y);
-    bounds
-}
-
 fn write_instances(
     scene: &Scene,
     writer: &mut InstanceBufferWriter,
     origin: [f32; 2],
 ) -> Result<InstanceBindings> {
-    let mut path_paints = Vec::with_capacity(scene.paths.len());
-    let mut path_curves = Vec::new();
-    let mut path_tiles = Vec::new();
-    for path in &scene.paths {
-        path.append_to(&mut path_paints, &mut path_curves, &mut path_tiles);
-    }
-    let [x, y] = origin;
-    let shift = |bounds: Bounds<ScaledPixels>| shifted(bounds, origin);
-    let shift_mask = |mask: ContentMask<ScaledPixels>| ContentMask {
-        bounds: shifted(mask.bounds, origin),
-    };
-    if origin != [0.; 2] {
-        for paint in &mut path_paints {
-            paint.bounds = shift(paint.bounds);
-            paint.content_mask = shift_mask(paint.content_mask);
-        }
-        for point in path_curves.iter_mut().flat_map(|c| [&mut c.p0, &mut c.p1]) {
-            point.x -= x;
-            point.y -= y;
-        }
-        for tile in &mut path_tiles {
-            for point in [
-                &mut tile.top_left,
-                &mut tile.bottom_right,
-                &mut tile.reference,
-                &mut tile.curves_top_left,
-                &mut tile.curves_bottom_right,
-            ] {
-                point.x -= x;
-                point.y -= y;
-            }
-        }
-    }
+    let paths = shift::paths(scene, origin);
     Ok(InstanceBindings {
-        quads: writer.write_iter(scene.quads.iter().map(|quad| Quad {
-            bounds: shift(quad.bounds),
-            content_mask: shift_mask(quad.content_mask),
-            ..*quad
-        }))?,
-        path_tiles: writer.write(&path_tiles)?,
-        path_curves: writer.write(&path_curves)?,
-        path_paints: writer.write(&path_paints)?,
-        shadows: writer.write_iter(scene.shadows.iter().map(|shadow| Shadow {
-            bounds: shift(shadow.bounds),
-            content_mask: shift_mask(shadow.content_mask),
-            shape_bounds: shift(shadow.shape_bounds),
-            ..*shadow
-        }))?,
-        underlines: writer.write_iter(scene.underlines.iter().map(|underline| Underline {
-            bounds: shift(underline.bounds),
-            content_mask: shift_mask(underline.content_mask),
-            ..*underline
-        }))?,
-        monochrome_sprites: writer.write_iter(scene.monochrome_sprites.iter().map(|sprite| {
-            // The sprite's matrix maps window to window positions, so moving both by `origin`
-            // changes its translation.
-            let [[a, b], [c, d]] = sprite.transformation.rotation_scale;
-            let mut transformation = sprite.transformation;
-            transformation.translation[0] += a * x + b * y - x;
-            transformation.translation[1] += c * x + d * y - y;
-            MonochromeSprite {
-                bounds: shift(sprite.bounds),
-                content_mask: shift_mask(sprite.content_mask),
-                transformation,
-                ..*sprite
-            }
-        }))?,
-        polychrome_sprites: writer.write_iter(scene.polychrome_sprites.iter().map(|sprite| {
-            PolychromeSprite {
-                bounds: shift(sprite.bounds),
-                content_mask: shift_mask(sprite.content_mask),
-                ..*sprite
-            }
-        }))?,
+        quads: writer.write_iter(scene.quads.iter().map(|quad| shift::quad(quad, origin)))?,
+        path_tiles: writer.write(&paths.tiles)?,
+        path_curves: writer.write(&paths.curves)?,
+        path_paints: writer.write(&paths.paints)?,
+        shadows: writer.write_iter(scene.shadows.iter().map(|it| shift::shadow(it, origin)))?,
+        underlines: writer.write_iter(
+            scene
+                .underlines
+                .iter()
+                .map(|it| shift::underline(it, origin)),
+        )?,
+        monochrome_sprites: writer.write_iter(
+            scene
+                .monochrome_sprites
+                .iter()
+                .map(|sprite| shift::monochrome_sprite(sprite, origin)),
+        )?,
+        polychrome_sprites: writer.write_iter(
+            scene
+                .polychrome_sprites
+                .iter()
+                .map(|sprite| shift::polychrome_sprite(sprite, origin)),
+        )?,
         surfaces: writer.write_iter(scene.surfaces.iter().map(|surface| SurfaceBounds {
-            bounds: shift(surface.bounds),
-            content_mask: shift_mask(surface.content_mask),
+            bounds: shift::bounds(surface.bounds, origin),
+            content_mask: shift::mask(surface.content_mask, origin),
         }))?,
         native_views: writer.write_iter(scene.native_views.iter().map(|native_view| {
             SurfaceBounds {
-                bounds: shift(native_view.bounds),
-                content_mask: shift_mask(native_view.content_mask),
+                bounds: shift::bounds(native_view.bounds, origin),
+                content_mask: shift::mask(native_view.content_mask, origin),
             }
         }))?,
     })

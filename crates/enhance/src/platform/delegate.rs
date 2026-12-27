@@ -305,6 +305,13 @@ impl PlatformWindow for EffectsWindow {
     fn sprite_atlas(&self) -> Arc<dyn PlatformAtlas> {
         self.effects_atlas()
     }
+    fn on_request_frame(&self, callback: Box<dyn FnMut(RequestFrameOptions)>) {
+        self.request_frames(callback)
+    }
+    /// Colored edges need to know what is behind a letter, and a layer doesn't.
+    fn is_subpixel_rendering_supported(&self) -> bool {
+        false
+    }
     #[cfg(feature = "test-support")]
     fn render_to_image(&self, scene: &Scene) -> Result<image::RgbaImage> {
         self.effects_image(scene)
@@ -411,9 +418,6 @@ impl PlatformWindow for EffectsWindow {
     fn frame_waker(&self) -> Option<Rc<dyn Fn()>> {
         self.inner.frame_waker()
     }
-    fn on_request_frame(&self, callback: Box<dyn FnMut(RequestFrameOptions)>) {
-        self.inner.on_request_frame(callback)
-    }
     fn on_input(&self, callback: Box<dyn FnMut(PlatformInput) -> DispatchEventResult>) {
         self.inner.on_input(callback)
     }
@@ -474,9 +478,6 @@ impl PlatformWindow for EffectsWindow {
     }
     fn schedule_frame(&self) {
         self.inner.schedule_frame()
-    }
-    fn is_subpixel_rendering_supported(&self) -> bool {
-        self.inner.is_subpixel_rendering_supported()
     }
     fn get_title(&self) -> String {
         self.inner.get_title()

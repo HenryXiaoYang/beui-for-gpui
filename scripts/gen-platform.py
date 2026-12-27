@@ -13,7 +13,8 @@ src = (pathlib.Path(gpui["manifest_path"]).parent / "src/platform.rs").read_text
 
 OVERRIDDEN = {
     "Platform": {"open_window", "text_system"},
-    "PlatformWindow": {"draw", "sprite_atlas", "render_to_image"},
+    "PlatformWindow": {"draw", "is_subpixel_rendering_supported", "on_request_frame", "render_to_image",
+                       "sprite_atlas"},
     "PlatformTextSystem": {"add_fonts", "font_id", "glyph_dilation_for_color", "rasterize_glyph"}}
 
 # `as_test` exposes GPUI's own test window, which this platform never wraps. `set_exclusive_edge`
@@ -139,6 +140,13 @@ impl PlatformWindow for EffectsWindow {{
     }}
     fn sprite_atlas(&self) -> Arc<dyn PlatformAtlas> {{
         self.effects_atlas()
+    }}
+    fn on_request_frame(&self, callback: Box<dyn FnMut(RequestFrameOptions)>) {{
+        self.request_frames(callback)
+    }}
+    /// Colored edges need to know what is behind a letter, and a layer doesn't.
+    fn is_subpixel_rendering_supported(&self) -> bool {{
+        false
     }}
     #[cfg(feature = "test-support")]
     fn render_to_image(&self, scene: &Scene) -> Result<image::RgbaImage> {{

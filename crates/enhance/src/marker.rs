@@ -157,7 +157,11 @@ pub(crate) fn is_marker_texture(texture: AtlasTextureId) -> bool {
     texture.index == MARKER_TEXTURE
 }
 
-#[cfg(all(test, target_os = "macos", feature = "test-support"))]
+#[cfg(all(
+    test,
+    any(target_os = "macos", target_os = "windows"),
+    feature = "test-support"
+))]
 mod tests {
     use super::*;
     use crate::{Transform, effect};
