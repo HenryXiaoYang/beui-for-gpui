@@ -6,20 +6,112 @@
 fn main() {
     #[cfg(target_os = "macos")]
     apple_build::run();
+    #[cfg(target_os = "windows")]
+    windows_build::run();
 }
 
-#[cfg(target_os = "macos")]
+#[cfg(any(target_os = "macos", target_os = "windows"))]
 #[allow(dead_code)] // The rest of it translates custom shaders, while an app runs.
 #[path = "src/shaders.rs"]
 mod shaders;
 
+/// Where the source of a dependency is.
+#[cfg(any(target_os = "macos", target_os = "windows"))]
+fn crate_dir(name: &str) -> std::path::PathBuf {
+    let cargo = std::env::var_os("CARGO").unwrap_or_else(|| "cargo".into());
+    let output = std::process::Command::new(cargo)
+        .args(["metadata", "--format-version", "1"])
+        .current_dir(std::env::var_os("CARGO_MANIFEST_DIR").unwrap())
+        .output()
+        .expect("failed to run cargo metadata");
+    assert!(
+        output.status.success(),
+        "cargo metadata failed: {}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let metadata: serde_json::Value =
+        serde_json::from_slice(&output.stdout).expect("failed to parse cargo metadata");
+    let manifest_path = metadata["packages"]
+        .as_array()
+        .expect("missing packages in cargo metadata")
+        .iter()
+        .find(|package| package["name"].as_str() == Some(name))
+        .and_then(|package| package["manifest_path"].as_str())
+        .unwrap_or_else(|| panic!("failed to find {name} in cargo metadata"));
+    std::path::Path::new(manifest_path)
+        .parent()
+        .expect("a manifest is in a folder")
+        .to_path_buf()
+}
+
+#[cfg(target_os = "windows")]
+#[path = "src/d3d11/compile.rs"]
+mod compile;
+
+#[cfg(target_os = "windows")]
+mod windows_build {
+    use super::compile::{Stage, compile};
+    use std::{env, fs, path::PathBuf};
+
+    /// The primitives of GPUI's scene, whose shaders are used as they are.
+    const PRIMITIVES: [&str; 7] = [
+        "quad",
+        "opaque_quad",
+        "shadow",
+        "path_tile",
+        "underline",
+        "monochrome_sprite",
+        "polychrome_sprite",
+    ];
+    const PASSES: [&str; 5] = [
+        "composite",
+        "blur",
+        "resample",
+        "color_matrix",
+        "drop_shadow",
+    ];
+
+    pub fn run() {
+        for file in ["build.rs", "src/shaders.rs", "src/d3d11/compile.rs"] {
+            println!("cargo:rerun-if-changed={file}");
+        }
+        println!("cargo:rerun-if-changed=src/shaders");
+        let out = PathBuf::from(env::var_os("OUT_DIR").unwrap());
+        let write = |name: String, source: &str, entry: &str, stage| {
+            let code = compile(source, entry, stage).unwrap_or_else(|error| panic!("{error:#}"));
+            fs::write(out.join(name), code).unwrap();
+        };
+
+        let primitives = super::crate_dir("gpui_renderer_d3d11").join("src/shaders.hlsl");
+        println!("cargo:rerun-if-changed={}", primitives.display());
+        let primitives = fs::read_to_string(primitives).unwrap();
+        for name in PRIMITIVES {
+            write(
+                format!("{name}.vs"),
+                &primitives,
+                &format!("{name}_vertex"),
+                Stage::Vertex,
+            );
+            write(
+                format!("{name}.ps"),
+                &primitives,
+                &format!("{name}_fragment"),
+                Stage::Pixel,
+            );
+        }
+
+        let passes = super::shaders::passes().expect("the effect passes do not translate");
+        write("effect.vs".into(), &passes, "quad_vertex", Stage::Vertex);
+        for name in PASSES {
+            write(format!("effect_{name}.ps"), &passes, name, Stage::Pixel);
+        }
+    }
+}
+
 #[cfg(target_os = "macos")]
 mod apple_build {
     use std::ffi::{OsStr, OsString};
-    use std::{
-        env,
-        path::{Path, PathBuf},
-    };
+    use std::{env, path::PathBuf};
 
     use cbindgen::Config;
 
@@ -41,7 +133,7 @@ mod apple_build {
     fn generate_shader_bindings() -> PathBuf {
         let output_path = PathBuf::from(env::var("OUT_DIR").unwrap()).join("scene.h");
 
-        let gpui_dir = find_gpui_crate_dir();
+        let gpui_dir = super::crate_dir("gpui");
 
         let mut config = Config {
             include_guard: Some("SCENE_H".into()),
@@ -109,42 +201,6 @@ mod apple_build {
             .write_to_file(&output_path);
 
         output_path
-    }
-
-    /// Locate the gpui crate directory relative to this crate. Resolved at
-    /// build-script runtime against this crate's manifest dir, so no checkout
-    /// path is baked into a compiled artifact (which corgi rejects).
-    fn find_gpui_crate_dir() -> PathBuf {
-        let manifest_dir = PathBuf::from(std::env::var("CARGO_MANIFEST_DIR").unwrap());
-        let sibling = manifest_dir.join("../gpui");
-        if sibling.join("src/gpui.rs").is_file() {
-            return sibling;
-        }
-
-        let cargo = std::env::var_os("CARGO").unwrap_or_else(|| "cargo".into());
-        let output = std::process::Command::new(cargo)
-            .args(["metadata", "--format-version", "1"])
-            .current_dir(&manifest_dir)
-            .output()
-            .expect("failed to run cargo metadata to locate gpui");
-        assert!(
-            output.status.success(),
-            "cargo metadata failed: {}",
-            String::from_utf8_lossy(&output.stderr)
-        );
-        let metadata: serde_json::Value =
-            serde_json::from_slice(&output.stdout).expect("failed to parse cargo metadata");
-        let manifest_path = metadata["packages"]
-            .as_array()
-            .expect("missing packages in cargo metadata")
-            .iter()
-            .find(|package| package["name"].as_str() == Some("gpui"))
-            .and_then(|package| package["manifest_path"].as_str())
-            .expect("failed to find gpui package in cargo metadata");
-        Path::new(manifest_path)
-            .parent()
-            .expect("gpui manifest_path has no parent directory")
-            .to_path_buf()
     }
 
     fn compile_metal_shaders(name: &str, source: &str, arguments: &[&OsStr]) {

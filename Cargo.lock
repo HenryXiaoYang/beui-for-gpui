@@ -487,6 +487,7 @@ dependencies = [
  "raw-window-handle",
  "serde_json",
  "smallvec",
+ "windows 0.62.2",
 ]
 
 [[package]]

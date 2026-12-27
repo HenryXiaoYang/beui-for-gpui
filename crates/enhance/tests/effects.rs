@@ -1,5 +1,8 @@
 //! Renders real scenes and checks pixels, so these need a GPU.
-#![cfg(all(target_os = "macos", feature = "test-support"))]
+#![cfg(all(
+    any(target_os = "macos", target_os = "windows"),
+    feature = "test-support"
+))]
 
 use beui_enhance::{BlendMode, Filter, Snapshot, Transform, effect, shader, snapshot};
 use gpui::{

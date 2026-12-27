@@ -120,6 +120,72 @@ mod backend {
     }
 }
 
+#[cfg(target_os = "windows")]
+mod backend {
+    use super::*;
+    use naga::back::hlsl;
+
+    pub fn capabilities() -> naga::valid::Capabilities {
+        naga::valid::Capabilities::empty()
+    }
+
+    pub fn write(
+        module: &Module,
+        info: &ModuleInfo,
+        bindings: impl Iterator<Item = (naga::ResourceBinding, Slot)>,
+    ) -> Result<String> {
+        let binding_map = bindings.map(|(binding, slot)| {
+            let (Slot::Buffer(register) | Slot::Texture(register) | Slot::Sampler(register)) = slot;
+            let target = hlsl::BindTarget {
+                register: register as u32,
+                ..Default::default()
+            };
+            (binding, target)
+        });
+        let options = hlsl::Options {
+            shader_model: hlsl::ShaderModel::V5_0,
+            binding_map: binding_map.collect(),
+            fake_missing_bindings: false,
+            force_loop_bounding: false,
+            // All samplers are one, and `one_sampler` drops the table this would name.
+            sampler_buffer_binding_map: [(
+                hlsl::SamplerIndexBufferKey { group: 0 },
+                hlsl::BindTarget::default(),
+            )]
+            .into(),
+            ..Default::default()
+        };
+        let mut code = String::new();
+        let pipeline = hlsl::PipelineOptions::default();
+        let translation = hlsl::Writer::new(&mut code, &options, &pipeline)
+            .write(module, info, None)
+            .context("translating WGSL to HLSL")?;
+        for name in translation.entry_point_names {
+            name.context("translating a WGSL entry point")?;
+        }
+        Ok(one_sampler(&code))
+    }
+
+    /// Naga finds samplers through a table of 2048, which only Direct3D 12 has room for.
+    fn one_sampler(code: &str) -> String {
+        let mut out = String::with_capacity(code.len());
+        for line in code.lines() {
+            if line.contains("SamplerHeap[2048]") || line.contains("SamplerIndexArray :") {
+                continue;
+            }
+            match line.strip_prefix("static const SamplerState ") {
+                Some(sampler) => {
+                    let name = sampler.split([' ', '=']).next().unwrap_or_default();
+                    out += &format!("SamplerState {name} : register(s{LINEAR_SAMPLER});");
+                }
+                None => out += line,
+            }
+            out.push('\n');
+        }
+        out
+    }
+}
+
 #[cfg(test)]
 mod tests {
     #[test]
