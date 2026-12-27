@@ -279,7 +279,7 @@ effect(div().size_8().bg(rgb(0x4f46e5)))
 | System | State |
 | --- | --- |
 | macOS | Developed, tested and compared with Chrome here |
-| Windows 11 | All effects, through Direct3D 11. Every push is tested, and the stories were compared with Chrome on Windows |
+| Windows 11 | All effects, through Direct3D 11. Every push is tested. Text fields have the keys of Chrome on Windows |
 | Linux | Every push is compiled, but nobody has tried it yet. There is no effects renderer: components work without blur, masks and transforms, and parts that are drawn by shaders, such as sliders, shadows and focus rings, don't show |
 
 On Windows letters are drawn in shades of gray and not with colored edges (ClearType), as on macOS, because
