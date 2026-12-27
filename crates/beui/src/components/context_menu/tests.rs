@@ -96,6 +96,23 @@ fn rows(_: &mut App) -> ContextMenu {
 }
 
 #[gpui::test]
+fn it_opens_when_menus_of_the_system_do(cx: &mut TestAppContext) {
+    let cx = stage(rows, cx);
+    let at = point(px(100.), px(50.));
+    move_to(cx, 100., 50.);
+    cx.simulate_mouse_down(at, MouseButton::Right, Modifiers::default());
+    let pressed = lines(cx);
+    cx.simulate_mouse_up(at, MouseButton::Right, Modifiers::default());
+    let released = lines(cx);
+    let expected = if cfg!(target_os = "windows") {
+        ("", "open")
+    } else {
+        ("open", "")
+    };
+    assert_eq!((&*pressed, &*released), expected);
+}
+
+#[gpui::test]
 fn a_right_click_opens_it_and_a_click_chooses(cx: &mut TestAppContext) {
     let cx = stage(rows, cx);
     right_click(cx, 100., 50.);

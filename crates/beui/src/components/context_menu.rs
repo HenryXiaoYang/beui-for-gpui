@@ -331,10 +331,22 @@ fn trigger_box(
         .child(bounds.probe())
         .when(!disabled, |this| {
             this.child(gpui::canvas(|_, _, _| {}, long_press).cover())
-                .on_mouse_down(MouseButton::Right, move |event, window, cx| {
-                    control.open_at(event.position, false, window, cx);
-                    // A menu of something further out must not open as well.
-                    cx.stop_propagation();
+                .map(|this| {
+                    let open = move |at, window: &mut Window, cx: &mut App| {
+                        control.open_at(at, false, window, cx);
+                        // A menu of something further out must not open as well.
+                        cx.stop_propagation();
+                    };
+                    // Windows opens menus when the button is let go, and macOS when it is pressed.
+                    if cfg!(target_os = "windows") {
+                        this.on_mouse_up(MouseButton::Right, move |event, window, cx| {
+                            open(event.position, window, cx);
+                        })
+                    } else {
+                        this.on_mouse_down(MouseButton::Right, move |event, window, cx| {
+                            open(event.position, window, cx);
+                        })
+                    }
                 })
                 .on_key_down(move |event, window, cx| {
                     let stroke = &event.keystroke;
