@@ -1,8 +1,9 @@
 import { createRequire } from "node:module";
 import { join, resolve } from "node:path";
+import { pathToFileURL } from "node:url";
 
 const upstream = resolve(import.meta.dirname, "../../upstream");
-const load = (name) => import(createRequire(join(upstream, "package.json")).resolve(name));
+const load = (name) => import(pathToFileURL(createRequire(join(upstream, "package.json")).resolve(name)));
 const { default: tailwindcss } = await load("@tailwindcss/vite");
 const { default: react } = await load("@vitejs/plugin-react");
 
