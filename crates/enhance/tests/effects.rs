@@ -279,6 +279,29 @@ fn a_frame_shows_every_shader_it_is_the_first_to_use() {
     }
 }
 
+/// More numbers than Direct3D allows as constants.
+#[test]
+fn a_shader_reads_a_large_table() {
+    let rows: String = (0..100)
+        .map(|y| {
+            let row: String = (0..100).map(|x| format!("{}u,", y * 100 + x)).collect();
+            format!("array({row}),")
+        })
+        .collect();
+    let source = format!(
+        "const TABLE = array<array<u32, 100>, 100>({rows});
+        fn pixel(p: vec2<f32>, size: vec2<f32>) -> vec4<f32> {{
+            let at = vec2<i32>(floor(p));
+            let known = TABLE[at.y][at.x] == u32(at.y * 100 + at.x);
+            return vec4<f32>(select(1.0, 0.0, known), select(0.0, 1.0, known), 0.0, 1.0);
+        }}"
+    );
+    let image = render(move || shader(source.clone()).size_full().into_any_element());
+    for (x, y) in [(0, 0), (99, 0), (37, 58), (0, 99), (99, 99)] {
+        assert_pixel(&image, x, y, 0x00ff00);
+    }
+}
+
 #[test]
 fn a_layer_shader_that_samples_in_place_changes_nothing() {
     const SAME: &str = "fn pixel(p: vec2<f32>, size: vec2<f32>) -> vec4<f32> { return sample(p); }";

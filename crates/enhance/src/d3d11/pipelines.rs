@@ -9,11 +9,12 @@ use gpui::{
 };
 use std::marker::PhantomData;
 use windows::Win32::Graphics::{
-    Direct3D::D3D_PRIMITIVE_TOPOLOGY_TRIANGLESTRIP,
+    Direct3D::{D3D_PRIMITIVE_TOPOLOGY_TRIANGLESTRIP, D3D_SRV_DIMENSION_BUFFER},
     Direct3D11::*,
     DirectWrite::{
         DWRITE_FACTORY_TYPE_SHARED, DWriteCreateFactory, IDWriteFactory, IDWriteRenderingParams1,
     },
+    Dxgi::Common::DXGI_FORMAT_R32_UINT,
 };
 use windows::core::Interface as _;
 
@@ -335,6 +336,40 @@ pub(super) fn vertex_shader(device: &ID3D11Device, code: &[u8]) -> Result<ID3D11
     // SAFETY: Direct3D checks the code.
     unsafe { device.CreateVertexShader(code, None, Some(&mut shader)) }?;
     shader.context("creating a vertex shader")
+}
+
+/// Numbers that a shader reads by index and that never change.
+pub(super) fn table(device: &ID3D11Device, numbers: &[u32]) -> Result<ID3D11ShaderResourceView> {
+    let description = D3D11_BUFFER_DESC {
+        ByteWidth: u32::try_from(size_of_val(numbers))?,
+        Usage: D3D11_USAGE_IMMUTABLE,
+        BindFlags: D3D11_BIND_SHADER_RESOURCE.0 as u32,
+        ..Default::default()
+    };
+    let content = D3D11_SUBRESOURCE_DATA {
+        pSysMem: numbers.as_ptr().cast(),
+        ..Default::default()
+    };
+    let shape = D3D11_SHADER_RESOURCE_VIEW_DESC {
+        Format: DXGI_FORMAT_R32_UINT,
+        ViewDimension: D3D_SRV_DIMENSION_BUFFER,
+        Anonymous: D3D11_SHADER_RESOURCE_VIEW_DESC_0 {
+            Buffer: D3D11_BUFFER_SRV {
+                Anonymous1: D3D11_BUFFER_SRV_0 { FirstElement: 0 },
+                Anonymous2: D3D11_BUFFER_SRV_1 {
+                    NumElements: u32::try_from(numbers.len())?,
+                },
+            },
+        },
+    };
+    let (mut buffer, mut view) = (None, None);
+    // SAFETY: The buffer is as large as the numbers it is filled with, and the view is of all of it.
+    unsafe {
+        device.CreateBuffer(&description, Some(&content), Some(&mut buffer))?;
+        let buffer = buffer.context("allocating a table")?;
+        device.CreateShaderResourceView(&buffer, Some(&shape), Some(&mut view))?;
+    }
+    view.context("creating the view of a table")
 }
 
 pub(super) fn pixel_shader(device: &ID3D11Device, code: &[u8]) -> Result<ID3D11PixelShader> {

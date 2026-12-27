@@ -703,6 +703,40 @@ impl PulsingBorder {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::{prelude::*, shader_background::ShaderBackground};
+
+    /// Shows one of `all`, or nothing.
+    struct Page(Option<usize>);
+
+    impl Render for Page {
+        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            div().size_full().children(self.0.map(|index| {
+                let (name, shader) = all().swap_remove(index);
+                ShaderBackground::new(name, shader).size_full()
+            }))
+        }
+    }
+
+    /// Nothing shows of one that doesn't compile, which depends on the system.
+    #[cfg(any(target_os = "macos", target_os = "windows"))]
+    #[test]
+    fn every_shader_is_drawn() {
+        let picture = |index| {
+            let mut cx = beui_enhance::headless_app(std::sync::Arc::new(()));
+            cx.update(crate::init);
+            let window = cx
+                .open_window(size(px(64.), px(64.)), |_, cx| cx.new(|_| Page(index)))
+                .unwrap();
+            cx.run_until_parked();
+            cx.capture_screenshot(window.into()).unwrap()
+        };
+        let nothing = picture(None);
+        let missing: Vec<_> = (all().into_iter().enumerate())
+            .filter(|(index, _)| picture(Some(*index)) == nothing)
+            .map(|(_, (name, _))| name)
+            .collect();
+        assert!(missing.is_empty(), "{missing:?}");
+    }
 
     /// A setting that no shader reads is a typo here or there.
     #[test]

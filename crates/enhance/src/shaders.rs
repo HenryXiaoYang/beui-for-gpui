@@ -17,6 +17,9 @@ pub(crate) const SOURCE_TEXTURE: usize = 0;
 pub(crate) const MASK_TEXTURE: usize = 1;
 pub(crate) const BACKDROP_TEXTURE: usize = 2;
 pub(crate) const LINEAR_SAMPLER: usize = 0;
+/// Of the numbers that [`take_table`] takes out of a shader.
+#[cfg(target_os = "windows")]
+pub(crate) const TABLE_BUFFER: usize = 3;
 
 #[derive(Clone, Copy)]
 enum Slot {
@@ -184,6 +187,68 @@ mod backend {
         }
         out
     }
+}
+
+/// Takes a constant such as `const TABLE: array<array<u32, 100>, 100>` out of translated code, which
+/// then reads it from a buffer, and returns its numbers. Direct3D's compiler takes many seconds for
+/// a shader with a large constant, and fails above 4096 numbers.
+///
+/// shortcut: only the first table, of rows of `u32`. Extend it once a shader has another kind.
+#[cfg(target_os = "windows")]
+pub(crate) fn take_table(code: &str) -> Option<(String, Vec<u32>)> {
+    const FEW: usize = 1024;
+    let line = code.lines().find(|line| {
+        line.starts_with("static const uint ") && line.contains("] = ") && line.len() > FEW
+    })?;
+    let (declared, value) = line.split_once(" = ")?;
+    let declared = declared.strip_prefix("static const uint ")?;
+    let [name, rows, columns] = declared
+        .split(['[', ']'])
+        .filter(|part| !part.is_empty())
+        .collect::<Vec<_>>()[..]
+    else {
+        return None;
+    };
+    let (rows, columns): (usize, usize) = (rows.parse().ok()?, columns.parse().ok()?);
+    let numbers: Vec<u32> = value
+        .split(|c: char| !c.is_alphanumeric() && c != '_')
+        .filter_map(|word| word.strip_suffix('u')?.parse().ok())
+        .collect();
+    if numbers.len() != rows * columns || numbers.len() < FEW {
+        return None;
+    }
+
+    let mut rest = code.replace(
+        line,
+        &format!("Buffer<uint> {name} : register(t{TABLE_BUFFER});"),
+    );
+    let read = format!("{name}[");
+    let mut out = String::with_capacity(rest.len());
+    while let Some(at) = rest.find(&read) {
+        let (row, after) = bracketed(&rest[at + name.len()..])?;
+        let (column, after) = bracketed(after)?;
+        out += &rest[..at];
+        out += &format!("{name}[({row}) * {columns} + ({column})]");
+        rest = after.to_owned();
+    }
+    Some((out + &rest, numbers))
+}
+
+/// What is between the bracket that `code` starts with and the one that closes it, and what follows.
+#[cfg(target_os = "windows")]
+fn bracketed(code: &str) -> Option<(&str, &str)> {
+    let mut depth = 0;
+    for (at, c) in code.char_indices() {
+        match c {
+            '[' => depth += 1,
+            ']' => depth -= 1,
+            _ => {}
+        }
+        if depth == 0 {
+            return Some((code.get(1..at)?, &code[at + 1..]));
+        }
+    }
+    None
 }
 
 #[cfg(test)]
