@@ -176,6 +176,34 @@ fn backdrop_filters_what_is_behind_only() {
     assert_pixel(&image, 80, 80, 0xff0000);
 }
 
+/// As in CSS, where moving something doesn't hide the page from what is in it.
+#[test]
+fn a_backdrop_in_a_moved_layer_is_what_is_behind_that_layer() {
+    let glass = |x| {
+        effect(square(x, 10., 20., 0xffffff).bg(transparent_black())).backdrop(Filter::Invert(1.))
+    };
+    let image = render(move || {
+        div()
+            .child(square(0., 0., 100., 0xff0000))
+            .child(
+                effect(
+                    div()
+                        .child(square(0., 10., 20., 0x0000ff))
+                        .child(glass(10.))
+                        .child(square(25., 10., 5., 0x00ff00)),
+                )
+                .transform(Transform::new().translate(40., 30.)),
+            )
+            .into_any_element()
+    });
+    // The page behind the glass, its neighbour in the layer, and what lies on the glass.
+    assert_pixel(&image, 62, 50, 0x00ffff);
+    assert_pixel(&image, 55, 50, 0xffff00);
+    assert_pixel(&image, 67, 42, 0x00ff00);
+    assert_pixel(&image, 45, 50, 0x0000ff);
+    assert_pixel(&image, 15, 15, 0xff0000);
+}
+
 #[test]
 fn blend_mode_mixes_with_what_is_behind() {
     let image = render(|| {

@@ -129,7 +129,7 @@ impl RenderOnce for Parallax {
                 ParallaxAxis::X => (drift, 0.),
                 ParallaxAxis::Y => (0., drift),
             };
-            let ([x, y, ..], rest) = exactly([x, y, 0., 0.], window);
+            let ([x, y, ..], rest) = exactly([x, y, 0., 0.], window.scale_factor());
             let shift = point(px(x), px(y));
             let mut root = div();
             root.style().refine(&self.style);
@@ -156,6 +156,34 @@ impl RenderOnce for Parallax {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(any(target_os = "macos", target_os = "windows"))]
+    #[test]
+    fn it_drifts_by_fractions_of_a_pixel() {
+        struct Page(gpui::ScrollHandle);
+        impl Render for Page {
+            fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+                let square = div().size_10().bg(gpui::black());
+                let drifting = Parallax::new("square").container(&self.0).spring(false);
+                let page = div().id("page").size_full().track_scroll(&self.0);
+                page.bg(gpui::white())
+                    .child(drifting.speed(0.005).child(square))
+            }
+        }
+        let mut cx = beui_enhance::headless_app(std::sync::Arc::new(()));
+        cx.update(crate::init);
+        let window = cx
+            .open_window(size(px(100.), px(100.)), |_, cx| {
+                cx.new(|_| Page(gpui::ScrollHandle::new()))
+            })
+            .unwrap();
+        cx.run_until_parked();
+        let picture = cx.capture_screenshot(window.into()).unwrap();
+        let column = picture.width() / 5;
+        let shades = (0..picture.height()).map(|y| picture.get_pixel(column, y).0[0]);
+        let between = shades.filter(|shade| (20..235).contains(shade)).count();
+        assert!(between > 0, "its edge is on a whole pixel");
+    }
 
     #[test]
     fn progress_runs_from_the_bottom_edge_to_the_top_one() {

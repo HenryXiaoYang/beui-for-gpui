@@ -105,12 +105,19 @@ impl OpenLayers {
         let parent = self.innermost(clip);
         let parent = &mut self.0[parent];
         match open.params {
-            Some(params) => parent.items.push(Item::Layer(Layer {
-                params,
-                clip: open.clip,
-                items: open.items,
-                mask: open.mask,
-            })),
+            Some(params) => {
+                let layer = Layer {
+                    params,
+                    clip: open.clip,
+                    items: open.items,
+                    mask: open.mask,
+                };
+                if layer.hides_a_backdrop() {
+                    parent.items.extend(layer.apart());
+                } else {
+                    parent.items.push(Item::Layer(layer));
+                }
+            }
             None => parent.mask = Some(open.items),
         }
     }
@@ -361,6 +368,49 @@ impl Layer {
 
     pub fn is_invisible(&self) -> bool {
         self.params.opacity <= 0. || is_empty(&self.shown_extent())
+    }
+
+    /// Whether something in it shows what is behind it through a filter, and would only find what is
+    /// in the layer although that does nothing but move. In CSS it sees the page.
+    fn hides_a_backdrop(&self) -> bool {
+        let params = &*self.params;
+        let reads =
+            |item: &Item| matches!(item, Item::Layer(layer) if !layer.params.backdrop.is_empty());
+        self.items.iter().any(reads)
+            && self.mask.is_none()
+            && params.transform.only_moves()
+            && params.opacity == 1.
+            && params.filters.is_empty()
+            && params.shader.is_none()
+            && !self.reads_parent()
+            && !params.clip
+    }
+
+    /// Its items as layers of the parent, each moved by itself.
+    fn apart(self) -> impl Iterator<Item = Item> {
+        let Self {
+            params,
+            clip,
+            items,
+            ..
+        } = self;
+        items.into_iter().map(move |item| {
+            let Item::Layer(mut inner) = item else {
+                return Item::Layer(Self {
+                    params: params.clone(),
+                    clip,
+                    items: vec![item],
+                    mask: None,
+                });
+            };
+            let shown = transform_extent(&params.transform, &inner.clip);
+            inner.clip = intersect(&shown, &clip);
+            inner.params = Rc::new(LayerParams {
+                transform: params.transform.then(inner.params.transform),
+                ..(*inner.params).clone()
+            });
+            Item::Layer(inner)
+        })
     }
 
     /// Whether drawing the layer reads what is already in its parent.
