@@ -50,9 +50,9 @@ pub(super) struct Planes {
     pub spine: Transform,
     pub cover: Transform,
     pub shadow: Transform,
-    /// The part of the shadow that is behind the spine and cover, from left to right. The rest is
-    /// in front: a turning book reaches back through the shadow's plane.
-    pub shadow_behind: [f32; 2],
+    /// How far a point of the shadow is in front of the spine and of the cover. It is behind the
+    /// book where neither is above zero: a turning book reaches back through the shadow's plane.
+    shadow_before: [Slope; 2],
 }
 
 impl Planes {
@@ -86,68 +86,60 @@ impl Planes {
                 .translate_3d(right, 0., forward)
                 .rotate_y(angle),
         ));
-        let shadow_behind = if flat {
-            [f32::MIN, f32::MAX]
-        } else {
-            let hinge = in_space(&turned, [thickness, height]);
-            let far_spine = in_space(&turned, [0., height]);
-            let far_cover = turned.translate_3d(thickness, height, -cover);
-            let far_cover = in_space(&far_cover, [0., 0.]);
-            behind(hinge, far_spine, far_cover)
-                .map(|x| (x - cover / 2.) / shadow_scale + cover / 2.)
-        };
-        let turned = pulled.then(turned);
         let board = if flat {
             Transform::new()
         } else {
             Transform::new().translate(thickness, 0.).rotate_y(90.)
         };
+        let shadow_before = [turned, turned.then(board)].map(|face| {
+            // A face that is turned away isn't drawn.
+            if !flat && pulled.then(face).faces_viewer() {
+                before(&face, book, shadow_scale)
+            } else {
+                [0., 0., -1.]
+            }
+        });
+        let turned = pulled.then(turned);
         Self {
             // The spine is laid out lying down, because its text runs along it.
             spine: turned.translate(thickness, 0.).rotate(90.),
             cover: turned.then(board),
             // A hair behind the plane of the turned cover.
-            shadow: pulled.translate(0., height - 12.).then(around(
+            shadow: pulled.translate(0., height - SHADOW_RISE).then(around(
                 [cover / 2., SHADOW / 2., 0.],
                 Transform::new()
                     .translate_3d(0., 0., SHADOW_DEPTH)
                     .scale_xy(shadow_scale, 1.),
             )),
-            shadow_behind,
+            shadow_before,
         }
+    }
+
+    fn shadow_shows_before(&self, book: Dimensions) -> bool {
+        let corners = [0., book.cover].map(|x| [0., SHADOW].map(|y| [x, y]));
+        corners.as_flattened().iter().any(|[x, y]| {
+            let mut faces = self.shadow_before.iter();
+            faces.any(|[a, b, c]| a * x + b * y + c > 0.)
+        })
     }
 }
 
 const SHADOW_DEPTH: f32 = -2.;
+/// How much of the shadow is above the bottom of the book.
+const SHADOW_RISE: f32 = 12.;
 
-/// Where a point of a plane is, as x and depth.
-fn in_space(plane: &Transform, [x, y]: [f32; 2]) -> [f32; 2] {
-    let row = plane.matrix()[0];
-    [row[0] * x + row[1] * y + row[3], plane.depth(x, y)]
-}
+/// `a * x + b * y + c`.
+type Slope = [f32; 3];
 
-/// The range of x where a book is in front of the shadow's plane, from the bottom ends of its
-/// hinge, spine and cover.
-fn behind(hinge: [f32; 2], spine: [f32; 2], cover: [f32; 2]) -> [f32; 2] {
-    let crossing = |far: [f32; 2]| {
-        let t = (hinge[1] - SHADOW_DEPTH) / (hinge[1] - far[1]);
-        hinge[0] + (far[0] - hinge[0]) * t
-    };
-    let reaches_back = |far: [f32; 2]| far[1] < SHADOW_DEPTH;
-    // A face that is turned away isn't drawn.
-    let spine_shown = spine[0] < hinge[0];
-    match (reaches_back(hinge), reaches_back(cover)) {
-        (true, true) => [f32::MAX, f32::MAX],
-        (true, false) => [crossing(cover), f32::MAX],
-        (false, back) => [
-            if spine_shown && reaches_back(spine) {
-                crossing(spine)
-            } else {
-                f32::MIN
-            },
-            if back { crossing(cover) } else { f32::MAX },
-        ],
-    }
+/// How far a point of the shadow is in front of the plane of a face.
+fn before(face: &Transform, book: Dimensions, shadow_scale: f32) -> Slope {
+    let rows = face.matrix();
+    let [nx, ny, nz] = [0, 1, 2].map(|row| rows[row][2]);
+    let [x, y, z] = [0, 1, 2].map(|row| rows[row][3]);
+    let left = book.cover / 2. * (1. - shadow_scale);
+    let top = book.height - SHADOW_RISE;
+    let corner = nx * (left - x) + ny * (top - y) + nz * (SHADOW_DEPTH - z);
+    [nx * shadow_scale, ny, corner]
 }
 
 /// Room for the focus outline around a face.
@@ -199,12 +191,13 @@ fn face(
 
 const SHADOW: f32 = 28.;
 
-/// CSS `radial-gradient(closest-side, rgba(0,0,0,0.42), rgba(0,0,0,0))`, inside or outside of a
-/// range of x.
+/// CSS `radial-gradient(closest-side, rgba(0,0,0,0.42), rgba(0,0,0,0))`, where it is behind or in
+/// front of both faces.
 const POOL: &str = "
 fn pixel(p: vec2<f32>, size: vec2<f32>) -> vec4<f32> {
-    let part = uniforms[0];
-    if (p.x >= part.x && p.x < part.y) != (part.z > 0.5) { return vec4<f32>(0.0); }
+    let at = vec3<f32>(p, 1.0);
+    let before = max(dot(uniforms[0].xyz, at), dot(uniforms[1].xyz, at)) > 0.0;
+    if before == (uniforms[0].w > 0.5) { return vec4<f32>(0.0); }
     let from_middle = length((p - size * 0.5) / (size * 0.5));
     return vec4<f32>(0.0, 0.0, 0.0, 0.42 * clamp(1.0 - from_middle, 0.0, 1.0));
 }";
@@ -218,13 +211,14 @@ pub(super) fn shadow(
     behind: bool,
     frame: Frame,
 ) -> Option<crate::Effect> {
-    let [from, to] = planes.shadow_behind;
-    if opacity <= 0. || (!behind && from <= 0. && to >= book.cover) {
+    if opacity <= 0. || (!behind && !planes.shadow_shows_before(book)) {
         return None;
     }
     let draft = frame.draft(book);
-    let part = [from * draft, to * draft, f32::from(u8::from(behind)), 0.];
-    let pool = crate::shader(POOL).uniforms([part]).size_full();
+    let faces = planes
+        .shadow_before
+        .map(|[a, b, c]| [a / draft, b / draft, c, f32::from(u8::from(behind))]);
+    let pool = crate::shader(POOL).uniforms(faces).size_full();
     let size = [book.cover, SHADOW];
     Some(face(
         div().child(pool),
@@ -485,15 +479,41 @@ mod tests {
         }
     }
 
+    /// Where the cover passes through the shadow, `y` below the shadow's top.
+    fn crossing(pose: Pose, y: f32) -> f32 {
+        let planes = Planes::new(FRAME, BOOK, pose, 1., false);
+        let [a, b, c] = planes.shadow_before[1];
+        -(b * y + c) / a
+    }
+
+    fn open(tilt: [f32; 2]) -> Pose {
+        let turn = (BOOK.cover - BOOK.thickness) / 2.;
+        Pose {
+            tilt,
+            ..pose(0., [turn, turn, -90.])
+        }
+    }
+
     #[test]
-    fn a_turning_book_reaches_back_through_the_shadow() {
-        let (hinge, spine) = ([40., 30.], [10., -10.]);
-        assert_eq!(behind(hinge, spine, [104., -34.]), [16., 72.]);
-        // Turned to the viewer, and leaning with its left or right edge back.
-        let hidden = [41., -20.];
-        assert_eq!(behind([40., 1.], hidden, [240., 3.]), [f32::MIN, f32::MAX]);
-        assert_eq!(behind([40., -7.], hidden, [240., 3.]), [140., f32::MAX]);
-        assert_eq!(behind([40., 3.], hidden, [240., -7.]), [f32::MIN, 140.]);
+    fn a_tilted_cover_cuts_the_shadow_along_a_slope() {
+        // Turned around y alone it passes through straight down, 2 pixels behind its middle.
+        let straight = open([0., 2.]);
+        let x = BOOK.cover / 2. + 2. / 2_f32.to_radians().tan();
+        assert!((crossing(straight, 0.) - x).abs() < 0.1);
+        assert!((crossing(straight, SHADOW) - x).abs() < 0.1);
+        // Tipped as well, each row of the shadow comes through somewhere else.
+        let tipped = open([-0.5, 2.]);
+        let slope = 0.5_f32.to_radians().tan() / 2_f32.to_radians().sin();
+        let across = (crossing(tipped, SHADOW) - crossing(tipped, 0.)).abs();
+        assert!((across - slope * SHADOW).abs() < 0.1, "{across}");
+    }
+
+    #[test]
+    fn the_shadow_of_an_upright_book_is_behind_it() {
+        let upright = Planes::new(FRAME, BOOK, open([0.; 2]), 1., false);
+        assert!(!upright.shadow_shows_before(BOOK));
+        let flat = Planes::new(FRAME, BOOK, open([0., 5.]), 1., true);
+        assert!(!flat.shadow_shows_before(BOOK));
     }
 
     fn close(a: Option<(f32, f32)>, b: (f32, f32)) {
