@@ -8,7 +8,7 @@ use gpui::{KeyDownEvent, ScrollHandle};
 
 /// How far an arrow key scrolls.
 const ARROW: f64 = 40.;
-/// The most that a page key leaves in view, in device pixels.
+/// The most that a page key leaves in view on macOS, in device pixels.
 const OVERLAP: f64 = 40.;
 
 /// Where a key scrolls to.
@@ -29,10 +29,13 @@ impl KeyScroll {
         focused: bool,
         window: &Window,
     ) -> Option<Self> {
-        let page = (view * 0.875).max(view - OVERLAP / f64::from(window.scale_factor()));
+        let mac = cfg!(target_os = "macos");
+        let mut page = view * 0.875;
+        if mac {
+            page = page.max(view - OVERLAP / f64::from(window.scale_factor()));
+        }
         let key = event.keystroke.key.as_str();
         let modifiers = event.keystroke.modifiers;
-        let mac = cfg!(target_os = "macos");
         if modifiers.control || modifiers.function || modifiers.shift && key != "space" {
             return None;
         }

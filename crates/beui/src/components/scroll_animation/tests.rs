@@ -138,9 +138,15 @@ fn keys_work_once_it_was_pressed(cx: &mut TestAppContext) {
         MouseButton::Left,
         Modifiers::default(),
     );
+    // Chrome leaves 40 device pixels of the last page on macOS and an eighth elsewhere.
+    let page = if cfg!(target_os = "macos") {
+        180.
+    } else {
+        175.
+    };
     for (keys, expected) in [
         ("down down up", 40.),
-        ("pagedown", 220.),
+        ("pagedown", 40. + page),
         ("shift-space", 40.),
         ("end", 800.),
         ("home", 0.),
