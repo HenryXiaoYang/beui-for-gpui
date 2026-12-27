@@ -52,6 +52,9 @@ cargo run --release -p beui-gallery -- measure motion/tabs     # what its frames
 node parity/pages.mjs && node parity/check-docs.mjs         # after a change to documentation or options
 ```
 
+GitHub runs the lints, the tests and `check-alone.sh` for all components on every push:
+[checks.yml](.github/workflows/checks.yml). Its version of Rust is fixed, so raise it there after an update.
+
 `cargo run -p beui-gallery` and the `hello` example open a window, which takes the keyboard from whoever works on
 this computer. Tests, `parity/check.sh` and `parity/audit.sh` don't.
 

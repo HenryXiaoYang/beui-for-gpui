@@ -9,6 +9,8 @@
 //! fully transparent sprites: the app works and only the effects are missing.
 
 #![warn(missing_docs)]
+// Most of it is there for the renderer.
+#![cfg_attr(not(target_os = "macos"), allow(dead_code))]
 
 mod effect;
 mod marker;

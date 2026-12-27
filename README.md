@@ -278,8 +278,8 @@ effect(div().size_8().bg(rgb(0x4f46e5)))
 
 macOS is where the library is developed and tested, and the only system with the effects renderer. On
 Windows and Linux the markers stay invisible: components work without blur, masks and transforms, and
-parts that are drawn by shaders, such as sliders, shadows and focus rings, don't show. Nobody has tested
-those systems yet.
+parts that are drawn by shaders, such as sliders, shadows and focus rings, don't show. Every push is
+compiled on Linux, but nobody has tried either system yet.
 
 ## Work on it
 
