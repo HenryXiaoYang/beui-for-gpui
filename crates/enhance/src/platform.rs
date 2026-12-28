@@ -25,6 +25,9 @@ use crate::backend::Renderer;
 /// GPUI's platform for this system, with windows that draw effects where there is a renderer for
 /// them. Pass it to [`Application::with_platform`].
 pub fn platform() -> Rc<dyn Platform> {
+    #[cfg(target_os = "linux")]
+    let inner = crate::backend::platform();
+    #[cfg(not(target_os = "linux"))]
     let inner = gpui_platform::current_platform(false);
     let text = EffectsTextSystem::new(inner.text_system());
     TEXT_SYSTEM.set(Some(text.clone()));

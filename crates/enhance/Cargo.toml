@@ -62,6 +62,7 @@ windows = { version = "0.62", features = [
 [target.'cfg(target_os = "linux")'.dependencies]
 # Without these GPUI opens no windows.
 gpui_platform = { version = "=0.3.0", features = ["wayland", "x11"] }
+gpui_platform_linux = "=0.3.0"
 # Its atlas, its choice between graphics cards, and its version of wgpu.
 gpui_renderer_wgpu = "=0.3.0"
 naga = { version = "31", default-features = false, features = ["wgsl-in"] }

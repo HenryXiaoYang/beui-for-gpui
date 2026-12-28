@@ -280,7 +280,7 @@ effect(div().size_8().bg(rgb(0x4f46e5)))
 | --- | --- |
 | macOS | Developed, tested and compared with Chrome here |
 | Windows 11 | All effects, through Direct3D 11. Every push is tested. Text fields have the keys of Chrome on Windows |
-| Linux | All effects on Wayland and X11, through Vulkan. Every push is tested. Without a suitable driver windows open without effects, and the log says why |
+| Linux | All effects on Wayland and X11, through Vulkan. In WSL it takes X11. Every push is tested. Without a suitable driver windows open without effects, and the log says why |
 
 On Windows and Linux letters are drawn in shades of gray and not with colored edges (ClearType), as on macOS, because
 layers that move or fade have nothing behind them to mix the colors with. Building needs the C++ tools of
