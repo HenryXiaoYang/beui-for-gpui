@@ -81,18 +81,22 @@ pub fn init(cx: &mut App) {
     cx.text_system()
         .add_fonts(fonts)
         .expect("beUI's embedded fonts are valid");
+    #[cfg(target_os = "macos")]
+    beui_enhance::prepare_shaders(SHADERS);
     #[cfg(target_os = "windows")]
-    beui_enhance::add_compiled_shaders(COMPILED_SHADERS);
+    beui_enhance::add_compiled_shaders(SHADERS);
     overlay::init(cx);
     field::init(cx);
     interaction::init(cx);
     Theme::for_appearance(cx.window_appearance()).set(cx);
 }
 
+/// From the build script. Without those of `shader_background`, which are large.
+#[cfg(target_os = "macos")]
+static SHADERS: &[(&str, bool)] = include!(concat!(env!("OUT_DIR"), "/shaders.rs"));
 /// From the build script.
 #[cfg(target_os = "windows")]
-static COMPILED_SHADERS: &[beui_enhance::CompiledShader] =
-    include!(concat!(env!("OUT_DIR"), "/compiled_shaders.rs"));
+static SHADERS: &[beui_enhance::CompiledShader] = include!(concat!(env!("OUT_DIR"), "/shaders.rs"));
 
 /// What components and stories import.
 pub mod prelude {

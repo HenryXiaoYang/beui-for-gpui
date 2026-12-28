@@ -16,7 +16,12 @@ use objc2_metal::{
     MTLSamplerDescriptor, MTLSamplerMinMagFilter, MTLSamplerState, MTLScissorRect, MTLSize,
     MTLStorageMode, MTLStoreAction, MTLTexture as _, MTLTextureDescriptor, MTLTextureUsage,
 };
-use std::ptr::NonNull;
+use std::{
+    ptr::NonNull,
+    sync::{Once, OnceLock},
+    thread,
+    time::Duration,
+};
 
 const PASSES_METALLIB: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/passes.metallib"));
 
@@ -83,6 +88,33 @@ impl Compile for Compiler {
             self.pipeline(&library, "custom_fragment", true)
         })
     }
+}
+
+static LATER: OnceLock<&'static [(&'static str, bool)]> = OnceLock::new();
+
+/// Compiles these shaders in the background once a window is open, each with whether it reads a layer.
+/// macOS remembers them, for later starts too, and the first frame with one has it in a millisecond
+/// instead of up to two hundred. Only the first call counts.
+pub fn prepare_shaders(shaders: &'static [(&'static str, bool)]) {
+    LATER.set(shaders).ok();
+}
+
+/// Compiles what [`prepare_shaders`] was given, for the first window that opens.
+pub(super) fn start_preparing(compiler: &Compiler) {
+    static ONCE: Once = Once::new();
+    let Some(shaders) = LATER.get() else { return };
+    let compiler = compiler.clone();
+    let prepare = move || {
+        // What the window shows first comes first.
+        thread::sleep(Duration::from_secs(1));
+        for (source, reads_layer) in *shaders {
+            if let Err(error) = compiler.custom(source, *reads_layer) {
+                log::warn!("preparing a shader: {error:#}");
+            }
+        }
+    };
+    // Without the thread each is compiled when it is needed.
+    ONCE.call_once(|| drop(thread::Builder::new().spawn(prepare)));
 }
 
 pub(super) fn linear_sampler(

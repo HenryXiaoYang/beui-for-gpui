@@ -44,6 +44,8 @@ use metal as backend;
 pub use d3d11::{CompiledShader, add_compiled_shaders};
 pub use effect::{BlendMode, Effect, Filter, displaced, effect};
 pub use marker::effects_available;
+#[cfg(target_os = "macos")]
+pub use metal::prepare_shaders;
 pub use platform::{
     GlyphMask, application, emoji_image, glyph_mask, platform, without_font_smoothing,
 };

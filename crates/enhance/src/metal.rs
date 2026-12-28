@@ -17,6 +17,7 @@ mod renderer;
 pub(crate) use last_frame::last_picture;
 #[cfg(feature = "test-support")]
 pub(crate) use renderer::MetalHeadlessRenderer as HeadlessRenderer;
+pub use renderer::prepare_shaders;
 pub(crate) use renderer::{Compiler, MetalRenderer as Renderer, Pipeline, texture_size};
 
 pub(crate) type Texture =
