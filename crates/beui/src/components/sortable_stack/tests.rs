@@ -183,6 +183,27 @@ fn a_row_can_go_while_it_is_dragged(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
+fn undo_keeps_a_row_that_came_during_the_drag(cx: &mut TestAppContext) {
+    let setup = Setup {
+        items: Some(["x", "y"].map(SharedString::from).to_vec()),
+        ..Setup::default()
+    };
+    let cx = stage(setup, cx);
+    drag(cx, 0, 60.);
+    cx.update(|_, cx| {
+        let items = cx.global_mut::<Setup>().items.as_mut();
+        items.expect("the caller's order").push("new".into());
+        cx.refresh_windows();
+    });
+    frames(cx, 2);
+    drop_at(cx, grip(1));
+    assert_eq!(seen(cx), ["yx"]);
+    // There is no order to go back to that has the new row in it.
+    cx.simulate_click(point(px(40.), px(228.)), Modifiers::default());
+    assert!(seen(cx).is_empty());
+}
+
+#[gpui::test]
 fn holding_a_row_at_the_edge_scrolls(cx: &mut TestAppContext) {
     let items = (0..40).map(|nth| SharedString::from(format!("{nth},")));
     let setup = Setup {

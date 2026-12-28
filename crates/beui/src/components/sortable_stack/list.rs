@@ -41,7 +41,7 @@ impl List {
         let announcement = self.labels.moved.replace("{position}", &position);
         let announcement = announcement.replace("{total}", &before.len().to_string());
         self.state.update(cx, |state, cx| {
-            state.previous = Some(before);
+            state.remember(Some(before));
             state.announcement = announcement.replace("{item}", item).into();
             cx.notify();
         });

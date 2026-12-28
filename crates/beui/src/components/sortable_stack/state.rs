@@ -86,12 +86,17 @@ impl State {
         self.rows.retain(|id, _| known.contains(id));
         self.handles.retain(|id, _| known.contains(id));
         self.drag.take_if(|drag| !known.contains(&drag.id));
-        if self.previous.as_ref().is_some_and(|previous| {
-            previous.len() != ids.len() || previous.iter().any(|id| !known.contains(id))
-        }) {
-            self.previous = None;
-        }
         self.live = ids;
+        let previous = self.previous.take();
+        self.remember(previous);
+    }
+
+    /// Notes the order that Undo returns to, unless rows have come or gone since.
+    pub fn remember(&mut self, previous: Option<Vec<SharedString>>) {
+        let live: HashSet<_> = self.live.iter().collect();
+        self.previous = previous.filter(|previous| {
+            previous.len() == live.len() && previous.iter().all(|id| live.contains(id))
+        });
     }
 
     pub fn can_undo(&self) -> bool {
