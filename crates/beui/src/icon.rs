@@ -130,6 +130,11 @@ impl RenderOnce for IconElement {
         } = self;
         let color = style.text.color;
         let mut canvas = drawing(move |bounds, window, _| {
+            // GPUI drops what is out of sight, but only once the strokes are made, which is what costs.
+            let reach = bounds.dilate(bounds.size.width);
+            if !reach.intersects(&window.content_mask().bounds) {
+                return;
+            }
             let at = Placement::fit(bounds, 24., 24.).rotated(rotate);
             let color = color.unwrap_or_else(|| window.text_style().color);
             for path in icon.paths.iter().map(|data| SvgPath::parse(data)) {
