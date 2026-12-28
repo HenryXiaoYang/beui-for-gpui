@@ -1,6 +1,7 @@
 //! One icon for the state of some work.
 
 use crate::{
+    in_sight::in_sight,
     motion::SPRING_SWAP,
     palette,
     prelude::*,
@@ -302,7 +303,8 @@ impl RenderOnce for StatusIcon {
                 let moving = wheel.step(phase, now);
                 (wheel.angle, wheel.length, moving)
             });
-            if moving {
+            let endless = moving && phase == Phase::Syncing;
+            if moving && !endless {
                 window.request_animation_frame();
             }
             // The close is a spring, which starts from the length the arc had.
@@ -348,7 +350,8 @@ impl RenderOnce for StatusIcon {
             );
             let cross = mark("cross", status == Status::Error, reduced, window, cx);
 
-            root.child(
+            root.child(in_sight(
+                endless,
                 drawing(move |bounds, window, _| {
                     let at = Placement::fit(bounds, 24., 24.);
                     let circle = SvgPath::parse(RING);
@@ -386,7 +389,7 @@ impl RenderOnce for StatusIcon {
                     }
                 })
                 .size_full(),
-            )
+            ))
         })
     }
 }
@@ -394,6 +397,18 @@ impl RenderOnce for StatusIcon {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[gpui::test]
+    fn it_turns_only_while_in_sight(cx: &mut gpui::TestAppContext) {
+        for (top, moving) in [(0., 10), (900., 0)] {
+            let page = move |_: &App| {
+                let icon = StatusIcon::new("icon", Status::Syncing);
+                div().pt(px(top)).child(icon).into_any_element()
+            };
+            let cx = crate::testing::stage(page, cx);
+            assert_eq!(crate::testing::frames(cx, 10), moving);
+        }
+    }
 
     const FRAME: f64 = 1. / 60.;
 
