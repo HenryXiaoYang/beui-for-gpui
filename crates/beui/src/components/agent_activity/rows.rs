@@ -36,6 +36,27 @@ struct Drawn {
     since: f64,
 }
 
+/// A key for each item, which is its id unless another has that too, and the items by it.
+fn keyed<T>(
+    items: impl IntoIterator<Item = (SharedString, T)>,
+) -> (Vec<SharedString>, HashMap<SharedString, T>) {
+    let mut known = HashMap::new();
+    let mut keys = Vec::new();
+    let mut counts = HashMap::new();
+    for (id, item) in items {
+        // Ids come from models, which repeat themselves.
+        let mut key = id.clone();
+        while known.contains_key(&key) {
+            let count = counts.entry(id.clone()).or_insert(1);
+            *count += 1;
+            key = format!("{id} {count}").into();
+        }
+        known.insert(key.clone(), item);
+        keys.push(key);
+    }
+    (keys, known)
+}
+
 /// Rows that rise into place, leave upwards, and glide when others do.
 ///
 /// `still` rows were there before, so they don't rise as they are first drawn. Each row learns
@@ -68,18 +89,7 @@ pub(super) fn stack<T: 'static>(
         let width = width.read(cx).clone();
         let list = div().relative().flex().flex_col().gap_0p5();
         let list = list.child(origin.probe()).child(measure(width.clone()));
-        let mut known = HashMap::new();
-        let mut keys = Vec::new();
-        for (id, item) in items {
-            // Ids come from models, which repeat themselves.
-            let (mut key, mut nth) = (id.clone(), 1);
-            while known.contains_key(&key) {
-                nth += 1;
-                key = format!("{id} {nth}").into();
-            }
-            known.insert(key.clone(), item);
-            keys.push(key);
-        }
+        let (keys, mut known) = keyed(items);
         let present = motion::presence_list("rows", &keys, fade, fade, window, cx);
         // Rows that leave are drawn as they were last.
         let last = window.use_keyed_state("last", cx, |_, _| HashMap::<SharedString, T>::new());
@@ -513,4 +523,18 @@ fn trace(item: &AgentActivityTrace, window: &mut Window, cx: &mut App) -> AnyEle
         )
         .children(item.detail.as_ref().map(|detail| pill(detail, cx)))
         .into_any_element()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn ids_that_repeat_get_a_number() {
+        let ids = ["a", "a 2", "a", "a"].map(|id| (id.into(), id));
+        assert_eq!(keyed(ids).0, ["a", "a 2", "a 3", "a 4"]);
+        // Looking for a free number from the start each time takes minutes for these.
+        let (keys, items) = keyed((0..30_000).map(|nth| ("same".into(), nth)));
+        assert_eq!((keys[29_999].as_ref(), items.len()), ("same 30000", 30_000));
+    }
 }
