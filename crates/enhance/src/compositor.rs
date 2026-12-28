@@ -126,6 +126,16 @@ struct FreeTextures {
 // these there.
 unsafe impl Send for FreeTextures {}
 
+/// How many of the free textures of these sizes, the oldest first, are more than are kept.
+fn too_many(sizes: &[[usize; 2]]) -> usize {
+    let mut kept = 0;
+    let newest = sizes.iter().rev().take_while(|[w, h]| {
+        kept += w * h;
+        kept <= MAX_FREE_PIXELS
+    });
+    sizes.len() - newest.count()
+}
+
 /// Releases textures once they are not needed, also when the window doesn't draw anymore. `false` if the
 /// system has no thread left for that.
 fn release_unused(free: &Arc<Mutex<FreeTextures>>) -> bool {
@@ -507,10 +517,8 @@ impl Compositor {
             size: tile.size,
             texture: tile.texture,
         });
-        let sizes = free.textures.iter().map(|free| free.size);
-        if sizes.map(|[w, h]| w * h).sum::<usize>() > MAX_FREE_PIXELS {
-            free.textures.remove(0);
-        }
+        let sizes: Vec<_> = free.textures.iter().map(|free| free.size).collect();
+        free.textures.drain(..too_many(&sizes));
         if !free.watched {
             free.watched = release_unused(&self.free);
         }
@@ -976,5 +984,25 @@ impl Compositor {
                 clear: quad.clear,
             },
         )
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn free_textures_stay_within_their_limit() {
+        let small = [64; 2];
+        assert_eq!(too_many(&[small; 1000]), 0);
+        // As a large panel grows, among many small effects.
+        let mut sizes = vec![small; 1000];
+        for step in 0..100 {
+            sizes.push([4096, 4096 + step * 64]);
+            sizes.drain(..too_many(&sizes));
+            let pixels: usize = sizes.iter().map(|[w, h]| w * h).sum();
+            assert!(pixels <= MAX_FREE_PIXELS, "{pixels} after {step}");
+        }
+        assert_eq!(sizes.len(), 3, "of the newest");
     }
 }
