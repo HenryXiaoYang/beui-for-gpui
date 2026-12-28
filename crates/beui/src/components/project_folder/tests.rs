@@ -179,3 +179,26 @@ fn without_motion_everything_is_there_at_once(cx: &mut TestAppContext) {
     click(cx, FRONT);
     assert_eq!(expansions(cx), [true]);
 }
+
+#[gpui::test]
+fn a_press_on_a_card_is_not_outside_of_a_popover_around_it(cx: &mut TestAppContext) {
+    use crate::{overlay::overlay, testing};
+    let cx = testing::window(
+        Some([1100., 700.]),
+        |window, cx| {
+            let bounds = bounds_tracker("popover", window, cx);
+            let card = ProjectFolderPreview::new("a", |_, _| div().size_full());
+            let folder = ProjectFolder::new("folder", "Folder").preview(card);
+            let popover = div().relative().size(px(300.)).child(bounds.probe());
+            overlay("layer", popover.child(folder.default_expanded(true)))
+                .panel(&bounds)
+                .on_dismiss(|_, _, cx| testing::log(cx, "closed"))
+        },
+        cx,
+    );
+    frames(cx, 60);
+    testing::click(cx, 550., 350.);
+    assert_eq!(testing::lines(cx), "");
+    testing::click(cx, 10., 350.);
+    assert_eq!(testing::lines(cx), "closed");
+}

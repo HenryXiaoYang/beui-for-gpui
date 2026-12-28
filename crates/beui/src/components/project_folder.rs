@@ -7,7 +7,7 @@ use crate::{
     Filter, Transform, font,
     interaction::focus_visible,
     modal::{cycle_focus, inert, trap_focus},
-    overlay::overlay,
+    overlay::{Dismiss, overlay},
     prelude::*,
 };
 use cards::{CARD, Fan, Pose, columns, placed};
@@ -672,12 +672,14 @@ impl Scene {
                 .transform(Transform::new().translate(0., y))
                 .opacity(shown)
         });
+        let bounds = bounds_tracker("panel-bounds", window, cx);
         let panel = div()
             .id("panel")
             .occlude()
             .relative()
             .w_full()
             .max_w(px(976.))
+            .child(bounds.probe())
             .children(header)
             .children(cards);
         let (keys, moving) = (trap.clone(), expanded);
@@ -713,10 +715,15 @@ impl Scene {
             return layer.into_any_element();
         }
         let close = actions.clone();
-        layer
-            .modal()
-            .on_dismiss(move |_, window, cx| close.close(window, cx))
-            .into_any_element()
+        // Its panel tells layers under this one that a press in it is not outside of them.
+        let layer = layer.modal().panel(&bounds);
+        let layer = layer.on_dismiss(move |reason, window, cx| {
+            // The scrim takes care of presses, on release.
+            if reason == Dismiss::Escape {
+                close.close(window, cx);
+            }
+        });
+        layer.into_any_element()
     }
 
     /// A card in the overlay.
