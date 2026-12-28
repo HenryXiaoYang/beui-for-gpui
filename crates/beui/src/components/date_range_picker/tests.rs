@@ -380,3 +380,14 @@ fn it_survives_the_ends_of_the_calendar(cx: &mut TestAppContext) {
         frames(cx, 2);
     }
 }
+
+#[gpui::test]
+fn limits_the_wrong_way_round_let_it_rest(cx: &mut TestAppContext) {
+    let draw: Draw = |_, _| {
+        let picker = inline().min(date(2030, 1, 1)).max(date(2020, 1, 1));
+        picker.into_any_element()
+    };
+    let cx = stage(DECEMBER, draw, cx);
+    frames(cx, 60);
+    assert_eq!(frames(cx, 10), 0);
+}
