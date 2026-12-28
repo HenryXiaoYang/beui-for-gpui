@@ -798,6 +798,8 @@ impl Compositor {
             let uniforms = PassUniforms {
                 source: current.placement(),
                 extra: [2., 0., 0., 0.],
+                region: [0., 0., current.rect[2], current.rect[3]],
+                mirror: [mirror as u32 as f32, 0., 0., 0.],
                 ..Default::default()
             };
             let next = self.pass(canvas, "resample", &uniforms, &current, None, half)?;
@@ -827,6 +829,8 @@ impl Compositor {
             let uniforms = PassUniforms {
                 source: current.placement(),
                 extra: [0.5f32.powi(levels), 0., 0., 0.],
+                region: [0., 0., current.rect[2], current.rect[3]],
+                mirror: [mirror as u32 as f32, 0., 0., 0.],
                 ..Default::default()
             };
             let next = self.pass(canvas, "resample", &uniforms, &current, None, source.rect)?;
