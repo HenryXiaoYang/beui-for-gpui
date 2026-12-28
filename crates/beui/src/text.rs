@@ -7,7 +7,7 @@ use gpui::{
     GlyphId, Hsla, InspectorElementId, IntoElement, LayoutId, Pixels, SharedString, Size, Style,
     TextAlign, TextRun, TextStyle, UnderlineStyle, Window, accesskit::Live, point, px, size,
 };
-use std::{cell::RefCell, collections::HashMap, panic::Location, rc::Rc, sync::Arc};
+use std::{cell::RefCell, collections::HashMap, ops::Range, panic::Location, rc::Rc, sync::Arc};
 use unicode_segmentation::UnicodeSegmentation as _;
 
 thread_local! {
@@ -354,8 +354,10 @@ impl Text {
                 right: next_x + tracking * (nth + 1) as f32 + extra,
                 shift,
                 blank: grapheme.chars().all(|c| c == ' ' || c == '\t'),
+                from_right: false,
             });
         }
+        let mixed = turn_round(&mut clusters, &glyphs, &content, f32::from(line.width));
 
         let font_id = window.text_system().resolve_font(&style.font());
         // Chromium rounds both to device pixels, and the space above them down.
@@ -365,6 +367,7 @@ impl Text {
         let descent = (f32::from(text_system.descent(font_id, font_size)).abs() * scale).round();
         let leading = (line_height * scale - ascent - descent) / 2.;
         let shaped = Shaped {
+            mixed,
             break_words: self.break_words,
             clusters,
             glyphs,
@@ -499,9 +502,60 @@ pub(crate) struct Cluster {
     glyphs: (usize, usize),
     pub x: f32,
     pub right: f32,
-    /// How far letter and word spacing moved it.
+    /// How far letter and word spacing moved it, and in a `mixed` text how far it is from where its
+    /// glyphs were.
     shift: f32,
     blank: bool,
+    /// It is read from right to left.
+    pub from_right: bool,
+}
+
+/// Whether text goes on to the left after `c`, or `None` if that depends on what is around it.
+pub(crate) fn from_right(c: char) -> Option<bool> {
+    match c {
+        // Their numbers run like all others.
+        '\u{660}'..='\u{669}' | '\u{6f0}'..='\u{6f9}' => Some(false),
+        '\u{590}'..='\u{8ff}' | '\u{fb1d}'..='\u{fdff}' | '\u{fe70}'..='\u{fefc}' => Some(true),
+        '\u{10800}'..='\u{10fff}' | '\u{1e800}'..='\u{1efff}' => Some(true),
+        _ => c.is_alphanumeric().then_some(false),
+    }
+}
+
+/// Measures `clusters` again if some of them run from right to left. As lines are broken in reading
+/// order, they get the places they would have from left to right, and [`Shaped::places`] says where
+/// they are drawn. Returns whether there were any.
+fn turn_round(clusters: &mut [Cluster], glyphs: &[Glyph], content: &str, width: f32) -> bool {
+    let mut lefts: Vec<f32> = Vec::with_capacity(clusters.len());
+    for cluster in clusters.iter() {
+        let own = glyphs[cluster.glyphs.0..cluster.glyphs.1].iter();
+        let own = own.map(|glyph| glyph.x).reduce(f32::min);
+        // One that is drawn along with the one before.
+        lefts.push(own.or(lefts.last().copied()).unwrap_or(0.));
+    }
+    if lefts.is_sorted() {
+        return false;
+    }
+    let mut order: Vec<usize> = (0..clusters.len()).collect();
+    order.sort_by(|a, b| lefts[*a].total_cmp(&lefts[*b]));
+    let mut wide = vec![0.; clusters.len()];
+    for (nth, &index) in order.iter().enumerate() {
+        let right = order.get(nth + 1).map_or(width, |next| lefts[*next]);
+        wide[index] = right - lefts[index];
+    }
+    let measured: Vec<f32> = clusters.iter().map(|it| it.x - it.shift).collect();
+    let (mut x, mut back) = (0., false);
+    for (index, cluster) in clusters.iter_mut().enumerate() {
+        let end = measured.get(index + 1).copied().unwrap_or(width);
+        let spacing = cluster.right - cluster.x - (end - measured[index]);
+        let first = content[cluster.start..].chars().next();
+        back = first.and_then(from_right).unwrap_or(back);
+        cluster.from_right = back;
+        cluster.x = x;
+        cluster.shift = x - lefts[index];
+        x += wide[index] + spacing;
+        cluster.right = x;
+    }
+    true
 }
 
 pub(crate) struct SpanPaint {
@@ -512,6 +566,8 @@ pub(crate) struct SpanPaint {
 
 pub(crate) struct Shaped {
     pub clusters: Vec<Cluster>,
+    /// Some of it runs from right to left.
+    pub mixed: bool,
     glyphs: Vec<Glyph>,
     /// Byte offsets where a line may start, and whether it must.
     breaks: Vec<(usize, bool)>,
@@ -540,6 +596,50 @@ fn layout_unit(width: f32) -> f32 {
 }
 
 impl Shaped {
+    /// From where to where each cluster of a line is drawn, which starts at 0.
+    pub(crate) fn places(&self, line: Range<usize>) -> Vec<(f32, f32)> {
+        let clusters = &self.clusters[line];
+        let first = clusters.first().map_or(0., |first| first.x);
+        let mut places: Vec<_> = clusters
+            .iter()
+            .map(|cluster| (cluster.x - first, cluster.right - first))
+            .collect();
+        if self.mixed {
+            let mut order: Vec<usize> = (0..clusters.len()).collect();
+            let left = |index: &usize| clusters[*index].x - clusters[*index].shift;
+            order.sort_by(|a, b| left(a).total_cmp(&left(b)));
+            let mut x = 0.;
+            for index in order {
+                let (left, right) = places[index];
+                places[index] = (x, x + right - left);
+                x += right - left;
+            }
+        }
+        places
+    }
+
+    /// From where to where the clusters of a line that are `chosen` are drawn. Next to each other in
+    /// the text, they can still be apart.
+    pub(crate) fn extents(
+        &self,
+        line: Range<usize>,
+        chosen: impl Fn(&Cluster) -> bool,
+    ) -> Vec<(f32, f32)> {
+        let clusters = self.clusters[line.clone()].iter();
+        let mut places = self.places(line);
+        let mut of = clusters.map(chosen);
+        places.retain(|_| of.next().unwrap_or(false));
+        places.sort_by(|a, b| a.0.total_cmp(&b.0));
+        places.dedup_by(|next, last| {
+            let joined = next.0 - last.1 < 0.01;
+            if joined {
+                last.1 = next.1;
+            }
+            joined
+        });
+        places
+    }
+
     fn line(&self, start: usize, end: usize) -> Line {
         let mut last = end;
         while last > start && self.clusters[last - 1].blank {
@@ -552,7 +652,8 @@ impl Shaped {
         };
         Line {
             start,
-            end,
+            // On the left of a line that is read from there they would push the others aside.
+            end: if self.mixed { last } else { end },
             width: layout_unit(width),
             ellipsis: false,
         }
@@ -855,16 +956,32 @@ pub(crate) fn paint_line(
     let scale = window.scale_factor();
     let y = (f32::from(origin.y) * scale + 0.5 + 1e-3).floor() / scale;
     let origin = point(origin.x, px(y));
+    let places = shaped.mixed.then(|| shaped.places(line.start..line.end));
+    // From the unwrapped line to this one.
+    let moved = |index: usize| match &places {
+        Some(places) => places[index].0 - clusters[index].x,
+        None => -first.x,
+    };
+    // A sentence that is read from right to left has its end, and what stands for it, on the left.
+    let dots = shaped.ellipsis.as_ref().filter(|_| line.ellipsis);
+    let ends_left = places
+        .as_ref()
+        .is_some_and(|places| places.last() < places.first());
+    let room = dots
+        .filter(|_| ends_left)
+        .map_or(px(0.), |dots| dots.width());
+    let origin = origin + point(room, px(0.));
     let paint_at = |index: usize| {
         let at = shaped.paints.partition_point(|paint| paint.end <= index);
         shaped.paints.get(at)
     };
-    for cluster in clusters {
+    for (nth, cluster) in clusters.iter().enumerate() {
+        let moved = moved(nth);
         let color = paint_at(cluster.start)
             .and_then(|paint| paint.color)
             .unwrap_or(style.color);
         for glyph in &shaped.glyphs[cluster.glyphs.0..cluster.glyphs.1] {
-            let at = origin + point(px(glyph.x + cluster.shift - first.x), px(glyph.y));
+            let at = origin + point(px(glyph.x + cluster.shift + moved), px(glyph.y));
             // A glyph that can't be drawn is left out, like a missing one.
             if glyph.emoji {
                 paint_emoji(at, glyph, shaped.font_size, window);
@@ -875,24 +992,23 @@ pub(crate) fn paint_line(
             }
         }
     }
-    if line.ellipsis
-        && let Some(dots) = &shaped.ellipsis
-    {
-        let x = clusters.last().map_or(0., |last| last.right - first.x);
+    if let Some(dots) = dots {
+        let end = clusters.last().map_or(0., |last| last.right - first.x);
+        let x = if ends_left { -room } else { px(end) };
         let color = clusters
             .last()
             .and_then(|last| paint_at(last.start)?.color)
             .unwrap_or(style.color);
         for run in &dots.runs {
             for glyph in &run.glyphs {
-                let at = origin + point(px(x) + glyph.position.x, glyph.position.y);
+                let at = origin + point(x + glyph.position.x, glyph.position.y);
                 window
                     .paint_glyph(at, run.font_id, glyph.id, shaped.font_size, color)
                     .ok();
             }
         }
     }
-    paint_underlines(shaped, clusters, first.x, origin, style, window);
+    paint_underlines(shaped, line, origin, style, window);
 }
 
 /// CoreText enlarges emoji below about 25px. Chromium asks for them in device pixels, so on a Retina
@@ -945,8 +1061,7 @@ fn paint_emoji(at: gpui::Point<Pixels>, glyph: &Glyph, size: Pixels, window: &mu
 
 fn paint_underlines(
     shaped: &Shaped,
-    clusters: &[Cluster],
-    left: f32,
+    line: &Line,
     origin: gpui::Point<Pixels>,
     style: &TextStyle,
     window: &mut Window,
@@ -960,27 +1075,22 @@ fn paint_underlines(
             (None, Some(inherited)) => inherited.color.or(paint.color).unwrap_or(style.color),
             (None, None) => continue,
         };
-        let mut covered = clusters
-            .iter()
-            .filter(|cluster| cluster.start >= from && cluster.end <= to);
-        let Some(first) = covered.next() else {
-            continue;
-        };
-        let last = covered.next_back().unwrap_or(first);
+        let covered = shaped.extents(line.start..line.end, |cluster| {
+            cluster.start >= from && cluster.end <= to
+        });
         let thickness = (f32::from(shaped.font_size) / 16.).max(1.).round();
-        window.paint_underline(
-            origin
-                + point(
-                    px(first.x - left),
-                    px((f32::from(shaped.font_size) * 0.1).round()),
-                ),
-            px(last.right - first.x),
-            &UnderlineStyle {
-                thickness: px(thickness),
-                color: Some(color),
-                wavy: false,
-            },
-        );
+        let y = px((f32::from(shaped.font_size) * 0.1).round());
+        for (left, right) in covered {
+            window.paint_underline(
+                origin + point(px(left), y),
+                px(right - left),
+                &UnderlineStyle {
+                    thickness: px(thickness),
+                    color: Some(color),
+                    wavy: false,
+                },
+            );
+        }
     }
 }
 
@@ -1021,5 +1131,52 @@ mod tests {
         assert_eq!(kept(cx), both);
         set(cx, 1);
         assert_eq!(kept(cx), both[..1]);
+    }
+
+    /// Only the text engine of an app sets letters from right to left.
+    #[test]
+    fn words_that_run_to_the_left_wrap_and_sit_side_by_side() {
+        let text_system = beui_enhance::headless_text();
+        let dispatcher = gpui::TestDispatcher::new(0);
+        let mut cx = TestAppContext::build_with_text_system(dispatcher, None, text_system);
+        cx.update(crate::init);
+        let window = cx.open_window(size(px(100.), px(100.)), |_, _| gpui::Empty);
+        let style = TextStyle {
+            font_family: crate::font::SANS.into(),
+            font_size: px(16.).into(),
+            ..Default::default()
+        };
+        let mut shape = |content: &str| {
+            let content = content.to_string();
+            window
+                .update(&mut cx, |_, window, _| text(content).shape(&style, window))
+                .unwrap()
+        };
+        let word = "\u{5e9}\u{5dc}\u{5d5}\u{5dd} ";
+        let whole = shape(&word.repeat(30));
+        let wide = whole.wrap(None, None)[0].width;
+        let lines = whole.wrap(Some(200.), None);
+        assert!(lines.len() as f32 >= wide / 200., "{} lines", lines.len());
+        for line in &lines {
+            assert!(line.width > 0. && line.width <= 200.02, "{line:?}");
+            let places = whole.places(line.start..line.end);
+            // The first letter is on the right, and nothing is left free on the left.
+            let end = places[0].1;
+            assert!((end - line.width).abs() < 0.1, "{end} of {line:?}");
+            assert_eq!(places.last().unwrap().0, 0.);
+            assert!(places.is_sorted_by(|a, b| a.0 >= b.0));
+        }
+
+        let mixed = shape(&format!("ab {word}cd"));
+        let places = mixed.places(0..mixed.clusters.len());
+        let of = |letters: Range<usize>| places[letters].iter().map(|place| place.0);
+        assert!(of(0..3).is_sorted(), "{places:?}");
+        assert!(of(3..7).rev().is_sorted(), "{places:?}");
+        assert!(places[6].0 > places[2].0 && places[8].0 > places[3].0);
+        // What follows each other where the direction changes is apart.
+        let marked = mixed.extents(0..mixed.clusters.len(), |cluster| {
+            (2..5).contains(&cluster.start)
+        });
+        assert_eq!(marked.len(), 2, "{marked:?}");
     }
 }

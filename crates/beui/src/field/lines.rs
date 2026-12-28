@@ -69,6 +69,12 @@ impl Segment<'_> {
         (self.left + left, self.left + right)
     }
 
+    /// Where it ends in the text.
+    fn end(&self) -> usize {
+        let last = self.clusters().last();
+        self.start + last.map_or(0, |cluster| cluster.end)
+    }
+
     pub fn line(&self) -> Line {
         let (left, right) = self.span();
         Line {
@@ -321,18 +327,51 @@ impl Lines {
         })
     }
 
-    /// How far the character at `at` is from the start of `row`.
+    /// How far the caret before the character at `at` is from the left of `row`.
     pub fn advance(&self, row: &Row, at: usize) -> f32 {
-        let mut right = 0.;
+        let mut end = 0.;
         for part in self.segments(row) {
             let clusters = part.clusters();
             let next = clusters.partition_point(|cluster| part.start + cluster.start < at);
-            if let Some(cluster) = clusters.get(next) {
-                return part.left + cluster.x;
+            let left = part.span().0;
+            let edge = |index: usize, after: bool| {
+                if !part.shaped.mixed {
+                    let cluster = &clusters[index];
+                    return part.left + if after { cluster.right } else { cluster.x };
+                }
+                let place = part.shaped.places(part.clusters.clone())[index];
+                left + if after == clusters[index].from_right {
+                    place.0
+                } else {
+                    place.1
+                }
+            };
+            if next < clusters.len() {
+                return edge(next, false);
             }
-            right = part.span().1;
+            if let Some(last) = clusters.len().checked_sub(1) {
+                end = edge(last, true);
+            }
         }
-        right
+        end
+    }
+
+    /// From where to where the part of `row` between two offsets is drawn. That is more than one
+    /// place where some of it is read from right to left.
+    pub fn extents(&self, row: &Row, part: Range<usize>) -> Vec<(f32, f32)> {
+        if self.segments(row).all(|segment| !segment.shaped.mixed) {
+            return vec![(self.advance(row, part.start), self.advance(row, part.end))];
+        }
+        let segments = self.segments(row).flat_map(|segment| {
+            let (left, start) = (segment.span().0, segment.start);
+            let extents = segment.shaped.extents(segment.clusters, |cluster| {
+                part.contains(&(start + cluster.start))
+            });
+            extents
+                .into_iter()
+                .map(move |extent| (left + extent.0, left + extent.1))
+        });
+        segments.collect()
     }
 
     /// The offset nearest to `x` in `row`.
@@ -341,6 +380,26 @@ impl Lines {
             |part: &Segment, cluster: &Cluster| x >= part.left + (cluster.x + cluster.right) / 2.;
         for part in self.segments(row) {
             let clusters = part.clusters();
+            if part.shaped.mixed {
+                let (left, right) = part.span();
+                if x >= right && right > left && part.end() < row.end {
+                    continue;
+                }
+                let places = part.shaped.places(part.clusters.clone());
+                let far = |place: &(f32, f32)| (x - left - (place.0 + place.1) / 2.).abs();
+                let near = std::iter::zip(clusters, &places);
+                let near = near.min_by(|a, b| far(a.1).total_cmp(&far(b.1)));
+                let Some((cluster, place)) = near else {
+                    continue;
+                };
+                let right_half = x - left >= (place.0 + place.1) / 2.;
+                let at = if right_half == cluster.from_right {
+                    cluster.start
+                } else {
+                    cluster.end
+                };
+                return (part.start + at).min(row.stop);
+            }
             let next = clusters.partition_point(|cluster| after(&part, cluster));
             if let Some(cluster) = clusters.get(next) {
                 return (part.start + cluster.start).min(row.stop);

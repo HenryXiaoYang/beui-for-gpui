@@ -8,7 +8,10 @@ mod lines;
 ))]
 mod watched;
 
-use crate::{prelude::*, text::paint_line};
+use crate::{
+    prelude::*,
+    text::{from_right, paint_line},
+};
 use beui_enhance::without_font_smoothing;
 use gpui::{
     Bounds, ClipboardItem, Context, CursorStyle, ElementInputHandler, Entity, EntityInputHandler,
@@ -691,6 +694,11 @@ impl Field {
                 key => key,
             };
         }
+        let key = match key {
+            "left" if self.reads_left() => "right",
+            "right" if self.reads_left() => "left",
+            key => key,
+        };
         match key {
             "left" | "right" if !select && !selection.is_empty() && !word && !jump => {
                 let left = key == "left";
@@ -759,6 +767,13 @@ impl Field {
             _ => return false,
         }
         true
+    }
+
+    /// Whether the text at the caret is read from right to left.
+    fn reads_left(&self) -> bool {
+        let before = self.text[..self.head].chars().rev();
+        let mut around = before.chain(self.text[self.head..].chars());
+        !self.masked && around.find_map(from_right).unwrap_or(false)
     }
 
     fn cut(&mut self, cx: &mut Context<Self>) {
@@ -1338,16 +1353,18 @@ impl gpui::Element for FieldText {
             for (i, row) in layout.rows.iter().enumerate().take(last).skip(first) {
                 let top = origin + point(px(0.), height * i as f32);
                 // From where to where part of the text is in this row.
-                let span = |part: &Range<usize>| {
+                let spans = |part: &Range<usize>| {
                     let inside = !empty && part.start < row.end && part.end > row.start;
-                    inside.then(|| {
-                        let left = layout.x(i, part.start.max(row.start));
-                        (px(left), px(layout.x(i, part.end.min(row.end)) - left))
-                    })
+                    let part = part.start.max(row.start)..part.end.min(row.end);
+                    let extents = inside.then(|| layout.lines.extents(row, part));
+                    let extents = extents.into_iter().flatten();
+                    extents.map(|(left, right)| (px(layout.indent(i) + left), px(right - left)))
                 };
-                if let Some((left, width)) = span(&selection).filter(|_| focused) {
-                    let area = Bounds::new(top + point(left, px(0.)), size(width, height));
-                    window.paint_quad(fill(area, selection_color));
+                if focused {
+                    for (left, width) in spans(&selection) {
+                        let area = Bounds::new(top + point(left, px(0.)), size(width, height));
+                        window.paint_quad(fill(area, selection_color));
+                    }
                 }
                 let left = top + point(px(layout.indent(i)), px(baseline));
                 without_font_smoothing(|| {
@@ -1359,7 +1376,7 @@ impl gpui::Element for FieldText {
                         }
                     }
                 });
-                if let Some((left, width)) = marked.as_ref().and_then(span) {
+                for (left, width) in marked.iter().flat_map(spans) {
                     let line = gpui::UnderlineStyle {
                         thickness: px(1.),
                         color: Some(style.color),
