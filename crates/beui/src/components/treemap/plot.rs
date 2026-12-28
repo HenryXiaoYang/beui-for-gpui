@@ -447,8 +447,10 @@ fn rounded(path: SvgPathBuilder, area: [f32; 4], [rx, ry]: [f32; 2]) -> SvgPathB
 /// `path` with a tile's box without its border, which stretches with the tile.
 fn inside(path: SvgPathBuilder, look: &Look, inset: f32) -> SvgPathBuilder {
     let [x, y, w, h] = look.area;
-    let [dx, dy] = look.stretch.map(|stretch| (inset * stretch).max(0.));
-    let area = [x + dx, y + dy, (w - dx * 2.).max(0.), (h - dy * 2.).max(0.)];
+    // A tile that shrinks to nothing is stretched without end.
+    let within = |stretch: f32, length: f32| (inset * stretch).max(0.).min(length / 2.);
+    let (dx, dy) = (within(look.stretch[0], w), within(look.stretch[1], h));
+    let area = [x + dx, y + dy, w - dx * 2., h - dy * 2.];
     rounded(path, area, [RADIUS - dx, RADIUS - dy])
 }
 
