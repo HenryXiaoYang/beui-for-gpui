@@ -9,7 +9,7 @@ use crate::{
     text::{Span, Text},
 };
 use grammar::{Grammars, Ink, Part, State};
-use std::{collections::VecDeque, rc::Rc};
+use std::{collections::VecDeque, ops::Range, rc::Rc};
 
 /// What a piece of code is written in, for its colors.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -226,28 +226,39 @@ const TAB: usize = 4;
 
 /// A line of highlighted code. It inherits its font, size and the color of plain text.
 pub(crate) fn code_line(line: &CodeLine, cx: &App) -> Text {
+    code_part(line, 0..usize::MAX, cx)
+}
+
+/// The bytes of a [`code_line`] in `range`.
+pub(crate) fn code_part(line: &CodeLine, range: Range<usize>, cx: &App) -> Text {
     let dark = cx.theme().dark;
     HIGHLIGHTER.with_borrow(|highlighter| {
         let color = |part: &Part| {
             let Ink { light, dark: night } = highlighter.grammars.inks[part.ink];
             if dark { night } else { light }
         };
-        rich_text(spans(line, color))
+        rich_text(spans(line, range, color))
     })
 }
 
-fn spans(line: &CodeLine, color: impl Fn(&Part) -> Hsla) -> Vec<Span> {
+fn spans(line: &CodeLine, range: Range<usize>, color: impl Fn(&Part) -> Hsla) -> Vec<Span> {
     let mut chars = line.text.chars();
-    let mut column = 0;
+    let (mut column, mut at) = (0, 0);
     let mut take = |count: usize| {
         let mut taken = String::new();
         for c in chars.by_ref().take(count) {
             let width = if c == '\t' { TAB - column % TAB } else { 1 };
             column += width;
-            if c == '\t' {
-                taken.extend(std::iter::repeat_n(' ', width));
-            } else if c != '\r' {
-                taken.push(c);
+            let (c, count) = match c {
+                '\t' => (' ', width),
+                '\r' => continue,
+                c => (c, 1),
+            };
+            for _ in 0..count {
+                if range.contains(&at) {
+                    taken.push(c);
+                }
+                at += c.len_utf8();
             }
         }
         taken
@@ -398,7 +409,7 @@ pub(crate) mod tests {
     #[test]
     fn tabs_reach_the_next_stop() {
         let lines = highlight("\ta\tb\r", Language::Text);
-        let spans = spans(&lines[0], |_| gpui::black());
+        let spans = spans(&lines[0], 0..usize::MAX, |_| gpui::black());
         assert_eq!(spans, [span("    a   b")]);
     }
 
