@@ -24,13 +24,15 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # Windows draws without a graphics card there, with the same renderer.
-        os: [macos-26, windows-2025]
+        # Windows and Linux draw without a graphics card there, with the same renderers.
+        os: [macos-26, windows-2025, ubuntu-24.04]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v7
       - run: rustup toolchain install $RUSTUP_TOOLCHAIN --profile minimal --component clippy
+      - if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y libasound2-dev libfontconfig-dev libwayland-dev libx11-xcb-dev libxkbcommon-x11-dev mesa-vulkan-drivers
       - uses: Swatinem/rust-cache@v2
       - run: cargo clippy --workspace --all-targets --locked -- -D warnings
       - run: cargo test --workspace --locked
@@ -42,6 +44,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - run: rustup toolchain install $RUSTUP_TOOLCHAIN --profile minimal --component clippy,rustfmt
+      - run: sudo apt-get update && sudo apt-get install -y libasound2-dev libfontconfig-dev libwayland-dev libx11-xcb-dev libxkbcommon-x11-dev
       - run: cargo fmt --all --check
       - run: node parity/check-docs.mjs
       - run: scripts/check-alone.sh

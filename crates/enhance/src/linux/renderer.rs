@@ -96,27 +96,37 @@ impl Renderer {
         matches!(self.layer, Some(Layer::Wayland { .. }))
     }
 
+    /// Tells whether the last frame has to be shown again, although nothing changed.
+    pub fn uncovered(&self) -> impl Fn() -> bool + use<> {
+        let uncovered = self.layer.as_ref().map(Layer::uncovered);
+        move || uncovered.as_ref().is_some_and(|uncovered| uncovered())
+    }
+
     /// Lets go of the window, before that closes.
     pub fn close(&mut self) {
         self.surface = None;
         self.layer = None;
     }
 
-    /// Shows `scene` in the window. Returns `true` if the graphics device was lost: then the scene
-    /// names pictures that are gone, and GPUI has to paint everything again.
+    /// Shows `scene` in the window. Returns `true` if GPUI has to paint everything again: when the
+    /// frame couldn't be shown, or the graphics device was lost with the pictures that the scene
+    /// names.
     pub fn draw(&mut self, scene: &Scene, size: Size<Pixels>, scale: f32, opaque: bool) -> bool {
         if self.lost.is_none() && !self.gpu.is_lost() {
             let result = self.present(scene, size, scale, opaque);
             if self.gpu.is_lost() {
                 return true;
             }
-            if let Err(error) = result {
-                log::error!("failed to render: {error:#}");
-            }
             if let Some(error) = self.gpu.error(&mut self.errors_seen) {
                 log::error!("failed to render: {error}");
             }
-            return false;
+            return match result {
+                Ok(shown) => !shown,
+                Err(error) => {
+                    log::error!("failed to render: {error:#}");
+                    false
+                }
+            };
         }
         let since = *self.lost.get_or_insert_with(Instant::now);
         if since.elapsed() >= RECOVER_AFTER
@@ -128,13 +138,14 @@ impl Renderer {
         true
     }
 
+    /// Returns `false` if the window can't show the frame now.
     fn present(
         &mut self,
         scene: &Scene,
         size: Size<Pixels>,
         scale: f32,
         opaque: bool,
-    ) -> Result<()> {
+    ) -> Result<bool> {
         self.render(scene, device_size(size, scale), opaque)?;
         let frame = self.last_frame.texture().context("nothing was drawn")?;
         let (surface, pipeline) = self.surface.as_mut().context("the renderer is headless")?;
@@ -142,7 +153,7 @@ impl Renderer {
         surface.resize(layer, &self.gpu.device, frame.size, size, opaque)?;
         let pipeline = &pipeline.clone();
         let Some(shown) = surface.next(&self.gpu.device)? else {
-            return Ok(());
+            return Ok(false);
         };
         let view = shown.texture.create_view(&Default::default());
         let [width, height] = frame.size.map(|side| side as f32);
@@ -169,7 +180,7 @@ impl Renderer {
         self.draw_to(&view, draw, Some(0.))?;
         self.submit()?;
         self.gpu.queue.present(shown);
-        Ok(())
+        Ok(true)
     }
 
     fn recover(&mut self, size: Size<DevicePixels>) -> Result<()> {

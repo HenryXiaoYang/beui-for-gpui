@@ -359,9 +359,10 @@ impl EffectsWindow {
     }
 
     fn request_frames(&self, mut callback: Box<dyn FnMut(gpui::RequestFrameOptions)>) {
-        let lost = self.lost.clone();
+        let (lost, uncovered) = (self.lost.clone(), self.renderer.borrow().uncovered());
         self.inner.on_request_frame(Box::new(move |mut options| {
             options.force_render |= lost.take();
+            options.require_presentation |= uncovered();
             callback(options);
         }));
     }
