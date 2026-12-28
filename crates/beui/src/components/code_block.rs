@@ -9,7 +9,7 @@ use crate::{
     action_swap::ActionSwapText,
     palette,
     prelude::*,
-    shared::agent::{CodeRows, OnCopy, copy_button, highlight, icon_swap, scroller, spinner},
+    shared::agent::{CodeRows, OnCopy, copy_button, icon_swap, scroller, spinner, use_highlighted},
 };
 use gpui::{Role, accesskit::Live};
 use std::{collections::HashSet, rc::Rc};
@@ -333,7 +333,7 @@ impl CodeBlock {
                 )
                 .into_any_element()
         };
-        let lines = highlight(&self.code, self.language);
+        let lines = use_highlighted(&self.code, self.language, window, cx);
         let area = div()
             .id("viewport")
             .when(streaming, |this| {

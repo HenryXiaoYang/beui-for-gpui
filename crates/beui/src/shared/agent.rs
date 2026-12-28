@@ -22,7 +22,9 @@ pub use message_side::MessageSide;
 
 #[cfg(feature = "tooltip")]
 pub(crate) use action::{Action, copy_button};
-pub(crate) use code::{AgentCode, CodeLine, highlight};
+#[cfg(test)]
+pub(crate) use code::tests::COLORED;
+pub(crate) use code::{AgentCode, CodeLine, finished, highlight, highlight_some, use_highlighted};
 pub(crate) use disclosure::Disclosure;
 pub(crate) use flow::Flow;
 pub(crate) use glide::{Origin, gliding};
