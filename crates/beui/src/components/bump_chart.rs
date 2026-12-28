@@ -16,7 +16,7 @@ use crate::{
     shared::xy::{Inspection, OnActiveChange, context, fill, provide, use_inspection},
 };
 use gpui::{Entity, KeyDownEvent, Role};
-use model::Rankings;
+use model::{Period, Rankings};
 use std::rc::Rc;
 
 /// The chart's texts, for translation. Names in braces are filled in.
@@ -200,7 +200,8 @@ struct State {
     hovered: Option<SharedString>,
     /// The one whose tooltip the pointer is on.
     read: Option<SharedString>,
-    focused: Option<SharedString>,
+    /// The series, and the period of its dot unless it is the legend that has the focus.
+    focused: Option<(SharedString, Option<Period>)>,
 }
 
 /// What the parts read.
@@ -275,8 +276,8 @@ impl Model {
         });
     }
 
-    fn focus(&self, id: Option<SharedString>, cx: &mut App) {
-        self.set(|state| &mut state.focused, id, cx);
+    fn focus(&self, to: Option<(SharedString, Option<Period>)>, cx: &mut App) {
+        self.set(|state| &mut state.focused, to, cx);
     }
 
     fn on_key(&self, event: &KeyDownEvent, window: &mut Window, cx: &mut App) {
@@ -329,10 +330,18 @@ impl RenderOnce for BumpChart {
         let highlighted = state.update(cx, |state, _| {
             state.hovered = state.hovered.take().filter(|id| ids.contains(id));
             state.read = state.read.take().filter(|id| ids.contains(id));
-            state.focused = state.focused.take().filter(|id| ids.contains(id));
+            let dot = |id: &SharedString, period: &Period| {
+                let period = data.keys.iter().position(|key| key == period);
+                let row = data.rows.iter().find(|row| row.id == *id);
+                period.zip(row).and_then(|(period, row)| row.ranks[period])
+            };
+            state.focused = state.focused.take().filter(|(id, period)| match period {
+                Some(period) => dot(id, period).is_some(),
+                None => ids.contains(id),
+            });
             (state.hovered.clone())
                 .or_else(|| state.read.clone())
-                .or_else(|| state.focused.clone())
+                .or_else(|| Some(state.focused.as_ref()?.0.clone()))
                 .or_else(|| pinned.active_index.map(|index| ids[index].clone()))
         });
         let label = self.label.unwrap_or_else(|| self.labels.label.clone());

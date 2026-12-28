@@ -21,36 +21,53 @@ pub(super) const FADE: Transition = Transition::tween(0.18, Ease::OUT);
 /// [`motion::SPRING_PRESS`] for what beUI moves with a CSS string, which always starts from rest.
 const PRESS: Transition = motion::SPRING_PRESS.from_rest();
 
+/// Whether a dot at `origin` in the window can be seen, as far as the plot is scrolled.
+pub(super) fn shows(origin: Point<Pixels>, scroll: &ScrollHandle) -> bool {
+    let view = scroll.bounds();
+    origin.x < view.right() && origin.x + px(SIZE) > view.left()
+}
+
 /// The dot of a series in one period, which has a rank then, at `origin` in the window. It is drawn
-/// exactly there, where GPUI would move it to device pixels. While the plot is scrolled so that it
-/// can't be seen, it is only there for the keyboard and assistive technology.
+/// exactly there, where GPUI would move it to device pixels. While it can't be seen, it is only
+/// there for the keyboard, and only if that can get to it from where it is.
+#[expect(clippy::too_many_arguments, reason = "all of it is this dot's")]
 pub(super) fn dot(
     model: &Rc<Model>,
     (series, period): (usize, usize),
     rank: u32,
     origin: Point<Pixels>,
+    near: bool,
     scroll: &ScrollHandle,
     window: &mut Window,
     cx: &mut App,
-) -> AnyElement {
+) -> Option<AnyElement> {
+    let still = motion::reduced_motion(cx);
+    let visible = shows(origin, scroll);
+    // Scrolling to it doesn't let it appear again.
+    let there = window.use_keyed_state("there", cx, |_, _| still);
+    let there = there.update(cx, |there, _| {
+        *there |= !visible;
+        *there
+    });
+    if !near {
+        return None;
+    }
     let theme = *cx.theme();
     let row = &model.data.rows[series];
     let (id, color) = (row.id.clone(), row.color);
-    let still = motion::reduced_motion(cx);
     let focus = window
         .use_keyed_state("focus", cx, |_, cx| cx.focus_handle().tab_stop(true))
         .read(cx)
         .clone();
-    let view = scroll.bounds();
-    let visible = origin.x < view.right() && origin.x + px(SIZE) > view.left();
     let keyboard = window.last_input_was_keyboard();
     {
-        let (model, id, scroll) = (model.clone(), id.clone(), scroll.clone());
+        let (model, scroll) = (model.clone(), scroll.clone());
+        let place = (id.clone(), Some(model.data.keys[period].clone()));
         on_focus_change(&focus, window, cx, move |focused, cx| {
             if focused && keyboard {
                 scroll_to(&scroll, Bounds::new(origin, size(px(SIZE), px(SIZE))));
             }
-            model.focus(focused.then_some(id), cx);
+            model.focus(focused.then_some(place), cx);
         });
     }
     let spoken = fill(
@@ -72,12 +89,9 @@ pub(super) fn dot(
         .track_focus(&focus)
         .on_key_down(move |event, window, cx| keys.on_key(event, window, cx))
         .on_click(move |_, window, cx| toggle.toggle(&toggled, window, cx));
-    // Scrolling to it doesn't let it appear again.
-    let there = window.use_keyed_state("there", cx, |_, _| still || !visible);
     if !visible {
-        return button.into_any_element();
+        return Some(button.into_any_element());
     }
-    let there = *there.read(cx);
 
     let ringed = focus_visible("ring", &focus, window, cx);
     let pointer = pointer("pointer", window, cx);
@@ -140,7 +154,7 @@ pub(super) fn dot(
         })
         .child(halo.cover())
         .child(effect(face).transform(Transform::new().scale(arrived)));
-    Tooltip::new("tip")
+    let tip = Tooltip::new("tip")
         .delay(Duration::from_millis(60))
         // The focus was here before the dot could be seen.
         .default_open(keyboard && focus.is_focused(window))
@@ -155,8 +169,8 @@ pub(super) fn dot(
             effect(button)
                 .opacity(opacity)
                 .transform(Transform::new().scale(scale)),
-        )
-        .into_any_element()
+        );
+    Some(tip.into_any_element())
 }
 
 /// Covers a tooltip up to its edge and tells when the pointer is on it.

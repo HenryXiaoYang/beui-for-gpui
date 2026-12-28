@@ -2,7 +2,10 @@
 
 use crate::vector::{SvgPath, SvgPathBuilder};
 use gpui::{Hsla, SharedString, rgb};
-use std::{collections::HashSet, rc::Rc};
+use std::{
+    collections::{HashMap, HashSet},
+    rc::Rc,
+};
 
 pub(super) const WIDTH: f32 = 560.;
 pub(super) const LEFT: f32 = 32.;
@@ -62,9 +65,13 @@ pub(super) struct Row {
     pub color: Hsla,
 }
 
+/// A period by its name, and by how many before it have the same.
+pub(super) type Period = (SharedString, usize);
+
 pub(super) struct Rankings {
     pub rows: Vec<Row>,
     pub periods: Rc<[SharedString]>,
+    pub keys: Rc<[Period]>,
     /// Every rank that occurs, from the best.
     pub ranks: Vec<u32>,
     pub height: f32,
@@ -95,8 +102,15 @@ impl Rankings {
             .collect();
         ranks.sort_unstable();
         ranks.dedup();
+        let mut names = HashMap::new();
+        let key = |name: &SharedString| {
+            let before = names.entry(name.clone()).or_insert(0);
+            *before += 1;
+            (name.clone(), *before - 1)
+        };
         let mut this = Self {
             rows,
+            keys: periods.iter().map(key).collect(),
             periods,
             ranks,
             height: 0.,

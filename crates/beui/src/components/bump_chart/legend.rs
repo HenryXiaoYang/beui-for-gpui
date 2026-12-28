@@ -86,7 +86,7 @@ fn entry(
         {
             let (model, id) = (model.clone(), id.clone());
             on_focus_change(&focus, window, cx, move |focused, cx| {
-                model.focus(focused.then_some(id), cx);
+                model.focus(focused.then_some((id, None)), cx);
             });
         }
         let ringed = focus_visible("ring", &focus, window, cx);
