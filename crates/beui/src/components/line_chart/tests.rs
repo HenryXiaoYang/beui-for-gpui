@@ -178,3 +178,40 @@ fn loading_is_read_out(cx: &mut TestAppContext) {
     assert!(tree.contains(" busy\n"), "{tree}");
     assert!(tree.contains("  Label =\"Loading"), "{tree}");
 }
+
+/// Notes which line the others step back for.
+#[derive(IntoElement)]
+struct Highlight(Rc<RefCell<Option<SharedString>>>);
+
+impl RenderOnce for Highlight {
+    fn render(self, _: &mut Window, _: &mut App) -> impl IntoElement {
+        *self.0.borrow_mut() = Model::of_part().series.highlight.clone();
+        gpui::Empty
+    }
+}
+
+#[gpui::test]
+fn the_legend_highlights_the_line_that_was_reached_last(cx: &mut TestAppContext) {
+    let highlight = Rc::new(RefCell::new(None));
+    let now = highlight.clone();
+    let cx = crate::testing::stage(
+        move |_| {
+            let series = ["a", "b"].map(|id| LineChartSeries::new(id, id, gpui::black(), [1.]));
+            LineChart::new("chart", series, ["Jan"])
+                .child(LineChartLegend::new())
+                .child(Highlight(now.clone()))
+                .into_any_element()
+        },
+        cx,
+    );
+    for (key, line) in [("tab", "a"), ("tab", "b"), ("shift-tab", "a")] {
+        cx.simulate_keystrokes(key);
+        frames(cx, 2);
+        assert_eq!(highlight.borrow().as_deref(), Some(line), "{key}");
+    }
+    cx.simulate_keystrokes("tab tab");
+    for (x, line) in [(15., "a"), (50., "b"), (15., "a")] {
+        crate::testing::move_to(cx, x, 18.);
+        assert_eq!(highlight.borrow().as_deref(), Some(line), "{x}");
+    }
+}
