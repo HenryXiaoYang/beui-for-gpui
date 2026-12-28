@@ -280,15 +280,19 @@ effect(div().size_8().bg(rgb(0x4f46e5)))
 | --- | --- |
 | macOS | Developed, tested and compared with Chrome here |
 | Windows 11 | All effects, through Direct3D 11. Every push is tested. Text fields have the keys of Chrome on Windows |
-| Linux | All effects on Wayland and X11, usually through Vulkan. In WSL it takes X11. Every push is tested. Without a suitable driver windows open without effects, and the log says why |
+| Linux | All effects on Wayland and X11, usually through Vulkan. In WSL it takes X11. Every push is tested, without a graphics card. Not tried yet: GNOME and KDE, input methods, screen readers and sound. Without a suitable driver windows open without effects, and the log says why |
 
-On Windows and Linux letters are drawn in shades of gray and not with colored edges (ClearType), as on macOS, because
-layers that move or fade have nothing behind them to mix the colors with. Building needs the C++ tools of
-Visual Studio with the Windows SDK, as GPUI does. On Ubuntu it needs these packages:
+On Windows and Linux letters are drawn in shades of gray and not with colored edges (ClearType), as on macOS,
+because layers that move or fade have nothing behind them to mix the colors with.
+
+Building on Windows needs the C++ tools of Visual Studio with the Windows SDK, as GPUI does. On Ubuntu it needs
+these packages:
 
 ```sh
 sudo apt-get install build-essential pkg-config libasound2-dev libfontconfig-dev libwayland-dev libx11-xcb-dev libxkbcommon-x11-dev
 ```
+
+A virtual machine or a server without a graphics card also needs `mesa-vulkan-drivers`, which draws on the processor.
 
 ## Work on it
 
@@ -303,7 +307,7 @@ are next to them:
 
 | Part | License |
 | --- | --- |
-| Metal and Direct3D renderers in `crates/enhance`, derived from GPUI | Apache 2.0, `crates/enhance/LICENSE-APACHE` |
+| Renderers in `crates/enhance`, derived from GPUI | Apache 2.0, `crates/enhance/LICENSE-APACHE` |
 | Paper Shaders | Apache 2.0, `LICENSE` and `NOTICE` in `crates/beui/src/components/shader_background/paper` |
 | Fonts Inter, JetBrains Mono, Plus Jakarta Sans | OFL 1.1, `crates/beui/assets/fonts` |
 | Lucide icons | ISC, `crates/beui/src/icon/LICENSE-lucide` |

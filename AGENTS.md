@@ -50,6 +50,7 @@ scripts/check-alone.sh tabs                                 # lints it as an app
 parity/audit.sh tabs                                        # its stories with a screen reader connected
 cargo run --release -p beui-gallery -- measure motion/tabs     # what its frames cost, without a name for all
 node parity/pages.mjs && node parity/check-docs.mjs         # after a change to documentation or options
+xvfb-run cargo test -p beui-enhance --test window -- --ignored # on Linux: a real window, on a screen nobody sees
 ```
 
 GitHub runs the lints and the tests on macOS, Windows and Linux, and `check-alone.sh` for all components, on every push:
