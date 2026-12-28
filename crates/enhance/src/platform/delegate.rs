@@ -582,6 +582,10 @@ impl PlatformWindow for EffectsWindow {
     fn set_exclusive_zone(&self, zone: Pixels) {
         self.inner.set_exclusive_zone(zone)
     }
+    #[cfg(target_os = "linux")]
+    fn set_exclusive_edge(&self, edge: layer_shell::Anchor) {
+        self.inner.set_exclusive_edge(edge)
+    }
     fn set_input_region(&self, region: Option<&[Bounds<Pixels>]>) {
         self.inner.set_input_region(region)
     }

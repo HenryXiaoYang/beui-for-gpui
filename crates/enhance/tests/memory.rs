@@ -1,6 +1,6 @@
 //! Watches the memory of the graphics card, which all tests of a process share, so there is one.
 #![cfg(all(
-    any(target_os = "macos", target_os = "windows"),
+    any(target_os = "macos", target_os = "windows", target_os = "linux"),
     feature = "test-support"
 ))]
 

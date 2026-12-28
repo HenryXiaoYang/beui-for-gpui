@@ -6,7 +6,7 @@ use std::rc::Rc;
 pub(crate) struct Picture {
     /// In device pixels.
     pub size: [f32; 2],
-    #[cfg(any(target_os = "macos", target_os = "windows"))]
+    #[cfg(any(target_os = "macos", target_os = "windows", target_os = "linux"))]
     pub texture: crate::backend::Texture,
 }
 
@@ -39,11 +39,11 @@ pub struct Snapshot(Option<Rc<Picture>>);
 /// the snapshot is dropped. Without the effects renderer the snapshot is empty and shows nothing,
 /// so the change happens at once.
 pub fn snapshot(window: &Window) -> Snapshot {
-    #[cfg(any(target_os = "macos", target_os = "windows"))]
+    #[cfg(any(target_os = "macos", target_os = "windows", target_os = "linux"))]
     let picture = crate::backend::last_picture(window)
         .inspect_err(|error| log::error!("taking a snapshot of a window: {error:#}"))
         .ok();
-    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
+    #[cfg(not(any(target_os = "macos", target_os = "windows", target_os = "linux")))]
     let picture = {
         let _ = window;
         None

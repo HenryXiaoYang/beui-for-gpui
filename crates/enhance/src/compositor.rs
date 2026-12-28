@@ -115,7 +115,7 @@ struct FreeTextures {
     watched: bool,
 }
 
-// SAFETY: Resources of Metal and Direct3D can be released on any thread, and nothing else happens to
+// SAFETY: Resources of Metal, Direct3D and wgpu can be released on any thread, and nothing else happens to
 // these there.
 unsafe impl Send for FreeTextures {}
 
@@ -127,6 +127,8 @@ fn release_unused(free: &Arc<Mutex<FreeTextures>>) {
             std::thread::sleep(KEEP_FREE_TEXTURES);
             let Some(shared) = free.upgrade() else { return };
             let mut lock = shared.lock();
+            #[cfg(target_os = "linux")]
+            let _forgotten = lock.textures.first().map(|(_, texture)| texture.forget());
             lock.textures
                 .retain(|(since, _)| since.elapsed() < KEEP_FREE_TEXTURES);
             RELEASED.store(true, Ordering::Release);

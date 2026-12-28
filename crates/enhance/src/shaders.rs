@@ -1,7 +1,9 @@
 //! Translates the effect shaders, which are WGSL so that every backend can share them. The build
 //! script uses this too, for the passes.
 
-use anyhow::{Context as _, Result, anyhow};
+#[cfg(not(target_os = "linux"))]
+use anyhow::Context as _;
+use anyhow::{Result, anyhow};
 use naga::{Module, valid::ModuleInfo};
 
 const PRELUDE: &str = include_str!("shaders/prelude.wgsl");
@@ -20,8 +22,12 @@ pub(crate) const LINEAR_SAMPLER: usize = 0;
 /// Of the numbers that [`take_table`] takes out of a shader.
 #[cfg(target_os = "windows")]
 pub(crate) const TABLE_BUFFER: usize = 3;
+/// The same in WGSL, where all bindings are counted together.
+#[cfg(target_os = "linux")]
+pub(crate) const TABLE_BUFFER: usize = 5;
 
 #[derive(Clone, Copy)]
+#[cfg_attr(target_os = "linux", allow(dead_code))]
 enum Slot {
     Buffer(usize),
     Texture(usize),
@@ -71,7 +77,7 @@ fn translate(source: &str, bindings: &[(u32, Slot)]) -> Result<String> {
         let binding = naga::ResourceBinding { group: 0, binding };
         (binding, slot)
     });
-    backend::write(&module, &info, bindings)
+    backend::write(source, &module, &info, bindings)
 }
 
 #[cfg(target_os = "macos")]
@@ -82,6 +88,7 @@ mod backend {
     pub use msl::supported_capabilities as capabilities;
 
     pub fn write(
+        _: &str,
         module: &Module,
         info: &ModuleInfo,
         bindings: impl Iterator<Item = (naga::ResourceBinding, Slot)>,
@@ -123,6 +130,25 @@ mod backend {
     }
 }
 
+#[cfg(target_os = "linux")]
+mod backend {
+    use super::*;
+
+    pub fn capabilities() -> naga::valid::Capabilities {
+        naga::valid::Capabilities::empty()
+    }
+
+    /// wgpu takes WGSL as it is.
+    pub fn write(
+        source: &str,
+        _: &Module,
+        _: &ModuleInfo,
+        _: impl Iterator<Item = (naga::ResourceBinding, Slot)>,
+    ) -> Result<String> {
+        Ok(source.to_owned())
+    }
+}
+
 #[cfg(target_os = "windows")]
 mod backend {
     use super::*;
@@ -133,6 +159,7 @@ mod backend {
     }
 
     pub fn write(
+        _: &str,
         module: &Module,
         info: &ModuleInfo,
         bindings: impl Iterator<Item = (naga::ResourceBinding, Slot)>,
@@ -234,6 +261,53 @@ pub(crate) fn take_table(code: &str) -> Option<(String, Vec<u32>)> {
     Some((out + &rest, numbers))
 }
 
+/// Takes a constant such as `const TABLE = array<array<u32, 100>, 100>(..)` out of a shader, which then
+/// reads it from a buffer, and returns its numbers. Drivers copy a constant for every pixel that
+/// reads it.
+///
+/// shortcut: only the first table, of rows of `u32`. Extend it once a shader has another kind.
+#[cfg(target_os = "linux")]
+pub(crate) fn take_table(source: &str) -> Option<(String, Vec<u32>)> {
+    use naga::{Expression, Literal};
+    const FEW: usize = 1024;
+    let module = naga::front::wgsl::parse_str(source).ok()?;
+    let expressions = &module.global_expressions;
+    let rows = |constant: &naga::Constant| match &expressions[constant.init] {
+        Expression::Compose { components, .. } => Some(components.clone()),
+        _ => None,
+    };
+    let cells = |row| match &expressions[row] {
+        Expression::Compose { components, .. } => Some(components.clone()),
+        _ => None,
+    };
+    let number = |cell| match expressions[cell] {
+        Expression::Literal(Literal::U32(number)) => Some(number),
+        _ => None,
+    };
+    module.constants.iter().find_map(|(handle, constant)| {
+        let rows = rows(constant)?;
+        let width = cells(*rows.first()?)?.len();
+        if rows.len() * width < FEW {
+            return None;
+        }
+        let mut numbers = Vec::with_capacity(rows.len() * width);
+        for row in &rows {
+            let cells = cells(*row)?;
+            for cell in cells {
+                numbers.push(number(cell)?);
+            }
+        }
+        let name = constant.name.as_deref()?;
+        let declared = module.constants.get_span(handle).to_range()?;
+        let table = format!(
+            "@group(0) @binding({TABLE_BUFFER}) var<storage, read> {name}: array<array<u32, {width}>, {}>;",
+            rows.len()
+        );
+        let [before, after] = [source.get(..declared.start)?, source.get(declared.end..)?];
+        Some((format!("{before}{table}{after}"), numbers))
+    })
+}
+
 /// What is between the bracket that `code` starts with and the one that closes it, and what follows.
 #[cfg(target_os = "windows")]
 fn bracketed(code: &str) -> Option<(&str, &str)> {
@@ -253,6 +327,29 @@ fn bracketed(code: &str) -> Option<(&str, &str)> {
 
 #[cfg(test)]
 mod tests {
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn a_table_becomes_a_buffer() {
+        let row = |y: u32| {
+            (0..40)
+                .map(|x| format!("{}u,", y * 40 + x))
+                .collect::<String>()
+        };
+        let rows: String = (0..30).map(|y| format!("array({}),", row(y))).collect();
+        let source = format!(
+            "const TABLE = array<array<u32, 40>, 30>({rows});
+fn at(x: u32, y: u32) -> u32 {{ return TABLE[y][x]; }}"
+        );
+        let (code, numbers) = super::take_table(&source).unwrap();
+        assert_eq!(
+            code,
+            "@group(0) @binding(5) var<storage, read> TABLE: array<array<u32, 40>, 30>;
+fn at(x: u32, y: u32) -> u32 { return TABLE[y][x]; }"
+        );
+        assert_eq!(numbers, (0..1200).collect::<Vec<_>>());
+        assert!(super::take_table("const FEW = array(1u, 2u);").is_none());
+    }
+
     #[test]
     fn shaders_translate() {
         super::passes().unwrap();

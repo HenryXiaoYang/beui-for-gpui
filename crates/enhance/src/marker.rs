@@ -159,7 +159,7 @@ pub(crate) fn is_marker_texture(texture: AtlasTextureId) -> bool {
 
 #[cfg(all(
     test,
-    any(target_os = "macos", target_os = "windows"),
+    any(target_os = "macos", target_os = "windows", target_os = "linux"),
     feature = "test-support"
 ))]
 mod tests {
