@@ -2,7 +2,7 @@
 
 use super::{Kind, OBJECT, PATTERN, Shader, Sizing};
 use gpui::{Rgba, rgba};
-use std::sync::OnceLock;
+use std::{f64::consts::TAU, sync::OnceLock};
 
 /// A setting that the shader gets as a number.
 trait Choice: Copy {
@@ -36,7 +36,7 @@ macro_rules! choices {
 macro_rules! variants {
     ($(
         $(#[$doc:meta])*
-        $name:ident($file:literal, $sizing:expr, speed $speed:literal) {
+        $name:ident($file:literal, $sizing:expr, speed $speed:literal $(, period $period:expr)?) {
             $($(#[$palette_doc:meta])* palette: $most:literal [$($entry:literal),*];)?
             colors: { $($(#[$color_doc:meta])* $color:ident = $color_default:literal),* $(,)? }
             numbers: { $($(#[$number_doc:meta])* $number:ident = $number_default:literal),* $(,)? }
@@ -129,6 +129,7 @@ macro_rules! variants {
                     ],
                     sizing: $sizing,
                     speed: $speed,
+                    period: [$($period,)? f64::INFINITY][0],
                     source: OnceLock::new(),
                 };
                 Self {
@@ -169,7 +170,7 @@ choices! {
 
 variants! {
     /// Spots of color that flow into each other.
-    MeshGradient("mesh_gradient", OBJECT, speed 1.) {
+    MeshGradient("mesh_gradient", OBJECT, speed 1., period 40. * TAU) {
         /// The spots, up to 10.
         palette: 10 [0xe0eaffff, 0x241d9aff, 0xf75092ff, 0x9f50d3ff];
         colors: {}
@@ -239,7 +240,7 @@ variants! {
     }
 
     /// Dots that each circle around their place in a grid.
-    DotOrbit("dot_orbit", PATTERN, speed 1.5) {
+    DotOrbit("dot_orbit", PATTERN, speed 1.5, period 10. * TAU) {
         /// The dots, up to 10 colors.
         palette: 10 [0xffc96bff, 0xff6200ff, 0xff2f00ff, 0x421100ff, 0x1a0000ff];
         colors: {
@@ -333,7 +334,7 @@ variants! {
     }
 
     /// Moving cells with borders between them.
-    Voronoi("voronoi", Sizing { scale: 0.5, ..PATTERN }, speed 0.5) {
+    Voronoi("voronoi", Sizing { scale: 0.5, ..PATTERN }, speed 0.5, period TAU) {
         /// The cells, up to 5 colors.
         palette: 5 [0xff8247ff, 0xffe53dff];
         colors: {
@@ -356,7 +357,7 @@ variants! {
     }
 
     /// Bands of color that twist around the middle.
-    Swirl("swirl", OBJECT, speed 0.32) {
+    Swirl("swirl", OBJECT, speed 0.32, period TAU) {
         /// The bands, up to 10 colors.
         palette: 10 [0xffd1d1ff, 0xff8a8aff, 0x660000ff];
         colors: {
@@ -439,7 +440,7 @@ variants! {
     }
 
     /// A glowing web of soft lines.
-    NeuroNoise("neuro_noise", PATTERN, speed 1.) {
+    NeuroNoise("neuro_noise", PATTERN, speed 1., period 2. * TAU) {
         colors: {
             /// The highlights.
             color_front = 0xffffffff,
@@ -502,7 +503,7 @@ variants! {
     }
 
     /// A spiral of one line.
-    Spiral("spiral", PATTERN, speed 1.) {
+    Spiral("spiral", PATTERN, speed 1., period TAU) {
         colors: {
             /// The background.
             color_back = 0x001429ff,
@@ -595,7 +596,7 @@ variants! {
     }
 
     /// Translucent panels that turn around an axis.
-    ColorPanels("color_panels", Sizing { scale: 0.8, ..OBJECT }, speed 0.5) {
+    ColorPanels("color_panels", Sizing { scale: 0.8, ..OBJECT }, speed 0.5, period 50.) {
         /// The panels, up to 7 colors.
         palette: 7 [0xff9d00ff, 0xfd4f30ff, 0x809bffff, 0x6d2effff, 0x333affff, 0xf15cffff, 0xffd557ff];
         colors: {
@@ -704,16 +705,13 @@ impl PulsingBorder {
 mod tests {
     use super::*;
     use crate::{prelude::*, shader_background::ShaderBackground};
+    use std::time::Duration;
 
-    /// Shows one of `all`, or nothing.
-    struct Page(Option<usize>);
+    struct Page(Box<dyn Fn() -> AnyElement>);
 
     impl Render for Page {
         fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
-            div().size_full().children(self.0.map(|index| {
-                let (name, shader) = all().swap_remove(index);
-                ShaderBackground::new(name, shader).size_full()
-            }))
+            div().size_full().child((self.0)())
         }
     }
 
@@ -727,22 +725,83 @@ mod tests {
         }
     }
 
+    /// `count` frames of what `page` shows, `after` the first one.
+    fn pictures<E: IntoElement>(
+        after: Duration,
+        count: usize,
+        page: impl Fn() -> E + 'static,
+    ) -> Vec<Vec<u8>> {
+        let mut cx = beui_enhance::headless_app(std::sync::Arc::new(()));
+        cx.update(crate::init);
+        let page = Page(Box::new(move || page().into_any_element()));
+        let window = cx.open_window(size(px(64.), px(64.)), |_, cx| cx.new(|_| page));
+        let window = window.unwrap().into();
+        cx.run_until_parked();
+        cx.advance_clock(after);
+        let frames = (0..count).map(|_| {
+            cx.advance_clock(Duration::from_millis(16));
+            let frame = |_, window: &mut Window, cx: &mut App| window.simulate_next_frame(cx);
+            cx.update_window(window, frame).unwrap();
+            cx.capture_screenshot(window).unwrap().into_raw()
+        });
+        frames.collect()
+    }
+
+    /// How far apart two pictures are, in steps of the 255 that a color has.
+    fn apart(a: &[u8], b: &[u8]) -> f32 {
+        let apart = a.iter().zip(b).map(|(a, b)| f32::from(a.abs_diff(*b)));
+        apart.sum::<f32>() / a.len() as f32
+    }
+
+    #[test]
+    fn a_shader_with_a_period_looks_the_same_after_it() {
+        for (index, (name, shader)) in all().into_iter().enumerate() {
+            let period = shader.kind.period as f32;
+            if period.is_infinite() {
+                continue;
+            }
+            let picture = |time| {
+                let page = move || {
+                    let (_, shader) = all().swap_remove(index);
+                    let uniforms = shader.uniforms(time, &shader.kind.sizing);
+                    crate::shader(shader.kind.source())
+                        .uniforms(uniforms)
+                        .size_full()
+                };
+                pictures(Duration::ZERO, 1, page).remove(0)
+            };
+            let start = picture(2.);
+            let after = apart(&start, &picture(2. + period));
+            let between = apart(&start, &picture(2. + period / 5.));
+            assert!(after < 0.01 && between > 1., "{name}: {after}, {between}");
+        }
+    }
+
+    #[test]
+    fn it_moves_in_every_frame_after_days() {
+        let days = Duration::from_secs(4 * 24 * 3600);
+        let spiral = || ShaderBackground::new("spiral", Spiral::new()).size_full();
+        let pictures = pictures(days, 20, spiral);
+        let still = pictures.windows(2).filter(|pair| pair[0] == pair[1]);
+        assert_eq!(still.count(), 0);
+    }
+
     /// Nothing shows of one that doesn't compile, which depends on the system.
     #[cfg(any(target_os = "macos", target_os = "windows", target_os = "linux"))]
     #[test]
     fn every_shader_is_drawn() {
-        let picture = |index| {
-            let mut cx = beui_enhance::headless_app(std::sync::Arc::new(()));
-            cx.update(crate::init);
-            let window = cx
-                .open_window(size(px(64.), px(64.)), |_, cx| cx.new(|_| Page(index)))
-                .unwrap();
-            cx.run_until_parked();
-            cx.capture_screenshot(window.into()).unwrap()
+        let picture = |index: usize| {
+            let page = move || {
+                let shader = all().into_iter().nth(index);
+                div().size_full().children(
+                    shader.map(|(name, shader)| ShaderBackground::new(name, shader).size_full()),
+                )
+            };
+            pictures(Duration::ZERO, 1, page)
         };
-        let nothing = picture(None);
+        let nothing = picture(usize::MAX);
         let missing: Vec<_> = (all().into_iter().enumerate())
-            .filter(|(index, _)| picture(Some(*index)) == nothing)
+            .filter(|(index, _)| picture(*index) == nothing)
             .map(|(_, (name, _))| name)
             .collect();
         assert!(missing.is_empty(), "{missing:?}");
