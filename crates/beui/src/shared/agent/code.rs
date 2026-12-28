@@ -333,4 +333,15 @@ mod tests {
         let spans = spans(&lines[0], |_| gpui::black());
         assert_eq!(spans, [span("    a   b")]);
     }
+
+    #[test]
+    fn code_after_a_thousand_spaces_has_its_colors() {
+        let code = "const a = 1;";
+        let line = format!("{}{code}", " ".repeat(1000));
+        let inks = |line: &CodeLine| line.parts.iter().map(|part| part.ink).collect::<Vec<_>>();
+        let indented = highlight(&line, Language::Typescript);
+        let plain = highlight(code, Language::Typescript);
+        assert!(inks(&plain[0]).len() > 3);
+        assert!(inks(&indented[0]).ends_with(&inks(&plain[0])));
+    }
 }
