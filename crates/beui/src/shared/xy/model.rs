@@ -207,13 +207,19 @@ impl Series {
         [category.to_string()].into_iter().chain(values).collect()
     }
 
+    /// The pointer or the focus came to an entry of the legend, or left one.
     pub fn hover(&self, id: Option<SharedString>, cx: &mut App) {
-        self.state.update(cx, |state, cx| {
-            if state.hovered != id {
-                state.hovered = id;
-                cx.notify();
-            }
-        });
+        let (state, came) = (self.state.clone(), id.is_some());
+        let hover = move |cx: &mut App| {
+            state.update(cx, |state, cx| {
+                if state.hovered != id {
+                    state.hovered = id;
+                    cx.notify();
+                }
+            });
+        };
+        // GPUI may tell of the entry that it came to before the one that it left.
+        if came { cx.defer(hover) } else { hover(cx) }
     }
 }
 
