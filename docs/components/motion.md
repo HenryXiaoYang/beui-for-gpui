@@ -2323,7 +2323,7 @@ Takes GPUI's style methods and children.
 - `.drag_speed(f32)`: Items rolled per item width dragged. 1.5 by default: the wall outruns the pointer, which makes it feel light.
 - `.arc(impl Into<Pixels>)`: How many pixels the row curves up or down between the center and the edges; 0 is a flat line. 35% of the item size by default.
 - `.snap(bool)`: Whether it settles on an item. It does by default.
-- `.auto_rotate(bool)`: Rolls on its own until interacted with, and pauses under the pointer.
+- `.auto_rotate(bool)`: Rolls on its own until interacted with, and pauses under the pointer. Out of sight it isn't drawn, and `on_change` waits until it is back.
 - `.auto_rotate_speed(f32)`: Items per second for `auto_rotate`. 0.4 by default.
 - `.default_value(usize)`: The item in the center at first.
 - `.on_change(impl Fn(usize, &mut Window, &mut App))`: Called with an item's index when it reaches the center.
