@@ -2,6 +2,7 @@
 
 use crate::{
     Transform,
+    in_sight::in_sight,
     interaction::{DragPhase, draggable, focus_visible},
     prelude::*,
     shadow::{box_shadow, ring},
@@ -128,7 +129,8 @@ impl CylinderCarousel {
         self
     }
 
-    /// Rolls on its own until interacted with, and pauses under the pointer.
+    /// Rolls on its own until interacted with, and pauses under the pointer. Out of sight it isn't
+    /// drawn, and [`on_change`](Self::on_change) waits until it is back.
     pub fn auto_rotate(mut self, auto_rotate: bool) -> Self {
         self.auto_rotate = auto_rotate;
         self
@@ -468,7 +470,7 @@ impl RenderOnce for CylinderCarousel {
             let roll = window.use_keyed_state("roll", cx, |_, _| Roll::new(index, now));
             let rotate = (self.auto_rotate && !reduced && count > 0)
                 .then_some(f64::from(self.auto_rotate_speed));
-            let (scroll, more, arrived) = roll.update(cx, |roll, _| {
+            let (scroll, more, rotates, arrived) = roll.update(cx, |roll, _| {
                 let more = roll.advance(now, rotate, snap, reduced);
                 let index = if count > 0 {
                     centered(roll.scroll, count)
@@ -477,9 +479,9 @@ impl RenderOnce for CylinderCarousel {
                 };
                 let arrived = (index != roll.index).then_some(index);
                 roll.index = index;
-                (roll.scroll, more, arrived)
+                (roll.scroll, more, roll.rotated.is_some(), arrived)
             });
-            if more {
+            if more && !rotates {
                 window.request_animation_frame();
             }
             if let (Some(index), Some(handler)) = (arrived, self.on_change.take()) {
@@ -599,7 +601,7 @@ impl RenderOnce for CylinderCarousel {
                     });
                 });
             let per_pixel = self.drag_speed / wall.gap;
-            draggable("drag", stage, window, cx, move |event, window, cx| {
+            let stage = draggable("drag", stage, window, cx, move |event, window, cx| {
                 if event.phase == DragPhase::Start {
                     // A press leaves the focus where it is.
                     window.prevent_default();
@@ -614,7 +616,8 @@ impl RenderOnce for CylinderCarousel {
                     }
                     cx.notify();
                 });
-            })
+            });
+            in_sight(rotates, stage)
         })
     }
 }
@@ -730,6 +733,29 @@ mod tests {
                     .children((0..self.items).map(|_| div().size_full())),
             )
         }
+    }
+
+    #[gpui::test]
+    fn it_rolls_on_its_own_only_where_it_shows(cx: &mut TestAppContext) {
+        thread_local!(static TOP: std::cell::Cell<f32> = const { std::cell::Cell::new(0.) });
+        TOP.set(0.);
+        let page = |_: &mut Window, _: &mut App| {
+            let carousel = CylinderCarousel::new("carousel").auto_rotate(true);
+            let items = (0..8).map(|_| div().size_full());
+            let place = div().absolute().w_full().top(px(TOP.get()));
+            div()
+                .size_full()
+                .overflow_hidden()
+                .child(place.child(carousel.children(items)))
+        };
+        let cx = crate::testing::window(Some([600., 300.]), page, cx);
+        let mut busy = |top: f32| {
+            TOP.set(top);
+            cx.update(|window, _| window.refresh());
+            frames(cx, 1);
+            frames(cx, 20)
+        };
+        assert_eq!((busy(10.), busy(2000.), busy(10.)), (20, 0, 20));
     }
 
     #[gpui::test]
