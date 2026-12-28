@@ -91,3 +91,23 @@ fn a_screen_reader_hears_the_alert(cx: &mut TestAppContext) {
         "Status polite\n  Label =\"Saved\"\n  Label =\"All of it.\"\n"
     );
 }
+
+#[gpui::test]
+fn only_another_variant_fades_its_icon_in(cx: &mut TestAppContext) {
+    use crate::testing::{Test, set, stage};
+    let page = |cx: &App| {
+        let (variant, icon) = [
+            (AlertVariant::Info, lucide::BELL),
+            (AlertVariant::Info, lucide::MOON),
+            (AlertVariant::Success, lucide::MOON),
+        ][cx.global::<Test>().state];
+        let alert = Alert::new("alert").variant(variant).icon(icon);
+        alert.into_any_element()
+    };
+    let cx = stage(page, cx);
+    frames(cx, 60);
+    set(cx, 1);
+    assert_eq!(frames(cx, 60), 0);
+    set(cx, 2);
+    assert!(frames(cx, 60) > 5);
+}
