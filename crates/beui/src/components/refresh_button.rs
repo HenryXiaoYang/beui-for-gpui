@@ -5,6 +5,7 @@ pub use crate::shared::pill::ButtonHandle;
 use crate::work::{Work, work};
 use crate::{
     Transform,
+    in_sight::in_sight,
     motion::{SPRING_PRESS, keyframes},
     prelude::*,
     shared::pill::{self, Action, EXIT, FADE, Face, Look, Pill, Shape, pill_button},
@@ -255,14 +256,16 @@ impl RenderOnce for RefreshButton {
         window.with_id(id, |window| {
             let state = window.use_keyed_state("state", cx, |_, _| State::default());
             let sound = self.pill.sound;
-            let (phase, angle) = state.update(cx, |state, cx| {
+            let (phase, angle, turns) = state.update(cx, |state, cx| {
                 if state.step(cx) {
                     state.show_updated(sound, cx);
                 }
-                if state.spin != Spin::Rest {
+                let turns = state.spin == Spin::Turn;
+                // The other moves come to an end, also out of sight.
+                if state.spin != Spin::Rest && !turns {
                     window.request_animation_frame();
                 }
-                (state.phase, state.angle)
+                (state.phase, state.angle, turns)
             });
             let pointer = pointer("pointer", window, cx);
             let look = match phase {
@@ -302,7 +305,7 @@ impl RenderOnce for RefreshButton {
                         .pl_3()
                         .pr_2p5()
                         .aria_label(word.clone())
-                        .child(icon)
+                        .child(in_sight(turns, icon))
                         .child(pill::word(word))
                 })
         })
@@ -339,8 +342,7 @@ fn arrows(
     let opacity = face.travel("opacity", [0., 1., 0.], FADE, window, cx);
     let scale = face.travel("scale", [small, 1., small], SPRING_PRESS, window, cx);
 
-    let run_for = if working { None } else { Some(0.) };
-    let passed = motion::elapsed("breathe", working, run_for, window, cx);
+    let passed = motion::elapsed("breathe", working, Some(0.), window, cx);
     let (arc, close) = if working {
         let t = ((passed - WIND_SECONDS).max(0.) / BREATHE_SECONDS).fract();
         let arc = keyframes(&[0.9, 0.3, 0.9], &[], Ease::IN_OUT, t);

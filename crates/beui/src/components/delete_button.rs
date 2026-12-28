@@ -5,6 +5,7 @@ pub use crate::shared::pill::ButtonHandle;
 use crate::work::{Work, work};
 use crate::{
     Transform,
+    in_sight::in_sight,
     interaction::{Pointer, focus_visible},
     motion::{Present, SPRING_SWAP},
     prelude::*,
@@ -588,7 +589,7 @@ impl DeleteButton {
         let turn = if face.reduce {
             0.
         } else {
-            motion::elapsed("spin", (), None, window, cx) / SPIN_SECONDS * 360. % 360.
+            motion::elapsed("spin", (), Some(0.), window, cx) / SPIN_SECONDS * 360. % 360.
         };
         let spinner = drawing(move |bounds, window, _| {
             let at = Placement::fit(bounds, 24., 24.).rotated(turn);
@@ -606,7 +607,7 @@ impl DeleteButton {
             .flex()
             .items_center()
             .justify_center()
-            .child(spinner.size_4());
+            .child(in_sight(!face.reduce, spinner.size_4()));
         face.show(spinner, false, window, cx)
     }
 
