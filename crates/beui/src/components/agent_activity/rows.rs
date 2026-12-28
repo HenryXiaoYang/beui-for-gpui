@@ -125,7 +125,9 @@ pub(super) fn stack<T: 'static>(
                 let in_view = drawn.in_view.clone();
                 // An entrance doesn't change its size, so one that comes in unseen is left out too.
                 let known = size.get().height > px(0.) && size.get().width == width.get();
-                if (settled || !changed) && known && !in_view.get() {
+                // A screen reader only finds what is drawn.
+                let away = !in_view.get() && !window.is_a11y_active();
+                if (settled || !changed) && known && away {
                     let room = div().h(size.get().height).child(look(size, in_view));
                     return room.into_any_element();
                 }

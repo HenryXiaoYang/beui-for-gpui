@@ -158,13 +158,16 @@ fn commands_are_picked_by_key(cx: &mut TestAppContext) {
 #[gpui::test]
 fn only_the_rows_near_view_of_a_long_list_are_drawn(cx: &mut TestAppContext) {
     let (_, cx) = start(cx);
-    cx.simulate_accessibility_activation();
     cx.update(|_, cx| change(cx, |demo: &mut Demo| demo.more = 500));
     cx.simulate_input("/more");
     frames(cx, 30);
     let rows = |cx: &mut VisualTestContext| {
-        let tree = crate::aria::testing::tree(cx);
-        tree.matches("ListBoxOption").count()
+        cx.update(|window, cx| {
+            window.refresh();
+            BUILT.set(0);
+            window.draw(cx).clear(cx);
+        });
+        BUILT.get()
     };
     assert!(rows(cx) < 40, "{}", rows(cx));
     for _ in 0..60 {
@@ -174,6 +177,21 @@ fn only_the_rows_near_view_of_a_long_list_are_drawn(cx: &mut TestAppContext) {
     // The one the keys have reached is at the bottom of the list, which is 16 pixels above the input.
     cx.simulate_click(point(px(90.), px(200. - 32.)), gpui::Modifiers::default());
     assert_eq!(heard(cx), ["/more60"]);
+}
+
+#[gpui::test]
+fn a_screen_reader_finds_every_command(cx: &mut TestAppContext) {
+    let (_, cx) = start(cx);
+    cx.update(|_, cx| change(cx, |demo: &mut Demo| demo.more = 100));
+    cx.simulate_input("/more");
+    frames(cx, 30);
+    let tree = crate::aria::testing::tree(cx);
+    assert_eq!(tree.matches("ListBoxOption").count(), 100);
+}
+
+thread_local! {
+    /// How many rows were built.
+    pub(super) static BUILT: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
 }
 
 #[gpui::test]

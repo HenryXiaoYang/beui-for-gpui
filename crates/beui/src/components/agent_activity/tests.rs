@@ -192,6 +192,21 @@ fn of_a_long_run_only_rows_near_the_view_are_drawn(cx: &mut gpui::TestAppContext
     assert_eq!(last, Some(500));
 }
 
+#[gpui::test]
+fn a_screen_reader_finds_all_rows_of_a_long_run(cx: &mut gpui::TestAppContext) {
+    let start = Run {
+        status: Status::Working,
+        steps: 100,
+        drawn: Rc::default(),
+    };
+    let cx = stage(start, run, cx);
+    frames(cx, 100);
+    crate::aria::testing::tree(cx);
+    frames(cx, 2);
+    let tree = crate::aria::testing::tree(cx);
+    assert_eq!(tree.matches("ListItem").count(), 100);
+}
+
 fn links(_: &Blank, _: &mut Window, _: &mut App) -> AnyElement {
     let result = |url: &'static str| AgentSearchResult::new("same", "A page").url(url);
     let search = AgentActivitySearch::new("search", "pages");

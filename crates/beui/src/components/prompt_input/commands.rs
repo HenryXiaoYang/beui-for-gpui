@@ -304,7 +304,9 @@ impl Slash {
             let seen = -f32::from(state.scroll.offset().y);
             let near = seen - OVERSCAN - ROW..seen + TALLEST + OVERSCAN;
             let rows = rows.into_iter();
-            rows.filter(|(place, _)| near.contains(&(*place as f32 * ROW)))
+            // A screen reader only finds what is drawn.
+            let all = window.is_a11y_active();
+            rows.filter(|(place, _)| all || near.contains(&(*place as f32 * ROW)))
                 .collect()
         });
         let content = shown.len() as f32 * ROW;
@@ -370,6 +372,8 @@ impl Slash {
     }
 
     fn row(&self, command: &PromptCommand, present: bool, active: bool, cx: &App) -> Stateful<Div> {
+        #[cfg(test)]
+        super::tests::BUILT.set(super::tests::BUILT.get() + 1);
         let theme = *cx.theme();
         let id = ElementId::from(command.value.clone());
         item_row(id)

@@ -176,6 +176,13 @@ fn tab_reaches_every_dot_of_a_long_chart(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
+fn a_screen_reader_finds_every_dot(cx: &mut TestAppContext) {
+    let (_, cx) = two_series(40, cx);
+    let tree = crate::aria::testing::tree(cx);
+    assert_eq!(tree.matches(": rank ").count(), 2 * 40, "{tree}");
+}
+
+#[gpui::test]
 fn the_highlight_leaves_with_its_dot(cx: &mut TestAppContext) {
     let (highlight, cx) = two_series(4, cx);
     cx.simulate_keystrokes("tab tab tab tab tab");

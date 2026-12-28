@@ -64,6 +64,8 @@ impl Near {
     fn build(&mut self, window: &mut Window, cx: &mut App) {
         let was = self.sights.read(cx).0.get(&self.key);
         let known = was.is_some_and(|(near, _)| !near);
+        #[cfg(test)]
+        super::tests::BUILT.with_borrow_mut(|built| built.extend(self.key.parse::<usize>()));
         self.row = self.build.take().map(|build| build(known, window, cx));
     }
 }
