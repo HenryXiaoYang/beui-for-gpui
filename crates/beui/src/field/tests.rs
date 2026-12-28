@@ -524,6 +524,9 @@ fn the_caret_goes_to_the_left_through_text_that_does() {
     cx.simulate_keystrokes("right");
     let (next, x) = caret(cx);
     assert!(next == word.len() - 2 && x > 0., "{next} at {x}");
+    cx.simulate_keystrokes("left");
+    assert_eq!(caret(cx), (end, left));
+    cx.simulate_keystrokes("right");
     cx.simulate_keystrokes("home");
     let (start, right) = caret(cx);
     assert!(start == 0 && right > x, "{start} at {right}");
