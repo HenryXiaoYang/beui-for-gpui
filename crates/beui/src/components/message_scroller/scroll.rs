@@ -470,12 +470,11 @@ impl Scroll {
         true
     }
 
-    /// The reader scrolls by `distance`. Returns whether that moved anything.
+    /// The reader scrolls by `distance`. Returns whether that moved anything or stopped a scroll.
     pub(super) fn scroll_by(&mut self, distance: f64) -> bool {
-        self.trip = None;
-        self.jump = None;
+        let stopped = self.trip.take().is_some() | self.jump.take().is_some();
         let offset = (self.offset + distance).clamp(0., self.max_offset());
-        std::mem::replace(&mut self.offset, offset) != offset
+        std::mem::replace(&mut self.offset, offset) != offset || stopped
     }
 
     /// Notes which row has focus, and scrolls to it if it was moved there with a key, as a browser
@@ -842,5 +841,15 @@ mod tests {
             assert!(!scroll.moving());
             assert_eq!(scroll.offset, scroll.max_offset(), "{count} messages");
         }
+    }
+
+    #[test]
+    fn a_reader_who_stops_a_jump_before_it_moves_has_not_followed_it() {
+        let mut scroll = conversation(20, false);
+        scroll.follow_position();
+        scroll.go(Goal::End, true, 1.);
+        scroll.set_following(true);
+        assert!(scroll.scroll_by(-10.) && scroll.follow_position() && !scroll.following);
+        assert_eq!(scroll.offset, 0.);
     }
 }
