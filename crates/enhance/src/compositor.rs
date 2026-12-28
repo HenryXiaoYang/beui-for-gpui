@@ -19,7 +19,7 @@ use std::{
         Arc,
         atomic::{AtomicBool, Ordering},
     },
-    thread::JoinHandle,
+    thread::{self, JoinHandle},
     time::{Duration, Instant},
 };
 
@@ -119,12 +119,13 @@ struct FreeTextures {
 // these there.
 unsafe impl Send for FreeTextures {}
 
-/// Releases textures once they are not needed, also when the window doesn't draw anymore.
-fn release_unused(free: &Arc<Mutex<FreeTextures>>) {
+/// Releases textures once they are not needed, also when the window doesn't draw anymore. `false` if the
+/// system has no thread left for that.
+fn release_unused(free: &Arc<Mutex<FreeTextures>>) -> bool {
     let free = Arc::downgrade(free);
-    std::thread::spawn(move || {
+    let watch = move || {
         loop {
-            std::thread::sleep(KEEP_FREE_TEXTURES);
+            thread::sleep(KEEP_FREE_TEXTURES);
             let Some(shared) = free.upgrade() else { return };
             let mut lock = shared.lock();
             #[cfg(target_os = "linux")]
@@ -137,7 +138,8 @@ fn release_unused(free: &Arc<Mutex<FreeTextures>>) {
                 return;
             }
         }
-    });
+    };
+    thread::Builder::new().spawn(watch).is_ok()
 }
 
 struct CustomShader {
@@ -231,16 +233,27 @@ fn find_shaders<'a>(items: &'a [Item], found: &mut Vec<(&'a SharedString, bool)>
 }
 
 fn compile_passes(compiler: &Compiler) -> Result<Passes> {
-    let compiled = std::thread::scope(|scope| {
-        let threads = PASSES.map(|(name, blending)| {
-            scope.spawn(move || Ok((name, compiler.pass(name, blending)?)))
-        });
-        threads.map(|thread| thread.join())
-    });
-    let compiled = compiled
-        .into_iter()
-        .map(|pass| pass.unwrap_or_else(|panic| std::panic::resume_unwind(panic)));
-    compiled.collect()
+    let compile = |&(name, blending): &_| Ok((name, compiler.pass(name, blending)?));
+    at_once(&PASSES, compile).into_iter().collect()
+}
+
+/// Does `work` for each item on a thread of its own, or here if the system has none left.
+fn at_once<T: Sync, R: Send>(items: &[T], work: impl Fn(&T) -> R + Sync) -> Vec<R> {
+    let work = &work;
+    thread::scope(|scope| {
+        let start = |item| {
+            let thread = thread::Builder::new().spawn_scoped(scope, move || work(item));
+            thread.map_err(|_| item)
+        };
+        let threads: Vec<_> = items.iter().map(start).collect();
+        let finish = |thread: Result<thread::ScopedJoinHandle<R>, &T>| match thread {
+            Ok(thread) => thread
+                .join()
+                .unwrap_or_else(|panic| std::panic::resume_unwind(panic)),
+            Err(item) => work(item),
+        };
+        threads.into_iter().map(finish).collect()
+    })
 }
 
 /// Starts at an even pixel, so that the blocks of two by two in which GPUs work out `fwidth` are the
@@ -382,9 +395,11 @@ impl Compositor {
     /// effect. The first time on a machine that takes tens of milliseconds.
     pub fn new(compiler: Compiler) -> Self {
         let passes = compiler.clone();
+        let compile = move || compile_passes(&passes);
         Self {
+            // Without the thread the first frame with an effect does it.
+            compiling: thread::Builder::new().spawn(compile).ok(),
             compiler,
-            compiling: Some(std::thread::spawn(move || compile_passes(&passes))),
             passes: HashMap::new(),
             custom: Vec::new(),
             free: Arc::default(),
@@ -401,11 +416,15 @@ impl Compositor {
         alpha: f32,
     ) -> Result<()> {
         self.compile_shaders(items);
-        if let Some(thread) = self.compiling.take() {
-            match thread.join() {
-                Ok(Ok(passes)) => self.passes = passes,
-                Ok(Err(error)) => log::error!("{error:#}"),
-                Err(panic) => std::panic::resume_unwind(panic),
+        if self.passes.is_empty() {
+            let compiled = match self.compiling.take().map(JoinHandle::join) {
+                Some(Ok(passes)) => passes,
+                Some(Err(panic)) => std::panic::resume_unwind(panic),
+                None => compile_passes(&self.compiler),
+            };
+            match compiled {
+                Ok(passes) => self.passes = passes,
+                Err(error) => log::error!("{error:#}"),
             }
         }
         self.draw_root(canvas, items, texture, size, alpha)
@@ -434,24 +453,15 @@ impl Compositor {
             return;
         }
         let compiler = &self.compiler;
-        let compiled = std::thread::scope(|scope| {
-            let compile = |&(source, reads_layer): &(&SharedString, bool)| {
-                let source = source.clone();
-                scope.spawn(move || CustomShader {
-                    pipeline: compiler
-                        .custom(&source, reads_layer)
-                        .inspect_err(|error| log::error!("custom shader: {error:#}"))
-                        .ok(),
-                    source,
-                    reads_layer,
-                })
-            };
-            let threads: Vec<_> = new.iter().map(compile).collect();
-            let finished = threads.into_iter().map(|thread| thread.join());
-            finished.collect::<std::thread::Result<Vec<_>>>()
-        });
         self.custom
-            .extend(compiled.unwrap_or_else(|panic| std::panic::resume_unwind(panic)));
+            .extend(at_once(&new, |&(source, reads_layer)| CustomShader {
+                pipeline: compiler
+                    .custom(source, reads_layer)
+                    .inspect_err(|error| log::error!("custom shader: {error:#}"))
+                    .ok(),
+                source: source.clone(),
+                reads_layer,
+            }));
     }
 
     fn custom_shader(&self, source: &SharedString, reads_layer: bool) -> Option<&CustomShader> {
@@ -492,8 +502,8 @@ impl Compositor {
             free.textures.remove(0);
         }
         free.textures.push((Instant::now(), tile.texture));
-        if !std::mem::replace(&mut free.watched, true) {
-            release_unused(&self.free);
+        if !free.watched {
+            free.watched = release_unused(&self.free);
         }
     }
 
