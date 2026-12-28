@@ -109,6 +109,25 @@ fn swiping_throws_a_toast_away(cx: &mut TestAppContext) {
     assert_eq!(count(cx), 1);
 }
 
+#[gpui::test]
+fn a_toast_that_has_to_stay_lets_go_of_a_swipe(cx: &mut TestAppContext) {
+    let (cx, front) = open(cx);
+    let none = Modifiers::default();
+    let id = show(cx, Toast::new("a").duration(Duration::ZERO));
+    point_at(cx, front);
+    cx.simulate_mouse_down(front, MouseButton::Left, none);
+    for by in [-10., -20., -40.] {
+        cx.simulate_mouse_move(front + point(px(by), px(0.)), MouseButton::Left, none);
+        wait(cx, 0.016);
+    }
+    show(cx, Toast::change(&id).dismissible(false));
+    cx.simulate_mouse_up(front, MouseButton::Left, none);
+    wait(cx, 1.);
+    cx.executor().advance_clock(Duration::from_millis(16));
+    let waiting = cx.update(|window, cx| window.simulate_next_frame(cx));
+    assert_eq!(waiting, 0, "at rest");
+}
+
 /// beUI keeps the stack open for good here, because what had focus went away with the toast.
 #[gpui::test]
 fn the_next_toast_closes_after_the_last_one_was_swiped(cx: &mut TestAppContext) {
