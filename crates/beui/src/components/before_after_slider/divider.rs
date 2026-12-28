@@ -12,8 +12,8 @@ const HINT_DELAY: f64 = 0.25;
 const SMOOTH: f64 = 0.02;
 /// How much of an uneven movement its speed is taken from. After that long it has stopped.
 const RECENT: f64 = 0.12;
-/// How many frames without a movement are a pause rather than a slow mouse.
-const PAUSE: u32 = 3;
+/// This many frames and seconds without a movement are a pause rather than a slow mouse.
+const PAUSE: (u32, f64) = (3, 0.06);
 
 /// Where the divider is and how much its line bends.
 ///
@@ -105,7 +105,9 @@ impl Divider {
         let Some(&(before, _)) = self.trail.back().filter(|last| last.1 != at) else {
             return;
         };
-        if (SMOOTH..RECENT).contains(&(now - before)) && self.still <= PAUSE {
+        let gap = now - before;
+        let paused = self.still > PAUSE.0 && gap > PAUSE.1;
+        if (SMOOTH..RECENT).contains(&gap) && !paused {
             self.uneven = now + RECENT;
         }
         self.still = 0;
@@ -231,6 +233,7 @@ mod tests {
             (0.032, 0.025),
             (0.046, 0.016),
             (0.02, 0.033),
+            (0.007, 0.033),
         ] {
             let mut now = 0.;
             let mut divider = Divider::new(0., false, now);
