@@ -21,6 +21,8 @@ pub(super) struct Divider {
     /// Where the hint sweeps around, and since when.
     hint: Option<(f32, f64)>,
     stepped: f64,
+    /// Whether it was put somewhere since then, which the line hears of in the next step.
+    moved: bool,
 }
 
 impl Divider {
@@ -31,6 +33,7 @@ impl Divider {
             hint_done: !hint,
             hint: None,
             stepped: now,
+            moved: false,
         }
     }
 
@@ -44,6 +47,7 @@ impl Divider {
 
     pub fn set(&mut self, at: f32, now: f64) {
         self.hint = None;
+        self.moved = true;
         self.at.set(at, now);
     }
 
@@ -81,7 +85,13 @@ impl Divider {
         if now <= self.stepped {
             return;
         }
-        self.stepped = now;
+        let last = std::mem::replace(&mut self.stepped, now);
+        // The speed of a drag is from the last frame, and still counts if this one took long.
+        let heard = if std::mem::take(&mut self.moved) {
+            last
+        } else {
+            now
+        };
         self.at.step(now);
         if let Some((from, since)) = self.hint {
             let progress = (now - since - HINT_DELAY) / HINT_DURATION;
@@ -104,7 +114,7 @@ impl Divider {
         let pull = if stiff {
             0.
         } else {
-            (self.at.velocity(now) / BEND_SPEED).clamp(-1., 1.)
+            (self.at.velocity(heard) / BEND_SPEED).clamp(-1., 1.)
         };
         self.bend.follow(pull, SPRING_MOUSE, now);
     }
@@ -139,6 +149,26 @@ mod tests {
         run(&mut divider, &mut now, 100);
         assert_eq!((divider.at.get(), divider.bend.get()), (80., 0.));
         assert!(!divider.moving());
+    }
+
+    /// Without a graphics card a frame can take this long.
+    #[test]
+    fn a_drag_bends_the_line_when_frames_are_slow() {
+        let mut now = 0.;
+        let mut divider = Divider::new(50., false, now);
+        let mut most = 0f32;
+        for at in [55., 60., 65., 70.] {
+            now += 0.05;
+            divider.step(now, false);
+            divider.set(at, now);
+            most = most.max(divider.bend.get());
+        }
+        assert!(most > 0.2, "{most}");
+        for _ in 0..40 {
+            now += 0.05;
+            divider.step(now, false);
+        }
+        assert!(divider.bend.get() == 0. && !divider.moving());
     }
 
     #[test]
