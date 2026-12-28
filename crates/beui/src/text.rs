@@ -194,7 +194,12 @@ impl Text {
     }
 
     /// The same as in the last frame, if nothing about it has changed.
-    fn shape_once(&self, style: &TextStyle, window: &mut Window, cx: &mut App) -> Rc<Set> {
+    pub(crate) fn shape_once(
+        &self,
+        style: &TextStyle,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> Rc<Set> {
         if !cx.has_global::<Kept>() {
             cx.set_global(Kept::default());
         }
@@ -223,7 +228,7 @@ impl Text {
         let kept = cx.global::<Kept>().take(&look);
         // GPUI gives the same line again as long as somebody has it, unless fonts were added.
         let kept = kept.filter(|kept| {
-            let size = kept.shaped.font_size;
+            let size = kept.font_size;
             let texts = window.text_system();
             let line = texts.layout_line(&kept.content, size, &kept.runs, None);
             Arc::ptr_eq(&line, &kept.line)
@@ -415,11 +420,19 @@ struct Look {
 }
 
 /// A [`Shaped`] text with the line of GPUI's that it was made from, and how to ask for that.
-struct Set {
+pub(crate) struct Set {
     shaped: Shaped,
     line: Arc<gpui::LineLayout>,
     content: SharedString,
     runs: Vec<TextRun>,
+}
+
+impl std::ops::Deref for Set {
+    type Target = Shaped;
+
+    fn deref(&self) -> &Shaped {
+        &self.shaped
+    }
 }
 
 /// The texts of this frame and the last. A page is drawn anew for whatever moves on it, and shaping
@@ -788,8 +801,8 @@ impl Element for Text {
         window: &mut Window,
         cx: &mut App,
     ) -> (LayoutId, TextLayout) {
-        let set = self.shape_once(&window.text_style(), window, cx);
-        let layout = Rc::new(RefCell::new((set, Vec::new())));
+        let shaped = self.shape_once(&window.text_style(), window, cx);
+        let layout = Rc::new(RefCell::new((shaped, Vec::new())));
         let (nowrap, max_lines, balance) = (self.nowrap, self.max_lines, self.balance);
         let scale = window.scale_factor();
         // GPUI rounds measured sizes up to device pixels, which makes a row of texts wider than
@@ -800,8 +813,7 @@ impl Element for Text {
             let layout = layout.clone();
             move |known, available, _, _| -> Size<Pixels> {
                 let mut layout = layout.borrow_mut();
-                let (set, lines) = &mut *layout;
-                let shaped = &set.shaped;
+                let (shaped, lines) = &mut *layout;
                 let width = known.width.or(match available.width {
                     gpui::AvailableSpace::Definite(width) => Some(width),
                     // As narrow as possible: every break is taken.
@@ -863,8 +875,7 @@ impl Element for Text {
         _: &mut App,
     ) {
         let layout = layout.0.borrow();
-        let (set, lines) = &*layout;
-        let shaped = &set.shaped;
+        let (shaped, lines) = &*layout;
         let style = window.text_style();
         // Most of a long text is out of sight. Letters may reach out of their line.
         let seen = window.content_mask().bounds;
