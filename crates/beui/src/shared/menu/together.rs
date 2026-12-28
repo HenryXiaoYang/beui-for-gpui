@@ -221,6 +221,34 @@ fn a_press_outside_closes_what_it_is_outside_of(cx: &mut TestAppContext) {
     assert!(!closed.contains("dialog"));
 }
 
+/// A dialog that belongs to a popover, as one that asks before it deletes.
+fn dialog_in_popover(_: &mut App) -> AnyElement {
+    let popover = Popover::new("popover")
+        .default_open(true)
+        .on_open_change(said("popover"))
+        .trigger(|popover, _, _| popover.attach(div().id("open").w(px(100.)).h(px(40.))))
+        .content(|_, _, _| {
+            let modal = MorphingModal::new("dialog", |_, _, _| {
+                let delete = Button::new("delete").on_click(|_, _, cx| log(cx, "delete"));
+                let delete = delete.child(text("Delete"));
+                div().h(px(200.)).child(delete).into_any_element()
+            });
+            let modal = modal.placement(crate::morphing_modal::ModalPlacement::Center);
+            let modal = modal.view(Some("ask")).on_close(|_, _| {});
+            div().w(px(100.)).h(px(100.)).child(modal)
+        });
+    at(20., 20., popover).into_any_element()
+}
+
+#[gpui::test]
+fn a_press_in_a_dialog_is_not_outside_of_its_popover(cx: &mut TestAppContext) {
+    let cx = stage(dialog_in_popover, [800., 600.], cx);
+    frames(cx, 60);
+    // The dialog's content starts at 229, 200.
+    click(cx, [250., 215.]);
+    assert_eq!(lines(cx), "delete");
+}
+
 /// A menu whose row opens the dialog.
 fn menu_to_dialog(cx: &mut App) -> AnyElement {
     let dialog = cx.global::<Page>().dialog.clone();

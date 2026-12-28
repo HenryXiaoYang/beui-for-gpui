@@ -5,7 +5,7 @@ mod morph;
 use crate::{
     Filter, Transform,
     modal::{cycle_focus, inert, step_focus, trap_focus},
-    overlay::overlay,
+    overlay::{Dismiss, overlay},
     prelude::*,
     scope::scoped,
 };
@@ -161,6 +161,7 @@ impl MorphingModal {
             (modal.view.clone(), modal.initial)
         });
         let panel_focus = trap_focus(open, window, cx);
+        let bounds = bounds_tracker("bounds", window, cx);
         follow_view(self.view.clone(), &panel_focus, window, cx);
         let view = view?;
 
@@ -231,11 +232,15 @@ impl MorphingModal {
             .bg(gpui::transparent_black())
             .border_color(gpui::transparent_black())
             .shadow(Vec::new());
-        let panel = panel.child(div().p_5().children(views)).when(open, |this| {
-            this.on_key_down(move |event, window, cx| {
-                cycle_focus(event, &panel_focus, window, cx);
-            })
-        });
+        let content = div().p_5().children(views);
+        let panel = panel
+            .child(bounds.probe())
+            .child(content)
+            .when(open, |this| {
+                this.on_key_down(move |event, window, cx| {
+                    cycle_focus(event, &panel_focus, window, cx);
+                })
+            });
         let surface = move |size: gpui::Size<Pixels>, transform| {
             let mut surface = div()
                 .relative()
@@ -294,9 +299,19 @@ impl MorphingModal {
                     .child(panel),
             ),
         );
-        let layer = if open { layer.modal() } else { layer };
+        // Its panel tells layers under this one that a press in it is not outside of them.
+        let layer = if open {
+            layer.modal().panel(&bounds)
+        } else {
+            layer
+        };
         let layer = match on_close {
-            Some(close) => layer.on_dismiss(move |_, window, cx| close(window, cx)),
+            Some(close) => layer.on_dismiss(move |reason, window, cx| {
+                // The scrim takes care of presses, on release.
+                if reason == Dismiss::Escape {
+                    close(window, cx);
+                }
+            }),
             None => layer,
         };
         Some(layer.into_any_element())
