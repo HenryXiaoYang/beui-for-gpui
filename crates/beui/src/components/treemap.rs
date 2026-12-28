@@ -319,6 +319,8 @@ mod tests {
                 0 => vec![],
                 1 => vec![leaf("a", 0.)],
                 2 => vec![leaf("a", 3.), TreemapNode::group("g", "G", [leaf("b", 2.)])],
+                // Nothing of "b" is left to see.
+                4 => vec![leaf("a", 1e9), leaf("b", 1e-12)],
                 _ => vec![leaf("c", 1.)],
             };
             let reported = self.1.clone();
@@ -357,5 +359,8 @@ mod tests {
             .collect::<Vec<_>>();
         assert_eq!(ids, ["a", "b", "c"]);
         show(0, "tab");
+        for data in [2, 4, 2] {
+            show(data, "tab");
+        }
     }
 }
