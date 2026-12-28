@@ -377,7 +377,7 @@ impl Styled for AiSidebar {
 }
 
 /// Longer trees only draw the rows in view, and this many above and below them.
-const LONG: usize = 100;
+const LONG: usize = 40;
 const OVERSCAN: usize = 8;
 
 /// The rows of a tree, and how they are drawn.

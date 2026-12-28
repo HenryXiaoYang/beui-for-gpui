@@ -336,6 +336,19 @@ fn of_five_thousand_resources_only_those_in_view_are_drawn(cx: &mut TestAppConte
 }
 
 #[gpui::test]
+fn of_a_hundred_resources_only_those_in_view_are_drawn(cx: &mut TestAppContext) {
+    let file = |at: usize| SidebarResource::file(at.to_string(), at.to_string());
+    let (_, cx) = scrolled((0..100).map(file).collect(), cx);
+    let drawn = cx.update(|window, cx| {
+        cx.global_mut::<Log>().drawn = 0;
+        window.refresh();
+        window.draw(cx).clear(cx);
+        cx.global::<Log>().drawn
+    });
+    assert!((8..=30).contains(&drawn), "{drawn} rows were built");
+}
+
+#[gpui::test]
 fn a_drag_at_the_edge_scrolls(cx: &mut TestAppContext) {
     let file = |at: usize| SidebarResource::file(at.to_string(), at.to_string());
     let (scroll, cx) = scrolled((0..30).map(file).collect(), cx);
