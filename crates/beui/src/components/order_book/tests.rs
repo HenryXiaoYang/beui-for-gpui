@@ -16,7 +16,7 @@ fn levels_are_sorted_merged_and_added_up() {
         (0., 1.),
         (103., 0.),
         (f64::NAN, 1.),
-        (104., f64::INFINITY),
+        (104., f64::MAX),
     ]);
     let book = Book::new(bids, asks, 3);
     let flat = |levels: &[DepthLevel]| -> Vec<_> {

@@ -1,5 +1,6 @@
 //! Shares of the whole and the rectangles that show them.
 
+use crate::shared::xy::drawable;
 use gpui::{Hsla, SharedString, rgb};
 use std::collections::HashSet;
 
@@ -162,7 +163,7 @@ impl Builder {
                 Resolved::Group(children, value)
             }
             Kind::Leaf(value) => {
-                let value = if value.is_finite() { value.max(0.) } else { 0. };
+                let value = if drawable(&value) { value.max(0.) } else { 0. };
                 self.items.push(TreemapItem {
                     id: node.id,
                     label: node.label,
@@ -334,12 +335,13 @@ mod tests {
         let odd = tree(vec![
             TreemapNode::leaf("a", "A", f64::NAN),
             TreemapNode::leaf("b", "B", -3.),
+            TreemapNode::leaf("max", "Max", f64::MAX),
             TreemapNode::group("empty", "Empty", []),
             TreemapNode::leaf("c", "C", 2.),
             TreemapNode::leaf("c", "Again", 9.),
         ]);
         assert_eq!(odd.tiles(10., 10.), [[0., 0., 1., 1.]]);
-        assert_eq!((odd.items.len(), odd.roots.len()), (3, 4));
+        assert_eq!((odd.items.len(), odd.roots.len()), (4, 5));
         assert!(odd.tiles(0., 10.).is_empty());
     }
 

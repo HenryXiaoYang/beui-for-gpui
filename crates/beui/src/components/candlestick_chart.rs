@@ -11,7 +11,7 @@ pub use plot::CandlestickChartPlot;
 use crate::{
     format::NumberFormat,
     prelude::*,
-    shared::xy::{Format, Inspection, OnActiveChange, context, provide, use_inspection},
+    shared::xy::{Format, Inspection, OnActiveChange, context, drawable, provide, use_inspection},
 };
 use std::rc::Rc;
 
@@ -232,7 +232,7 @@ impl Candle {
     /// Whether it can be drawn. A period without prices can be left empty with `f64::NAN`.
     fn is_drawn(&self) -> bool {
         let prices = [self.open, self.high, self.low, self.close];
-        prices.into_iter().all(f64::is_finite)
+        prices.iter().all(drawable)
     }
 }
 
@@ -353,7 +353,7 @@ impl RenderOnce for CandlestickChart {
             );
             (data, inspection)
         });
-        let last_price = self.last_price.filter(|price| price.is_finite());
+        let last_price = self.last_price.filter(drawable);
         let model = Model {
             scale: Scale::new(&data, last_price),
             data,

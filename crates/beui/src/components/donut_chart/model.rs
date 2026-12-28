@@ -2,6 +2,7 @@
 
 use crate::{
     prelude::*,
+    shared::xy::drawable,
     vector::{SvgPath, SvgPathBuilder},
 };
 use std::ops::Deref;
@@ -81,7 +82,7 @@ pub(super) fn place(
 ) -> (Vec<DonutPlacedSegment>, f64) {
     let valid: Vec<_> = segments
         .into_iter()
-        .filter(|segment| segment.value.is_finite() && segment.value > 0.)
+        .filter(|segment| drawable(&segment.value) && segment.value > 0.)
         .collect();
     let total: f64 = valid.iter().map(|segment| segment.value).sum();
     let cap = (thickness / 2. / radius).to_degrees();
@@ -161,7 +162,7 @@ mod tests {
 
     #[test]
     fn leaves_out_what_has_no_share() {
-        let (placed, total) = placed(&[3., 0., -2., f64::NAN, f64::INFINITY, 1.]);
+        let (placed, total) = placed(&[3., 0., -2., f64::NAN, f64::MAX, 1.]);
         assert_eq!(total, 4.);
         let shares: Vec<_> = placed.iter().map(|segment| segment.share).collect();
         assert_eq!(shares, [0.75, 0.25]);
