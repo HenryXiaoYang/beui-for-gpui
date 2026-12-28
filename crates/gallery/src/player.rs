@@ -468,10 +468,13 @@ impl Player {
         }
         let character = (key.chars().count() == 1).then(|| key.to_string());
         modifiers.shift |= key.chars().all(char::is_uppercase) && character.is_some();
+        let types = modifiers.is_subset_of(&Modifiers::shift());
         let keystroke = Keystroke {
             modifiers,
             key: key.to_lowercase(),
-            key_char: character.or_else(|| (key == "space").then(|| " ".into())),
+            key_char: character
+                .or_else(|| (key == "space").then(|| " ".into()))
+                .filter(|_| types),
         };
         self.cx.update_window(self.window, |window, cx| {
             window.dispatch_keystroke(keystroke.clone(), cx);
