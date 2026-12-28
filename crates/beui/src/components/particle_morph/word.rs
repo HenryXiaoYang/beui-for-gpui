@@ -60,11 +60,18 @@ pub(super) fn draw(
         let mask = thicken(mask, thicker);
         let left = (x + along).round() as i32 + mask.origin[0];
         let top = y + mask.origin[1];
+        let at = |at: i32| at.div_euclid(SCALE) as isize;
         for (row, line) in mask.coverage.chunks(mask.size[0].max(1)).enumerate() {
-            for (column, &cover) in line.iter().enumerate().filter(|(_, cover)| **cover > 0) {
-                let at = |at: i32| at.div_euclid(SCALE) as isize;
-                let (column, row) = (left + column as i32, top + row as i32);
-                ink.add(at(column), at(row), f32::from(cover) * share);
+            // Split where a new pixel of the ink begins.
+            let first = ((-left).rem_euclid(SCALE) as usize).min(line.len());
+            let (first, rest) = line.split_at(first);
+            let mut column = left;
+            for part in std::iter::once(first).chain(rest.chunks(SCALE as usize)) {
+                let cover: u32 = part.iter().copied().map(u32::from).sum();
+                if cover > 0 {
+                    ink.add(at(column), at(top + row as i32), cover as f32 * share);
+                }
+                column += part.len() as i32;
             }
         }
     }
@@ -90,22 +97,37 @@ fn thicken(mask: GlyphMask, by: f32) -> GlyphMask {
     let most = by.ceil() as usize;
     let [width, height] = mask.size.map(|side| side + most * 2);
     let mut coverage = vec![0; width * height];
-    for (index, &cover) in mask.coverage.iter().enumerate().filter(|(_, c)| **c > 0) {
-        let (x, y) = (index % mask.size[0] + most, index / mask.size[0] + most);
-        for dy in 0..=most * 2 {
-            for dx in 0..=most * 2 {
-                let away = dx.abs_diff(most).max(dy.abs_diff(most)) as f32;
-                let share = (by - away + 1.).clamp(0., 1.);
-                let near = &mut coverage[(y + dy - most) * width + x + dx - most];
-                *near = (*near).max((f32::from(cover) * share) as u8);
-            }
+    let lines = coverage.chunks_mut(width).skip(most);
+    for (to, from) in lines.zip(mask.coverage.chunks(mask.size[0].max(1))) {
+        to[most..most + from.len()].copy_from_slice(from);
+    }
+    let spread = |reach| widened(&widened(&coverage, 1, reach), width, reach);
+    let mut thick = spread(by as usize);
+    let part = by.fract();
+    if part > 0. {
+        for (cover, around) in thick.iter_mut().zip(spread(most)) {
+            *cover = (*cover).max((f32::from(around) * part) as u8);
         }
     }
     GlyphMask {
         origin: mask.origin.map(|at| at - most as i32),
         size: [width, height],
-        coverage,
+        coverage: thick,
     }
+}
+
+/// The most ink within `reach` places both ways, which are `step` apart.
+fn widened(cover: &[u8], step: usize, reach: usize) -> Vec<u8> {
+    let mut wide = cover.to_vec();
+    for by in (1..=reach).map(|nth| nth * step) {
+        for (most, near) in wide.iter_mut().skip(by).zip(cover) {
+            *most = (*most).max(*near);
+        }
+        for (most, near) in wide.iter_mut().zip(cover.iter().skip(by)) {
+            *most = (*most).max(*near);
+        }
+    }
+    wide
 }
 
 fn layout(word: &SharedString, font: &Font, size: Pixels, window: &Window) -> Arc<LineLayout> {
@@ -126,17 +148,23 @@ fn layout(word: &SharedString, font: &Font, size: Pixels, window: &Window) -> Ar
 fn extent(glyphs: &[(f32, GlyphMask)]) -> Option<[f32; 4]> {
     let mut extent: Option<[f32; 4]> = None;
     for (along, mask) in glyphs {
-        let inked = mask.coverage.iter().enumerate().filter(|(_, c)| **c > 0);
-        for (index, &cover) in inked {
-            let x = along + mask.origin[0] as f32 + (index % mask.size[0]) as f32;
-            let y = mask.origin[1] as f32 + (index / mask.size[0]) as f32;
-            let (part, rest) = (f32::from(cover) / 255., 1. - f32::from(cover) / 255.);
+        for (row, line) in mask.coverage.chunks(mask.size[0].max(1)).enumerate() {
+            let inked = |cover: &u8| *cover > 0;
+            let (Some(first), Some(last)) =
+                (line.iter().position(inked), line.iter().rposition(inked))
+            else {
+                continue;
+            };
+            let part = |cover: u8| f32::from(cover) / 255.;
+            let most = part(line.iter().copied().max().unwrap_or(0));
+            let x = along + mask.origin[0] as f32;
+            let y = (mask.origin[1] + row as i32) as f32;
             let [l, t, r, b] = extent.unwrap_or([f32::MAX, f32::MAX, f32::MIN, f32::MIN]);
             extent = Some([
-                l.min(x + rest),
-                t.min(y + rest),
-                r.max(x + part),
-                b.max(y + part),
+                l.min(x + first as f32 + 1. - part(line[first])),
+                t.min(y + 1. - most),
+                r.max(x + last as f32 + part(line[last])),
+                b.max(y + most),
             ]);
         }
     }
@@ -175,5 +203,11 @@ mod tests {
         assert_eq!(thick.coverage[10..15], [100, 200, 200, 200, 100]);
         let same = thicken(thick, 0.);
         assert_eq!((same.origin, same.size), ([-2, -2], [5, 5]));
+        let wide = GlyphMask {
+            origin: [0, 0],
+            size: [2, 1],
+            coverage: vec![200, 0],
+        };
+        assert_eq!(thicken(wide, 1.).coverage, [200, 200, 200, 0].repeat(3));
     }
 }
