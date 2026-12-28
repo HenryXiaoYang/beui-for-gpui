@@ -31,9 +31,10 @@ struct Drawn {
     top: Rc<Cell<f32>>,
     size: Rc<Cell<Size<Pixels>>>,
     in_view: Rc<Cell<bool>>,
-    /// What it said, and since when.
+    /// What it said, since when, and whether it said something else before.
     said: Option<u64>,
     since: f64,
+    changed: bool,
 }
 
 /// A key for each item, which is its id unless another has that too, and the items by it.
@@ -112,16 +113,19 @@ pub(super) fn stack<T: 'static>(
             rows.push(window.with_id(key.clone(), |window| {
                 let drawn = window.use_keyed_state("drawn", cx, |_, _| Drawn::default());
                 let says = says(&item).filter(|_| open);
-                let settled = drawn.update(cx, |drawn, _| {
+                let (settled, changed) = drawn.update(cx, |drawn, _| {
                     if says.is_none() || drawn.said != says {
+                        drawn.changed = says.is_none() || drawn.said.is_some();
                         (drawn.said, drawn.since) = (says, now);
                     }
-                    now - drawn.since > SETTLED_AFTER
+                    (now - drawn.since > SETTLED_AFTER, drawn.changed)
                 });
                 let drawn = drawn.read(cx);
                 let (top, size) = (drawn.top.clone(), drawn.size.clone());
                 let in_view = drawn.in_view.clone();
-                if settled && !in_view.get() && size.get().width == width.get() {
+                // An entrance doesn't change its size, so one that comes in unseen is left out too.
+                let known = size.get().height > px(0.) && size.get().width == width.get();
+                if (settled || !changed) && known && !in_view.get() {
                     let room = div().h(size.get().height).child(look(size, in_view));
                     return room.into_any_element();
                 }
