@@ -153,6 +153,8 @@ fn tiles(
     let vanish = Transition::tween(0.1, Ease::OUT);
     let places: HashMap<_, _> = ids.iter().zip(0..).collect();
     let present = motion::presence_list("present", &ids, appear, vanish, window, cx);
+    // Writing the names of hundreds of tiles takes a fifth of the frame.
+    let read = window.is_a11y_active();
     let mut tiles = Vec::new();
     let mut hits = Vec::new();
     for tile in present {
@@ -192,7 +194,7 @@ fn tiles(
                 .when_some(index, |this, index| {
                     let clicked = model.clone();
                     this.role(Role::Button)
-                        .aria_label(spoken(model, &item))
+                        .when(read, |this| this.aria_label(spoken(model, &item)))
                         .cursor(CursorStyle::PointingHand)
                         .track_focus(&handles[index].clone().tab_stop(index == cursor))
                         .on_click(move |_, window, cx| clicked.inspect(&item.id, window, cx))

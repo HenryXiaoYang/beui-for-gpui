@@ -363,4 +363,13 @@ mod tests {
             show(data, "tab");
         }
     }
+
+    #[gpui::test]
+    fn tiles_are_read_out(cx: &mut TestAppContext) {
+        let tree = crate::aria::testing::read(cx, || {
+            let group = TreemapNode::group("g", "Fruit", [TreemapNode::leaf("a", "Apples", 2.)]);
+            Treemap::new("chart", [group])
+        });
+        assert!(tree.contains("Fruit / Apples. 2. 100.0%"), "{tree}");
+    }
 }
