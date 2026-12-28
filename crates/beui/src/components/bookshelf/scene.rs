@@ -320,7 +320,16 @@ fn finished(face: gpui::Div, radii: Radii, finish: Finish) -> gpui::Div {
 
 fn serif(element: gpui::Div) -> gpui::Div {
     let mut element = element.font_family("Georgia");
-    let fallbacks = ["Cambria", "Times New Roman", "Times"].map(String::from);
+    let fallbacks = [
+        "Cambria",
+        "Times New Roman",
+        "Times",
+        // What Linux has.
+        "Liberation Serif",
+        "Noto Serif",
+        "DejaVu Serif",
+    ];
+    let fallbacks = fallbacks.map(String::from);
     element.text_style().font_fallbacks = Some(FontFallbacks::from_fonts(fallbacks.into()));
     element
 }

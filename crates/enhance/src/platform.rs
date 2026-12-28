@@ -82,10 +82,29 @@ impl EffectsTextSystem {
     fn find(&self, font: &Font) -> anyhow::Result<FontId> {
         #[cfg(target_os = "windows")]
         let font = &with_kerning(font);
-        let id = self.inner.font_id(font)?;
+        let id = self.inner.font_id(font);
+        #[cfg(target_os = "linux")]
+        let id = id.or_else(|error| self.find_substitute(font).ok_or(error));
+        let id = id?;
         #[cfg(target_os = "macos")]
         self.added.found(font, id);
         Ok(id)
+    }
+
+    /// For a font that isn't installed, the first of its fallbacks that is. GPUI looks only for letters
+    /// there that the font lacks.
+    #[cfg(target_os = "linux")]
+    fn find_substitute(&self, font: &Font) -> Option<FontId> {
+        let families = font.fallbacks.as_ref()?.fallback_list();
+        families.iter().find_map(|family| {
+            let family = family.clone().into();
+            self.inner
+                .font_id(&Font {
+                    family,
+                    ..font.clone()
+                })
+                .ok()
+        })
     }
 
     fn dilation(&self, color: Hsla) -> u8 {
