@@ -36,6 +36,7 @@ What goes wrong most often:
 | `crates/beui/src/components` | The components, one module each |
 | `crates/beui/src` | What they are made of: motion, text, theme, focus, overlays, sound |
 | `crates/enhance` | The renderer for blur, masks, transforms and shaders: `compositor.rs` for all systems, `metal`, `d3d11` and `linux` below it |
+| `crates/shaders` | Translates and compiles the shaders, for `crates/enhance` and the build scripts |
 | `crates/gallery` | The app that shows them, and the player for comparisons |
 | `parity` | The comparison with beUI in Chrome, and what writes the pages: [parity/README.md](parity/README.md) |
 | `scripts` | Generators of code |
