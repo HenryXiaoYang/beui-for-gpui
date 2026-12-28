@@ -106,3 +106,18 @@ fn a_controlled_chart_only_asks(cx: &mut TestAppContext) {
     hover(cx, 19., 100.);
     assert_eq!(drain(&log), ["a", "b"]);
 }
+
+#[gpui::test]
+fn it_rests_until_it_is_scrolled_to(cx: &mut TestAppContext) {
+    let page = |_: &mut Window, _: &mut App| {
+        let segment = DonutSegment::new("a", "A", gpui::black(), 1.);
+        let chart = DonutChart::new("chart", [segment]);
+        div().size_full().child(div().mt(px(3000.)).child(chart))
+    };
+    let cx = crate::testing::window(Some([500., 400.]), page, cx);
+    frames(cx, 100);
+    assert_eq!(frames(cx, 10), 0);
+    cx.simulate_resize(size(px(500.), px(3900.)));
+    assert!(frames(cx, 10) == 10 && frames(cx, 200) < 200);
+    assert_eq!(frames(cx, 10), 0);
+}
