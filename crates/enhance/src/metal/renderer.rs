@@ -110,6 +110,12 @@ impl InstanceBufferPool {
     }
 }
 
+struct DepthTexture {
+    texture: Retained<ProtocolObject<dyn MTLTexture>>,
+    /// By the frame that is being drawn.
+    used: bool,
+}
+
 pub struct MetalRenderer {
     device: Retained<ProtocolObject<dyn MTLDevice>>,
     layer: Option<Retained<CAMetalLayer>>,
@@ -130,7 +136,7 @@ pub struct MetalRenderer {
     depth_write_state: Retained<ProtocolObject<dyn MTLDepthStencilState>>,
     depth_test_state: Retained<ProtocolObject<dyn MTLDepthStencilState>>,
     /// By size, because layers of different sizes are drawn in one frame.
-    depth_textures: HashMap<(usize, usize), Retained<ProtocolObject<dyn MTLTexture>>>,
+    depth_textures: HashMap<(usize, usize), DepthTexture>,
     /// `None` only while it draws.
     compositor: Option<Compositor>,
     /// The frame that the compositor draws. `None` between those.
@@ -465,6 +471,9 @@ impl MetalRenderer {
             command_buffer.addCompletedHandler(RcBlock::as_ptr(&block));
         }
         self.last_frame.set(texture);
+        // Window resizes and animated layers would otherwise collect sizes.
+        self.depth_textures
+            .retain(|_, known| mem::take(&mut known.used));
 
         Ok(command_buffer)
     }
@@ -748,12 +757,9 @@ impl MetalRenderer {
         target: &ProtocolObject<dyn MTLTexture>,
     ) -> Result<Retained<ProtocolObject<dyn MTLTexture>>> {
         let size = (target.width(), target.height());
-        if let Some(depth_texture) = self.depth_textures.get(&size) {
-            return Ok(depth_texture.clone());
-        }
-        // Window resizes and animated layers would otherwise collect sizes without end.
-        if self.depth_textures.len() >= 64 {
-            self.depth_textures.clear();
+        if let Some(known) = self.depth_textures.get_mut(&size) {
+            known.used = true;
+            return Ok(known.texture.clone());
         }
         let descriptor = MTLTextureDescriptor::new();
         // SAFETY: The size is the size of an existing render target, which the device supports.
@@ -774,7 +780,11 @@ impl MetalRenderer {
             .device
             .newTextureWithDescriptor(&descriptor)
             .context("allocating depth texture")?;
-        self.depth_textures.insert(size, depth_texture.clone());
+        let new = DepthTexture {
+            texture: depth_texture.clone(),
+            used: true,
+        };
+        self.depth_textures.insert(size, new);
         Ok(depth_texture)
     }
 
@@ -1569,5 +1579,26 @@ impl gpui::PlatformHeadlessRenderer for MetalHeadlessRenderer {
 
     fn sprite_atlas(&self) -> Arc<dyn gpui::PlatformAtlas> {
         self.renderer.sprite_atlas().clone()
+    }
+}
+
+#[cfg(all(test, feature = "test-support"))]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_resized_window_holds_one_depth_texture() {
+        let mut renderer = MetalRenderer::new_headless(Default::default()).unwrap();
+        // Depth takes memory on the graphics cards of Intel's Macs.
+        renderer.is_apple_gpu = false;
+        let mut draw = |width| {
+            let size = size(DevicePixels(width), DevicePixels(2000));
+            let frame = renderer.render_scene(&Scene::default(), size).unwrap();
+            frame.waitUntilCompleted();
+            renderer.device.currentAllocatedSize() / 1_000_000
+        };
+        let before = draw(2000);
+        let after = (2001..2020).map(draw).last().unwrap();
+        assert!(after < before + 100, "{after} MB instead of {before}");
     }
 }
