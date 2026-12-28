@@ -682,6 +682,9 @@ fn row(
         -1.
     };
     let dismissible = toast.is_dismissible() && closes;
+    if !dismissible && !leaving {
+        state.update(cx, |state, _| state.keep(&id, now));
+    }
     let close: Close = (!leaving && closes).then(|| {
         let state = state.clone();
         Rc::new(move |toast: &Toast, window: &mut Window, cx: &mut App| {

@@ -220,6 +220,13 @@ impl State {
             .detach();
     }
 
+    /// Lets a toast that can't be swiped go back to its place.
+    pub fn keep(&mut self, id: &ToastId, now: f64) {
+        if let Some(shown) = self.find(id) {
+            shown.slide.drop(now);
+        }
+    }
+
     fn find(&mut self, id: &ToastId) -> Option<&mut Shown> {
         let mut shown = self.shown.iter_mut().flatten();
         shown.find(|shown| shown.toast.key() == *id)

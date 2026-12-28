@@ -52,6 +52,17 @@ impl Slide {
         }
     }
 
+    /// Ends a drag whose end will not be heard.
+    pub fn drop(&mut self, now: f64) {
+        if let Self::Held { at, .. } = *self {
+            *self = Self::Settling {
+                from: at,
+                velocity: [0., 0.],
+                since: now,
+            };
+        }
+    }
+
     /// Follows a drag. Returns where to throw the toast if this ends it with a swipe.
     pub fn drag(&mut self, event: &DragEvent, directions: &[Side], now: f64) -> Option<[f32; 2]> {
         let allowed = |side| directions.contains(&side);
