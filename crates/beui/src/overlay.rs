@@ -1,6 +1,10 @@
 //! Content above the rest of the window: popovers, menus, dialogs and sheets.
 
-use crate::{interaction::BoundsTracker, modal::step_focus, style::TailwindExt as _};
+use crate::{
+    interaction::BoundsTracker,
+    modal::{restore_lost_focus, step_focus},
+    style::TailwindExt as _,
+};
 use gpui::{
     Along as _, AnyElement, App, Axis, Bounds, Element, ElementId, FocusHandle, Global,
     GlobalElementId, InspectorElementId, LayoutId, Pixels, Point, Size, Subscription, WeakEntity,
@@ -154,10 +158,10 @@ impl RenderOnce for Overlay {
                 // it has given the focus back to where it came from.
                 window.on_next_frame(move |window, cx| {
                     let previous = window.focused(cx);
-                    layer
-                        .update(cx, |layer: &mut Layer, _| layer.restore = previous)
-                        .ok();
-                    focus.focus(window, cx);
+                    let opened = layer.update(cx, |layer: &mut Layer, _| layer.restore = previous);
+                    if opened.is_ok() {
+                        focus.focus(window, cx);
+                    }
                 });
             }
             cx.default_global::<Layers>().open.push(this);
@@ -168,20 +172,9 @@ impl RenderOnce for Overlay {
                 on_dismiss: None,
                 restore: None,
                 _released: cx.on_release(move |layer, cx| {
-                    let (Some(restore), Some(focus)) = (layer.restore.take(), focus) else {
-                        return;
-                    };
-                    cx.defer(move |cx| {
-                        handle
-                            .update(cx, |_, window, cx| {
-                                // Leave focus alone if something else has taken it since.
-                                let lost = window.focused(cx).is_none_or(|now| now == focus);
-                                if lost || focus.contains_focused(window, cx) {
-                                    restore.focus(window, cx);
-                                }
-                            })
-                            .ok();
-                    });
+                    if let Some(restore) = layer.restore.take() {
+                        restore_lost_focus(restore, handle, cx);
+                    }
                 }),
             }
         });
