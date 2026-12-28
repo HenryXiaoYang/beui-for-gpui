@@ -249,6 +249,11 @@ impl RenderOnce for SortableListHandle {
                 this.child(box_shadow(px(9999.), [ring(2., theme.ring)]))
             });
             if disabled {
+                if list.state.read(cx).dragged() == Some(&id) {
+                    // It doesn't hear any more when the pointer lets go.
+                    let list = list.clone();
+                    window.defer(cx, move |window, cx| list.release(window, cx));
+                }
                 let button = button
                     .cursor(gpui::CursorStyle::OperationNotAllowed)
                     .aria_disabled(true);
