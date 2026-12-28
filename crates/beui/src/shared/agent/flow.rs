@@ -195,7 +195,9 @@ impl Laid {
             rows = before.rows;
             rows.truncate(rows.partition_point(|row| row.start <= same));
         }
-        // More of a word may not fit where its start did, so the last line is done again.
+        // More of a word may not fit where its start did, so the last line is done again. So is the
+        // one before it, where the end of code may have room once the padding after it moves on.
+        rows.pop();
         let start = rows.pop().map_or(0, |row| row.start);
         let top = rows.last().map_or(0., |row: &Row| row.top + row.height);
         rows.extend(lay_out(text, start, top, style, width, window));
@@ -681,6 +683,24 @@ mod tests {
         });
     }
 
+    #[gpui::test]
+    fn code_that_grows_fills_the_line_it_started_on(cx: &mut gpui::TestAppContext) {
+        let cx = stage(Blank, |_, _, _| div().into_any_element(), cx);
+        cx.update(|window, _| {
+            let style = window.text_style();
+            let code = Rc::new(ResponseText::new().code("git log --all -n 5"));
+            for width in (20..200).map(|width| width as f32) {
+                let expected = describe(&Laid::new(None, &code, &style, width, window));
+                for (end, _) in code.source.char_indices() {
+                    let mut known = Known::default();
+                    known.at(&Rc::new(cut(&code, end)), &style, width, window);
+                    let grown = describe(known.at(&code, &style, width, window));
+                    assert_eq!(grown, expected, "from {end} at {width}");
+                }
+            }
+        });
+    }
+
     #[test]
     fn chunks_are_short_and_whole() {
         for text in [WORDS.repeat(20), "字".repeat(600), "한국어".repeat(300)] {
@@ -710,7 +730,7 @@ mod tests {
             let after = shaped(known.at(&more, &style, 300., window));
             let same = before.iter().zip(&after);
             let same = same.take_while(|(a, b)| Rc::ptr_eq(a, b)).count();
-            assert!(same + 1 >= before.len(), "{same} of {}", before.len());
+            assert!(same + 3 >= before.len(), "{same} of {}", before.len());
             let end = after.last().map_or(0, |shaped| shaped.clusters.len());
             assert!(end < 100, "{end} characters");
         });
