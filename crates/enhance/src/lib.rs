@@ -10,28 +10,35 @@
 
 #![warn(missing_docs)]
 // Most of it is there for the renderer.
-#![cfg_attr(not(any(target_os = "macos", target_os = "windows")), allow(dead_code))]
+#![cfg_attr(
+    not(any(target_os = "macos", target_os = "windows", target_os = "linux")),
+    allow(dead_code)
+)]
 
-#[cfg(any(target_os = "macos", target_os = "windows"))]
+#[cfg(any(target_os = "macos", target_os = "windows", target_os = "linux"))]
 mod compositor;
 #[cfg(target_os = "windows")]
 mod d3d11;
 mod effect;
+#[cfg(target_os = "linux")]
+mod linux;
 mod marker;
 #[cfg(target_os = "macos")]
 mod metal;
 mod platform;
 mod scene_tree;
 mod shader;
-#[cfg(any(target_os = "macos", target_os = "windows"))]
+#[cfg(any(target_os = "macos", target_os = "windows", target_os = "linux"))]
 mod shaders;
-#[cfg(any(target_os = "macos", target_os = "windows"))]
+#[cfg(any(target_os = "macos", target_os = "windows", target_os = "linux"))]
 mod shift;
 mod snapshot;
 mod transform;
 
 #[cfg(target_os = "windows")]
 use d3d11 as backend;
+#[cfg(target_os = "linux")]
+use linux as backend;
 #[cfg(target_os = "macos")]
 use metal as backend;
 

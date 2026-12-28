@@ -8,6 +8,8 @@ fn main() {
     apple_build::run();
     #[cfg(target_os = "windows")]
     windows_build::run();
+    #[cfg(target_os = "linux")]
+    linux_build();
 }
 
 #[cfg(any(target_os = "macos", target_os = "windows"))]
@@ -16,7 +18,7 @@ fn main() {
 mod shaders;
 
 /// Where the source of a dependency is.
-#[cfg(any(target_os = "macos", target_os = "windows"))]
+#[cfg(any(target_os = "macos", target_os = "windows", target_os = "linux"))]
 fn crate_dir(name: &str) -> std::path::PathBuf {
     let cargo = std::env::var_os("CARGO").unwrap_or_else(|| "cargo".into());
     let output = std::process::Command::new(cargo)
@@ -42,6 +44,20 @@ fn crate_dir(name: &str) -> std::path::PathBuf {
         .parent()
         .expect("a manifest is in a folder")
         .to_path_buf()
+}
+
+/// The shaders of GPUI's primitives are used as they are.
+#[cfg(target_os = "linux")]
+fn linux_build() {
+    println!("cargo:rerun-if-changed=build.rs");
+    let sources = crate_dir("gpui_renderer_wgpu").join("src");
+    let files = ["shaders.wgsl", "shaders_storage.wgsl"].map(|name| {
+        let file = sources.join(name);
+        println!("cargo:rerun-if-changed={}", file.display());
+        std::fs::read_to_string(file).unwrap()
+    });
+    let out = std::path::PathBuf::from(std::env::var_os("OUT_DIR").unwrap());
+    std::fs::write(out.join("primitives.wgsl"), files.join("\n")).unwrap();
 }
 
 #[cfg(target_os = "windows")]

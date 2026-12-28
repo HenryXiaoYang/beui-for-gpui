@@ -19,7 +19,7 @@ use std::{
     sync::Arc,
 };
 
-#[cfg(any(target_os = "macos", target_os = "windows"))]
+#[cfg(any(target_os = "macos", target_os = "windows", target_os = "linux"))]
 use crate::backend::Renderer;
 
 /// GPUI's platform for this system, with windows that draw effects where there is a renderer for
@@ -28,7 +28,11 @@ pub fn platform() -> Rc<dyn Platform> {
     let inner = gpui_platform::current_platform(false);
     let text = EffectsTextSystem::new(inner.text_system());
     TEXT_SYSTEM.set(Some(text.clone()));
-    if cfg!(any(target_os = "macos", target_os = "windows")) {
+    if cfg!(any(
+        target_os = "macos",
+        target_os = "windows",
+        target_os = "linux"
+    )) {
         Rc::new(EffectsPlatform { inner, text })
     } else {
         inner
@@ -201,18 +205,21 @@ fn rasterize(
 
 pub(crate) struct EffectsWindow {
     inner: Box<dyn PlatformWindow>,
-    #[cfg(any(target_os = "macos", target_os = "windows"))]
+    #[cfg(any(target_os = "macos", target_os = "windows", target_os = "linux"))]
     renderer: RefCell<Renderer>,
-    #[cfg(any(target_os = "macos", target_os = "windows"))]
+    #[cfg(any(target_os = "macos", target_os = "windows", target_os = "linux"))]
     id: gpui::WindowId,
     /// Whether GPUI has to paint everything again, because the graphics card lost its pictures.
-    #[cfg(target_os = "windows")]
+    #[cfg(any(target_os = "windows", target_os = "linux"))]
     lost: Rc<Cell<bool>>,
 }
 
-#[cfg(any(target_os = "macos", target_os = "windows"))]
+#[cfg(any(target_os = "macos", target_os = "windows", target_os = "linux"))]
 impl Drop for EffectsWindow {
     fn drop(&mut self) {
+        // It draws on what belongs to the window.
+        #[cfg(target_os = "linux")]
+        self.renderer.get_mut().close();
         crate::marker::window_closed(self.id);
     }
 }
@@ -224,22 +231,30 @@ impl EffectsPlatform {
         options: WindowParams,
     ) -> anyhow::Result<Box<dyn PlatformWindow>> {
         let inner = self.inner.open_window(handle, options)?;
-        #[cfg(any(target_os = "macos", target_os = "windows"))]
+        #[cfg(any(target_os = "macos", target_os = "windows", target_os = "linux"))]
         {
             #[cfg(target_os = "macos")]
             let renderer = Renderer::for_window_layer(metal_layer(&*inner)?)?;
             #[cfg(target_os = "windows")]
             let renderer = Renderer::for_window(crate::backend::handle(&*inner)?)?;
+            #[cfg(target_os = "linux")]
+            let renderer = match Renderer::for_window(&*inner) {
+                Ok(renderer) => renderer,
+                Err(error) => {
+                    log::warn!("this window draws without effects: {error:#}");
+                    return Ok(inner);
+                }
+            };
             crate::marker::renderer_installed();
             Ok(Box::new(EffectsWindow {
                 inner,
                 renderer: RefCell::new(renderer),
                 id: handle.window_id(),
-                #[cfg(target_os = "windows")]
+                #[cfg(any(target_os = "windows", target_os = "linux"))]
                 lost: Rc::default(),
             }))
         }
-        #[cfg(not(any(target_os = "macos", target_os = "windows")))]
+        #[cfg(not(any(target_os = "macos", target_os = "windows", target_os = "linux")))]
         Ok(inner)
     }
 }
@@ -321,14 +336,55 @@ impl EffectsWindow {
     }
 }
 
-#[cfg(not(target_os = "windows"))]
+#[cfg(target_os = "linux")]
+impl EffectsWindow {
+    fn is_opaque(&self) -> bool {
+        self.inner.background_appearance() == gpui::WindowBackgroundAppearance::Opaque
+    }
+
+    fn draw_with_effects(&self, scene: &Scene) {
+        let (size, scale) = (self.inner.content_size(), self.inner.scale_factor());
+        let opaque = self.is_opaque();
+        let mut renderer = self.renderer.borrow_mut();
+        self.lost.set(renderer.draw(scene, size, scale, opaque));
+        if renderer.waits_for_window() {
+            // Nothing to see, but it brings out the frame that was just drawn, and Wayland tells GPUI
+            // only after a frame of its own when to draw the next one.
+            self.inner.draw(&Scene::default());
+        }
+    }
+
+    fn effects_atlas(&self) -> Arc<dyn PlatformAtlas> {
+        self.renderer.borrow().sprite_atlas()
+    }
+
+    fn request_frames(&self, mut callback: Box<dyn FnMut(gpui::RequestFrameOptions)>) {
+        let lost = self.lost.clone();
+        self.inner.on_request_frame(Box::new(move |mut options| {
+            options.force_render |= lost.take();
+            callback(options);
+        }));
+    }
+
+    #[cfg(feature = "test-support")]
+    fn effects_image(&self, scene: &Scene) -> anyhow::Result<image::RgbaImage> {
+        let (size, scale) = (self.inner.content_size(), self.inner.scale_factor());
+        let size = crate::backend::device_size(size, scale);
+        let opaque = self.is_opaque();
+        self.renderer
+            .borrow_mut()
+            .render_to_image(scene, size, opaque)
+    }
+}
+
+#[cfg(not(any(target_os = "windows", target_os = "linux")))]
 impl EffectsWindow {
     fn request_frames(&self, callback: Box<dyn FnMut(gpui::RequestFrameOptions)>) {
         self.inner.on_request_frame(callback);
     }
 }
 
-#[cfg(not(any(target_os = "macos", target_os = "windows")))]
+#[cfg(not(any(target_os = "macos", target_os = "windows", target_os = "linux")))]
 impl EffectsWindow {
     fn draw_with_effects(&self, scene: &Scene) {
         self.inner.draw(scene);
@@ -360,12 +416,12 @@ impl HasDisplayHandle for EffectsWindow {
 /// own elsewhere.
 #[cfg(feature = "test-support")]
 pub fn headless_renderer() -> anyhow::Result<Option<Box<dyn gpui::PlatformHeadlessRenderer>>> {
-    #[cfg(any(target_os = "macos", target_os = "windows"))]
+    #[cfg(any(target_os = "macos", target_os = "windows", target_os = "linux"))]
     {
         crate::marker::renderer_installed();
         Ok(Some(Box::new(crate::backend::HeadlessRenderer::new()?)))
     }
-    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
+    #[cfg(not(any(target_os = "macos", target_os = "windows", target_os = "linux")))]
     gpui_platform::current_headless_renderer()
 }
 
@@ -379,9 +435,9 @@ pub fn headless_app(assets: Arc<dyn gpui::AssetSource>) -> gpui::HeadlessAppCont
 /// How many bytes of graphics memory this process uses, on macOS and Windows.
 #[cfg(feature = "test-support")]
 pub fn graphics_memory() -> Option<u64> {
-    #[cfg(any(target_os = "macos", target_os = "windows"))]
+    #[cfg(any(target_os = "macos", target_os = "windows", target_os = "linux"))]
     return crate::backend::memory();
-    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
+    #[cfg(not(any(target_os = "macos", target_os = "windows", target_os = "linux")))]
     None
 }
 

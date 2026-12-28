@@ -1,6 +1,6 @@
 //! Renders real scenes and checks pixels, so these need a GPU.
 #![cfg(all(
-    any(target_os = "macos", target_os = "windows"),
+    any(target_os = "macos", target_os = "windows", target_os = "linux"),
     feature = "test-support"
 ))]
 

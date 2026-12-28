@@ -718,7 +718,7 @@ mod tests {
     }
 
     /// Nothing shows of one that doesn't compile, which depends on the system.
-    #[cfg(any(target_os = "macos", target_os = "windows"))]
+    #[cfg(any(target_os = "macos", target_os = "windows", target_os = "linux"))]
     #[test]
     fn every_shader_is_drawn() {
         let picture = |index| {

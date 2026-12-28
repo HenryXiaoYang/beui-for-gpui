@@ -17,9 +17,8 @@ OVERRIDDEN = {
                        "sprite_atlas"},
     "PlatformTextSystem": {"add_fonts", "font_id", "glyph_dilation_for_color", "rasterize_glyph"}}
 
-# `as_test` exposes GPUI's own test window, which this platform never wraps. `set_exclusive_edge`
-# needs GPUI's `wayland` feature, and this crate doesn't wrap windows on Linux.
-SKIPPED = {"as_test", "set_exclusive_edge"}
+# `as_test` exposes GPUI's own test window, which this platform never wraps.
+SKIPPED = {"as_test"}
 
 
 def trait_body(name):
@@ -99,6 +98,8 @@ def delegate(trait, target):
         for a in attrs:
             a = a.replace('any(test, feature = "test-support", feature = "bench-support")', 'feature = "test-support"')
             a = a.replace('any(test, feature = "test-support")', 'feature = "test-support"')
+            # Only GPUI has the feature. Its Linux windows of this crate are always made with it.
+            a = a.replace('all(target_os = "linux", feature = "wayland")', 'target_os = "linux"')
             yield f"    {a}\n"
         yield f"    {sig} {{\n        {call}\n    }}\n"
 

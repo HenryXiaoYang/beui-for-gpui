@@ -157,7 +157,7 @@ impl RenderOnce for Parallax {
 mod tests {
     use super::*;
 
-    #[cfg(any(target_os = "macos", target_os = "windows"))]
+    #[cfg(any(target_os = "macos", target_os = "windows", target_os = "linux"))]
     #[test]
     fn it_drifts_by_fractions_of_a_pixel() {
         struct Page(gpui::ScrollHandle);
