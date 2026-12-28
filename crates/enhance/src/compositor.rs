@@ -86,8 +86,9 @@ pub(crate) struct Draw<'a> {
 const SIZE_STEP: usize = 64;
 /// Blurs wider than this run at a lower resolution, where they look the same and read less.
 const MAX_SIGMA: f32 = 8.;
-/// Free textures kept between frames.
-const MAX_FREE_TEXTURES: usize = 32;
+/// How many pixels of free textures are kept between frames. A page can have a hundred small effects of
+/// different sizes, and allocating their textures for each frame takes longer than drawing them.
+const MAX_FREE_PIXELS: usize = 1 << 27;
 /// A texture that no frame has used for this long is released, at the latest after twice the time.
 const KEEP_FREE_TEXTURES: Duration = Duration::from_secs(1);
 
@@ -106,11 +107,17 @@ pub(crate) static RELEASED: AtomicBool = AtomicBool::new(false);
 
 type Passes = HashMap<&'static str, Pipeline>;
 
+struct FreeTexture {
+    since: Instant,
+    size: [usize; 2],
+    texture: Texture,
+}
+
 /// Textures for the layers of later frames.
 #[derive(Default)]
 struct FreeTextures {
-    /// With the time they became free.
-    textures: Vec<(Instant, Texture)>,
+    /// The one that became free last comes last.
+    textures: Vec<FreeTexture>,
     /// Whether [`release_unused`] is going to look at them again.
     watched: bool,
 }
@@ -129,9 +136,9 @@ fn release_unused(free: &Arc<Mutex<FreeTextures>>) -> bool {
             let Some(shared) = free.upgrade() else { return };
             let mut lock = shared.lock();
             #[cfg(target_os = "linux")]
-            let _forgotten = lock.textures.first().map(|(_, texture)| texture.forget());
+            let _forgotten = lock.textures.first().map(|free| free.texture.forget());
             lock.textures
-                .retain(|(since, _)| since.elapsed() < KEEP_FREE_TEXTURES);
+                .retain(|free| free.since.elapsed() < KEEP_FREE_TEXTURES);
             RELEASED.store(true, Ordering::Release);
             lock.watched = !lock.textures.is_empty();
             if !lock.watched {
@@ -481,11 +488,8 @@ impl Compositor {
                 .min(16384)
         });
         let mut free = self.free.lock();
-        let found = free
-            .textures
-            .iter()
-            .rposition(|(_, t)| texture_size(t) == size);
-        let texture = found.map(|index| free.textures.remove(index).1);
+        let found = free.textures.iter().rposition(|free| free.size == size);
+        let texture = found.map(|index| free.textures.remove(index).texture);
         drop(free);
         Ok(Tile {
             texture: texture.map_or_else(|| canvas.allocate(size), Ok)?,
@@ -498,10 +502,15 @@ impl Compositor {
     /// within the frame.
     fn recycle(&mut self, tile: Tile) {
         let mut free = self.free.lock();
-        if free.textures.len() >= MAX_FREE_TEXTURES {
+        free.textures.push(FreeTexture {
+            since: Instant::now(),
+            size: tile.size,
+            texture: tile.texture,
+        });
+        let sizes = free.textures.iter().map(|free| free.size);
+        if sizes.map(|[w, h]| w * h).sum::<usize>() > MAX_FREE_PIXELS {
             free.textures.remove(0);
         }
-        free.textures.push((Instant::now(), tile.texture));
         if !free.watched {
             free.watched = release_unused(&self.free);
         }
