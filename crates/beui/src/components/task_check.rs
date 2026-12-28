@@ -241,7 +241,8 @@ impl RenderOnce for TaskCheck {
                         {
                             return;
                         }
-                        let next = !checked;
+                        // A press can come before the last one has been drawn.
+                        let next = !self.checked.unwrap_or(*own.read(cx));
                         if self.sound {
                             if next {
                                 crate::sounds::CHECK.play(cx);

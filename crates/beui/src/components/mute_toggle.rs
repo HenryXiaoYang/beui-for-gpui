@@ -190,6 +190,12 @@ impl RenderOnce for MuteToggle {
             let (sound, controlled) = (self.pill.sound, self.muted.is_some());
             let on_muted_change = self.on_muted_change;
             let press: Action = Rc::new(move |window, cx| {
+                // A press can come before the last one has been drawn.
+                let muted = if controlled {
+                    muted
+                } else {
+                    state.read(cx).own
+                };
                 let next = !muted;
                 if sound {
                     let sound = if next {

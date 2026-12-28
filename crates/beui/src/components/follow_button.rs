@@ -250,6 +250,12 @@ impl RenderOnce for FollowButton {
             let (sound, controlled) = (self.pill.sound, self.following.is_some());
             let on_following_change = self.on_following_change;
             let press: Action = Rc::new(move |window, cx| {
+                // A press can come before the last one has been drawn.
+                let following = if controlled {
+                    following
+                } else {
+                    state.read(cx).own
+                };
                 let next = !following;
                 if sound {
                     crate::sounds::SELECT.play_with(1., if next { 1. } else { 0.8 }, cx);

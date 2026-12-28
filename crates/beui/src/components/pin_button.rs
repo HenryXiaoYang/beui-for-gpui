@@ -203,6 +203,12 @@ impl RenderOnce for PinButton {
             let (sound, controlled) = (self.pill.sound, self.pinned.is_some());
             let on_pinned_change = self.on_pinned_change;
             let press: Action = Rc::new(move |window, cx| {
+                // A press can come before the last one has been drawn.
+                let pinned = if controlled {
+                    pinned
+                } else {
+                    state.read(cx).own
+                };
                 let next = !pinned;
                 if sound && next {
                     crate::sounds::SNAP.play(cx);
