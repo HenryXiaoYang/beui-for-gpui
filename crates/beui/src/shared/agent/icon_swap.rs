@@ -83,7 +83,7 @@ pub(crate) fn spinner(size: f32, window: &mut Window, cx: &mut App) -> impl Into
     let turns = if still {
         0.
     } else {
-        motion::elapsed("spinner", (), Some(0.), window, cx) % 1.
+        motion::elapsed_exact("spinner", (), Some(0.), window, cx).fract() as f32
     };
     in_sight(!still, lucide::LOADER_CIRCLE.px(size).rotate(360. * turns))
 }

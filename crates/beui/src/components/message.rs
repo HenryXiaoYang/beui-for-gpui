@@ -413,12 +413,12 @@ impl MessageTyping {
     }
 }
 
-const TYPING_SECONDS: f32 = 1.05;
+const TYPING_SECONDS: f64 = 1.05;
 
 /// The opacity and the height of a typing dot, `seconds` after the first one set off.
-fn dot(index: usize, seconds: f32) -> (f32, f32) {
-    let seconds = (seconds - index as f32 * 0.14).max(0.);
-    let progress = seconds % TYPING_SECONDS / TYPING_SECONDS;
+fn dot(index: usize, seconds: f64) -> (f32, f32) {
+    let seconds = (seconds - index as f64 * 0.14).max(0.);
+    let progress = (seconds / TYPING_SECONDS).fract() as f32;
     // The browser plays the opacity, and eases it once over all of its frames.
     let eased = Ease::OUT.at(progress);
     (
@@ -435,7 +435,7 @@ impl RenderOnce for MessageTyping {
             0.
         } else {
             window.with_id(self.id.clone(), |window| {
-                motion::elapsed("bob", (), Some(0.), window, cx)
+                motion::elapsed_exact("bob", (), Some(0.), window, cx)
             })
         };
         let dots = (0..3).map(|index| {

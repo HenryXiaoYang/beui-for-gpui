@@ -103,9 +103,9 @@ const TRAIL_DELAY: f32 = 0.14;
 const TRAIL: &str = "M14 26 Q 22 22 40 4";
 /// The dots wait for the plane to clear the pill.
 const DOTS_DELAY: f32 = 0.32;
-const DOTS_STAGGER: f32 = 0.12;
-const BOUNCE_SECONDS: f32 = 0.6;
-const BOUNCE_REST: f32 = 0.1;
+const DOTS_STAGGER: f64 = 0.12;
+const BOUNCE_SECONDS: f64 = 0.6;
+const BOUNCE_REST: f64 = 0.1;
 const PLANE: Icon = Icon::new(&["M21 3L10.5 13.5", "M21 3l-6.5 18-4-7.5L3 9.5 21 3z"]);
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -325,14 +325,14 @@ fn dots(
     let seconds = if still {
         0.
     } else {
-        motion::elapsed("bounce", (), Some(0.), window, cx)
+        motion::elapsed_exact("bounce", (), Some(0.), window, cx)
     };
     let dots = drawing(move |bounds, window, _| {
         let color = window.text_style().color;
         for dot in 0..3 {
-            let passed = (seconds - DOTS_DELAY - dot as f32 * DOTS_STAGGER).max(0.);
-            let t = (passed % (BOUNCE_SECONDS + BOUNCE_REST)) / BOUNCE_SECONDS;
-            let up = keyframes(&[0., -3., 0.], &[], Ease::IN_OUT, t);
+            let passed = seconds - f64::from(DOTS_DELAY) - f64::from(dot) * DOTS_STAGGER;
+            let t = passed.max(0.) % (BOUNCE_SECONDS + BOUNCE_REST) / BOUNCE_SECONDS;
+            let up = keyframes(&[0., -3., 0.], &[], Ease::IN_OUT, t as f32);
             let at = point(px(3. + 5. * dot as f32), px(8. + up));
             SvgPath::parse("M-1 0a1 1 0 1 0 2 0a1 1 0 1 0-2 0Z").fill(
                 Placement::at(bounds.origin + at, 1.5),

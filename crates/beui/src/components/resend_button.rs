@@ -171,7 +171,7 @@ const SENT: Duration = Duration::from_millis(1200);
 const EXIT: Transition = Transition::tween(0.12, Ease::OUT);
 const FADE: Transition = Transition::tween(0.16, Ease::OUT);
 const RESIZE: Transition = Transition::tween(0.24, Ease::OUT);
-const SPIN_SECONDS: f32 = 0.8;
+const SPIN_SECONDS: f64 = 0.8;
 const WAKE_SPRING: Transition = Transition::spring(300., 12., 0.8);
 const POP_SPRING: Transition = Transition::spring(520., 14., 0.6);
 
@@ -625,8 +625,8 @@ fn icon(phase: Phase, reduce: bool, window: &mut Window, cx: &mut App) -> impl I
                     animated("turn", turn, wake, window, cx)
                 }
                 Glyph::Spinner => {
-                    let seconds = motion::elapsed("spin", (), Some(0.), window, cx);
-                    seconds / SPIN_SECONDS * 360. % 360.
+                    let seconds = motion::elapsed_exact("spin", (), Some(0.), window, cx);
+                    360. * (seconds / SPIN_SECONDS).fract() as f32
                 }
                 Glyph::Check => animated_from("turn", -45., 0., POP_SPRING, window, cx),
             };

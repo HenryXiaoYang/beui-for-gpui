@@ -606,13 +606,13 @@ pub(super) fn editor(
 
 /// The opacity of Tailwind's `animate-pulse`.
 fn pulse(window: &mut Window, cx: &mut App) -> f32 {
-    const SECONDS: f32 = 2.;
+    const SECONDS: f64 = 2.;
     const EASE: Ease = Ease(0.4, 0., 0.6, 1.);
     if motion::reduced_motion(cx) {
         return 1.;
     }
-    let time = motion::elapsed("pulse", (), Some(0.), window, cx);
-    motion::keyframes(&[1., 0.5, 1.], &[], EASE, time / SECONDS % 1.)
+    let time = motion::elapsed_exact("pulse", (), Some(0.), window, cx);
+    motion::keyframes(&[1., 0.5, 1.], &[], EASE, (time / SECONDS).fract() as f32)
 }
 
 /// A row that is still loading.

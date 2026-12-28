@@ -136,7 +136,7 @@ const DELETED: Duration = Duration::from_millis(1500);
 const EXIT: Transition = Transition::tween(0.12, Ease::OUT);
 const FADE_IN: Transition = Transition::tween(0.12, Ease::OUT);
 const DRAW: Transition = Transition::tween(0.3, Ease::OUT).delay(0.08);
-const SPIN_SECONDS: f32 = 0.8;
+const SPIN_SECONDS: f64 = 0.8;
 /// The cross and the tick open out from the centre, where the bin was.
 const SPREAD: f32 = 10.;
 
@@ -589,7 +589,8 @@ impl DeleteButton {
         let turn = if face.reduce {
             0.
         } else {
-            motion::elapsed("spin", (), Some(0.), window, cx) / SPIN_SECONDS * 360. % 360.
+            let turns = motion::elapsed_exact("spin", (), Some(0.), window, cx) / SPIN_SECONDS;
+            360. * turns.fract() as f32
         };
         let spinner = drawing(move |bounds, window, _| {
             let at = Placement::fit(bounds, 24., 24.).rotated(turn);

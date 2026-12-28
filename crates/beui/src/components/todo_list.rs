@@ -479,7 +479,8 @@ fn status_icon(
     let ring = animated("ring", is(TodoItemStatus::InProgress), ring, window, cx);
     let turns = active && progress.is_none() && !motion::reduced_motion(cx);
     let turn = if turns {
-        motion::elapsed("turn", (), Some(0.), window, cx) / 1.1 % 1.
+        let turns = motion::elapsed_exact("turn", (), Some(0.), window, cx) / 1.1;
+        turns.fract() as f32
     } else {
         0.
     };

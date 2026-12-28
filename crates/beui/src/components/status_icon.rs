@@ -50,7 +50,7 @@ const SPIN_UP: Transition = Transition::tween(0.4, Ease::OUT);
 const COAST_S: f32 = 0.42;
 const COAST_EASE: Ease = Ease(0.5, 1., 0.89, 1.);
 /// How long the arc takes from short to long, or back.
-const BREATH: f32 = 1.4;
+const BREATH: f64 = 1.4;
 const ARC_SHORT: f32 = 0.16;
 const ARC_LONG: f32 = 0.62;
 const OPEN: f32 = 0.3;
@@ -207,15 +207,15 @@ impl Wheel {
             self.speed = self.from + (SPEED - self.from) * ease.at(t / duration);
             // beUI turns the wheel before it speeds it up, except the first time.
             let speed = if self.fresh { self.speed } else { before };
-            self.angle += speed * frame.min(MAX_FRAME);
+            // Not beyond a turn, or it gets too large to be exact.
+            self.angle = (self.angle + speed * frame.min(MAX_FRAME)) % 360.;
             if self.breathing.is_none() && t >= OPEN {
                 self.breathing = Some(now);
             }
             self.length = match self.breathing {
                 Some(since) => {
-                    let breaths = (now - since) as f32 / BREATH;
-                    let t = breaths % 1.;
-                    let t = if breaths as usize % 2 == 1 { 1. - t } else { t };
+                    let breaths = ((now - since) / BREATH % 2.) as f32;
+                    let t = if breaths > 1. { 2. - breaths } else { breaths };
                     ARC_SHORT + (ARC_LONG - ARC_SHORT) * Ease::IN_OUT.at(t)
                 }
                 None => self.length_from + (ARC_SHORT - self.length_from) * Ease::OUT.at(t / OPEN),
@@ -428,10 +428,24 @@ mod tests {
         let phases = [Phase::Syncing, Phase::Settled, Phase::Syncing, Phase::Idle];
         for i in 1..240 {
             wheel.step(phases[i / 60], i as f64 * FRAME);
-            let now = (wheel.angle - last) / FRAME as f32;
+            // One that turned back would be almost a whole turn ahead.
+            let now = (wheel.angle - last).rem_euclid(360.) / FRAME as f32;
             assert!((now - speed).abs() < 130., "from {speed} to {now} at {i}");
-            assert!(now > -0.01, "turned back at {i}");
             (last, speed) = (wheel.angle, now);
+        }
+    }
+
+    #[test]
+    fn it_turns_and_breathes_in_every_frame_after_days() {
+        let mut wheel = Wheel::new(Phase::Syncing, 0.);
+        run(&mut wheel, Phase::Syncing, 0., 60);
+        assert!(wheel.angle < 360.);
+        let now = 4. * 24. * 3600.;
+        wheel.step(Phase::Syncing, now);
+        for i in 1..=20 {
+            let before = wheel.length;
+            wheel.step(Phase::Syncing, now + i as f64 * FRAME);
+            assert_ne!(wheel.length, before, "{i}");
         }
     }
 

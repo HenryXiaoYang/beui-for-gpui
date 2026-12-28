@@ -259,3 +259,21 @@ fn a_screen_reader_hears_what_is_wrong(cx: &mut TestAppContext) {
     assert!(tree.contains("invalid"), "{tree}");
     assert!(tree.contains(r#"Label ="Wrong code" polite"#), "{tree}");
 }
+
+/// It is drawn again when the caret changes, and must not find that this was a moment too early.
+#[gpui::test]
+fn a_blinking_caret_rests_between_two_fades(cx: &mut TestAppContext) {
+    let draws = Rc::new(std::cell::Cell::new(0));
+    let drawn = draws.clone();
+    let page = move |_: &mut Window, _: &mut App| {
+        drawn.set(drawn.get() + 1);
+        assert!(drawn.get() < 2000, "it is drawn without an end");
+        OtpInput::new("code").auto_focus(true)
+    };
+    let cx = crate::testing::window(None, page, cx);
+    crate::testing::frames(cx, 60);
+    draws.set(0);
+    crate::testing::frames(cx, 625);
+    // Ten seconds, each with a fade that takes a third of it.
+    assert!((200..300).contains(&draws.get()), "{}", draws.get());
+}

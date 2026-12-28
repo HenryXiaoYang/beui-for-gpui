@@ -441,10 +441,10 @@ fn spinner(color: Hsla, window: &mut Window, cx: &mut App) -> AnyElement {
     let turns = if motion::reduced_motion(cx) {
         0.
     } else {
-        motion::elapsed("spin", (), None, window, cx)
+        motion::elapsed_exact("spin", (), None, window, cx)
     };
     drawing(move |bounds, window, _| {
-        let at = Placement::fit(bounds, 16., 16.).rotated(turns.fract() * 360.);
+        let at = Placement::fit(bounds, 16., 16.).rotated(turns.fract() as f32 * 360.);
         let circle = SvgPath::parse("M8 1.8A6.2 6.2 0 0 1 8 14.2A6.2 6.2 0 0 1 8 1.8Z");
         circle.stroke(Stroke::new(1.8), at, alpha(color, 0.15), window);
         let quarter = SvgPath::parse("M8 1.8A6.2 6.2 0 0 1 14.2 8");

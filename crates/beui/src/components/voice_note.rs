@@ -7,7 +7,7 @@ mod tests;
 use crate::{
     Transform,
     interaction::focus_visible,
-    motion::{SPRING_PRESS, elapsed, keyframes},
+    motion::{SPRING_PRESS, elapsed_exact, keyframes},
     palette,
     prelude::*,
     shared::agent::icon_swap,
@@ -416,8 +416,8 @@ impl VoiceNote {
         let pulse = if reduce {
             1.
         } else {
-            let seconds = elapsed("pulse", (), None, window, cx);
-            keyframes(&[1., 0.35, 1.], &[], Ease::CSS_IN_OUT, seconds % 1.2 / 1.2)
+            let breath = (elapsed_exact("pulse", (), None, window, cx) / 1.2).fract();
+            keyframes(&[1., 0.35, 1.], &[], Ease::CSS_IN_OUT, breath as f32)
         };
         let length = note.read(cx).length;
         let timer = div()

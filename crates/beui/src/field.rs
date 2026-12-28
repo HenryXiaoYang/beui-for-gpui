@@ -1392,8 +1392,8 @@ impl gpui::Element for FieldText {
         let mut blink = None;
         if lit {
             // Lit for half a second at a time, as in Chromium.
-            let since = (now - field.moved_at) as f32;
-            if since % 1. < 0.5 {
+            let since = (now - field.moved_at) % 1.;
+            if since < 0.5 {
                 let (row, x) = if empty {
                     let middle = f32::from(bounds.size.width) / 2.;
                     (0, if layout.centered { middle } else { 0. })
@@ -1413,7 +1413,7 @@ impl gpui::Element for FieldText {
                 );
                 window.paint_quad(fill(caret, caret_color));
             }
-            let next = std::time::Duration::from_secs_f32(0.505 - since % 0.5);
+            let next = std::time::Duration::from_secs_f64(0.505 - since % 0.5);
             let timer = cx.background_executor().timer(next);
             let state = self.state.downgrade();
             blink = Some(window.spawn(cx, async move |cx| {

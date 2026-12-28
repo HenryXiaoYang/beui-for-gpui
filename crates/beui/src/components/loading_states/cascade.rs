@@ -118,7 +118,7 @@ pub(super) fn cascade(
             };
             let from = if initial { 1. } else { 0. };
             let lit = animated_from("lit", from, to, transition, window, cx);
-            let elapsed = motion::elapsed("sweep", (), Some(0.), window, cx);
+            let elapsed = motion::elapsed_exact("sweep", (), Some(0.), window, cx);
             let gradient = Shimmer::Highlight.gradient(Some((elapsed, duration)), cx);
             let shape = div()
                 .size_full()

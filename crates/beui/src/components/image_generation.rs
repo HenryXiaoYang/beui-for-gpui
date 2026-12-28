@@ -454,8 +454,8 @@ fn turning(window: &mut Window, cx: &mut App) -> impl IntoElement + use<> {
     let turn = if still {
         0.
     } else {
-        let seconds = motion::elapsed("turn", (), Some(0.), window, cx);
-        Ease::IN_OUT.at(seconds / 2.4 % 1.)
+        let seconds = motion::elapsed_exact("turn", (), Some(0.), window, cx);
+        Ease::IN_OUT.at((seconds / 2.4).fract() as f32)
     };
     let color = cx.theme().foreground;
     let square = |x: f32, y: f32, opacity: f32| {

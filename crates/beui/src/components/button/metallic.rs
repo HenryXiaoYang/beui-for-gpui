@@ -66,7 +66,7 @@ fn pixel(p: vec2<f32>, size: vec2<f32>) -> vec4<f32> {
 }";
 
 /// Seconds for the rim to drift there and back.
-const DRIFT: f32 = 8.;
+const DRIFT: f64 = 8.;
 const SWEEP: Transition = Transition::tween(0.9, Ease::OUT);
 
 /// A [`Button`] with a rim of drifting chrome, which a reflection crosses on hover. Always a pill.
@@ -146,8 +146,8 @@ impl RenderOnce for MetallicButton {
             let drift = if still {
                 0.
             } else {
-                let cycle = motion::elapsed("drift", (), Some(0.), window, cx) / DRIFT;
-                motion::keyframes(&[0., 0.13, 0.], &[], Ease::IN_OUT, cycle.fract())
+                let cycle = motion::elapsed_exact("drift", (), Some(0.), window, cx) / DRIFT;
+                motion::keyframes(&[0., 0.13, 0.], &[], Ease::IN_OUT, cycle.fract() as f32)
             };
             let (swept, transition) = if hovered && !still {
                 (3.1, SWEEP)

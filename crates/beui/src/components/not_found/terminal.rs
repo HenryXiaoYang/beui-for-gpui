@@ -118,9 +118,9 @@ fn caret(color: Hsla, window: &mut Window, cx: &mut App) -> impl IntoElement {
     let opacity = if still {
         1.
     } else {
-        let elapsed = motion::elapsed("pulse", (), Some(0.), window, cx);
+        let elapsed = motion::elapsed_exact("pulse", (), Some(0.), window, cx);
         let ease = Ease(0.4, 0., 0.6, 1.);
-        motion::keyframes(&[1., 0.5, 1.], &[], ease, (elapsed / 2.).fract())
+        motion::keyframes(&[1., 0.5, 1.], &[], ease, (elapsed / 2.).fract() as f32)
     };
     let mut style = window.text_style();
     style.font_family = crate::font::MONO.into();

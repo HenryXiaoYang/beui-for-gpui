@@ -744,7 +744,7 @@ impl ContextMeter {
         let icon = if busy {
             let turning = !motion::reduced_motion(cx);
             let turns = match turning {
-                true => motion::elapsed("spin", (), None, window, cx) % 1.,
+                true => motion::elapsed_exact("spin", (), None, window, cx).fract() as f32,
                 false => 0.,
             };
             lucide::LOADER_CIRCLE.size_4().rotate(360. * turns)
