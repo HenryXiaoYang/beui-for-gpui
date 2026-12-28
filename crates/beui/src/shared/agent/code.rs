@@ -212,11 +212,14 @@ impl Highlighter {
             tests::COLORED.set(tests::COLORED.get() + 1);
         }
         let lines = Rc::new(lines);
-        self.recent.push_front(Document {
-            language,
-            lines: lines.clone(),
-        });
-        self.recent.truncate(REMEMBERED);
+        // Code that waits for its colors must not push out what has some already.
+        if lines[0].colored {
+            self.recent.push_front(Document {
+                language,
+                lines: lines.clone(),
+            });
+            self.recent.truncate(REMEMBERED);
+        }
         lines
     }
 }
@@ -447,5 +450,24 @@ pub(crate) mod tests {
         assert!(whole.iter().map(describe).eq(last.iter().map(describe)));
         // What is there already takes no more of a frame.
         assert!(finished(&highlight_some(&code, Language::Tsx, 1000.)));
+    }
+
+    /// Those after it have to wait for their colors, and are asked for in every frame as well.
+    #[test]
+    fn a_long_block_gets_its_colors_among_many_others() {
+        let line = |n: usize| format!("const value{n} = call({n}, \"text\");\n");
+        let long: String = (0..2000).map(line).collect();
+        let others: Vec<_> = (0..60).map(|n| format!("let other = {n};")).collect();
+        for frame in 1..200 {
+            let lines = highlight_some(&long, Language::Tsx, frame as f64);
+            for other in &others {
+                highlight_some(other, Language::Tsx, frame as f64);
+            }
+            if finished(&lines) {
+                assert!(frame > 2, "it is not long enough");
+                return;
+            }
+        }
+        panic!("it starts over in every frame");
     }
 }
