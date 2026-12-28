@@ -123,11 +123,11 @@ impl Rules {
     }
 
     pub fn clamp_month(&self, month: Date) -> Date {
-        match (self.min, self.max) {
-            (Some(min), _) if month < min.first_of_month() => min.first_of_month(),
-            (_, Some(max)) if month > max.first_of_month() => max.first_of_month(),
-            _ => month.first_of_month(),
-        }
+        let month = month.first_of_month();
+        let first = |limit: Option<Date>| limit.map(|date| date.first_of_month());
+        let month = first(self.max).map_or(month, |max| month.min(max));
+        // Last, so that it always ends up in the same month when `min` is after `max`.
+        first(self.min).map_or(month, |min| month.max(min))
     }
 
     pub fn unavailable(&self, date: Date) -> bool {
