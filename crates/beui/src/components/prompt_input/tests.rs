@@ -18,6 +18,8 @@ struct Demo {
     field: Option<Entity<Field>>,
     loading: bool,
     disabled: bool,
+    /// How many commands there are besides the two.
+    more: usize,
     heard: Vec<String>,
 }
 
@@ -45,6 +47,7 @@ fn page(demo: &Demo, window: &mut Window, cx: &mut App) -> AnyElement {
             PromptCommand::new("plan", "Plan"),
             PromptCommand::new("explain", "Explain"),
         ])
+        .commands((0..demo.more).map(|nth| PromptCommand::new(format!("more{nth}"), "More")))
         .loading(demo.loading)
         .disabled(demo.disabled)
         .on_submit(|prompt, model, _, cx| hear(cx, format!("{prompt}|{}", model.unwrap())))
@@ -150,6 +153,27 @@ fn commands_are_picked_by_key(cx: &mut TestAppContext) {
     // The key comes before the next frame.
     press(cx, "enter");
     assert_eq!(heard(cx), ["/plan"]);
+}
+
+#[gpui::test]
+fn only_the_rows_near_view_of_a_long_list_are_drawn(cx: &mut TestAppContext) {
+    let (_, cx) = start(cx);
+    cx.simulate_accessibility_activation();
+    cx.update(|_, cx| change(cx, |demo: &mut Demo| demo.more = 500));
+    cx.simulate_input("/more");
+    frames(cx, 30);
+    let rows = |cx: &mut VisualTestContext| {
+        let tree = crate::aria::testing::tree(cx);
+        tree.matches("ListBoxOption").count()
+    };
+    assert!(rows(cx) < 40, "{}", rows(cx));
+    for _ in 0..60 {
+        press(cx, "down");
+    }
+    assert!(rows(cx) < 40, "{}", rows(cx));
+    // The one the keys have reached is at the bottom of the list, which is 16 pixels above the input.
+    cx.simulate_click(point(px(90.), px(200. - 32.)), gpui::Modifiers::default());
+    assert_eq!(heard(cx), ["/more60"]);
 }
 
 #[gpui::test]
