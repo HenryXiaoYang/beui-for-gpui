@@ -6,6 +6,7 @@ mod tests;
 
 use crate::{
     Transform,
+    in_sight::in_sight,
     interaction::focus_visible,
     motion::{SPRING_PRESS, elapsed_exact, keyframes},
     palette,
@@ -228,9 +229,6 @@ impl RenderOnce for VoiceNote {
                     self.bar(&note, inset_now, width, window, cx)
                 })
             });
-            if recording {
-                window.request_animation_frame();
-            }
             let mut root = div()
                 .id(id)
                 .relative()
@@ -252,10 +250,12 @@ impl RenderOnce for VoiceNote {
                 .overflow_hidden()
                 .opacity(0.)
                 .child(text(status).id("status").live());
-            root.child(bounds.probe())
+            let root = root
+                .child(bounds.probe())
                 .child(spoken)
                 .child(mic)
-                .children(bar)
+                .children(bar);
+            in_sight(recording, root)
         })
     }
 }
@@ -416,7 +416,7 @@ impl VoiceNote {
         let pulse = if reduce {
             1.
         } else {
-            let breath = (elapsed_exact("pulse", (), None, window, cx) / 1.2).fract();
+            let breath = (elapsed_exact("pulse", (), Some(0.), window, cx) / 1.2).fract();
             keyframes(&[1., 0.35, 1.], &[], Ease::CSS_IN_OUT, breath as f32)
         };
         let length = note.read(cx).length;

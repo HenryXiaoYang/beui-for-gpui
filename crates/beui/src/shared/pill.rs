@@ -339,11 +339,11 @@ pub fn done<K>(
 mod tests {
     use crate::testing::{Test, frames, keys, lines, log, set, stage};
     use crate::{
-        bookmark_button::BookmarkButton, checkbox::Checkbox, delete_button::DeleteButton,
-        download_button::DownloadButton, follow_button::FollowButton, lock_toggle::LockToggle,
-        mute_toggle::MuteToggle, pin_button::PinButton, prelude::*, refresh_button::RefreshButton,
-        resend_button::ResendButton, send_button::SendButton, switch::Switch,
-        task_check::TaskCheck,
+        bookmark_button::BookmarkButton, checkbox::Checkbox, context_meter::ContextMeter,
+        delete_button::DeleteButton, download_button::DownloadButton, follow_button::FollowButton,
+        lock_toggle::LockToggle, mute_toggle::MuteToggle, overlay::Side, pin_button::PinButton,
+        prelude::*, refresh_button::RefreshButton, resend_button::ResendButton,
+        send_button::SendButton, switch::Switch, task_check::TaskCheck, voice_note::VoiceNote,
     };
     use gpui::{MouseButton, MouseDownEvent, MouseUpEvent, PlatformInput, Task, TestAppContext};
 
@@ -402,7 +402,7 @@ mod tests {
 
     #[gpui::test]
     fn work_nobody_sees_asks_for_no_frames(cx: &mut TestAppContext) {
-        let buttons: [Toggle; 5] = [
+        let buttons: [Toggle; 7] = [
             ("send", || any(SendButton::new("it").on_send(endless))),
             ("refresh", || {
                 any(RefreshButton::new("it").on_refresh(endless))
@@ -415,6 +415,12 @@ mod tests {
             ("resend", || {
                 let resend = ResendButton::new("it").start_on_mount(false);
                 any(resend.on_resend(endless))
+            }),
+            ("voice", || any(VoiceNote::new("it"))),
+            ("context", || {
+                // Pressed, it opens.
+                let meter = ContextMeter::new("it", 100).side(Side::Bottom);
+                any(meter.on_compact(|_, _| {}).compacting(true))
             }),
         ];
         for (name, draw) in buttons {

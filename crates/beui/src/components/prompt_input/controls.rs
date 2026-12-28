@@ -5,6 +5,7 @@ use crate::{
     Transform,
     button::{Button, ButtonSize, ButtonVariant},
     dropdown_menu::{DropdownMenu, MenuItem, MenuRadioGroup, MenuRadioItem, MenuTrigger},
+    in_sight::in_sight,
     interaction::focus_visible,
     motion::SPRING_SWAP,
     overlay::Side,
@@ -394,7 +395,7 @@ fn working(loading: bool, window: &mut Window, cx: &mut App) -> Option<impl Into
         let turns = if reduce {
             0.
         } else {
-            motion::elapsed_exact("turn", (), None, window, cx).fract() as f32
+            motion::elapsed_exact("turn", (), Some(0.), window, cx).fract() as f32
         };
         let arc = drawing(move |bounds, window, _| {
             let circle = SvgPath::parse("M39 20a19 19 0 1 1-38 0a19 19 0 1 1 38 0");
@@ -402,12 +403,10 @@ fn working(loading: bool, window: &mut Window, cx: &mut App) -> Option<impl Into
             circle.stroke(Stroke::new(1.5), at, alpha(color, 0.15), window);
             circle.stroke(Stroke::round(1.5).dash(30., 90., 0.), at, color, window);
         });
-        Some(
-            div().absolute().left(px(-4.)).top(px(-4.)).size_10().child(
-                effect(arc.size_full())
-                    .opacity(shown.progress)
-                    .transform(Transform::new().scale(scale)),
-            ),
-        )
+        let arc = effect(arc.size_full())
+            .opacity(shown.progress)
+            .transform(Transform::new().scale(scale));
+        let place = div().absolute().left(px(-4.)).top(px(-4.)).size_10();
+        Some(place.child(in_sight(!reduce, arc)))
     })
 }

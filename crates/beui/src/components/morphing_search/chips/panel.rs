@@ -8,6 +8,7 @@ use super::{
 use crate::{
     Transform,
     components::morphing_search::motion_parts::{Cursor, highlight, reveal},
+    in_sight::in_sight,
     interaction::focus_visible,
     prelude::*,
 };
@@ -222,11 +223,13 @@ impl Panel<'_> {
             );
         }
         content.when(self.shown.loading, |this| {
-            let turn = if motion::reduced_motion(cx) {
+            let still = motion::reduced_motion(cx);
+            let turn = if still {
                 0.
             } else {
-                360. * motion::elapsed_exact("spin", (), None, window, cx).fract() as f32
+                360. * motion::elapsed_exact("spin", (), Some(0.), window, cx).fract() as f32
             };
+            let spinner = lucide::LOADER_CIRCLE.size_4().rotate(turn);
             this.child(
                 div()
                     .flex()
@@ -237,7 +240,7 @@ impl Panel<'_> {
                     .px_3()
                     .type_sm()
                     .text_color(theme.muted_foreground)
-                    .child(lucide::LOADER_CIRCLE.size_4().rotate(turn))
+                    .child(in_sight(!still, spinner))
                     .child(text(labels.searching.clone()).nowrap()),
             )
         })

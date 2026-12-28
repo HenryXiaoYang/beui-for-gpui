@@ -86,10 +86,13 @@ mod tests {
     use crate::{
         Transform,
         animated_badge::{AnimatedBadge, AnimatedBadgeStatus},
+        animated_toast_stack::{AnimatedToastStack, Toast},
         button::{ButtonState, StatefulButton},
         loading_states::{AgentProgress, ReasoningText, ThinkingShimmer},
         message::MessageTyping,
+        morphing_search::{MorphingSearchChips, SearchSide},
         prelude::*,
+        prompt_input::PromptInput,
         status_bar::{StatusBar, StatusBarDatum},
         todo_list::{TodoItem, TodoItemStatus, TodoList},
     };
@@ -101,7 +104,7 @@ mod tests {
     type Loop = (&'static str, fn() -> AnyElement);
 
     /// Loops of which every frame looks different.
-    const TURNING: [Loop; 4] = [
+    const TURNING: [Loop; 7] = [
         ("progress", || AgentProgress::new("loop").into_any_element()),
         ("badge", || {
             let badge = AnimatedBadge::new("loop").status(AnimatedBadgeStatus::Loading);
@@ -114,6 +117,19 @@ mod tests {
         ("tasks", || {
             let task = TodoItem::new("write", "Write").status(TodoItemStatus::InProgress);
             TodoList::new("loop").items([task]).into_any_element()
+        }),
+        ("toast", || {
+            let toasts = AnimatedToastStack::new("loop").toasts([Toast::loading("Saving")]);
+            toasts.into_any_element()
+        }),
+        ("prompt", || {
+            let prompt = PromptInput::new("loop").loading(true);
+            prompt.into_any_element()
+        }),
+        ("search", || {
+            let search = MorphingSearchChips::new("loop").side(SearchSide::Bottom);
+            let search = search.default_open(true).loading(true);
+            search.into_any_element()
         }),
     ];
     const OTHERS: [Loop; 4] = [
@@ -133,7 +149,7 @@ mod tests {
         }),
     ];
 
-    /// Scrolls what it draws up by so many pixels, in a box of 100 by 300.
+    /// Scrolls what it draws up by so many pixels, in a box of 300 by 200.
     struct Stage(Rc<Cell<f32>>, Draw);
 
     impl Render for Stage {
@@ -143,7 +159,7 @@ mod tests {
             div()
                 .relative()
                 .w(px(300.))
-                .h(px(100.))
+                .h(px(200.))
                 .overflow_hidden()
                 .child(content)
         }
@@ -201,7 +217,7 @@ mod tests {
             let mut cx = beui_enhance::headless_app(Arc::new(()));
             cx.update(crate::init);
             let stage = Stage(Rc::new(Cell::new(400.)), Box::new(move |_, _| draw()));
-            let size = gpui::size(px(300.), px(100.));
+            let size = gpui::size(px(300.), px(200.));
             let window = cx.open_window(size, |_, cx| cx.new(|_| stage)).unwrap();
             let mut picture = |after| {
                 cx.advance_clock(after);
