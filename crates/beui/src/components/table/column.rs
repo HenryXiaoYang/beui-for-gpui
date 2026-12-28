@@ -176,7 +176,9 @@ pub(super) enum SortKey {
 impl From<SortValue> for SortKey {
     fn from(value: SortValue) -> Self {
         match value {
-            SortValue::Number(number) => Self::Number(number),
+            // There is one way to be no number, behind all others, and one zero.
+            SortValue::Number(number) if number.is_nan() => Self::Number(f64::NAN),
+            SortValue::Number(number) => Self::Number(number + 0.),
             SortValue::Text(text) => Self::Text(collate::key(&text)),
         }
     }
@@ -336,6 +338,10 @@ mod tests {
         assert_eq!(two.compare(&ten), Ordering::Less);
         assert_eq!(key("10".into()).compare(&key("2".into())), Ordering::Less);
         assert_eq!(ten.compare(&key("-".into())), Ordering::Less);
-        assert_eq!(key(f64::NAN.into()).compare(&ten), Ordering::Greater);
+        // 0 / 0 has the other sign on Intel's processors.
+        for nothing in [f64::NAN, -f64::NAN] {
+            assert_eq!(key(nothing.into()).compare(&ten), Ordering::Greater);
+        }
+        assert_eq!(key((-0.).into()).compare(&key(0.into())), Ordering::Equal);
     }
 }
