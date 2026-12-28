@@ -44,7 +44,7 @@ pub fn rich_text(spans: impl IntoIterator<Item = Span>) -> Text {
 }
 
 /// A part of a [`rich_text`].
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct Span {
     text: SharedString,
     color: Option<Hsla>,
@@ -190,6 +190,52 @@ impl Text {
     }
 
     pub(crate) fn shape(&self, style: &TextStyle, window: &mut Window) -> Shaped {
+        self.shape_line(style, window).shaped
+    }
+
+    /// The same as in the last frame, if nothing about it has changed.
+    fn shape_once(&self, style: &TextStyle, window: &mut Window, cx: &mut App) -> Rc<Set> {
+        if !cx.has_global::<Kept>() {
+            cx.set_global(Kept::default());
+        }
+        let look = Look {
+            window: window.window_handle().window_id(),
+            spans: self.spans.clone(),
+            font: style.font(),
+            sizes: [
+                f32::from(style.font_size.to_pixels(window.rem_size())),
+                f32::from(
+                    style
+                        .line_height
+                        .to_pixels(style.font_size, window.rem_size()),
+                ),
+                window.scale_factor(),
+                match self.tracking {
+                    Tracking::Px(spacing) | Tracking::Em(spacing) => spacing,
+                },
+            ]
+            .map(f32::to_bits),
+            em: matches!(self.tracking, Tracking::Em(_)),
+            tabular: self.tabular,
+            ellipsis: self.ellipsis,
+            break_words: self.break_words,
+        };
+        let kept = cx.global::<Kept>().take(&look);
+        // GPUI gives the same line again as long as somebody has it, unless fonts were added.
+        let kept = kept.filter(|kept| {
+            let size = kept.shaped.font_size;
+            let texts = window.text_system();
+            let line = texts.layout_line(&kept.content, size, &kept.runs, None);
+            Arc::ptr_eq(&line, &kept.line)
+        });
+        let kept = kept.unwrap_or_else(|| Rc::new(self.shape_line(style, window)));
+        if cx.global::<Kept>().keep(look, kept.clone()) {
+            cx.defer(|cx| cx.global::<Kept>().end_frame());
+        }
+        kept
+    }
+
+    fn shape_line(&self, style: &TextStyle, window: &mut Window) -> Set {
         let font_size = style.font_size.to_pixels(window.rem_size());
         // GPUI's own conversion rounds to whole pixels, and `text-[11px]` has lines of 16.5.
         let line_height = f32::from(
@@ -318,7 +364,7 @@ impl Text {
         let ascent = (f32::from(text_system.ascent(font_id, font_size)) * scale).round();
         let descent = (f32::from(text_system.descent(font_id, font_size)).abs() * scale).round();
         let leading = (line_height * scale - ascent - descent) / 2.;
-        Shaped {
+        let shaped = Shaped {
             break_words: self.break_words,
             clusters,
             glyphs,
@@ -341,7 +387,62 @@ impl Text {
                     .text_system()
                     .shape_line("…".into(), font_size, &[run], None)
             }),
+        };
+        Set {
+            shaped,
+            line: (*line).clone(),
+            content: line.text,
+            runs,
         }
+    }
+}
+
+/// Everything that decides how a text is shaped.
+#[derive(PartialEq, Eq, Hash)]
+struct Look {
+    window: gpui::WindowId,
+    spans: Vec<Span>,
+    font: Font,
+    /// Of the font, the line, a device pixel and the letter spacing.
+    sizes: [u32; 4],
+    em: bool,
+    tabular: bool,
+    ellipsis: bool,
+    break_words: bool,
+}
+
+/// A [`Shaped`] text with the line of GPUI's that it was made from, and how to ask for that.
+struct Set {
+    shaped: Shaped,
+    line: Arc<gpui::LineLayout>,
+    content: SharedString,
+    runs: Vec<TextRun>,
+}
+
+/// The texts of this frame and the last. A page is drawn anew for whatever moves on it, and shaping
+/// all of its words again takes most of that time.
+#[derive(Default)]
+struct Kept(RefCell<[HashMap<Look, Rc<Set>>; 2]>);
+
+impl gpui::Global for Kept {}
+
+impl Kept {
+    fn take(&self, look: &Look) -> Option<Rc<Set>> {
+        let [now, last] = &mut *self.0.borrow_mut();
+        now.get(look).cloned().or_else(|| last.remove(look))
+    }
+
+    /// Whether it is the first of its frame.
+    fn keep(&self, look: Look, set: Rc<Set>) -> bool {
+        let [now, _] = &mut *self.0.borrow_mut();
+        let first = now.is_empty();
+        now.insert(look, set);
+        first
+    }
+
+    fn end_frame(&self) {
+        let [now, last] = &mut *self.0.borrow_mut();
+        *last = std::mem::take(now);
     }
 }
 
@@ -551,7 +652,7 @@ impl Shaped {
 }
 
 /// What [`Text`] keeps between measuring and painting.
-pub struct TextLayout(Rc<RefCell<(Shaped, Vec<Line>)>>);
+pub struct TextLayout(Rc<RefCell<(Rc<Set>, Vec<Line>)>>);
 
 impl Element for Text {
     type RequestLayoutState = TextLayout;
@@ -584,10 +685,10 @@ impl Element for Text {
         _: Option<&GlobalElementId>,
         _: Option<&InspectorElementId>,
         window: &mut Window,
-        _: &mut App,
+        cx: &mut App,
     ) -> (LayoutId, TextLayout) {
-        let shaped = self.shape(&window.text_style(), window);
-        let layout = Rc::new(RefCell::new((shaped, Vec::new())));
+        let set = self.shape_once(&window.text_style(), window, cx);
+        let layout = Rc::new(RefCell::new((set, Vec::new())));
         let (nowrap, max_lines, balance) = (self.nowrap, self.max_lines, self.balance);
         let scale = window.scale_factor();
         // GPUI rounds measured sizes up to device pixels, which makes a row of texts wider than
@@ -598,7 +699,8 @@ impl Element for Text {
             let layout = layout.clone();
             move |known, available, _, _| -> Size<Pixels> {
                 let mut layout = layout.borrow_mut();
-                let (shaped, lines) = &mut *layout;
+                let (set, lines) = &mut *layout;
+                let shaped = &set.shaped;
                 let width = known.width.or(match available.width {
                     gpui::AvailableSpace::Definite(width) => Some(width),
                     // As narrow as possible: every break is taken.
@@ -660,10 +762,16 @@ impl Element for Text {
         _: &mut App,
     ) {
         let layout = layout.0.borrow();
-        let (shaped, lines) = &*layout;
+        let (set, lines) = &*layout;
+        let shaped = &set.shaped;
         let style = window.text_style();
+        // Most of a long text is out of sight. Letters may reach out of their line.
+        let seen = window.content_mask().bounds;
+        let nth = |y: Pixels| f32::from(y - bounds.top()) / shaped.line_height;
+        let first = (nth(seen.top()) - 1.).max(0.) as usize;
+        let last = (nth(seen.bottom()) + 2.).max(0.) as usize;
         without_font_smoothing(|| {
-            for (nth, line) in lines.iter().enumerate() {
+            for (nth, line) in lines.iter().enumerate().take(last).skip(first) {
                 let free = f32::from(bounds.size.width) - line.width;
                 let indent = match style.text_align {
                     TextAlign::Left => 0.,
@@ -873,5 +981,45 @@ fn paint_underlines(
                 wavy: false,
             },
         );
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::testing::{frames, set, stage};
+    use gpui::{TestAppContext, prelude::*};
+
+    #[gpui::test]
+    fn a_text_is_shaped_once_and_forgotten_when_it_is_gone(cx: &mut TestAppContext) {
+        let page = |cx: &App| {
+            let state = cx.global::<crate::testing::Test>().state;
+            let words = if state == 1 {
+                ["one", "one"]
+            } else {
+                ["one", "two"]
+            };
+            gpui::div().children(words.map(text)).into_any_element()
+        };
+        let cx = stage(page, cx);
+        let kept = |cx: &mut gpui::VisualTestContext| {
+            cx.update(|window, _| window.refresh());
+            frames(cx, 1);
+            cx.update(|_, cx| {
+                let [now, last] = &*cx.global::<Kept>().0.borrow();
+                assert!(now.is_empty(), "the frame is over");
+                let texts = last.iter();
+                let mut texts: Vec<_> = texts
+                    .map(|(look, set)| (look.spans[0].text.clone(), Rc::as_ptr(set)))
+                    .collect();
+                texts.sort();
+                texts
+            })
+        };
+        let both = kept(cx);
+        assert_eq!(both.len(), 2);
+        assert_eq!(kept(cx), both);
+        set(cx, 1);
+        assert_eq!(kept(cx), both[..1]);
     }
 }
