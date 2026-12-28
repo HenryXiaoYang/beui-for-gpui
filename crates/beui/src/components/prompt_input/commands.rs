@@ -12,8 +12,10 @@ use crate::{
         menu::{item_row, mounted},
     },
 };
-use gpui::{Entity, EntityInputHandler as _, Focusable as _, MouseButton, Role, ScrollHandle};
-use std::{ops::Range, rc::Rc};
+use gpui::{
+    Div, Entity, EntityInputHandler as _, Focusable as _, MouseButton, Role, ScrollHandle, Stateful,
+};
+use std::{collections::HashMap, ops::Range, rc::Rc};
 
 // The list rises in and drops away faster. Rows fade in and out as the filter changes, and the
 // rest slide into place.
@@ -24,6 +26,8 @@ const ROW_OUT: Transition = Transition::tween(0.1, Ease::OUT);
 /// The height of a row and of the longest list that doesn't scroll.
 const ROW: f32 = 32.;
 const TALLEST: f32 = 240.;
+/// How far past its edges the list draws rows.
+const OVERSCAN: f32 = TALLEST;
 
 /// What the list remembers.
 #[derive(Default)]
@@ -37,7 +41,7 @@ pub(super) struct State {
     /// The rows shown last and the active one, for while the list leaves.
     shown: (Vec<SharedString>, usize),
     /// Where each row is, or was before it left.
-    places: Vec<(SharedString, usize)>,
+    places: HashMap<SharedString, usize>,
     scroll: ScrollHandle,
 }
 
@@ -150,7 +154,11 @@ impl Slash {
                     found.active.saturating_sub(1)
                 };
                 self.move_to(found.commands[next].value.clone(), false, cx);
-                self.state.read(cx).scroll.scroll_to_item(next);
+                let scroll = &self.state.read(cx).scroll;
+                let (top, seen) = (next as f32 * ROW, -f32::from(scroll.offset().y));
+                let height = (found.commands.len() as f32 * ROW).min(TALLEST);
+                let to = seen.max(top + ROW - height).min(top);
+                scroll.set_offset(point(px(0.), px(-to)));
             }
             "tab" => self.pick(&found.commands[found.active].value, window, cx),
             "enter" if !shift => self.pick(&found.commands[found.active].value, window, cx),
@@ -281,17 +289,23 @@ impl Slash {
         });
         let id = |value: &SharedString| ElementId::from(value.clone());
         let present = motion::presence_list("rows", &shown, ROW_IN, ROW_OUT, window, cx);
-        let places = self.state.update(cx, |state, _| {
-            state
-                .places
-                .retain(|(value, _)| present.iter().any(|row| row.key == *value));
-            for (i, value) in shown.iter().enumerate() {
-                match state.places.iter_mut().find(|(known, _)| known == value) {
-                    Some((_, place)) => *place = i,
-                    None => state.places.push((value.clone(), i)),
-                }
-            }
-            state.places.clone()
+        let rows: Vec<_> = self.state.update(cx, |state, _| {
+            let now = shown.iter().enumerate();
+            let now = now.map(|(place, value)| (value.clone(), place));
+            state.places.extend(now);
+            let rows = present
+                .into_iter()
+                .filter_map(|row| Some((*state.places.get(&row.key)?, row)));
+            let rows: Vec<_> = rows.collect();
+            state.places = rows
+                .iter()
+                .map(|(place, row)| (row.key.clone(), *place))
+                .collect();
+            let seen = -f32::from(state.scroll.offset().y);
+            let near = seen - OVERSCAN - ROW..seen + TALLEST + OVERSCAN;
+            let rows = rows.into_iter();
+            rows.filter(|(place, _)| near.contains(&(*place as f32 * ROW)))
+                .collect()
         });
         let content = shown.len() as f32 * ROW;
         let height = content.min(TALLEST);
@@ -303,21 +317,20 @@ impl Slash {
         let highlight = active as f32 * ROW - height;
         let highlight = animated("highlight", highlight, slide(glide && !reduce), window, cx);
         let highlight = highlight + height;
-        let mut rows = Vec::with_capacity(present.len());
-        for row in present {
-            let place = places.iter().find(|(value, _)| *value == row.key);
-            let command = self.commands.iter().find(|c| c.value == row.key);
-            let (Some((_, place)), Some(command)) = (place, command) else {
-                continue;
-            };
+        let count = shown.len();
+        let draw = |(place, row): (usize, motion::Present<SharedString>)| {
+            let command = self.commands.iter().find(|c| c.value == row.key)?;
             // Beside the input, which doesn't move, a row is as far up as the list below it is
             // high.
-            let up = *place as f32 * ROW - height;
+            let up = place as f32 * ROW - height;
             let up = window.with_id(id(&row.key), |window| {
                 animated("up", up, slide(!reduce), window, cx)
             });
             let active = current.as_ref() == Some(&row.key);
-            let element = self.row(command, open && row.presence.open, active, cx);
+            let element = self
+                .row(command, open && row.presence.open, active, cx)
+                .aria_position_in_set(place + 1)
+                .aria_size_of_set(count);
             let shown = if row.initial {
                 1.
             } else {
@@ -337,10 +350,9 @@ impl Slash {
                 .cover()
                 .children(behind)
                 .child(line(up + height).child(element));
-            rows.push(effect(layer).opacity(shown));
-        }
-        // Where the rows rest, for scrolling to them.
-        let stops = (0..shown.len()).map(|_| div().flex_none().h(px(ROW)));
+            Some(effect(layer).opacity(shown))
+        };
+        let rows: Vec<_> = rows.into_iter().filter_map(draw).collect();
         let list = div()
             .id("list")
             .role(Role::ListBox)
@@ -351,18 +363,13 @@ impl Slash {
             .flex_col()
             .overflow_y_scroll()
             .track_scroll(&scroll)
-            .children(stops)
+            // The rows are placed on top of the room they take.
+            .child(div().flex_none().h(px(content)))
             .children(rows);
         div().child(list).children(spoken)
     }
 
-    fn row(
-        &self,
-        command: &PromptCommand,
-        present: bool,
-        active: bool,
-        cx: &App,
-    ) -> impl IntoElement + use<> {
+    fn row(&self, command: &PromptCommand, present: bool, active: bool, cx: &App) -> Stateful<Div> {
         let theme = *cx.theme();
         let id = ElementId::from(command.value.clone());
         item_row(id)
