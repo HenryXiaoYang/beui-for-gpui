@@ -44,7 +44,8 @@ impl DateRange {
 
     /// How many days it covers, or `None` without a last day.
     pub fn days(&self) -> Option<usize> {
-        Some(days_between(self.from, self.to?) as usize + 1)
+        let Self { from, to } = self.ordered();
+        Some(days_between(from, to?) as usize + 1)
     }
 
     fn ordered(self) -> Self {
@@ -320,6 +321,12 @@ mod tests {
         let backwards = DateRange::new(date(2027, 1, 2), date(2026, 12, 30));
         assert_eq!(backwards.from, date(2026, 12, 30));
         assert!(backwards.contains(date(2027, 1, 1)));
+        // Put together by the app, the last day first.
+        let backwards = DateRange {
+            from: date(2027, 1, 2),
+            to: Some(date(2026, 12, 30)),
+        };
+        assert_eq!(backwards.days(), Some(4));
     }
 
     #[test]
