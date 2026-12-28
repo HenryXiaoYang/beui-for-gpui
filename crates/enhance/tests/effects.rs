@@ -103,6 +103,35 @@ fn separate_layers_keep_their_own_content() {
     assert_pixel(&image, 70, 20, 0x8080ff);
 }
 
+/// GPUI shows every pixel that a clip touches.
+#[test]
+fn an_effect_fills_a_clip_that_ends_between_pixels() {
+    let image = render(|| {
+        let list = effect(div().child(square(0., 20., 10., 0xff0000))).opacity(0.5);
+        gpui::canvas(
+            move |_, window, cx| {
+                let mut list = list.into_any_element();
+                list.prepaint_as_root(
+                    Default::default(),
+                    size(px(50.), px(50.)).into(),
+                    window,
+                    cx,
+                );
+                list
+            },
+            |_, mut list, window, cx| {
+                let bounds = gpui::Bounds::new(Default::default(), size(px(50.), px(20.4)));
+                window.with_content_mask(Some(gpui::ContentMask { bounds }), |window| {
+                    list.paint(window, cx)
+                });
+            },
+        )
+        .into_any_element()
+    });
+    assert_pixel(&image, 5, 20, 0xff8080);
+    assert_pixel(&image, 5, 21, 0xffffff);
+}
+
 #[test]
 fn layers_nest_and_keep_paint_order() {
     let image = render(|| {
