@@ -151,10 +151,12 @@ pub fn play(story: &'static Story) -> Result<()> {
     Ok(())
 }
 
-pub const MEASURED: &str = "story\tframes asked of 125\tof those unchanged\tframe us\tslow frame us\tallocations per frame\tfirst picture ms\tlater picture ms\tgraphics MB";
+pub const MEASURED: &str = "story\tframes asked of 125\tof those unchanged\tframe us\tslow frame us\tallocations per frame\tfirst picture ms\tlater picture ms\tgraphics MB\tplayed frame us\tslow played frame us\tslowest played frame us\tslow played picture ms\tslowest played picture ms";
 
 /// Leaves the story alone, then draws it again and again. Prints what [`MEASURED`] names: how often it
 /// asks for a frame while nothing happens, how many of those frames change nothing, and what one costs.
+/// Then plays its scenario and prints what the frames cost in which something is clicked, dragged, typed
+/// or moving.
 pub fn measure(story: &'static Story) -> Result<()> {
     const DRAWS: usize = 60;
     let scenario = scenario(story)?;
@@ -185,29 +187,48 @@ pub fn measure(story: &'static Story) -> Result<()> {
         }
     }
     let mut times = Vec::new();
-    let before = crate::ALLOCATED.load(std::sync::atomic::Ordering::Relaxed);
+    let mut allocations = 0;
     for _ in 0..DRAWS {
         player.cx.advance_clock(Duration::from_millis(STEP));
+        let before = crate::ALLOCATED.load(std::sync::atomic::Ordering::Relaxed);
         let start = std::time::Instant::now();
         player
             .cx
             .update_window(player.window, |window, _| window.refresh())?;
         player.settle()?;
         times.push(start.elapsed().as_secs_f64() * 1e6);
+        allocations += crate::ALLOCATED.load(std::sync::atomic::Ordering::Relaxed) - before;
+        // A window shows each frame, which frees what its effects took.
+        picture(&mut player)?;
     }
-    let allocations =
-        (crate::ALLOCATED.load(std::sync::atomic::Ordering::Relaxed) - before) / DRAWS;
+    allocations /= DRAWS;
     times.sort_by(f64::total_cmp);
     // The clock above is not the real one, by which unused textures are released. Waiting
     // slows the processor down, so this comes after the timing.
     std::thread::sleep(Duration::from_millis(2100));
     let graphics = beui_enhance::graphics_memory().unwrap_or(0) as f64 / 1e6;
+    drop(player);
+    let mut player = Player::new(story, &scenario, &scenario.themes[0], false)?;
+    player.costs = Some(Vec::new());
+    player.steps(&scenario, |_, _| Ok(()))?;
+    let costs = player.costs.take().unwrap_or_default();
+    let (mut played, mut shown): (Vec<_>, Vec<_>) = costs.into_iter().unzip();
+    let share = |costs: &mut Vec<f64>, share: f64| {
+        costs.sort_by(f64::total_cmp);
+        let last = costs.len().saturating_sub(1) as f64;
+        costs.get((last * share) as usize).copied().unwrap_or(0.)
+    };
     println!(
-        "{}\t{idle}\t{wasted}\t{:.0}\t{:.0}\t{allocations}\t{first:.1}\t{:.1}\t{graphics:.1}",
+        "{}\t{idle}\t{wasted}\t{:.0}\t{:.0}\t{allocations}\t{first:.1}\t{:.1}\t{graphics:.1}\t{:.0}\t{:.0}\t{:.0}\t{:.1}\t{:.1}",
         story.key,
         times[DRAWS / 2],
         times[DRAWS * 9 / 10],
-        again[2]
+        again[2],
+        share(&mut played, 0.5),
+        share(&mut played, 0.95),
+        share(&mut played, 1.),
+        share(&mut shown, 0.95),
+        share(&mut shown, 1.),
     );
     Ok(())
 }
@@ -254,6 +275,9 @@ struct Player {
     /// The last press, for counting double clicks as a browser does.
     last_press: Option<(Duration, Point<Pixels>, usize)>,
     clock: Duration,
+    /// While they are counted: what each frame took, with the input before it, in microseconds, and
+    /// its picture in milliseconds.
+    costs: Option<Vec<(f64, f64)>>,
 }
 
 impl Player {
@@ -304,6 +328,7 @@ impl Player {
             pressed: None,
             last_press: None,
             clock: Duration::ZERO,
+            costs: None,
         };
         player.settle()?;
         Ok(player)
@@ -311,17 +336,39 @@ impl Player {
 
     fn run(mut self, story: &Story, scenario: &Scenario, theme: &str) -> Result<()> {
         let out = parity().join("out").join(story.key).join(theme);
+        self.steps(scenario, |player, name| {
+            if let Screen::Picture(cx) = &mut player.cx {
+                fs::create_dir_all(&out)?;
+                let image = cx.capture_screenshot(player.window)?;
+                image.save(out.join(format!("{name}.gpui.png")))?;
+            }
+            Ok(())
+        })?;
+        self.wait(4000)?;
+        let mut asked = 0;
+        for _ in 0..30 {
+            asked += u32::from(self.settle()? > 0);
+            self.cx.advance_clock(Duration::from_millis(STEP));
+        }
+        if asked == 30 && theme == scenario.themes[0] {
+            println!("{}: never comes to rest", story.key);
+        }
+        Ok(())
+    }
+
+    /// Plays the scenario, and hands over to `shot` where it takes a picture.
+    fn steps(
+        &mut self,
+        scenario: &Scenario,
+        mut shot: impl FnMut(&mut Self, &str) -> Result<()>,
+    ) -> Result<()> {
         for step in &scenario.steps {
             match step {
                 Step::Wait(ms) => self.wait(*ms)?,
                 Step::Shot(name) => {
                     // Fresh layout state can take a second frame, as in the browser.
                     self.settle()?;
-                    if let Screen::Picture(cx) = &mut self.cx {
-                        fs::create_dir_all(&out)?;
-                        let image = cx.capture_screenshot(self.window)?;
-                        image.save(out.join(format!("{name}.gpui.png")))?;
-                    }
+                    shot(self, name)?;
                 }
                 Step::Move(to) => self.move_to(*to)?,
                 Step::Down(button) => self.press(button.button())?,
@@ -358,15 +405,6 @@ impl Player {
                 }
             }
         }
-        self.wait(4000)?;
-        let mut asked = 0;
-        for _ in 0..30 {
-            asked += u32::from(self.settle()? > 0);
-            self.cx.advance_clock(Duration::from_millis(STEP));
-        }
-        if asked == 30 && theme == scenario.themes[0] {
-            println!("{}: never comes to rest", story.key);
-        }
         Ok(())
     }
 
@@ -384,11 +422,22 @@ impl Player {
     /// has marked it as changed, and only then, so a component that forgets to ask for its next
     /// frame stands still here as it would in an app. Returns how many callbacks waited for the frame.
     fn settle(&mut self) -> Result<usize> {
+        self.settle_since(std::time::Instant::now())
+    }
+
+    /// The same for a frame whose work, such as handling input, began at `start`.
+    fn settle_since(&mut self, start: std::time::Instant) -> Result<usize> {
         self.cx.finish_tasks();
         let callbacks = self
             .cx
             .update_window(self.window, |window, cx| window.simulate_next_frame(cx))?;
         self.cx.finish_tasks();
+        let frame = start.elapsed().as_secs_f64() * 1e6;
+        if let (Some(costs), Screen::Picture(cx)) = (&mut self.costs, &mut self.cx) {
+            let start = std::time::Instant::now();
+            cx.capture_screenshot(self.window)?;
+            costs.push((frame, start.elapsed().as_secs_f64() * 1e3));
+        }
         if let Screen::Reader(cx) = &mut self.cx {
             LAST_TREE.set(
                 cx.update(|window, _| window.debug_a11y_tree_json())
@@ -399,10 +448,11 @@ impl Player {
     }
 
     fn send(&mut self, event: PlatformInput) -> Result<()> {
+        let start = std::time::Instant::now();
         self.cx.update_window(self.window, |window, cx| {
             window.dispatch_event(event, cx);
         })?;
-        self.settle().map(drop)
+        self.settle_since(start).map(drop)
     }
 
     fn move_to(&mut self, [x, y]: [f32; 2]) -> Result<()> {
