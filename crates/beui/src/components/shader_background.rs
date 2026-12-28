@@ -82,6 +82,8 @@ struct Kind {
     uniforms: &'static [(&'static str, bool)],
     sizing: Sizing,
     speed: f32,
+    /// After so many seconds it looks as it did. Infinite if it never does, or not for hours.
+    period: f64,
     source: OnceLock<SharedString>,
 }
 
@@ -246,8 +248,10 @@ impl RenderOnce for ShaderBackground {
             radii.bottom_left,
         ]
         .map(|radius| radius.map_or(px(0.), |radius| radius.to_pixels(window.rem_size())));
+        // After days an `f32` is too coarse for the time between two frames.
+        let time = (time % self.shader.kind.period) as f32;
         let canvas = crate::shader(self.shader.kind.source())
-            .uniforms(self.shader.uniforms(time as f32, &self.sizing))
+            .uniforms(self.shader.uniforms(time, &self.sizing))
             .size_full();
         let mut background = div().relative().size_full();
         background.style().refine(&self.style);
