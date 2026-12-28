@@ -35,7 +35,7 @@ What goes wrong most often:
 | --- | --- |
 | `crates/beui/src/components` | The components, one module each |
 | `crates/beui/src` | What they are made of: motion, text, theme, focus, overlays, sound |
-| `crates/enhance` | The renderer for blur, masks, transforms and shaders: `compositor.rs` for all systems, `metal` and `d3d11` below it |
+| `crates/enhance` | The renderer for blur, masks, transforms and shaders: `compositor.rs` for all systems, `metal`, `d3d11` and `linux` below it |
 | `crates/gallery` | The app that shows them, and the player for comparisons |
 | `parity` | The comparison with beUI in Chrome, and what writes the pages: [parity/README.md](parity/README.md) |
 | `scripts` | Generators of code |
@@ -52,7 +52,7 @@ cargo run --release -p beui-gallery -- measure motion/tabs     # what its frames
 node parity/pages.mjs && node parity/check-docs.mjs         # after a change to documentation or options
 ```
 
-GitHub runs the lints and the tests on macOS and Windows, and `check-alone.sh` for all components, on every push:
+GitHub runs the lints and the tests on macOS, Windows and Linux, and `check-alone.sh` for all components, on every push:
 [checks.yml](.github/workflows/checks.yml). Its version of Rust is fixed, so raise it there after an update.
 
 `cargo run -p beui-gallery` and the `hello` example open a window, which takes the keyboard from whoever works on
