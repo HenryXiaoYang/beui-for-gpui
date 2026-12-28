@@ -219,17 +219,20 @@ mod tests {
             let stage = Stage(Rc::new(Cell::new(400.)), Box::new(move |_, _| draw()));
             let size = gpui::size(px(300.), px(200.));
             let window = cx.open_window(size, |_, cx| cx.new(|_| stage)).unwrap();
-            let mut picture = |after| {
+            let next = |after, cx: &mut gpui::HeadlessAppContext| {
                 cx.advance_clock(after);
                 let frame = |_, window: &mut Window, cx: &mut App| window.simulate_next_frame(cx);
                 cx.update_window(window.into(), frame).unwrap();
-                cx.capture_screenshot(window.into()).unwrap()
             };
             // What moves as it appears has arrived by then.
             for _ in 0..100 {
-                picture(FRAME);
+                next(FRAME, &mut cx);
             }
-            picture(Duration::from_secs(4 * 24 * 3600));
+            next(Duration::from_secs(4 * 24 * 3600), &mut cx);
+            let mut picture = |after| {
+                next(after, &mut cx);
+                cx.capture_screenshot(window.into()).unwrap()
+            };
             let mut before = picture(FRAME);
             for frame in 0..20 {
                 let now = picture(FRAME);
