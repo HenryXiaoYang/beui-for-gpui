@@ -280,11 +280,15 @@ effect(div().size_8().bg(rgb(0x4f46e5)))
 | --- | --- |
 | macOS | Developed, tested and compared with Chrome here |
 | Windows 11 | All effects, through Direct3D 11. Every push is tested. Text fields have the keys of Chrome on Windows |
-| Linux | Every push is compiled, but nobody has tried it yet. There is no effects renderer: components work without blur, masks and transforms, and parts that are drawn by shaders, such as sliders, shadows and focus rings, don't show |
+| Linux | All effects on Wayland and X11, through Vulkan. Every push is tested. Without a suitable driver windows open without effects, and the log says why |
 
-On Windows letters are drawn in shades of gray and not with colored edges (ClearType), as on macOS, because
+On Windows and Linux letters are drawn in shades of gray and not with colored edges (ClearType), as on macOS, because
 layers that move or fade have nothing behind them to mix the colors with. Building needs the C++ tools of
-Visual Studio with the Windows SDK, as GPUI does.
+Visual Studio with the Windows SDK, as GPUI does. On Ubuntu it needs these packages:
+
+```sh
+sudo apt-get install build-essential pkg-config libfontconfig-dev libwayland-dev libx11-xcb-dev libxkbcommon-x11-dev
+```
 
 ## Work on it
 

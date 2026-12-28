@@ -31,14 +31,16 @@ use wayland_protocols::wp::viewporter::client::{
 use x11rb::{
     connection::Connection as _,
     protocol::{
+        Event,
         shape::{self, ConnectionExt as _},
         xproto::{self, ConnectionExt as _},
     },
-    xcb_ffi::XCBConnection,
+    rust_connection::RustConnection,
 };
 
 /// GPUI keeps the surface of its window to itself, and a second renderer on it is an error in
 /// Wayland. So this is a surface in front of it. The pointer goes through to GPUI's.
+#[expect(clippy::large_enum_variant, reason = "there is one for each window")]
 pub(crate) enum Layer {
     /// It shows a new frame together with the next one of GPUI's surface, which has to follow.
     Wayland {
@@ -52,7 +54,9 @@ pub(crate) enum Layer {
     },
     X11 {
         display: RawDisplayHandle,
-        connection: XCBConnection,
+        /// Of its own, because GPUI takes all events from its connection and drops those of windows
+        /// that it doesn't know.
+        connection: Rc<RustConnection>,
         window: u32,
         visual: u32,
     },
@@ -98,9 +102,8 @@ impl Layer {
             (RawWindowHandle::Wayland(window), RawDisplayHandle::Wayland(handle)) => {
                 Self::wayland(display, handle.display, window.surface)
             }
-            (RawWindowHandle::Xcb(window), RawDisplayHandle::Xcb(handle)) => {
-                let connection = handle.connection.context("the window has no connection")?;
-                Self::x11(display, connection, window.window.get())
+            (RawWindowHandle::Xcb(window), RawDisplayHandle::Xcb(_)) => {
+                Self::x11(display, window.window.get())
             }
             _ => anyhow::bail!("the window is neither of Wayland nor of X11"),
         }
@@ -147,20 +150,16 @@ impl Layer {
         })
     }
 
-    fn x11(
-        display: RawDisplayHandle,
-        connection: NonNull<std::ffi::c_void>,
-        parent: u32,
-    ) -> Result<Self> {
-        // SAFETY: GPUI's connection lives longer than this, which doesn't close it.
-        let connection =
-            unsafe { XCBConnection::from_raw_xcb_connection(connection.as_ptr(), false) }?;
+    fn x11(display: RawDisplayHandle, parent: u32) -> Result<Self> {
+        // To the same screen as GPUI's.
+        let (connection, _) = x11rb::connect(None)?;
         let shape = connection.get_geometry(parent)?.reply()?;
         let look = connection.get_window_attributes(parent)?.reply()?;
         let window = connection.generate_id()?;
         let options = xproto::CreateWindowAux::new()
             .border_pixel(0)
-            .colormap(look.colormap);
+            .colormap(look.colormap)
+            .event_mask(xproto::EventMask::EXPOSURE);
         connection
             .create_window(
                 shape.depth,
@@ -189,7 +188,7 @@ impl Layer {
         connection.flush()?;
         Ok(Self::X11 {
             display,
-            connection,
+            connection: Rc::new(connection),
             window,
             visual: look.visual,
         })
@@ -243,11 +242,26 @@ impl Layer {
                 let options = xproto::ConfigureWindowAux::new()
                     .width(width)
                     .height(height);
-                connection.configure_window(*window, &options)?;
-                connection.flush()?;
+                // The new frame comes over GPUI's connection, and has to find the new size.
+                connection.configure_window(*window, &options)?.check()?;
             }
         }
         Ok(())
+    }
+
+    /// Tells whether a part of the window came to light since the last call. X11 forgets what was
+    /// there.
+    pub fn uncovered(&self) -> impl Fn() -> bool + use<> {
+        let connection = match self {
+            Self::Wayland { .. } => None,
+            Self::X11 { connection, .. } => Some(connection.clone()),
+        };
+        move || {
+            let next = || connection.as_ref()?.poll_for_event().ok()?;
+            // All of them, so that none is left for the next frame.
+            let exposed = |event: &Event| matches!(event, Event::Expose(_));
+            std::iter::from_fn(next).filter(exposed).count() > 0
+        }
     }
 
     /// Wayland tells which screen the surface is on, and would keep all of that for us.
