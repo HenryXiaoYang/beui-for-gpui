@@ -1,11 +1,9 @@
 //! Lets the compositor draw with Metal.
 
 use super::{super::Texture, Frame, MetalRenderer};
-use crate::{
-    compositor::{Canvas, Compile, Draw},
-    shaders,
-};
+use crate::compositor::{Canvas, Compile, Draw};
 use anyhow::{Context as _, Result};
+use beui_shaders as shaders;
 use dispatch2::DispatchData;
 use gpui::Scene;
 use objc2::{Message as _, rc::Retained, runtime::ProtocolObject};

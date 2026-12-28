@@ -576,6 +576,7 @@ name = "beui"
 version = "0.1.0"
 dependencies = [
  "beui-enhance",
+ "beui-shaders",
  "gpui",
  "gpui_scheduler",
  "jiff",
@@ -593,6 +594,7 @@ version = "0.1.0"
 dependencies = [
  "accesskit",
  "anyhow",
+ "beui-shaders",
  "block2 0.6.2",
  "bytemuck",
  "cbindgen",
@@ -606,7 +608,6 @@ dependencies = [
  "gpui_renderer_wgpu",
  "image",
  "log",
- "naga",
  "objc2 0.6.5",
  "objc2-app-kit 0.3.2",
  "objc2-core-foundation",
@@ -638,6 +639,15 @@ dependencies = [
  "jiff",
  "serde",
  "serde_json",
+]
+
+[[package]]
+name = "beui-shaders"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "naga",
+ "windows 0.62.2",
 ]
 
 [[package]]

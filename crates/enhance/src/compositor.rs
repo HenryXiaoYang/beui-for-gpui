@@ -70,10 +70,10 @@ pub(crate) trait Canvas {
 /// Four corners through `quad_vertex` and a fragment shader.
 pub(crate) struct Draw<'a> {
     pub pipeline: &'a Pipeline,
-    /// For the slots from [`crate::shaders::QUAD_BUFFER`] on: the quad, the uniforms of the pass or
+    /// For the slots from [`beui_shaders::QUAD_BUFFER`] on: the quad, the uniforms of the pass or
     /// custom shader, and the custom shader's own values, which can be empty.
     pub uniforms: [&'a [u8]; 3],
-    /// For the slots from [`crate::shaders::SOURCE_TEXTURE`] on.
+    /// For the slots from [`beui_shaders::SOURCE_TEXTURE`] on.
     pub textures: [Option<&'a Texture>; 3],
     /// `left, top, right, bottom` in the target.
     pub scissor: [usize; 4],

@@ -1,0 +1,21 @@
+[package]
+name = "beui-shaders"
+description = "Translates and compiles the shaders of beui-enhance, in build scripts and in apps"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+license = "MIT"
+
+[dependencies]
+anyhow.workspace = true
+
+[target.'cfg(target_os = "macos")'.dependencies]
+naga = { version = "31", default-features = false, features = ["wgsl-in", "msl-out"] }
+
+[target.'cfg(target_os = "windows")'.dependencies]
+naga = { version = "31", default-features = false, features = ["wgsl-in", "hlsl-out"] }
+windows = { version = "0.62", features = ["Win32_Graphics_Direct3D", "Win32_Graphics_Direct3D_Fxc"] }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+naga = { version = "31", default-features = false, features = ["wgsl-in"] }

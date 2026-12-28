@@ -1,17 +1,15 @@
 //! Lets the compositor draw with Direct3D.
 
 use super::{
-    compile::{Stage, compile},
     device::Texture,
     pipelines::{pixel_shader, table, vertex_shader, write_buffer},
     renderer::Renderer,
 };
-use crate::{
-    compositor::{Canvas, Compile, Draw},
-    shaders,
-};
+use crate::compositor::{Canvas, Compile, Draw};
 use anyhow::{Context as _, Result};
+use beui_shaders as shaders;
 use gpui::Scene;
+use std::sync::OnceLock;
 use windows::Win32::{
     Foundation::RECT,
     Graphics::{Direct3D::D3D_PRIMITIVE_TOPOLOGY_TRIANGLESTRIP, Direct3D11::*},
@@ -34,6 +32,25 @@ const PASSES: [(&str, &[u8]); 5] = [
     pass!("drop_shadow"),
 ];
 const VERTEX: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/effect.vs"));
+
+/// A shader that was compiled together with the app, for [`add_compiled_shaders`].
+#[derive(Debug)]
+pub struct CompiledShader {
+    /// From `beui_shaders::key`.
+    pub key: u64,
+    /// From `beui_shaders::compile_custom`, like `table`.
+    pub code: &'static [u8],
+    /// The numbers of the shader's large constant, or nothing.
+    pub table: &'static [u8],
+}
+
+static COMPILED: OnceLock<&'static [CompiledShader]> = OnceLock::new();
+
+/// Saves compiling these shaders when they are first drawn, which takes up to a second on Windows and
+/// happens in the middle of a frame. Only the first call counts.
+pub fn add_compiled_shaders(shaders: &'static [CompiledShader]) {
+    COMPILED.set(shaders).ok();
+}
 
 pub(crate) struct Pipeline {
     vertex: ID3D11VertexShader,
@@ -74,15 +91,20 @@ impl Compile for Compiler {
     }
 
     fn custom(&self, source: &str, reads_layer: bool) -> Result<Pipeline> {
-        let source = shaders::custom(source, reads_layer)?;
-        let build =
-            |source: &str| self.pipeline(&compile(source, "custom_fragment", Stage::Pixel)?, true);
-        let Some((source, numbers)) = shaders::take_table(&source) else {
-            return build(&source);
+        let key = shaders::key(source, reads_layer);
+        let mut known = COMPILED.get().into_iter().copied().flatten();
+        let compiled;
+        let (code, numbers) = match known.find(|shader| shader.key == key) {
+            Some(shader) => (shader.code, shader.table),
+            None => {
+                compiled = shaders::compile_custom(source, reads_layer)?;
+                (&*compiled.code, &*compiled.table)
+            }
         };
+        let table = (!numbers.is_empty()).then(|| table(&self.device, numbers));
         Ok(Pipeline {
-            table: Some(table(&self.device, &numbers)?),
-            ..build(&source)?
+            table: table.transpose()?,
+            ..self.pipeline(code, true)?
         })
     }
 }

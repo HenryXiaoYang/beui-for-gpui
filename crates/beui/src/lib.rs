@@ -81,11 +81,18 @@ pub fn init(cx: &mut App) {
     cx.text_system()
         .add_fonts(fonts)
         .expect("beUI's embedded fonts are valid");
+    #[cfg(target_os = "windows")]
+    beui_enhance::add_compiled_shaders(COMPILED_SHADERS);
     overlay::init(cx);
     field::init(cx);
     interaction::init(cx);
     Theme::for_appearance(cx.window_appearance()).set(cx);
 }
+
+/// From the build script.
+#[cfg(target_os = "windows")]
+static COMPILED_SHADERS: &[beui_enhance::CompiledShader] =
+    include!(concat!(env!("OUT_DIR"), "/compiled_shaders.rs"));
 
 /// What components and stories import.
 pub mod prelude {

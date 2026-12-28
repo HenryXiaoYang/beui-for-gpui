@@ -1,5 +1,6 @@
-//! Compiles HLSL with the compiler that comes with Windows. The build script uses this too.
+//! Compiles HLSL with the compiler that comes with Windows.
 
+use crate::{custom, take_table};
 use anyhow::{Context as _, Result, bail};
 use windows::{
     Win32::Graphics::Direct3D::{Fxc::*, ID3DBlob},
@@ -7,14 +8,29 @@ use windows::{
 };
 
 #[derive(Clone, Copy)]
-pub(crate) enum Stage {
-    /// Only for the build script.
-    #[allow(dead_code)]
+pub enum Stage {
     Vertex,
     Pixel,
 }
 
-pub(crate) fn compile(source: &str, entry: &str, stage: Stage) -> Result<Vec<u8>> {
+/// A custom shader, for a device to load.
+pub struct Compiled {
+    pub code: Vec<u8>,
+    /// The `u32`s that it reads from [`TABLE_BUFFER`](crate::TABLE_BUFFER). Empty for most.
+    pub table: Vec<u8>,
+}
+
+/// Takes up to a second for a long shader, or for one with many loops.
+pub fn compile_custom(source: &str, reads_layer: bool) -> Result<Compiled> {
+    let source = custom(source, reads_layer)?;
+    let (source, numbers) = take_table(&source).unwrap_or((source, Vec::new()));
+    Ok(Compiled {
+        code: compile(&source, "custom_fragment", Stage::Pixel)?,
+        table: numbers.into_iter().flat_map(u32::to_le_bytes).collect(),
+    })
+}
+
+pub fn compile(source: &str, entry: &str, stage: Stage) -> Result<Vec<u8>> {
     // Shader model 4.1 runs on every graphics card that GPUI supports.
     let target = match stage {
         Stage::Vertex => s!("vs_4_1"),

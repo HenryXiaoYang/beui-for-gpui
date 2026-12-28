@@ -23,6 +23,12 @@ beui-enhance = { workspace = true, features = ["test-support"] }
 gpui = { workspace = true, features = ["test-support"] }
 serde_json.workspace = true
 
+[target.'cfg(target_os = "windows")'.build-dependencies]
+beui-shaders.workspace = true
+
+[target.'cfg(target_os = "windows")'.dev-dependencies]
+beui-shaders.workspace = true
+
 [[example]]
 name = "hello"
 required-features = ["animated-toast-stack", "button"]

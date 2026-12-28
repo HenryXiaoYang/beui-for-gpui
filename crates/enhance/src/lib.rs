@@ -29,8 +29,6 @@ mod platform;
 mod scene_tree;
 mod shader;
 #[cfg(any(target_os = "macos", target_os = "windows", target_os = "linux"))]
-mod shaders;
-#[cfg(any(target_os = "macos", target_os = "windows", target_os = "linux"))]
 mod shift;
 mod snapshot;
 mod transform;
@@ -42,6 +40,8 @@ use linux as backend;
 #[cfg(target_os = "macos")]
 use metal as backend;
 
+#[cfg(target_os = "windows")]
+pub use d3d11::{CompiledShader, add_compiled_shaders};
 pub use effect::{BlendMode, Effect, Filter, displaced, effect};
 pub use marker::effects_available;
 pub use platform::{
