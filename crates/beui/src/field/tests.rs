@@ -474,3 +474,23 @@ fn a_disabled_field_does_nothing_for_a_key(cx: &mut TestAppContext) {
     cx.simulate_keystrokes(undo);
     assert_eq!(shown(&field, cx), "ab|");
 }
+
+#[gpui::test]
+fn a_word_that_is_composed_and_does_not_fit_keeps_the_caret(cx: &mut TestAppContext) {
+    let (field, cx) = page(400., |field| field.max_length(5).with_text("abcd"), cx);
+    let compose = |text: &str, cx: &mut VisualTestContext| {
+        let caret = text.len()..text.len();
+        cx.update(|window, cx| {
+            field.update(cx, |field, cx| {
+                field.replace_and_mark_text_in_range(None, text, Some(caret), window, cx)
+            })
+        });
+    };
+    cx.simulate_keystrokes("home");
+    compose("nih", cx);
+    assert_eq!(shown(&field, cx), "n|abcd");
+    // Given up, it was never there.
+    compose("", cx);
+    assert_eq!(shown(&field, cx), "|abcd");
+    assert!(field.read_with(cx, |field, _| field.undo.is_empty()));
+}

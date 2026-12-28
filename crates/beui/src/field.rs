@@ -376,6 +376,10 @@ impl Field {
                 edit.new
                     .replace_range(at - edit.at..range.end - edit.at, &new);
                 edit.after = (end, end);
+                if edit.old.is_empty() && edit.new.is_empty() {
+                    // The input method gave up.
+                    self.undo.pop();
+                }
             }
             _ => {
                 if self.undo.len() == 200 {
@@ -929,7 +933,9 @@ impl EntityInputHandler for Field {
         if let (Some(selected), Some(marked)) = (selected, self.marked.clone()) {
             let start = self.to_utf16(0..marked.start).end;
             let selected = self.range_from_utf16(start + selected.start..start + selected.end);
-            (self.anchor, self.head) = (selected.start, selected.end);
+            // Not all of it may have fitted in.
+            self.anchor = selected.start.min(marked.end);
+            self.head = selected.end.min(marked.end);
         }
     }
 
