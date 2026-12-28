@@ -3,9 +3,9 @@
 
 use std::cell::Cell;
 
-/// What matching one line may take: a fraction of a second. After that nothing matches, so that no
-/// input can hang the app, as Shiki's time limit has it.
-pub const LINE_BUDGET: usize = 10_000_000;
+/// What matching one line may take, in steps of some 20ns each. After that nothing matches, so that
+/// no input can hang the app, as Shiki's time limit has it.
+pub const LINE_BUDGET: usize = 2_000_000;
 
 #[derive(Clone, Debug)]
 enum Item {
@@ -90,7 +90,7 @@ enum Mode {
 #[derive(Clone, Debug)]
 enum Node {
     Empty,
-    One(Set),
+    One(Class),
     LineStart,
     LineEnd,
     TextStart,
@@ -184,12 +184,12 @@ impl Parser<'_> {
         Some(match self.rest.next()? {
             '^' => Node::LineStart,
             '$' => Node::LineEnd,
-            '.' => Node::One(Set {
+            '.' => one(Set {
                 items: vec![Item::Range('\n', '\n')],
                 negated: true,
                 ..Set::default()
             }),
-            '[' => Node::One(self.set()?),
+            '[' => one(self.set()?),
             '(' => self.group()?,
             '\\' => match self.rest.next()? {
                 'A' => Node::TextStart,
@@ -197,9 +197,9 @@ impl Parser<'_> {
                 'b' => Node::WordEdge(true),
                 'B' => Node::WordEdge(false),
                 c @ '1'..='9' => Node::Backreference(c.to_digit(10)? as usize),
-                c => Node::One(only(self.escape(c)?)),
+                c => one(only(self.escape(c)?)),
             },
-            c => Node::One(only(Item::Range(c, c))),
+            c => one(only(Item::Range(c, c))),
         })
     }
 
@@ -225,10 +225,23 @@ impl Parser<'_> {
 
     fn look(&mut self, behind: bool, kind: char) -> Option<Node> {
         matches!(kind, '=' | '!').then_some(())?;
-        Some(Node::Look {
+        let negated = kind == '!';
+        let look = |node| Node::Look {
             behind,
-            negated: kind == '!',
-            node: Box::new(self.any()?),
+            negated,
+            node: Box::new(node),
+        };
+        Some(match self.any()? {
+            // Each branch on its own, because one of a single width has only one place to start.
+            Node::Any(branches) if behind => {
+                let looks = branches.into_iter().map(look).collect();
+                if negated {
+                    Node::All(looks)
+                } else {
+                    Node::Atomic(Box::new(Node::Any(looks)))
+                }
+            }
+            node => look(node),
         })
     }
 
@@ -310,6 +323,10 @@ impl Parser<'_> {
     }
 }
 
+fn one(set: Set) -> Node {
+    Node::One(Class::new(set))
+}
+
 fn only(item: Item) -> Set {
     Set {
         items: vec![item],
@@ -342,35 +359,13 @@ fn width(node: &Node) -> (usize, usize) {
 /// The ASCII characters a match can start with, or `None` when it can be empty.
 fn first(node: &Node) -> Option<u128> {
     match node {
-        Node::One(set) => Some(Class::new(set.clone()).ascii),
+        Node::One(class) => Some(class.ascii),
         Node::Group(_, node) | Node::Atomic(node) => first(node),
         Node::Repeat(node, min, ..) if *min > 0 => first(node),
         Node::Any(nodes) => nodes
             .iter()
             .try_fold(0, |all, node| Some(all | first(node)?)),
-        Node::All(nodes) => {
-            let mut before = 0;
-            // What a lookahead wants, for when nothing after it says more.
-            let mut ahead = None;
-            for node in nodes {
-                if let Node::Look {
-                    behind: false,
-                    negated: false,
-                    node,
-                } = node
-                {
-                    if before == 0 {
-                        ahead = ahead.or(first(node));
-                    }
-                } else if let Some(set) = first(node) {
-                    return Some(before | set);
-                } else if width(node).1 > 0 {
-                    // It may be skipped, and what follows it then comes first.
-                    before |= optional_first(node)?;
-                }
-            }
-            ahead
-        }
+        Node::All(nodes) => first_of(nodes),
         Node::Look {
             behind: false,
             negated: false,
@@ -378,6 +373,32 @@ fn first(node: &Node) -> Option<u128> {
         } => first(node),
         _ => None,
     }
+}
+
+/// The same for `nodes` one after the other.
+fn first_of(nodes: &[Node]) -> Option<u128> {
+    let mut before = 0;
+    // What a lookahead wants, for when nothing after it says more.
+    let mut ahead = None;
+    for node in nodes {
+        if let Node::Look {
+            behind: false,
+            negated: false,
+            node,
+        } = node
+        {
+            ahead = ahead.or(first(node).map(|set| before | set));
+        } else if let Some(set) = first(node) {
+            return Some(before | set);
+        } else if width(node).1 > 0 {
+            // It may be skipped, and what follows it then comes first.
+            let Some(set) = optional_first(node) else {
+                return ahead;
+            };
+            before |= set;
+        }
+    }
+    ahead
 }
 
 /// What an optional repeat starts with when it isn't skipped.
@@ -389,6 +410,11 @@ fn optional_first(node: &Node) -> Option<u128> {
     }
 }
 
+/// Whether `set` of ASCII characters has `c`. Of others it isn't known, so they always may be.
+fn allows(set: u128, c: char) -> bool {
+    !c.is_ascii() || set >> (c as u32) & 1 == 1
+}
+
 #[derive(Debug)]
 enum Step {
     One(Class),
@@ -398,6 +424,8 @@ enum Step {
         min: usize,
         max: usize,
         mode: Mode,
+        /// ASCII characters that what comes after it can start with, if that is known.
+        follow: Option<u128>,
     },
     LineStart,
     LineEnd,
@@ -414,11 +442,14 @@ enum Step {
     /// What follows it, up to a `Done`, once; then goes on at `next`.
     Atomic {
         next: usize,
+        saves: bool,
     },
     Look {
         behind: Option<(usize, usize)>,
         negated: bool,
         next: usize,
+        /// Whether there are slots to restore after it.
+        saves: bool,
     },
     Done,
 }
@@ -443,11 +474,18 @@ impl Compiler {
         self.steps.len() - 1
     }
 
-    fn add(&mut self, node: &Node) {
+    /// Whether anything from `start` on writes to a slot.
+    fn saves(&self, start: usize) -> bool {
+        let mut steps = self.steps[start..].iter();
+        steps.any(|step| matches!(step, Step::Save(_)))
+    }
+
+    /// `follow` is what comes after `node` can start with, if that is known.
+    fn add(&mut self, node: &Node, follow: Option<u128>) {
         match node {
             Node::Empty => {}
-            Node::One(set) => {
-                self.push(Step::One(Class::new(set.clone())));
+            Node::One(class) => {
+                self.push(Step::One(class.clone()));
             }
             Node::LineStart => {
                 self.push(Step::LineStart);
@@ -466,22 +504,32 @@ impl Compiler {
             }
             Node::Group(group, node) => {
                 self.push(Step::Save(group * 2));
-                self.add(node);
+                self.add(node, follow);
                 self.push(Step::Save(group * 2 + 1));
             }
             Node::Backreference(group) => {
                 self.push(Step::Backreference(*group));
             }
-            Node::All(nodes) => nodes.iter().for_each(|node| self.add(node)),
+            Node::All(nodes) => {
+                for (i, node) in nodes.iter().enumerate() {
+                    let rest = &nodes[i + 1..];
+                    let follow = if rest.is_empty() {
+                        follow
+                    } else {
+                        first_of(rest)
+                    };
+                    self.add(node, follow);
+                }
+            }
             Node::Any(nodes) => {
                 let mut ends = Vec::new();
                 for (i, node) in nodes.iter().enumerate() {
                     if i + 1 == nodes.len() {
-                        self.add(node);
+                        self.add(node, follow);
                         break;
                     }
                     let fork = self.push(Step::Fork(0, 0));
-                    self.add(node);
+                    self.add(node, follow);
                     ends.push(self.push(Step::Jump(0)));
                     self.steps[fork] = Step::Fork(fork + 1, self.steps.len());
                 }
@@ -489,13 +537,14 @@ impl Compiler {
                     self.steps[end] = Step::Jump(self.steps.len());
                 }
             }
-            Node::Repeat(node, min, max, mode) => self.repeat(node, *min, *max, *mode),
+            Node::Repeat(node, min, max, mode) => self.repeat(node, *min, *max, *mode, follow),
             Node::Atomic(node) => {
                 let start = self.push(Step::Done);
-                self.add(node);
+                self.add(node, None);
                 self.push(Step::Done);
                 self.steps[start] = Step::Atomic {
                     next: self.steps.len(),
+                    saves: self.saves(start),
                 };
             }
             Node::Look {
@@ -504,44 +553,46 @@ impl Compiler {
                 node,
             } => {
                 let start = self.push(Step::Done);
-                self.add(node);
+                self.add(node, None);
                 self.push(Step::Done);
                 self.steps[start] = Step::Look {
                     behind: behind.then(|| width(node)),
                     negated: *negated,
                     next: self.steps.len(),
+                    saves: self.saves(start),
                 };
             }
         }
     }
 
-    fn repeat(&mut self, node: &Node, min: usize, max: usize, mode: Mode) {
-        if let Node::One(set) = node {
+    fn repeat(&mut self, node: &Node, min: usize, max: usize, mode: Mode, follow: Option<u128>) {
+        if let Node::One(class) = node {
             self.push(Step::Run {
-                class: Class::new(set.clone()),
+                class: class.clone(),
                 min,
                 max,
                 mode,
+                follow,
             });
             return;
         }
         if mode == Mode::Possessive {
             let greedy = Node::Repeat(Box::new(node.clone()), min, max, Mode::Greedy);
-            return self.add(&Node::Atomic(Box::new(greedy)));
+            return self.add(&Node::Atomic(Box::new(greedy)), None);
         }
         let fork = |stay, leave| match mode {
             Mode::Lazy => Step::Fork(leave, stay),
             _ => Step::Fork(stay, leave),
         };
         for _ in 0..min {
-            self.add(node);
+            self.add(node, None);
         }
         if max == usize::MAX {
             let slot = self.slots;
             self.slots += 1;
             let start = self.push(Step::Done);
             self.push(Step::Save(slot));
-            self.add(node);
+            self.add(node, None);
             self.push(Step::Moved(slot));
             self.push(Step::Jump(start));
             self.steps[start] = fork(start + 1, self.steps.len());
@@ -549,7 +600,7 @@ impl Compiler {
             let mut forks = Vec::new();
             for _ in min..max {
                 forks.push(self.push(Step::Done));
-                self.add(node);
+                self.add(node, None);
             }
             for at in forks {
                 self.steps[at] = fork(at + 1, self.steps.len());
@@ -596,6 +647,14 @@ pub struct Text<'a> {
     pub budget: &'a Cell<usize>,
 }
 
+impl Text<'_> {
+    /// Pays for looking at `count` characters in a row, which is much quicker than as many steps.
+    fn spend(&self, count: usize) {
+        self.budget
+            .set(self.budget.get().saturating_sub(count / 16));
+    }
+}
+
 /// The whole match and each group, as ranges of characters.
 pub type Groups = Vec<Option<(usize, usize)>>;
 
@@ -615,7 +674,7 @@ impl Regex {
             steps: Vec::new(),
             slots: groups * 2,
         };
-        compiler.add(&node);
+        compiler.add(&node, None);
         compiler.push(Step::Done);
         Some(Self {
             steps: compiler.steps,
@@ -630,7 +689,7 @@ impl Regex {
         match (self.first, next) {
             (None, _) => true,
             (Some(_), None) => false,
-            (Some(first), Some(c)) => !c.is_ascii() || first >> (c as u32) & 1 == 1,
+            (Some(first), Some(c)) => allows(first, c),
         }
     }
 
@@ -672,6 +731,7 @@ impl Regex {
                     min,
                     max,
                     mode,
+                    ..
                 } => {
                     let most = if *mode == Mode::Lazy { *min } else { *max };
                     let count = chars[at.min(chars.len())..]
@@ -679,6 +739,7 @@ impl Regex {
                         .take(most)
                         .take_while(|&&c| class.has(c))
                         .count();
+                    text.spend(count);
                     let start = at;
                     at += count;
                     if count >= *min {
@@ -737,20 +798,23 @@ impl Regex {
                 }
                 // The jump back is next, and the loop's own fork would leave it from here anyway.
                 Step::Moved(slot) => slots[*slot] != at,
-                Step::Atomic { next: after } => {
-                    let before = slots.to_vec();
+                Step::Atomic { next: after, saves } => {
+                    let before = saves.then(|| slots.to_vec());
                     next = *after;
                     let end = self.run(text, step + 1, at, None, slots);
                     at = end.unwrap_or(at);
-                    restore(&mut back, &before, slots, end.is_some());
+                    if let Some(before) = before {
+                        restore(&mut back, &before, slots, end.is_some());
+                    }
                     end.is_some()
                 }
                 Step::Look {
                     behind,
                     negated,
                     next: after,
+                    saves,
                 } => {
-                    let before = slots.to_vec();
+                    let before = saves.then(|| slots.to_vec());
                     next = *after;
                     let found = match behind {
                         None => self.run(text, step + 1, at, None, slots).is_some(),
@@ -759,7 +823,9 @@ impl Regex {
                                 .is_some()
                         }),
                     };
-                    restore(&mut back, &before, slots, found && !negated);
+                    if let Some(before) = before {
+                        restore(&mut back, &before, slots, found && !negated);
+                    }
                     found != *negated
                 }
             };
@@ -779,7 +845,17 @@ impl Regex {
                         min,
                         at: from,
                     } => {
-                        (step, at) = (to, from - 1);
+                        let Step::Run { follow, .. } = &self.steps[to - 1] else {
+                            continue;
+                        };
+                        // Only to where what comes next could match.
+                        let fits = |&at: &usize| follow.is_none_or(|set| allows(set, chars[at]));
+                        let shorter = (min..from).rev().find(fits);
+                        text.spend(from - shorter.unwrap_or(min));
+                        let Some(shorter) = shorter else {
+                            continue;
+                        };
+                        (step, at) = (to, shorter);
                         if at > min {
                             back.push(Back::Shorter { step, min, at });
                         }
