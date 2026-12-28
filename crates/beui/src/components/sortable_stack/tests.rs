@@ -23,6 +23,11 @@ impl Render for Stage {
         let setup = cx.global::<Setup>();
         let list = SortableList::new("list", SharedString::clone, SharedString::clone)
             .default_items(["a", "b", "c", "d"].map(SharedString::from))
+            .render_item(|id, _, _, _| {
+                let name = id.to_string();
+                let label = text(id.clone()).id("label");
+                div().debug_selector(|| name).child(label)
+            })
             .disabled(setup.disabled)
             .scroll_handle(&setup.scroll)
             .on_items_change(|items, _, cx| {
@@ -201,6 +206,19 @@ fn undo_keeps_a_row_that_came_during_the_drag(cx: &mut TestAppContext) {
     // There is no order to go back to that has the new row in it.
     cx.simulate_click(point(px(40.), px(228.)), Modifiers::default());
     assert!(seen(cx).is_empty());
+}
+
+#[gpui::test]
+fn a_list_that_is_disabled_in_a_drag_lets_go(cx: &mut TestAppContext) {
+    let cx = stage(Setup::default(), cx);
+    let rest = cx.debug_bounds("a").expect("a row");
+    drag(cx, 0, 30.);
+    cx.update(|_, cx| {
+        cx.global_mut::<Setup>().disabled = true;
+        cx.refresh_windows();
+    });
+    drop_at(cx, grip(1));
+    assert_eq!(cx.debug_bounds("a"), Some(rest));
 }
 
 #[gpui::test]
