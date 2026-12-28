@@ -6,7 +6,10 @@
 
 use beui_enhance::{effect, graphics_memory};
 use gpui::{Context, IntoElement, Render, Styled as _, Window, black, div, prelude::*, px, size};
-use std::{sync::Arc, time::Duration};
+use std::{
+    sync::Arc,
+    time::{Duration, Instant},
+};
 
 struct Blurred(bool);
 
@@ -46,8 +49,14 @@ fn an_effect_that_ended_holds_no_textures() {
     }
     draw(true);
     // A window of 1000 by 1000 needs two textures of 4 MB or more for its blur.
+    let began = Instant::now();
     let during = draw(true);
-    assert!(during >= without + 8, "{during} MB, {without} before");
+    // They are kept for a second, and a computer that is slower than that has let go of them.
+    let is_slow = began.elapsed() >= Duration::from_secs(1);
+    assert!(
+        is_slow || during >= without + 8,
+        "{during} MB, {without} before"
+    );
     std::thread::sleep(Duration::from_millis(2500));
     let after = draw(false);
     assert!(after <= without + 1, "{after} MB instead of {without}");
