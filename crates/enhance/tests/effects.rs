@@ -223,6 +223,22 @@ fn clip_cuts_a_blurred_child_after_the_blur() {
     assert_pixel(&image, 50, 40, 0xffffff);
 }
 
+/// The layers before it leave two textures: one for its own content, and one for its backdrop.
+#[test]
+fn a_blurred_backdrop_shows_nothing_of_an_earlier_layer() {
+    let image = render(|| {
+        let earlier = effect(square(0., 0., 40., 0xff0000)).opacity(0.5);
+        let earlier = effect(div().child(earlier)).opacity(0.5);
+        let glass = square(60., 60., 33., 0xffffff).bg(transparent_black());
+        let glass = effect(glass).backdrop(Filter::Blur(12.));
+        div().child(earlier).child(glass).into_any_element()
+    });
+    for at in [60, 76, 92] {
+        assert_pixel(&image, at, 92, 0xffffff);
+        assert_pixel(&image, 92, at, 0xffffff);
+    }
+}
+
 #[test]
 fn backdrop_filters_what_is_behind_only() {
     let image = render(|| {

@@ -122,10 +122,13 @@ fn blur(in: Fragment) -> @location(0) vec4<f32> {
     return sum / total;
 }
 
-// Scales between resolutions. Halving reads each 2x2 block at its centre, which averages it.
+// Scales between resolutions. Halving reads each 2x2 block at its centre, which averages it. Past a
+// backdrop its texture holds whatever was in it before.
 @fragment
 fn resample(in: Fragment) -> @location(0) vec4<f32> {
-    return textureSampleLevel(t_source, linear_sampler, in.position.xy * u.extra.x / u.source.zw, 0.0);
+    var p = in.position.xy * u.extra.x;
+    if u.mirror.x > 0.5 { p = clamp(p, vec2<f32>(0.5), u.region.zw - 0.5); }
+    return textureSampleLevel(t_source, linear_sampler, p / u.source.zw, 0.0);
 }
 
 @fragment
