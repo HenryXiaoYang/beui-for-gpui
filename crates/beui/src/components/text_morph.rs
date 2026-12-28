@@ -3,7 +3,7 @@
 use crate::{
     motion::{SPRING_LAYOUT, SPRING_SWAP},
     prelude::*,
-    text::{Shaped, paint_line},
+    text::{Set, paint_line},
     vector::drawing,
 };
 use beui_enhance::without_font_smoothing;
@@ -209,7 +209,7 @@ fn common(a: &[&str], b: &[&str]) -> Vec<(usize, usize)> {
 
 /// A letter as it is drawn now.
 struct Drawn {
-    letter: Rc<Shaped>,
+    letter: Rc<Set>,
     x: f32,
     y: f32,
     opacity: f32,
@@ -237,14 +237,20 @@ impl Drawn {
 }
 
 impl TextMorph {
-    fn shape(&self, letter: &SharedString, style: &TextStyle, window: &mut Window) -> Rc<Shaped> {
+    fn shape(
+        &self,
+        letter: &SharedString,
+        style: &TextStyle,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> Rc<Set> {
         let letter = text(letter.clone()).tracking(self.tracking);
         let letter = if self.tabular {
             letter.tabular()
         } else {
             letter
         };
-        Rc::new(letter.shape(style, window))
+        letter.shape_once(style, window, cx)
     }
 }
 
@@ -261,7 +267,7 @@ impl RenderOnce for TextMorph {
             .collect();
         let shapes: Vec<_> = letters
             .iter()
-            .map(|letter| self.shape(letter, &style, window))
+            .map(|letter| self.shape(letter, &style, window, cx))
             .collect();
         let mut width = 0.;
         let mut places = Vec::new();
@@ -336,7 +342,7 @@ impl RenderOnce for TextMorph {
                     continue;
                 }
                 drawn.push(Drawn {
-                    letter: self.shape(&gone.glyph.letter, &style, window),
+                    letter: self.shape(&gone.glyph.letter, &style, window, cx),
                     // It is taken out of the layout at a whole pixel.
                     x: x + gone.glyph.x.round() - gone.glyph.x,
                     y,
@@ -395,7 +401,7 @@ impl RenderOnce for TextMorph {
             // A box without text has no height of its own and sits on the baseline, so that is
             // where the last letters leave from.
             let below = if self.text.is_empty() {
-                self.shape(&" ".into(), &style, window).baseline
+                self.shape(&" ".into(), &style, window, cx).baseline
             } else {
                 0.
             };

@@ -5,7 +5,11 @@
 
 pub use crate::format::{NumberFormat, to_fixed};
 
-use crate::{format::round, prelude::*};
+use crate::{
+    format::round,
+    prelude::*,
+    text::{Set, Shaped},
+};
 use beui_enhance::without_font_smoothing;
 use gpui::{Bounds, ContentMask, Point, TextStyle};
 use std::{cell::Cell, rc::Rc, time::Duration};
@@ -171,13 +175,13 @@ impl RenderOnce for NumberTicker {
             let armed = !self.start_on_view || !self.animate_on_mount || view.seen(cx);
             let count = text.chars().count();
             let entered = self.entered(armed, count, window, cx);
-            let type_ = Type::new(&self.style, self.tracking, window);
+            let type_ = Type::new(&self.style, self.tracking, window, cx);
 
             let mut row = Row::default();
-            row.still(&type_, &self.prefix, window);
+            row.still(&type_, &self.prefix, window, cx);
             for (nth, character) in text.chars().enumerate() {
                 let Some(digit) = character.to_digit(10) else {
-                    row.still(&type_, character.encode_utf8(&mut [0; 4]), window);
+                    row.still(&type_, character.encode_utf8(&mut [0; 4]), window, cx);
                     continue;
                 };
                 // Counted from the right, so that a growing number keeps its ones and tens.
@@ -192,7 +196,7 @@ impl RenderOnce for NumberTicker {
                     self.digit(digit as f32, delay, &type_, &mut row, window, cx)
                 });
             }
-            row.still(&type_, &self.suffix, window);
+            row.still(&type_, &self.suffix, window, cx);
 
             let label = format!("{}{text}{}", self.prefix, self.suffix);
             root(id, label, row.element(type_, window), self.style).child(view.probe())
@@ -493,7 +497,7 @@ impl RenderOnce for DigitSwap {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let id = self.id.clone();
         window.with_id(id.clone(), |window| {
-            let type_ = Type::new(&self.style, self.tracking, window);
+            let type_ = Type::new(&self.style, self.tracking, window, cx);
             let suffix = self.value.chars().count().saturating_sub(self.suffix.0);
             let mut row = Row::default();
             for (position, character) in self.value.chars().enumerate() {
@@ -509,7 +513,7 @@ impl RenderOnce for DigitSwap {
                 let width = if character.is_ascii_digit() {
                     type_.ch
                 } else {
-                    type_.width(character.encode_utf8(&mut [0; 4]), window)
+                    type_.width(character.encode_utf8(&mut [0; 4]), window, cx)
                 };
                 let glyphs = window.with_id(("slot", position), |window| {
                     self.glyphs(character, position, color, &type_, window, cx)
@@ -602,7 +606,7 @@ struct Type {
 }
 
 impl Type {
-    fn new(style: &StyleRefinement, tracking: f32, window: &mut Window) -> Self {
+    fn new(style: &StyleRefinement, tracking: f32, window: &mut Window, cx: &mut App) -> Self {
         let mut text_style = window.text_style();
         text_style.refine(&style.text);
         let size = text_style.font_size.to_pixels(window.rem_size());
@@ -611,12 +615,12 @@ impl Type {
         // A font without a zero gets half an em, as in CSS.
         let ch = system.ch_advance(font, size).unwrap_or(size / 2.);
         let cell = unit(f32::from(size) * 1.1);
-        let line = text("0").shape(&text_style, window);
+        let line = text("0").shape_once(&text_style, window, cx);
         let slot = TextStyle {
             line_height: px(cell).into(),
             ..text_style.clone()
         };
-        let slot = text("0").shape(&slot, window);
+        let slot = text("0").shape_once(&slot, window, cx);
         Self {
             style: text_style,
             size: size.into(),
@@ -635,46 +639,54 @@ impl Type {
             .nowrap()
     }
 
-    fn width(&self, content: &str, window: &mut Window) -> f32 {
-        let shaped = self.text(content).shape(&self.style, window);
-        shaped
-            .clusters
-            .last()
-            .map_or(0., |last| (last.right * 64.).ceil() / 64.)
+    fn width(&self, content: &str, window: &mut Window, cx: &mut App) -> f32 {
+        advance(&self.text(content).shape_once(&self.style, window, cx))
+    }
+
+    fn shape(&self, content: &str, line_height: f32, window: &mut Window, cx: &mut App) -> Rc<Set> {
+        let style = TextStyle {
+            line_height: px(line_height).into(),
+            ..self.style.clone()
+        };
+        self.text(content).shape_once(&style, window, cx)
     }
 
     /// Paints text from its line's top left corner.
-    fn paint(
-        &self,
-        content: &str,
-        at: gpui::Point<Pixels>,
-        line_height: f32,
-        color: Hsla,
-        window: &mut Window,
-    ) {
+    fn paint(&self, shaped: &Shaped, at: Point<Pixels>, color: Hsla, window: &mut Window) {
         let style = TextStyle {
-            line_height: px(line_height).into(),
             color,
             ..self.style.clone()
         };
-        let shaped = self.text(content).shape(&style, window);
         for line in shaped.wrap(None, None) {
             let origin = at + point(px(0.), px(shaped.baseline));
-            crate::text::paint_line(&shaped, &line, origin, &style, window);
+            crate::text::paint_line(shaped, &line, origin, &style, window);
         }
     }
 
     /// Paints `glyphs` in the middle of a slot, each at its own height.
-    fn paint_slot(&self, glyphs: &[Glyph], slot: Bounds<Pixels>, window: &mut Window) {
+    fn paint_slot(
+        &self,
+        glyphs: &[Glyph],
+        slot: Bounds<Pixels>,
+        window: &mut Window,
+        cx: &mut App,
+    ) {
         for glyph in glyphs {
-            let content = glyph.character.encode_utf8(&mut [0; 4]).to_string();
-            let left = (f32::from(slot.size.width) - self.width(&content, window)) / 2.;
+            let content = glyph.character.to_string();
+            let shaped = self.shape(&content, self.size, window, cx);
+            let left = (f32::from(slot.size.width) - advance(&shaped)) / 2.;
             let top = (self.cell - self.size) / 2. + glyph.y;
             let color = glyph.color.unwrap_or(self.style.color);
             let at = slot.origin + point(px(left), px(top));
-            self.paint(&content, at, self.size, alpha(color, glyph.opacity), window);
+            self.paint(&shaped, at, alpha(color, glyph.opacity), window);
         }
     }
+}
+
+/// How wide a text is, in Chromium's 1/64 pixels.
+fn advance(shaped: &Shaped) -> f32 {
+    let last = shaped.clusters.last();
+    last.map_or(0., |last| (last.right * 64.).ceil() / 64.)
 }
 
 /// A character in a slot, `y` pixels below its place.
@@ -707,11 +719,11 @@ enum RowContent {
 }
 
 impl Row {
-    fn still(&mut self, type_: &Type, content: &str, window: &mut Window) {
+    fn still(&mut self, type_: &Type, content: &str, window: &mut Window, cx: &mut App) {
         if !content.is_empty() {
             self.push(RowItem {
                 left: self.width,
-                width: type_.width(content, window),
+                width: type_.width(content, window, cx),
                 height: type_.line_height,
                 baseline: type_.baselines.0,
                 content: RowContent::Still(content.to_string().into()),
@@ -756,8 +768,8 @@ impl Row {
                     let type_ = type_.clone();
                     let column = gpui::canvas(
                         |_, _, _| {},
-                        move |bounds, _, window, _| {
-                            without_font_smoothing(|| type_.paint_slot(&glyphs, bounds, window))
+                        move |bounds, _, window, cx| {
+                            without_font_smoothing(|| type_.paint_slot(&glyphs, bounds, window, cx))
                         },
                     );
                     // CSS clips the slot after it blurs the digits, which a content mask can't.
@@ -795,7 +807,7 @@ impl Row {
             .size_0();
         let canvas = gpui::canvas(
             |_, _, _| {},
-            move |mut bounds, _, window, _| {
+            move |mut bounds, _, window, cx| {
                 bounds.origin += (ahead.get() - bounds.origin) * 0.5;
                 without_font_smoothing(|| {
                     for (place, content) in &sharp {
@@ -804,12 +816,13 @@ impl Row {
                             RowContent::Still(content) => {
                                 let height = place.size.height.into();
                                 let color = type_.style.color;
-                                type_.paint(content, place.origin, height, color, window);
+                                let shaped = type_.shape(content, height, window, cx);
+                                type_.paint(&shaped, place.origin, color, window);
                             }
                             RowContent::Slot { glyphs, .. } => {
                                 let mask = ContentMask { bounds: place };
                                 window.with_content_mask(Some(mask), |window| {
-                                    type_.paint_slot(glyphs, place, window)
+                                    type_.paint_slot(glyphs, place, window, cx)
                                 });
                             }
                         }
