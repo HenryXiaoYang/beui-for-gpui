@@ -1,10 +1,11 @@
 //! Pointer state that components animate from.
 
 use gpui::{
-    App, Axis, Bounds, Div, ElementId, Entity, FocusHandle, InteractiveElement as _, KeyDownEvent,
-    Keystroke, MouseButton, Pixels, Point, Stateful, StatefulInteractiveElement as _, Window, px,
+    App, Axis, Bounds, Div, ElementId, Entity, FocusHandle, Global, InteractiveElement as _,
+    KeyDownEvent, Keystroke, MouseButton, Pixels, Point, Stateful, StatefulInteractiveElement as _,
+    WeakFocusHandle, Window, WindowId, px,
 };
-use std::rc::Rc;
+use std::{collections::HashMap, rc::Rc};
 
 /// Whether the pointer is over an element and holding it down.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -562,6 +563,28 @@ pub(crate) fn no_focus(window: &Window, cx: &App) -> bool {
     now.is_none_or(|now| !now.is_rendered(window))
 }
 
+/// What had the focus in each window when it was last drawn with it.
+#[derive(Default)]
+struct Focused(HashMap<WindowId, WeakFocusHandle>);
+
+impl Global for Focused {}
+
+/// Notes what has the focus, for [`lost_focus`]. Called as the window is drawn.
+pub(crate) fn note_focus(window: &Window, cx: &mut App) {
+    if let Some(now) = window.focused(cx).filter(|now| now.is_rendered(window)) {
+        let focused = &mut cx.default_global::<Focused>().0;
+        focused.insert(window.window_handle().window_id(), now.downgrade());
+    }
+}
+
+/// As [`no_focus`], but not while the app has given the focus to an element that is only drawn later.
+pub(crate) fn lost_focus(window: &Window, cx: &App) -> bool {
+    let last = cx.try_global::<Focused>();
+    let last = last.and_then(|last| last.0.get(&window.window_handle().window_id()));
+    let now = window.focused(cx);
+    now.is_none_or(|now| !now.is_rendered(window) && last.is_some_and(|last| *last == now))
+}
+
 fn is_tab(keystroke: &Keystroke) -> bool {
     let modifiers = keystroke.modifiers;
     keystroke.key == "tab" && !modifiers.control && !modifiers.platform
@@ -586,6 +609,7 @@ pub fn browser_focus(root: Div, window: &mut Window, cx: &mut App) -> Div {
         (cx.focus_handle(), lost)
     });
     let resting = state.read(cx).0.clone();
+    note_focus(window, cx);
     if window.focused(cx).is_none() {
         window.focus(&resting, cx);
     }

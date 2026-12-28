@@ -4,7 +4,7 @@
 #![cfg_attr(not(feature = "all"), allow(dead_code))]
 
 use crate::{
-    interaction::{move_focus, no_focus},
+    interaction::{lost_focus, move_focus, note_focus},
     prelude::*,
 };
 use gpui::{
@@ -105,6 +105,7 @@ pub(crate) fn trap_focus_on(
     window: &mut Window,
     cx: &mut App,
 ) -> FocusHandle {
+    note_focus(window, cx);
     let handle = window.window_handle();
     let state = window.use_keyed_state("focus", cx, |window, cx| FocusTrap {
         panel: cx.focus_handle(),
@@ -132,7 +133,7 @@ pub(crate) fn trap_focus_on(
         // panel, and keys would go to the page.
         let outside = |panel: &FocusHandle, window: &mut Window, cx: &mut App| {
             let around = panel.within_focused(window, cx) && !panel.is_focused(window);
-            around || no_focus(window, cx)
+            around || lost_focus(window, cx)
         };
         let lost = state.open && outside(&panel, window, cx);
         if open && (lost || !state.open) {
@@ -164,7 +165,7 @@ pub(crate) fn trap_focus_on(
             && let Some(restore) = state.restore.take()
         {
             let give_back = move |window: &mut Window, cx: &mut App| {
-                let lost = no_focus(window, cx) || panel.contains_focused(window, cx);
+                let lost = lost_focus(window, cx) || panel.contains_focused(window, cx);
                 if lost && restore.is_rendered(window) {
                     restore.focus(window, cx);
                 }
@@ -190,7 +191,7 @@ pub(crate) fn restore_lost_focus(to: FocusHandle, window: AnyWindowHandle, cx: &
     cx.defer(move |cx| {
         window
             .update(cx, |_, window, cx| {
-                if to.is_rendered(window) && no_focus(window, cx) {
+                if to.is_rendered(window) && lost_focus(window, cx) {
                     to.focus(window, cx);
                 }
             })
@@ -261,7 +262,7 @@ impl HeldFocus {
         window: &mut Window,
         cx: &mut App,
     ) {
-        let kept = no_focus(window, cx) || panel.contains_focused(window, cx);
+        let kept = lost_focus(window, cx) || panel.contains_focused(window, cx);
         if !std::mem::take(&mut self.held) || !kept {
             return;
         }
@@ -462,6 +463,29 @@ mod tests {
         change(&page, cx, |page| page.panel = Some(false));
         change(&page, cx, |page| page.panel = None);
         assert_eq!(press(&page, "tab", cx), Some(3));
+    }
+
+    /// An app may give the focus to what it still has to load.
+    #[gpui::test]
+    fn focus_stays_with_what_is_drawn_later(cx: &mut TestAppContext) {
+        for at in [2, 3] {
+            for closes in [None, Some(Some(false)), Some(None)] {
+                let (page, cx) = page(cx);
+                press(&page, "tab", cx);
+                change(&page, cx, |page| {
+                    (page.gone, page.panel) = (vec![at], Some(true));
+                });
+                assert_eq!(focused(&page, cx), Some(1));
+                let later = page.read_with(cx, |page, _| page.buttons[at].clone());
+                cx.update(|window, cx| later.focus(window, cx));
+                change(&page, cx, |page| page.panel = closes.unwrap_or(page.panel));
+                assert_eq!(focused(&page, cx), Some(at), "{closes:?}");
+                change(&page, cx, |page| page.gone = Vec::new());
+                if at == 3 || closes.is_none() {
+                    assert_eq!(focused(&page, cx), Some(at), "{closes:?}");
+                }
+            }
+        }
     }
 
     #[gpui::test]

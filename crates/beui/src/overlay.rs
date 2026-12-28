@@ -1,7 +1,7 @@
 //! Content above the rest of the window: popovers, menus, dialogs and sheets.
 
 use crate::{
-    interaction::BoundsTracker,
+    interaction::{BoundsTracker, note_focus},
     modal::{restore_lost_focus, step_focus},
     style::TailwindExt as _,
 };
@@ -148,6 +148,7 @@ pub(crate) fn init(cx: &mut App) {
 
 impl RenderOnce for Overlay {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        note_focus(window, cx);
         let window_id = window.window_handle().window_id();
         let focus = self.focus.clone();
         let layer = window.use_keyed_state(self.id.clone(), cx, |window, cx| {
