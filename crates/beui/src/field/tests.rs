@@ -504,3 +504,38 @@ fn line_breaks_from_the_app_stay_on_the_one_line(cx: &mut TestAppContext) {
     cx.run_until_parked();
     assert_eq!(rows(cx), 1);
 }
+
+#[test]
+fn the_caret_goes_to_the_left_through_text_that_does() {
+    let text = beui_enhance::headless_text();
+    let mut cx = TestAppContext::build_with_text_system(gpui::TestDispatcher::new(0), None, text);
+    let word = "\u{5e9}\u{5dc}\u{5d5}\u{5dd}";
+    let (field, cx) = page(400., |field| field, &mut cx);
+    let caret = |cx: &mut VisualTestContext| {
+        cx.run_until_parked();
+        field.read_with(cx, |field, _| {
+            let layout = field.layout.as_ref().unwrap();
+            (field.head, layout.x(0, field.head))
+        })
+    };
+    cx.simulate_input(word);
+    let (end, left) = caret(cx);
+    assert_eq!((end, left), (word.len(), 0.));
+    cx.simulate_keystrokes("right");
+    let (next, x) = caret(cx);
+    assert!(next == word.len() - 2 && x > 0., "{next} at {x}");
+    cx.simulate_keystrokes("home");
+    let (start, right) = caret(cx);
+    assert!(start == 0 && right > x, "{start} at {right}");
+    for (at, expected) in [(1., word.len()), (right - 1., 0), (x + 1., next)] {
+        cx.simulate_click(point(px(at), px(10.)), Modifiers::default());
+        assert_eq!(caret(cx).0, expected, "a press at {at}");
+    }
+    field.update(cx, |field, cx| field.select_all(cx));
+    cx.run_until_parked();
+    let marked = field.read_with(cx, |field, _| {
+        let layout = field.layout.as_ref().unwrap();
+        layout.lines.extents(&layout.rows[0], field.selection())
+    });
+    assert_eq!(marked, [(0., right)]);
+}
