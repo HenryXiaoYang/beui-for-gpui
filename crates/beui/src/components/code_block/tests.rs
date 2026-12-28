@@ -1,5 +1,8 @@
 use super::*;
-use crate::shared::agent::stage::{change, frames, stage};
+use crate::shared::agent::{
+    COLORED,
+    stage::{change, frames, stage},
+};
 
 #[derive(Clone)]
 struct Page(usize, CodeBlockStatus, bool);
@@ -55,4 +58,19 @@ Log busy polite
   Code ="let a = 1;"
 "#;
     assert_eq!(crate::aria::testing::tree(cx), expected);
+}
+
+/// The highlighter itself remembers 50.
+#[gpui::test]
+fn many_blocks_are_colored_only_once(cx: &mut gpui::TestAppContext) {
+    let draw = |_: &Page, _: &mut Window, _: &mut App| {
+        let blocks = (0..60).map(|n| CodeBlock::new(n, format!("const a{n} = 1;")));
+        div().children(blocks).into_any_element()
+    };
+    let cx = stage(Page(1, CodeBlockStatus::Complete, false), draw, cx);
+    frames(cx, 10);
+    let before = COLORED.get();
+    cx.update(|window, _| window.refresh());
+    frames(cx, 2);
+    assert_eq!(COLORED.get(), before);
 }

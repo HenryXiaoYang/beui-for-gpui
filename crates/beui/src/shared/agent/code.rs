@@ -39,6 +39,8 @@ pub(crate) struct CodeLine {
     /// `None` in plain text.
     after: Option<State>,
     columns: usize,
+    /// Whether it has its colors, or needs none.
+    colored: bool,
 }
 
 impl CodeLine {
@@ -73,19 +75,72 @@ struct Highlighter {
     grammars: Grammars,
     /// The most recently used first.
     recent: VecDeque<Document>,
+    /// The time of the last frame, and the steps left for coloring in it.
+    frame: f64,
+    spare: usize,
 }
 
 thread_local! {
     static HIGHLIGHTER: std::cell::RefCell<Highlighter> = std::cell::RefCell::new(Highlighter {
         grammars: Grammars::load(),
         recent: VecDeque::new(),
+        frame: f64::NEG_INFINITY,
+        spare: 0,
     });
 }
+
+/// What coloring may take in one frame: about 5ms, for a hundred lines of code.
+const FRAME_BUDGET: usize = 250_000;
 
 /// `code` line by line. Cheap to call on every render: code seen before is remembered, and code
 /// that changed is only gone over from the first line that differs.
 pub(crate) fn highlight(code: &str, language: Language) -> Rc<Vec<CodeLine>> {
-    HIGHLIGHTER.with_borrow_mut(|highlighter| highlighter.highlight(code, language))
+    HIGHLIGHTER.with_borrow_mut(|highlighter| {
+        let spare = std::mem::replace(&mut highlighter.spare, usize::MAX);
+        let lines = highlighter.highlight(code, language);
+        highlighter.spare = spare;
+        lines
+    })
+}
+
+/// The same for the frame at `now`, in which no more is colored than there is time for. Lines past
+/// that are plain until the next frames, which `code` that is not [`finished`] has to ask for.
+pub(crate) fn highlight_some(code: &str, language: Language, now: f64) -> Rc<Vec<CodeLine>> {
+    HIGHLIGHTER.with_borrow_mut(|highlighter| {
+        if highlighter.frame != now {
+            (highlighter.frame, highlighter.spare) = (now, FRAME_BUDGET);
+        }
+        highlighter.highlight(code, language)
+    })
+}
+
+pub(crate) fn finished(lines: &[CodeLine]) -> bool {
+    lines.last().is_none_or(|line| line.colored)
+}
+
+/// [`highlight_some`] for an element that shows `code` under the current id. It remembers it for as
+/// long as it is there, because the highlighter forgets it once many others are.
+pub(crate) fn use_highlighted(
+    code: &str,
+    language: Language,
+    window: &mut Window,
+    cx: &mut App,
+) -> Rc<Vec<CodeLine>> {
+    let now = motion::now(cx);
+    let known = window.use_keyed_state("highlighted", cx, |_, _| (language, Rc::default()));
+    let lines = known.update(cx, |known: &mut (Language, Rc<Vec<CodeLine>>), _| {
+        let texts = known.1.iter().map(|line| line.text.as_ref());
+        if known.0 != language || !finished(&known.1) || !texts.eq(code.split('\n')) {
+            // Lets go of the old lines first, which are then not copied.
+            *known = (language, Rc::default());
+            known.1 = highlight_some(code, language, now);
+        }
+        known.1.clone()
+    });
+    if !finished(&lines) {
+        window.request_animation_frame();
+    }
+    lines
 }
 
 impl Highlighter {
@@ -108,7 +163,7 @@ impl Highlighter {
             && let Some(document) = self.recent.get(i)
         {
             let length = document.lines.len();
-            if same == count && length == count {
+            if same == count && length == count && finished(&document.lines) {
                 let lines = document.lines.clone();
                 if i > 0
                     && let Some(document) = self.recent.remove(i)
@@ -132,23 +187,29 @@ impl Highlighter {
                 lines = document.lines[..same].to_vec();
             }
         }
-        let mut state = match lines.last() {
+        let known = lines.len();
+        lines.extend(code.split('\n').skip(known).map(|text| CodeLine {
+            text: SharedString::from(text.to_owned()),
+            parts: Rc::default(),
+            after: None,
+            columns: columns(text),
+            colored: language == Language::Text,
+        }));
+        let start = lines.partition_point(|line| line.colored);
+        let mut state = match lines[..start].last() {
             Some(line) => line.after.clone(),
             None => self.grammars.start(language),
         };
-        for text in code.split('\n').skip(lines.len()) {
-            let parts = match &mut state {
-                Some(state) => self
-                    .grammars
-                    .line(text.strip_suffix('\r').unwrap_or(text), state),
-                None => Vec::new(),
+        for line in &mut lines[start..] {
+            let Some(state) = state.as_mut().filter(|_| self.spare > 0) else {
+                break;
             };
-            lines.push(CodeLine {
-                text: SharedString::from(text.to_owned()),
-                parts: parts.into(),
-                after: state.clone(),
-                columns: columns(text),
-            });
+            let text = line.text.strip_suffix('\r').unwrap_or(&line.text);
+            line.parts = self.grammars.line(text, state, &mut self.spare).into();
+            line.after = Some(state.clone());
+            line.colored = true;
+            #[cfg(test)]
+            tests::COLORED.set(tests::COLORED.get() + 1);
         }
         let lines = Rc::new(lines);
         self.recent.push_front(Document {
@@ -246,9 +307,9 @@ impl Styled for AgentCode {
 }
 
 impl RenderOnce for AgentCode {
-    fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let mut block = div()
-            .id(self.id)
+            .id(self.id.clone())
             .mono()
             .type_px(12., 20.)
             .text_color(alpha(cx.theme().foreground, 0.85))
@@ -259,15 +320,22 @@ impl RenderOnce for AgentCode {
         let lines = if self.code.is_empty() {
             Rc::default()
         } else {
-            highlight(code, self.language)
+            window.with_id(self.id, |window| {
+                use_highlighted(code, self.language, window, cx)
+            })
         };
         block.child(CodeRows::new("rows", lines).wrap(self.wrap))
     }
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
+
+    thread_local! {
+        /// How many lines were colored so far.
+        pub(crate) static COLORED: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+    }
 
     fn describe(line: &CodeLine) -> String {
         let parts = line.parts.iter();
@@ -343,5 +411,30 @@ mod tests {
         let plain = highlight(code, Language::Typescript);
         assert!(inks(&plain[0]).len() > 3);
         assert!(inks(&indented[0]).ends_with(&inks(&plain[0])));
+    }
+
+    #[test]
+    fn long_code_gets_its_colors_over_several_frames() {
+        let code = "const a = (b: string) => b.length > 3 ? `${b}` : null;\n".repeat(500);
+        let mut frame = 0.;
+        let mut some = || {
+            frame += 1.;
+            highlight_some(&code, Language::Tsx, frame)
+        };
+        let first = some();
+        assert_eq!(first.len(), 501);
+        assert!(first[0].colored && !finished(&first));
+        let mut frames = 1;
+        let mut last = first;
+        while !finished(&last) {
+            last = some();
+            frames += 1;
+        }
+        assert!(frames < 30, "{frames} frames");
+        HIGHLIGHTER.with_borrow_mut(|h| h.recent.clear());
+        let whole = highlight(&code, Language::Tsx);
+        assert!(whole.iter().map(describe).eq(last.iter().map(describe)));
+        // What is there already takes no more of a frame.
+        assert!(finished(&highlight_some(&code, Language::Tsx, 1000.)));
     }
 }

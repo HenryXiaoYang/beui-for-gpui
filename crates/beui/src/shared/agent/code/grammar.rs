@@ -265,8 +265,9 @@ impl Grammars {
         })
     }
 
-    /// Colors one line, given without its line break, and moves `state` past it.
-    pub fn line(&self, line: &str, state: &mut State) -> Vec<Part> {
+    /// Colors one line, given without its line break, and moves `state` past it. Takes the steps
+    /// that needs from `spare`.
+    pub fn line(&self, line: &str, state: &mut State, spare: &mut usize) -> Vec<Part> {
         // Shiki doesn't show empty lines to the grammar.
         if line.is_empty() {
             return Vec::new();
@@ -299,6 +300,7 @@ impl Grammars {
         };
         let mut parts = Parts::default();
         self.scan(text, 0, &mut state.frames, &mut parts);
+        *spare = spare.saturating_sub(LINE_BUDGET - text.budget.get());
         let mut parts = parts.0;
         let length = chars.len() - 1;
         if let Some(last) = parts.last_mut() {

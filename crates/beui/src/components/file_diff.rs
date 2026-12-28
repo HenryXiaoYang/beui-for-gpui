@@ -12,8 +12,8 @@ use crate::{
     palette,
     prelude::*,
     shared::agent::{
-        CodeLine, CodeRows, Disclosure, OnCopy, Openness, Toggle, copy_state, highlight, icon_swap,
-        spinner,
+        CodeLine, CodeRows, Disclosure, OnCopy, Openness, Toggle, copy_state, finished,
+        highlight_some, icon_swap, spinner,
     },
     tooltip::Tooltip,
 };
@@ -697,6 +697,7 @@ const LINE_IN: f32 = 0.18;
 struct Seen {
     lines: Rc<Vec<FileDiffLine>>,
     language: CodeLanguage,
+    code: String,
     highlighted: Rc<Vec<CodeLine>>,
     /// Counts the changes.
     version: usize,
@@ -705,7 +706,7 @@ struct Seen {
 }
 
 impl Seen {
-    fn new(lines: Vec<FileDiffLine>, language: CodeLanguage) -> Self {
+    fn new(lines: Vec<FileDiffLine>, language: CodeLanguage, now: f64) -> Self {
         let code = lines.iter().map(|line| line.content.replace('\n', " "));
         let code = code.collect::<Vec<_>>().join("\n");
         Self {
@@ -713,10 +714,11 @@ impl Seen {
             highlighted: if lines.is_empty() {
                 Rc::default()
             } else {
-                highlight(&code, language)
+                highlight_some(&code, language, now)
             },
             lines: Rc::new(lines),
             language,
+            code,
             version: 0,
             since: HashMap::new(),
         }
@@ -725,13 +727,17 @@ impl Seen {
     /// Takes the lines of a render, which are the same as last time but for a few.
     fn update(&mut self, lines: Vec<FileDiffLine>, language: CodeLanguage, now: f64) {
         if *self.lines != lines || self.language != language {
-            let mut next = Self::new(lines, language);
+            // It lets go of the old lines first, which are then not copied.
+            self.highlighted = Rc::default();
+            let mut next = Self::new(lines, language, now);
             let known: HashSet<_> = self.lines.iter().map(|line| &line.id).collect();
             let new = next.lines.iter().filter(|line| !known.contains(&line.id));
             next.since = std::mem::take(&mut self.since);
             next.since.extend(new.map(|line| (line.id.clone(), now)));
             next.version = self.version + 1;
             *self = next;
+        } else if !finished(&self.highlighted) {
+            self.highlighted = highlight_some(&self.code, language, now);
         }
         self.since
             .retain(|_, since| now - *since < f64::from(LINE_IN));
@@ -755,7 +761,7 @@ fn code(
     let now = motion::now(cx);
     let mut lines = Some(lines);
     let seen = window.use_keyed_state("code", cx, |_, _| {
-        Seen::new(lines.take().unwrap_or_default(), language)
+        Seen::new(lines.take().unwrap_or_default(), language, now)
     });
     let code = seen.update(cx, |seen, _| {
         if let Some(lines) = lines {
@@ -771,7 +777,7 @@ fn code(
             arriving: arriving.collect(),
         }
     });
-    if !code.arriving.is_empty() {
+    if !code.arriving.is_empty() || !finished(&code.highlighted) {
         window.request_animation_frame();
     }
     code
