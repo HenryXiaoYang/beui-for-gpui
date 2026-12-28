@@ -98,6 +98,8 @@ struct Trip {
     glide: Glide,
     /// Started by the reader, so it may end the following. One of the component's own must not.
     by_reader: bool,
+    /// It ends with this frame.
+    arrived: bool,
 }
 
 /// Offsets are doubles, because a single one is off by half a pixel in a long conversation.
@@ -351,6 +353,10 @@ impl Scroll {
                 && let Some(trip) = &mut self.trip
             {
                 trip.glide.correct(to);
+                // Rows that came into view only now would leave it short of its goal.
+                if trip.arrived {
+                    self.offset = to;
+                }
             }
         }
         was_measured && grown != 0.
@@ -373,21 +379,17 @@ impl Scroll {
         if let Some(goal) = self.jump {
             self.offset = self.resolve(goal);
         }
-        let Some(trip) = &self.trip else {
+        let Some(trip) = &mut self.trip else {
             return self.jump == Some(Goal::End);
         };
-        let (offset, arrived) = trip.glide.at(now);
-        self.offset = offset;
-        let look = trip.by_reader || arrived && trip.goal == Goal::End;
-        if arrived {
-            self.trip = None;
-        }
-        look
+        (self.offset, trip.arrived) = trip.glide.at(now);
+        trip.by_reader || trip.arrived && trip.goal == Goal::End
     }
 
     /// Ends a frame, in which every row in view has been laid out.
     pub(super) fn settle(&mut self) {
         self.jump = None;
+        self.trip.take_if(|trip| trip.arrived);
         self.offset = self.offset.clamp(0., self.max_offset());
     }
 
@@ -444,6 +446,7 @@ impl Scroll {
             goal,
             glide,
             by_reader,
+            arrived: false,
         });
     }
 
@@ -819,5 +822,25 @@ mod tests {
         assert_eq!(frame(&mut scroll, false, 0..3), [false; 3]);
         // The last one was never read out. The others were.
         assert_eq!(frame(&mut scroll, false, 3..6), [false, false, true]);
+    }
+
+    #[test]
+    fn a_scroll_to_the_end_gets_there_past_messages_never_seen() {
+        let height = |key: &ElementId| match key {
+            ElementId::Integer(n) => 20. + (n * 7 % 13) as f32 * 50.,
+            _ => 90.,
+        };
+        for count in 10..60 {
+            let mut scroll = Scroll::new(false);
+            scroll.sync(&keys(0..count), 0.);
+            scroll.resize(300., 400.);
+            lay_out(&mut scroll, 0., height);
+            assert!(scroll.press(KeyScroll::End, true, 1.));
+            for frame in 1..100 {
+                lay_out(&mut scroll, 1. + f64::from(frame) * 0.016, height);
+            }
+            assert!(!scroll.moving());
+            assert_eq!(scroll.offset, scroll.max_offset(), "{count} messages");
+        }
     }
 }
