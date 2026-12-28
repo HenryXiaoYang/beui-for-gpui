@@ -325,9 +325,15 @@ pub(crate) fn extent(items: &[Item]) -> Extent {
 }
 
 impl Layer {
+    /// The element's box, or as much of it as shows: no texture is as high as a long list.
     fn shape_extent(&self) -> Extent {
         let [x, y, w, h] = self.params.shape;
-        [x, y, x + w, y + h]
+        let shape = [x, y, x + w, y + h];
+        let Some([right, down]) = self.params.transform.only_move() else {
+            return shape;
+        };
+        let [l, t, r, b] = self.clip;
+        intersect(&shape, &[l - right, t - down, r - right, b - down])
     }
 
     /// What the layer's texture has to hold: its content plus the reach of its filters.
@@ -378,7 +384,7 @@ impl Layer {
             |item: &Item| matches!(item, Item::Layer(layer) if !layer.params.backdrop.is_empty());
         self.items.iter().any(reads)
             && self.mask.is_none()
-            && params.transform.only_moves()
+            && params.transform.only_move().is_some()
             && params.opacity == 1.
             && params.filters.is_empty()
             && params.shader.is_none()

@@ -103,6 +103,28 @@ fn separate_layers_keep_their_own_content() {
     assert_pixel(&image, 70, 20, 0x8080ff);
 }
 
+/// No texture is as high as this content.
+#[test]
+fn an_effect_around_a_long_scrolled_list_shows_what_is_in_sight() {
+    let long = || square(0., -20000., 100., 0xff0000).h(px(40000.));
+    let same = "fn pixel(p: vec2<f32>, size: vec2<f32>) -> vec4<f32> { return sample(p); }";
+    let image = render(move || {
+        effect(long())
+            .shader(same, [])
+            .transform(Transform::new().translate(50., 0.))
+            .into_any_element()
+    });
+    assert_pixel(&image, 40, 50, 0xffffff);
+    assert_pixel(&image, 60, 50, 0xff0000);
+    let image = render(move || {
+        effect(long())
+            .backdrop(Filter::Blur(4.))
+            .mask(div().size_full().bg(black()))
+            .into_any_element()
+    });
+    assert_pixel(&image, 50, 50, 0xff0000);
+}
+
 /// GPUI shows every pixel that a clip touches.
 #[test]
 fn an_effect_fills_a_clip_that_ends_between_pixels() {

@@ -130,14 +130,16 @@ impl Transform {
         m[2][0] * x + m[2][1] * y + m[2][3]
     }
 
-    pub(crate) fn only_moves(&self) -> bool {
+    /// How far it moves things right and down, if it does nothing else.
+    pub(crate) fn only_move(&self) -> Option<[f32; 2]> {
         let mut still = *self;
-        (still.0[0][3], still.0[1][3]) = (0., 0.);
+        let [right, down] = [0, 1].map(|row: usize| std::mem::take(&mut still.0[row][3]));
         // Going to device pixels and back rounds a little.
         let (now, never) = (still.0.as_flattened(), Self::IDENTITY.0);
         now.iter()
             .zip(never.as_flattened())
             .all(|(a, b)| (a - b).abs() < 1e-5)
+            .then_some([right, down])
     }
 
     /// Whether the element faces the viewer, for CSS `backface-visibility: hidden`.
