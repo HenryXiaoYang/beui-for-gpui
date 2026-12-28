@@ -147,8 +147,9 @@ fn marks(
         *seen
     });
     // The first links are drawn then, and all that comes later starts at once.
-    let entered = reduce
-        || motion::elapsed("since", shown, shown.then_some(DRAW), window, cx) >= DRAW && shown;
+    let draws_for = if shown { DRAW } else { 0. };
+    let entered =
+        reduce || motion::elapsed("since", shown, Some(draws_for), window, cx) >= DRAW && shown;
     // Another size is laid out at once. Only new values move things.
     let last_size = window.use_keyed_state("size", cx, |_, _| bounds.size);
     let resized =

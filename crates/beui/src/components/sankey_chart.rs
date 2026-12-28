@@ -429,4 +429,20 @@ mod tests {
         assert_eq!(ids, ["a", "b", "c"]);
         show(0, "tab");
     }
+
+    #[gpui::test]
+    fn it_rests_until_it_is_scrolled_to(cx: &mut TestAppContext) {
+        use crate::testing::frames;
+        let page = |_: &mut Window, _: &mut App| {
+            let nodes = ["a", "b"].map(|id| SankeyNode::new(id, id));
+            let chart = SankeyChart::new("chart", nodes, [SankeyLink::new("a", "b", 1.)]);
+            div().size_full().child(div().mt(px(3000.)).child(chart))
+        };
+        let cx = crate::testing::window(Some([500., 400.]), page, cx);
+        frames(cx, 100);
+        assert_eq!(frames(cx, 10), 0);
+        cx.simulate_resize(size(px(500.), px(3900.)));
+        assert!(frames(cx, 10) == 10 && frames(cx, 200) < 200);
+        assert_eq!(frames(cx, 10), 0);
+    }
 }

@@ -80,7 +80,9 @@ fn plot(
         *seen |= reduce || in_view(bounds, 0.4, window);
         *seen
     });
-    let since = motion::elapsed("since", shown, shown.then_some(SWEEP), window, cx);
+    // While it waits to be seen nothing moves.
+    let sweeps_for = if shown { SWEEP } else { 0. };
+    let since = motion::elapsed("since", shown, Some(sweeps_for), window, cx);
     // Segments come one after the other only in the first sweep.
     let entered = shown && since >= SWEEP;
     let sweep = if reduce || entered {
