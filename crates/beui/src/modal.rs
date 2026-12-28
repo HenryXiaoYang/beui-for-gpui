@@ -3,10 +3,13 @@
 // Only some components use it.
 #![cfg_attr(not(feature = "all"), allow(dead_code))]
 
-use crate::{interaction::move_focus, prelude::*};
+use crate::{
+    interaction::{move_focus, no_focus},
+    prelude::*,
+};
 use gpui::{
-    Bounds, ContentMask, Element, Entity, FocusHandle, GlobalElementId, InspectorElementId,
-    KeyContext, KeyDownEvent, LayoutId, Subscription, WeakFocusHandle,
+    AnyWindowHandle, Bounds, ContentMask, Element, Entity, FocusHandle, GlobalElementId,
+    InspectorElementId, KeyContext, KeyDownEvent, LayoutId, Subscription, WeakFocusHandle,
 };
 use std::{panic::Location, rc::Rc};
 
@@ -85,9 +88,7 @@ struct FocusTrap {
     open: bool,
     /// What had focus before the panel took it.
     restore: Option<FocusHandle>,
-    /// What had focus in the panel when it was last drawn.
-    inside: Option<WeakFocusHandle>,
-    _released: Subscription,
+    _subscriptions: [Subscription; 2],
 }
 
 /// Moves focus into the panel that tracks the returned handle as it opens, and back to where it
@@ -105,43 +106,50 @@ pub(crate) fn trap_focus_on(
     cx: &mut App,
 ) -> FocusHandle {
     let handle = window.window_handle();
-    let state = window.use_keyed_state("focus", cx, |_, cx| FocusTrap {
+    let state = window.use_keyed_state("focus", cx, |window, cx| FocusTrap {
         panel: cx.focus_handle(),
         open: false,
         restore: None,
-        inside: None,
-        _released: cx.on_release(move |trap: &mut FocusTrap, cx| {
-            let (panel, inside) = (trap.panel.clone(), trap.inside.take());
-            let Some(restore) = trap.restore.take() else {
-                return;
-            };
-            cx.defer(move |cx| {
-                handle
-                    .update(cx, |_, window, cx| {
-                        // Leave focus alone if something else has taken it since.
-                        let now = window.focused(cx);
-                        if now.is_none_or(|now| now == panel || Some(now.downgrade()) == inside) {
-                            restore.focus(window, cx);
-                        }
-                    })
-                    .ok();
-            });
-        }),
+        _subscriptions: [
+            cx.on_release(move |trap: &mut FocusTrap, cx| {
+                if let Some(restore) = trap.restore.take() {
+                    restore_lost_focus(restore, handle, cx);
+                }
+            }),
+            // GPUI is drawing then, when a change wouldn't be drawn.
+            cx.on_focus_lost(window, |_, window, cx| {
+                cx.defer_in(window, |trap, _, cx| {
+                    if trap.open {
+                        cx.notify();
+                    }
+                });
+            }),
+        ],
     });
     state.update(cx, |state, cx| {
         let panel = state.panel.clone();
         // Also when the element that had it is gone: then nothing has it, or what is around the
         // panel, and keys would go to the page.
-        let around = panel.within_focused(window, cx) && !panel.is_focused(window);
-        let lost = state.open && (around || window.focused(cx).is_none());
+        let outside = |panel: &FocusHandle, window: &mut Window, cx: &mut App| {
+            let around = panel.within_focused(window, cx) && !panel.is_focused(window);
+            around || no_focus(window, cx)
+        };
+        let lost = state.open && outside(&panel, window, cx);
         if open && (lost || !state.open) {
             let (this, first) = (cx.weak_entity(), first.cloned());
             // Its elements have to be painted before they can take focus.
             window.on_next_frame(move |window, cx| {
-                // Not before now: a menu that opened this has only just given its focus back.
-                if !lost {
-                    let restore = window.focused(cx);
-                    this.update(cx, |state, _| state.restore = restore).ok();
+                let now = window.focused(cx);
+                let open = this.update(cx, |state, _| {
+                    // Not before now: a menu that opened this has only just given its focus back.
+                    if state.open && !lost {
+                        state.restore = now;
+                    }
+                    state.open
+                });
+                // The app may have moved it to something that is drawn only now.
+                if !open.unwrap_or(false) || lost && !outside(&panel, window, cx) {
+                    return;
                 }
                 match first {
                     Some(first) => first.focus(window, cx),
@@ -154,17 +162,40 @@ pub(crate) fn trap_focus_on(
         } else if !open
             && state.open
             && let Some(restore) = state.restore.take()
-            && (window.focused(cx).is_none() || panel.contains_focused(window, cx))
         {
-            window.defer(cx, move |window, cx| restore.focus(window, cx));
+            let give_back = move |window: &mut Window, cx: &mut App| {
+                let lost = no_focus(window, cx) || panel.contains_focused(window, cx);
+                if lost && restore.is_rendered(window) {
+                    restore.focus(window, cx);
+                }
+                lost
+            };
+            window.defer(cx, move |window, cx| {
+                if !give_back(window, cx) {
+                    // What closes over it at the same time gives focus back to it first.
+                    window.on_next_frame(move |window, cx| {
+                        give_back(window, cx);
+                    });
+                }
+            });
         }
         state.open = open;
-        let inside = window
-            .focused(cx)
-            .filter(|now| state.panel.contains(now, window));
-        state.inside = inside.map(|now| now.downgrade());
         state.panel.clone()
     })
+}
+
+/// Moves focus to `to` once what had it is gone from the window, unless something else has taken it
+/// since, or `to` is gone, too.
+pub(crate) fn restore_lost_focus(to: FocusHandle, window: AnyWindowHandle, cx: &mut App) {
+    cx.defer(move |cx| {
+        window
+            .update(cx, |_, window, cx| {
+                if to.is_rendered(window) && no_focus(window, cx) {
+                    to.focus(window, cx);
+                }
+            })
+            .ok();
+    });
 }
 
 pub(crate) fn cycle_focus(
@@ -230,11 +261,12 @@ impl HeldFocus {
         window: &mut Window,
         cx: &mut App,
     ) {
-        let kept = window.focused(cx).is_none() || panel.contains_focused(window, cx);
+        let kept = no_focus(window, cx) || panel.contains_focused(window, cx);
         if !std::mem::take(&mut self.held) || !kept {
             return;
         }
         let before = self.before.take().and_then(|focus| focus.upgrade());
+        let before = before.filter(|focus| focus.is_rendered(window));
         match before.as_ref().or(otherwise) {
             Some(focus) => focus.focus(window, cx),
             None => window.blur(cx),
@@ -320,7 +352,7 @@ impl Element for Inert {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::interaction::browser_focus;
+    use crate::{interaction::browser_focus, overlay::overlay};
     use gpui::{Context, Entity, Render, TestAppContext, VisualTestContext};
 
     /// Four buttons, the middle two in a panel.
@@ -420,6 +452,19 @@ mod tests {
     }
 
     #[gpui::test]
+    fn a_panel_keeps_the_focus_of_what_is_gone(cx: &mut TestAppContext) {
+        let (page, cx) = page(cx);
+        press(&page, "tab", cx);
+        change(&page, cx, |page| page.panel = Some(true));
+        change(&page, cx, |page| page.gone = vec![0, 1]);
+        assert_eq!(focused(&page, cx), Some(2), "it goes on in there");
+        // It came from the first one, which is gone, too.
+        change(&page, cx, |page| page.panel = Some(false));
+        change(&page, cx, |page| page.panel = None);
+        assert_eq!(press(&page, "tab", cx), Some(3));
+    }
+
+    #[gpui::test]
     fn focus_goes_into_a_panel_and_comes_back(cx: &mut TestAppContext) {
         let (page, cx) = page(cx);
         assert_eq!(press(&page, "shift-tab", cx), Some(3));
@@ -444,5 +489,84 @@ mod tests {
         cx.update(|window, cx| first.focus(window, cx));
         change(&page, cx, |page| page.panel = None);
         assert_eq!(focused(&page, cx), Some(0));
+    }
+
+    /// A button, and two dialogs with one each, the second over the first.
+    struct Stack {
+        buttons: [FocusHandle; 3],
+        panels: [FocusHandle; 2],
+        /// `Some(false)` while they leave.
+        dialogs: [Option<bool>; 2],
+        /// Whether they use [`trap_focus`], or [`Overlay::focus`](crate::overlay::Overlay::focus).
+        trap: bool,
+    }
+
+    impl Render for Stack {
+        fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+            let button = |at: usize| div().id(at).size_4().track_focus(&self.buttons[at]);
+            let dialogs = [0, 1].map(|at| {
+                let (open, trap) = (self.dialogs[at]?, self.trap);
+                let layer = window.with_id(at, |window| match trap {
+                    true => {
+                        let focus = trap_focus(open, window, cx);
+                        let panel = div().size_8().track_focus(&focus).child(button(at + 1));
+                        overlay(("dialog", at), inert(panel, !open))
+                    }
+                    false => {
+                        let focus = &self.panels[at];
+                        overlay(("dialog", at), button(at + 1)).modal().focus(focus)
+                    }
+                });
+                Some(layer)
+            });
+            let page = div().size_full().child(button(0));
+            browser_focus(page.children(dialogs.into_iter().flatten()), window, cx)
+        }
+    }
+
+    #[gpui::test]
+    fn dialogs_that_close_together_give_focus_back(cx: &mut TestAppContext) {
+        cx.update(crate::init);
+        let (page, cx) = cx.add_window_view(|_, cx| Stack {
+            buttons: std::array::from_fn(|_| cx.focus_handle().tab_stop(true)),
+            panels: std::array::from_fn(|_| cx.focus_handle()),
+            dialogs: [None; 2],
+            trap: true,
+        });
+        let show = |dialogs, frames, cx: &mut VisualTestContext| {
+            page.update(cx, |page, cx| {
+                page.dialogs = dialogs;
+                cx.notify();
+            });
+            cx.run_until_parked();
+            crate::testing::frames(cx, frames);
+        };
+        let focused = |cx: &mut VisualTestContext| {
+            cx.update(|window, cx| {
+                let buttons = &page.read(cx).buttons;
+                buttons.iter().position(|button| button.is_focused(window))
+            })
+        };
+        for (trap, leaves) in [(true, true), (true, false), (false, false)] {
+            page.update(cx, |page, _| page.trap = trap);
+            cx.update(|window, cx| page.read(cx).buttons[0].clone().focus(window, cx));
+            for (dialogs, button) in [([Some(true), None], 1), ([Some(true); 2], 2)] {
+                show(dialogs, 3, cx);
+                if !trap {
+                    cx.simulate_keystrokes("tab");
+                }
+                assert_eq!(focused(cx), Some(button));
+            }
+            if leaves {
+                show([Some(false); 2], 3, cx);
+            }
+            show([None; 2], 3, cx);
+            assert_eq!(focused(cx), Some(0), "trap {trap}, leaves {leaves}");
+            // Closed before it was drawn once more, when it would take the focus.
+            show([Some(true), None], 0, cx);
+            show([leaves.then_some(false), None], 3, cx);
+            assert_eq!(focused(cx), Some(0), "trap {trap}, leaves {leaves}");
+            show([None; 2], 3, cx);
+        }
     }
 }
