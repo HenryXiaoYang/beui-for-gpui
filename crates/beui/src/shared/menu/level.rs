@@ -188,6 +188,13 @@ impl Body {
             .collect();
         if present {
             answer(&level, request, &targets, window, cx);
+            let sub = level.read(cx).sub.clone();
+            if sub.is_some_and(|sub| !targets.iter().any(|it| it.sub && it.id == sub)) {
+                // It is gone with its row, and the focus with it.
+                level.update(cx, |level, _| level.open_sub(None, Focus::None, false));
+                let focus = level.read(cx).focus.clone();
+                window.defer(cx, move |window, cx| focus.focus(window, cx));
+            }
         }
 
         let (active, glide, scroll) = {
@@ -728,6 +735,10 @@ impl Scene<'_> {
             }
             let focus = level.read(cx).focus.clone();
             if disabled {
+                if level.read(cx).sub.is_some() {
+                    // Or it would stay in the submenu that closes.
+                    focus.focus(window, cx);
+                }
                 change(&level, cx, |level| {
                     if level.sub.is_some() {
                         level.open_sub(None, Focus::None, false);
