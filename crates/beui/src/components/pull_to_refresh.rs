@@ -168,7 +168,7 @@ impl Styled for PullToRefresh {
 /// How long the character takes for a round and a blink.
 const LOOP: f32 = 0.9;
 /// The calmer rhythm for reduced motion.
-const PULSE: f32 = 1.2;
+const PULSE: f64 = 1.2;
 const LABEL_SWAP: Transition = Transition::tween(0.16, Ease::OUT);
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -369,7 +369,7 @@ impl RenderOnce for PullToRefresh {
             };
             let label = status_label(status, label, reduce, window, cx);
             let marks = Marks::new(status, window, cx);
-            let pulse = motion::elapsed("pulse", status, Some(0.), window, cx) / PULSE;
+            let pulse = motion::elapsed_exact("pulse", status, Some(0.), window, cx) / PULSE;
             let indicator = (y > 0.).then(|| {
                 let progress = (y / limits.threshold).min(1.);
                 let transform = if reduce {
@@ -392,7 +392,7 @@ impl RenderOnce for PullToRefresh {
                         &[0.55, 1., 0.55],
                         &[],
                         Ease::LINEAR,
-                        Ease::IN_OUT.at(pulse.fract()),
+                        Ease::IN_OUT.at(pulse.fract() as f32),
                     )
                 } else {
                     1.

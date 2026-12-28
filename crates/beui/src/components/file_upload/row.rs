@@ -270,9 +270,10 @@ const BARS: [f32; 28] = [
 ];
 
 /// How tall a bar is while the recording plays, `seconds` in.
-fn pulse(index: usize, seconds: f32) -> f32 {
-    let seconds = (seconds - index as f32 * 0.018).max(0.);
-    motion::keyframes(&[0.72, 1., 0.78], &[], Ease::OUT, seconds / 0.55 % 1.)
+fn pulse(index: usize, seconds: f64) -> f32 {
+    let seconds = (seconds - index as f64 * 0.018).max(0.);
+    let progress = (seconds / 0.55).fract() as f32;
+    motion::keyframes(&[0.72, 1., 0.78], &[], Ease::OUT, progress)
 }
 
 fn clock(seconds: f32) -> String {
@@ -306,7 +307,7 @@ fn audio(
     // In beUI they only pulse in rows that came later: `initial={false}` stills what is in the others.
     let pulsing = if playing && !reduce { 1. } else { 0. };
     let pulsing = animated("pulsing", pulsing, ITEM, window, cx);
-    let seconds = (pulsing > 0.).then(|| motion::elapsed("pulse", (), Some(0.), window, cx));
+    let seconds = (pulsing > 0.).then(|| motion::elapsed_exact("pulse", (), Some(0.), window, cx));
     let wave = drawing(move |bounds, window, _| {
         for (index, height) in BARS.into_iter().enumerate() {
             let scale = seconds.map_or(1., |seconds| pulse(index, seconds));
@@ -504,7 +505,10 @@ impl RenderOnce for Spinner {
         let still = motion::reduced_motion(cx);
         let angle = match still {
             true => 0.,
-            false => motion::elapsed("spin", (), Some(0.), window, cx) / 0.7 % 1. * 360.,
+            false => {
+                let turns = motion::elapsed_exact("spin", (), Some(0.), window, cx) / 0.7;
+                360. * turns.fract() as f32
+            }
         };
         in_sight(!still, lucide::LOADER_CIRCLE.size_4().rotate(angle))
     }

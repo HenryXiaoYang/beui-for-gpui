@@ -216,9 +216,9 @@ impl RenderOnce for AnimatedBadge {
                 .unwrap_or(self.status == AnimatedBadgeStatus::Loading);
             let pulse = (pulse && !reduce).then(|| {
                 let seconds = window.with_id("pulse", |window| {
-                    motion::elapsed("breath", (), Some(0.), window, cx)
+                    motion::elapsed_exact("breath", (), Some(0.), window, cx)
                 });
-                let breath = (seconds / 1.6).fract();
+                let breath = (seconds / 1.6).fract() as f32;
                 let opacity = motion::keyframes(
                     &[0.06, 0.18, 0.06],
                     &[],
@@ -381,7 +381,7 @@ impl AnimatedBadge {
                 let spins =
                     status == AnimatedBadgeStatus::Loading && self.icon.is_none() && !reduce;
                 let turn = if spins {
-                    360. * motion::elapsed("spin", (), Some(0.), window, cx).fract()
+                    360. * motion::elapsed_exact("spin", (), Some(0.), window, cx).fract() as f32
                 } else {
                     0.
                 };

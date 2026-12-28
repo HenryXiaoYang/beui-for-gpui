@@ -121,7 +121,7 @@ pub(crate) enum Shimmer {
 
 impl Shimmer {
     /// The gradient `elapsed` seconds into sweeps of `duration`, or at rest without one.
-    pub(crate) fn gradient(self, elapsed: Option<(f32, f32)>, cx: &App) -> Gradient {
+    pub(crate) fn gradient(self, elapsed: Option<(f64, f32)>, cx: &App) -> Gradient {
         let theme = cx.theme();
         let base = match self {
             Self::Text => theme.muted_foreground,
@@ -132,7 +132,7 @@ impl Shimmer {
             stops: vec![(base, 0.3), (theme.foreground, 0.5), (base, 0.7)],
             tile: 2.,
             shift: elapsed.map_or(0., |(elapsed, duration)| {
-                -2. + 4. * (elapsed / duration.max(1e-3)).fract()
+                -2. + 4. * (elapsed / f64::from(duration.max(1e-3))).fract() as f32
             }),
         }
     }
@@ -149,7 +149,8 @@ impl Shimmer {
         cx: &mut App,
     ) -> Effect {
         let elapsed = (!motion::reduced_motion(cx))
-            .then(|| (motion::elapsed(id, (), Some(0.), window, cx), duration));
+            .then(|| motion::elapsed_exact(id, (), Some(0.), window, cx));
+        let elapsed = elapsed.map(|elapsed| (elapsed, duration));
         self.gradient(elapsed, cx).clip_to(text)
     }
 }

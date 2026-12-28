@@ -240,7 +240,7 @@ fn spinner(size: f32, window: &mut Window, cx: &mut App) -> impl IntoElement + u
     let turns = if still {
         0.
     } else {
-        motion::elapsed("spinner", (), Some(0.), window, cx) % 1.
+        motion::elapsed_exact("spinner", (), Some(0.), window, cx).fract() as f32
     };
     let icon = lucide::LOADER_CIRCLE.px(size).rotate(360. * turns);
     in_sight(!still, icon.text_color(cx.theme().muted_foreground))

@@ -10,7 +10,7 @@ use gpui::{
 use std::panic::Location;
 
 /// Shows `child`, and has the view drawn again and again while `moves` and any of it can be seen.
-/// For endless loops, whose time comes from [`elapsed`](crate::motion::elapsed) with
+/// For endless loops, whose time comes from [`elapsed_exact`](crate::motion::elapsed_exact) with
 /// `run_for: Some(0.)`. It runs on out of sight, so that they come back where they would have been.
 pub(crate) fn in_sight(moves: bool, child: impl IntoElement) -> InSight {
     InSight {
@@ -94,11 +94,44 @@ mod tests {
         todo_list::{TodoItem, TodoItemStatus, TodoList},
     };
     use gpui::{Context, Render, TestAppContext, VisualTestContext};
-    use std::{cell::Cell, rc::Rc};
+    use std::{cell::Cell, rc::Rc, sync::Arc, time::Duration};
 
     type Draw = Box<dyn Fn(&mut Window, &mut App) -> AnyElement>;
     /// A name and what draws it.
     type Loop = (&'static str, fn() -> AnyElement);
+
+    /// Loops of which every frame looks different.
+    const TURNING: [Loop; 4] = [
+        ("progress", || AgentProgress::new("loop").into_any_element()),
+        ("badge", || {
+            let badge = AnimatedBadge::new("loop").status(AnimatedBadgeStatus::Loading);
+            badge.into_any_element()
+        }),
+        ("button", || {
+            let button = StatefulButton::new("loop");
+            button.state(ButtonState::Loading).into_any_element()
+        }),
+        ("tasks", || {
+            let task = TodoItem::new("write", "Write").status(TodoItemStatus::InProgress);
+            TodoList::new("loop").items([task]).into_any_element()
+        }),
+    ];
+    const OTHERS: [Loop; 4] = [
+        ("shimmer", || {
+            ThinkingShimmer::new("loop").into_any_element()
+        }),
+        ("reasoning", || {
+            // One phrase, as every other one moves in.
+            let text = ReasoningText::new("loop").phrase("Thinking");
+            text.into_any_element()
+        }),
+        ("typing", || MessageTyping::new("loop").into_any_element()),
+        // Moves in once it is seen.
+        ("bars", || {
+            let day = StatusBarDatum::new("monday", "Monday", "operational");
+            StatusBar::new("loop", [day]).into_any_element()
+        }),
+    ];
 
     /// Scrolls what it draws up by so many pixels, in a box of 100 by 300.
     struct Stage(Rc<Cell<f32>>, Draw);
@@ -131,36 +164,7 @@ mod tests {
 
     #[gpui::test]
     fn loops_rest_while_nobody_sees_them(cx: &mut TestAppContext) {
-        let loops: [Loop; 8] = [
-            ("shimmer", || {
-                ThinkingShimmer::new("loop").into_any_element()
-            }),
-            ("reasoning", || {
-                // One phrase, as every other one moves in.
-                let text = ReasoningText::new("loop").phrase("Thinking");
-                text.into_any_element()
-            }),
-            ("progress", || AgentProgress::new("loop").into_any_element()),
-            ("typing", || MessageTyping::new("loop").into_any_element()),
-            ("badge", || {
-                let badge = AnimatedBadge::new("loop").status(AnimatedBadgeStatus::Loading);
-                badge.into_any_element()
-            }),
-            ("button", || {
-                let button = StatefulButton::new("loop");
-                button.state(ButtonState::Loading).into_any_element()
-            }),
-            ("tasks", || {
-                let task = TodoItem::new("write", "Write").status(TodoItemStatus::InProgress);
-                TodoList::new("loop").items([task]).into_any_element()
-            }),
-            // Moves in once it is seen.
-            ("bars", || {
-                let day = StatusBarDatum::new("monday", "Monday", "operational");
-                StatusBar::new("loop", [day]).into_any_element()
-            }),
-        ];
-        for (name, draw) in loops {
+        for (name, draw) in TURNING.into_iter().chain(OTHERS) {
             let (cx, scrolled) = stage(cx, move |_, _| draw());
             assert_eq!(frames(cx, 20), 0, "{name} out of sight");
             scrolled.set(400.);
@@ -187,6 +191,36 @@ mod tests {
             "{}",
             shown.get()
         );
+    }
+
+    /// In an app that stays open over a long weekend.
+    #[test]
+    fn loops_turn_in_every_frame_after_days() {
+        const FRAME: Duration = Duration::from_millis(16);
+        for (name, draw) in TURNING {
+            let mut cx = beui_enhance::headless_app(Arc::new(()));
+            cx.update(crate::init);
+            let stage = Stage(Rc::new(Cell::new(400.)), Box::new(move |_, _| draw()));
+            let size = gpui::size(px(300.), px(100.));
+            let window = cx.open_window(size, |_, cx| cx.new(|_| stage)).unwrap();
+            let mut picture = |after| {
+                cx.advance_clock(after);
+                let frame = |_, window: &mut Window, cx: &mut App| window.simulate_next_frame(cx);
+                cx.update_window(window.into(), frame).unwrap();
+                cx.capture_screenshot(window.into()).unwrap()
+            };
+            // What moves as it appears has arrived by then.
+            for _ in 0..100 {
+                picture(FRAME);
+            }
+            picture(Duration::from_secs(4 * 24 * 3600));
+            let mut before = picture(FRAME);
+            for frame in 0..20 {
+                let now = picture(FRAME);
+                assert!(now != before, "{name} stands still in frame {frame}");
+                before = now;
+            }
+        }
     }
 
     #[gpui::test]

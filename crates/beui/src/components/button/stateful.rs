@@ -194,10 +194,10 @@ impl RenderOnce for Content {
                         let turns = if still {
                             0.
                         } else {
-                            motion::elapsed(("spin", nth), (), Some(0.), window, cx)
+                            motion::elapsed_exact(("spin", nth), (), Some(0.), window, cx)
                         };
                         let icon = lucide::LOADER_CIRCLE.size_4();
-                        (!still, icon.rotate(turns.fract() * 360.))
+                        (!still, icon.rotate(turns.fract() as f32 * 360.))
                     }
                 };
                 look.show(in_sight(spins, icon))

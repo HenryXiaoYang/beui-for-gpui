@@ -1000,7 +1000,9 @@ fn status_icon(
         FileUploadStatus::Uploading => {
             let angle = match reduce {
                 true => 0.,
-                false => motion::elapsed("spin", (), Some(0.), window, cx) % 1. * 360.,
+                false => {
+                    360. * motion::elapsed_exact("spin", (), Some(0.), window, cx).fract() as f32
+                }
             };
             (
                 lucide::LOADER_CIRCLE.size_4().rotate(angle),

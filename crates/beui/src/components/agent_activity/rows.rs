@@ -261,10 +261,10 @@ fn step(item: &AgentActivityStep, window: &mut Window, cx: &mut App) -> AnyEleme
     let mark = icon_swap("mark", key, window, cx, |key, window, cx| match key {
         "complete" => lucide::CHECK.size_4().stroke_width(1.8).into_any_element(),
         "active" => {
-            let t = motion::elapsed("pulse", (), Some(0.), window, cx);
+            let t = motion::elapsed_exact("pulse", (), Some(0.), window, cx);
             let pulse = [0.35, 0.8, 0.35];
             // Browsers ease a fade once from end to end.
-            let eased = Ease::CSS_IN_OUT.at((t / 1.5).fract());
+            let eased = Ease::CSS_IN_OUT.at((t / 1.5).fract() as f32);
             let pulse = motion::keyframes(&pulse, &[], Ease::LINEAR, eased);
             let mark = div()
                 .flex()

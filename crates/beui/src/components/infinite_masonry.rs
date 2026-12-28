@@ -493,15 +493,15 @@ struct LoadingItem(usize);
 impl RenderOnce for LoadingItem {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         /// Tailwind's `animate-pulse`.
-        const PULSE: f32 = 2.;
+        const PULSE: f64 = 2.;
         const EASE: Ease = Ease(0.4, 0., 0.6, 1.);
         let theme = *cx.theme();
         let still = motion::reduced_motion(cx);
         let opacity = if still {
             1.
         } else {
-            let time = motion::elapsed("pulse", (), Some(0.), window, cx);
-            motion::keyframes(&[1., 0.5, 1.], &[], EASE, time / PULSE % 1.)
+            let time = motion::elapsed_exact("pulse", (), Some(0.), window, cx);
+            motion::keyframes(&[1., 0.5, 1.], &[], EASE, (time / PULSE).fract() as f32)
         };
         let bar = |width: f32| {
             div()

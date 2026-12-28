@@ -418,8 +418,8 @@ impl Frame {
         cx: &mut App,
     ) -> Option<impl IntoElement + use<>> {
         const SAMPLES: usize = 16;
-        const SWEEP: f32 = 1.6;
-        const PAUSE: f32 = 0.35;
+        const SWEEP: f64 = 1.6;
+        const PAUSE: f64 = 0.35;
         const FAINT: f32 = 0.22;
         let enter = Transition::tween(0.2, Ease::OUT);
         let exit = Transition::tween(0.12, Ease::OUT);
@@ -434,13 +434,13 @@ impl Frame {
                 window,
                 cx,
             );
-            let time = motion::elapsed("pulse", (), Some(0.), window, cx);
+            let time = motion::elapsed_exact("pulse", (), Some(0.), window, cx);
             let pulse = if motion::reduced_motion(cx) {
-                let at = (time % 1.8) / 1.8;
+                let at = (time / 1.8).fract() as f32;
                 let base = motion::keyframes(&[FAINT, 0.45, FAINT], &[], Ease::IN_OUT, at);
                 [base, 0., 0., 0.]
             } else {
-                let at = Ease::IN_OUT.at((time % (SWEEP + PAUSE) / SWEEP).min(1.));
+                let at = Ease::IN_OUT.at((time % (SWEEP + PAUSE) / SWEEP).min(1.) as f32);
                 let band = (self.plot_width * 0.28).max(80.);
                 let left = AXIS - band + at * (self.plot_width + band);
                 [FAINT, left + band / 2., band / 2., 0.75]

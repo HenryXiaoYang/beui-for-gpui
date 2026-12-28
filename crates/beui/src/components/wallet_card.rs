@@ -558,7 +558,9 @@ fn unread(window: &mut Window, cx: &mut App) -> impl IntoElement + use<> {
     let color = cx.theme().primary;
     const GROWS: f32 = 0.75;
     let still = motion::reduced_motion(cx);
-    let passed = motion::elapsed("ping", (), Some(0.), window, cx).fract();
+    let passed = motion::elapsed_exact("ping", (), Some(0.), window, cx);
+    // A hair before the second is over is the next one, or it would wait for that again and again.
+    let passed = passed.fract() as f32 % 1.;
     let grows = !still && passed < GROWS;
     let (scale, opacity) = if still {
         (1., 0.6)

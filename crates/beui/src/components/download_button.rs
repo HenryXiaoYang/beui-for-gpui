@@ -143,12 +143,12 @@ const DRAIN: Transition = Transition::tween(0.3, Ease::OUT);
 const DRAW: Transition = Transition::tween(0.32, Ease::OUT).delay(0.22);
 const POP: Transition = SPRING_PRESS.delay(0.18);
 /// An arrow keeps dropping into the tray while it works.
-const DROP_SECONDS: f32 = 0.9;
+const DROP_SECONDS: f64 = 0.9;
 const DROP_TIMES: [f32; 3] = [0., 0.6, 1.];
 /// How far the stripes drift in a second.
-const DRIFT: f32 = 16. / 0.7;
+const DRIFT: f64 = 16. / 0.7;
 /// After this far they look the same again. beUI restarts them after 16px, which shows as a jump.
-const PERIOD: f32 = 8. * std::f32::consts::SQRT_2;
+const PERIOD: f64 = 8. * std::f64::consts::SQRT_2;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 enum Phase {
@@ -416,9 +416,9 @@ impl Fill {
         let shown = f32::from(u8::from(self.working));
         let shown = animated("light", shown, FADE, window, cx);
         let drifting = self.working && !motion::reduced_motion(cx);
-        let seconds = motion::elapsed("drift", self.working, Some(0.), window, cx);
+        let seconds = motion::elapsed_exact("drift", self.working, Some(0.), window, cx);
         let (drift, back) = if drifting {
-            ((seconds * DRIFT) % PERIOD, Transition::NONE)
+            ((seconds * DRIFT % PERIOD) as f32, Transition::NONE)
         } else {
             (0., FADE)
         };
@@ -514,8 +514,8 @@ impl RenderOnce for Content {
 /// The arrow over its tray. While it works the arrow keeps dropping in.
 fn tray(phase: Phase, window: &mut Window, cx: &mut App) -> impl IntoElement + use<> {
     let dropping = phase == Phase::Downloading && !motion::reduced_motion(cx);
-    let seconds = motion::elapsed("dropping", dropping, Some(0.), window, cx);
-    let t = (seconds / DROP_SECONDS).fract();
+    let seconds = motion::elapsed_exact("dropping", dropping, Some(0.), window, cx);
+    let t = (seconds / DROP_SECONDS).fract() as f32;
     let (y, opacity, transition) = if dropping {
         (
             keyframes(&[-12., 0., 3.], &DROP_TIMES, Ease::IN, t),

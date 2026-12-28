@@ -394,7 +394,7 @@ fn working(loading: bool, window: &mut Window, cx: &mut App) -> Option<impl Into
         let turns = if reduce {
             0.
         } else {
-            motion::elapsed("turn", (), None, window, cx) % 1.
+            motion::elapsed_exact("turn", (), None, window, cx).fract() as f32
         };
         let arc = drawing(move |bounds, window, _| {
             let circle = SvgPath::parse("M39 20a19 19 0 1 1-38 0a19 19 0 1 1 38 0");

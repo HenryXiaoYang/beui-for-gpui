@@ -704,7 +704,9 @@ impl Slot {
 
 /// The caret's opacity: lit for a third of each second, and fading out for the next third.
 fn blink(window: &mut Window, cx: &mut App) -> f32 {
-    let since = motion::elapsed("blink", (), Some(0.), window, cx) % 1.;
+    let since = motion::elapsed_exact("blink", (), Some(0.), window, cx);
+    // A hair before the second is over is the next one, or it would wait for that again and again.
+    let since = since.fract() as f32 % 1.;
     if (1. / 3.0..2. / 3.).contains(&since) {
         window.request_animation_frame();
     } else {

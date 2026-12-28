@@ -5,13 +5,13 @@ use crate::prelude::*;
 /// Between the end of a label and its beginning, which follows it.
 const GAP: f32 = 24.;
 /// Seconds it rests between two rounds.
-const REST: f32 = 2.;
+const REST: f64 = 2.;
 const BACK: Transition = Transition::tween(0.16, Ease::OUT);
 
 /// How far the label has gone after `seconds`, on rounds of `distance`.
-fn travelled(seconds: f32, distance: f32) -> f32 {
-    let round = (distance / 34.).max(2.4);
-    distance * (seconds % (round + REST) / round).min(1.)
+fn travelled(seconds: f64, distance: f32) -> f32 {
+    let round = (f64::from(distance) / 34.).max(2.4);
+    distance * (seconds % (round + REST) / round).min(1.) as f32
 }
 
 /// `label` on one line. While it is `active` one that is too long runs past.
@@ -31,7 +31,7 @@ pub(super) fn marquee(
         let distance = text_width + GAP;
         let running = active && too_long && !motion::reduced_motion(cx);
         let run_for = if running { None } else { Some(0.) };
-        let seconds = motion::elapsed("run", running, run_for, window, cx);
+        let seconds = motion::elapsed_exact("run", running, run_for, window, cx);
         let (x, transition) = if running {
             (-travelled(seconds, distance), Transition::NONE)
         } else {

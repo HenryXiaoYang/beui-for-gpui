@@ -103,9 +103,9 @@ const WIND_ANGLE: f32 = -40.;
 const WIND_SECONDS: f32 = 0.18;
 /// The first turn speeds up from rest. After that it turns evenly.
 const SPIN_UP_SECONDS: f32 = 0.5;
-const TURN_SECONDS: f32 = 0.6;
+const TURN_SECONDS: f64 = 0.6;
 const SETTLE_SECONDS: f32 = 0.65;
-const BREATHE_SECONDS: f32 = 1.1;
+const BREATHE_SECONDS: f64 = 1.1;
 /// The arrowhead clicks back in when the spin has nearly stopped.
 const HEAD_DELAY: f32 = 0.3;
 
@@ -136,14 +136,15 @@ enum Spin {
 
 impl Spin {
     /// The angle after `seconds` of it, and what comes next once it is over.
-    fn at(self, seconds: f32) -> (f32, Option<Self>) {
+    fn at(self, seconds: f64) -> (f32, Option<Self>) {
         let (from, to, duration, ease, next) = match self {
             Self::Rest => return (0., None),
-            Self::Turn => return (360. * (seconds / TURN_SECONDS).fract(), None),
+            Self::Turn => return (360. * (seconds / TURN_SECONDS).fract() as f32, None),
             Self::Wind { from } => (from, WIND_ANGLE, WIND_SECONDS, Ease::OUT, Self::Up),
             Self::Up => (WIND_ANGLE, 360., SPIN_UP_SECONDS, Ease::IN, Self::Turn),
             Self::Settle { from, to } => (from, to, SETTLE_SECONDS, Ease::OUT, Self::Rest),
         };
+        let seconds = seconds as f32;
         if seconds >= duration {
             return (to, Some(next));
         }
@@ -177,7 +178,7 @@ impl State {
 
     /// Moves the arrows. Returns whether they have just come to rest after a refresh.
     fn step(&mut self, cx: &App) -> bool {
-        let (angle, next) = self.spin.at((motion::now(cx) - self.since) as f32);
+        let (angle, next) = self.spin.at(motion::now(cx) - self.since);
         self.angle = angle;
         if let Some(next) = next {
             self.spin(next, cx);
@@ -342,9 +343,9 @@ fn arrows(
     let opacity = face.travel("opacity", [0., 1., 0.], FADE, window, cx);
     let scale = face.travel("scale", [small, 1., small], SPRING_PRESS, window, cx);
 
-    let passed = motion::elapsed("breathe", working, Some(0.), window, cx);
+    let passed = motion::elapsed_exact("breathe", working, Some(0.), window, cx);
     let (arc, close) = if working {
-        let t = ((passed - WIND_SECONDS).max(0.) / BREATHE_SECONDS).fract();
+        let t = ((passed - f64::from(WIND_SECONDS)).max(0.) / BREATHE_SECONDS).fract() as f32;
         let arc = keyframes(&[0.9, 0.3, 0.9], &[], Ease::IN_OUT, t);
         (arc, Transition::NONE)
     } else {
@@ -391,12 +392,15 @@ mod tests {
     fn the_spin_winds_back_speeds_up_and_lands_upright() {
         let wind = Spin::Wind { from: 0. };
         assert_eq!(wind.at(0.), (0., None));
-        assert_eq!(wind.at(WIND_SECONDS), (WIND_ANGLE, Some(Spin::Up)));
-        assert_eq!(Spin::Up.at(SPIN_UP_SECONDS), (360., Some(Spin::Turn)));
+        assert_eq!(wind.at(WIND_SECONDS.into()), (WIND_ANGLE, Some(Spin::Up)));
+        assert_eq!(
+            Spin::Up.at(SPIN_UP_SECONDS.into()),
+            (360., Some(Spin::Turn))
+        );
         assert_eq!(Spin::Turn.at(TURN_SECONDS * 2.5).1, None);
         for angle in [-40., 0., 90., 180., 181., 359.] {
             let settle = Spin::settle(angle);
-            let (end, next) = settle.at(SETTLE_SECONDS);
+            let (end, next) = settle.at(SETTLE_SECONDS.into());
             assert_eq!((settle.at(0.).0, end % 360.), (angle, 0.));
             assert_eq!(next, Some(Spin::Rest));
             assert!(end - angle >= 180.);

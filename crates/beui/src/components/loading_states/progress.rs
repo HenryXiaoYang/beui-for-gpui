@@ -126,7 +126,7 @@ impl RenderOnce for AgentProgress {
         let name = self.aria_label;
         let name = name.unwrap_or_else(|| format!("{}, in progress", self.label).into());
         window.with_id(self.id.clone(), |window| {
-            let clock = motion::elapsed("clock", (), Some(0.), window, cx);
+            let clock = motion::elapsed_exact("clock", (), Some(0.), window, cx);
             let now = motion::now(cx);
             let elapsed = self.elapsed.unwrap_or_else(|| {
                 let timer = window.use_keyed_state("timer", cx, |_, _| Timer {
@@ -167,14 +167,14 @@ impl RenderOnce for AgentProgress {
 }
 
 /// Nine squares that light up one after the other, `t` seconds in.
-fn grid(t: f32, reduce: bool) -> impl IntoElement {
+fn grid(t: f64, reduce: bool) -> impl IntoElement {
     const GAP: f32 = 2.;
     const CELL: f32 = (20. - 2. * GAP) / 3.;
     drawing(move |bounds, window, _| {
         let color = window.text_style().color;
         let device = window.scale_factor();
         for i in 0..9 {
-            let progress = ((t - i as f32 * 0.14).max(0.) / 1.55).fract();
+            let progress = ((t - i as f64 * 0.14).max(0.) / 1.55).fract() as f32;
             let (dim, bright) = if reduce { (0.35, 0.8) } else { (0.28, 1.) };
             // Browsers ease a fade once from end to end, and `motion` the scale from step to step.
             let eased = Ease::IN_OUT.at(progress);

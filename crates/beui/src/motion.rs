@@ -986,7 +986,8 @@ impl Run {
 }
 
 /// Seconds since this was first called with `id`, or since `key` last changed. Asks for frames
-/// until `run_for` seconds have passed, or for ever if `None`. Drives keyframes and loops.
+/// until `run_for` seconds have passed, or for ever if `None`. Drives keyframes. For a loop without
+/// an end there is [`elapsed_exact`].
 pub fn elapsed(
     id: impl Into<ElementId>,
     key: impl PartialEq + Clone + 'static,
@@ -994,6 +995,28 @@ pub fn elapsed(
     window: &mut Window,
     cx: &mut App,
 ) -> f32 {
+    elapsed_exact(id, key, run_for, window, cx) as f32
+}
+
+/// [`elapsed`] for loops without an end, which stay smooth however long they run. After a day an
+/// `f32` moves on in steps of half a frame, so take the time modulo the length of a round before it
+/// becomes one:
+///
+/// ```
+/// # use beui::motion::elapsed_exact;
+/// # fn spinner(window: &mut gpui::Window, cx: &mut gpui::App) -> f32 {
+/// const TURN_SECONDS: f64 = 0.8;
+/// let seconds = elapsed_exact("spin", (), None, window, cx);
+/// 360. * (seconds / TURN_SECONDS).fract() as f32
+/// # }
+/// ```
+pub fn elapsed_exact(
+    id: impl Into<ElementId>,
+    key: impl PartialEq + Clone + 'static,
+    run_for: Option<f32>,
+    window: &mut Window,
+    cx: &mut App,
+) -> f64 {
     let now = now(cx);
     let state = window.use_keyed_state(id, cx, |_, _| (key.clone(), now));
     let start = state.update(cx, |state, _| {
@@ -1003,8 +1026,9 @@ pub fn elapsed(
         }
         state.1
     });
-    let elapsed = (now - start) as f32;
-    if run_for.is_none_or(|limit| elapsed < limit) {
+    let elapsed = now - start;
+    // As `f32`, like what callers compare with the same limit.
+    if run_for.is_none_or(|limit| (elapsed as f32) < limit) {
         window.request_animation_frame();
     }
     elapsed
@@ -1563,5 +1587,27 @@ mod tests {
         cx.executor().advance_clock(Duration::from_secs(5));
         cx.run_until_parked();
         assert_eq!(seen.get(), (3, 2, true));
+    }
+
+    /// In an app that stays open over a long weekend.
+    #[gpui::test]
+    fn a_loop_moves_evenly_after_days(cx: &mut gpui::TestAppContext) {
+        use crate::testing::{frames, window};
+        thread_local!(static SHOWN: std::cell::Cell<f64> = const { std::cell::Cell::new(0.) });
+
+        let page = |window: &mut Window, cx: &mut App| {
+            SHOWN.set(elapsed_exact("loop", (), None, window, cx));
+            gpui::Empty
+        };
+        let cx = window(None, page, cx);
+        cx.executor()
+            .advance_clock(Duration::from_secs(4 * 24 * 3600));
+        frames(cx, 1);
+        for _ in 0..20 {
+            let before = SHOWN.get();
+            frames(cx, 1);
+            let step = SHOWN.get() - before;
+            assert!((step - 0.016).abs() < 1e-6, "{step}");
+        }
     }
 }

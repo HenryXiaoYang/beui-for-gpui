@@ -225,7 +225,7 @@ impl Panel<'_> {
             let turn = if motion::reduced_motion(cx) {
                 0.
             } else {
-                motion::elapsed("spin", (), None, window, cx) % 1. * 360.
+                360. * motion::elapsed_exact("spin", (), None, window, cx).fract() as f32
             };
             this.child(
                 div()
