@@ -286,7 +286,8 @@ pub trait Animatable: Clone + PartialEq + 'static {
         self.between(to, t)
     }
 
-    /// How far away `to` is, in units where 1 is clearly visible. Decides when a spring stops.
+    /// How far away `to` is, in units where 1 is clearly visible. Decides when a spring stops. A
+    /// value that isn't a finite distance away is there at once.
     fn distance(&self, to: &Self) -> f32;
 }
 
@@ -334,7 +335,14 @@ impl<const N: usize> Animatable for [f32; N] {
         self.iter()
             .zip(to)
             .map(|(a, b)| (a - b).abs())
-            .fold(0., f32::max)
+            // Unlike `max`, it keeps what isn't a number.
+            .fold(0., |far, next| {
+                if far.is_nan() || far > next {
+                    far
+                } else {
+                    next
+                }
+            })
     }
 }
 
@@ -633,6 +641,10 @@ impl<T: Animatable> Follow<T> {
     }
 
     fn step(&mut self, target: T, spring: Transition, now: f64) -> (T, bool) {
+        if !self.target.distance(&target).is_finite() {
+            *self = Self::new(target.clone(), now);
+            return (target, true);
+        }
         let heading = if now > self.since {
             self.target.clone()
         } else {
@@ -676,6 +688,11 @@ impl<T: Animatable> Animated<T> {
     }
 
     fn step(&mut self, target: T, transition: Transition, now: f64) -> (T, bool) {
+        // An app's share of nothing is NaN, which has no way there, and is never what it was.
+        if !self.trip.to.distance(&target).is_finite() {
+            self.trip = Trip::at_rest(target.clone());
+            return (target, true);
+        }
         let clock = (now - self.epoch) as f32;
         let (progress, exact, arrived) = self.trip.at(clock);
         if self.trip.to != target {
@@ -839,6 +856,10 @@ impl MotionValue {
 
     /// Sets off for `to`, with the speed it has now if `transition` is a spring.
     pub fn animate(&mut self, to: f32, transition: Transition, now: f64) -> &mut Self {
+        if !(to - self.value).is_finite() {
+            self.jump(to, now);
+            return self;
+        }
         self.target = Some(to);
         self.run = Some(Run {
             from: self.value,
@@ -976,7 +997,8 @@ pub fn elapsed(
     let now = now(cx);
     let state = window.use_keyed_state(id, cx, |_, _| (key.clone(), now));
     let start = state.update(cx, |state, _| {
-        if state.0 != key {
+        // NaN isn't even what it is itself, so it would change in every frame.
+        if state.0 != key && key.clone() == key {
             *state = (key, now);
         }
         state.1
@@ -1209,6 +1231,7 @@ pub fn oscillate(seconds: f32, period: f32) -> f32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use gpui::prelude::*;
 
     #[test]
     fn what_arrives_shows_before_the_other_goes() {
@@ -1452,6 +1475,54 @@ mod tests {
                 false => item.key.to_ascii_uppercase(),
             });
             assert_eq!(shown.collect::<String>(), expected, "{old} to {keys:?}");
+        }
+    }
+
+    /// A share of nothing is NaN, and an app may show it before there is something to count.
+    #[gpui::test]
+    fn what_is_no_number_or_endless_rests(cx: &mut gpui::TestAppContext) {
+        use crate::testing::{frames, set, window};
+        const ODD: [f32; 5] = [1., f32::NAN, f32::INFINITY, f32::NAN, 2.];
+
+        let cx = window(
+            None,
+            |window, cx| {
+                let odd = ODD[cx.global::<crate::testing::Test>().state];
+                let fade = Transition::tween(0.2, Ease::OUT);
+                let shown = [
+                    animated("tween", odd, fade, window, cx),
+                    animated("spring", odd, SPRING_PANEL, window, cx),
+                    animated("pixels", px(odd), fade, window, cx).into(),
+                    animated("array", [odd, 3.], SPRING_PANEL, window, cx)[0],
+                    follow("follow", odd, SPRING_PANEL, window, cx),
+                    follow_moving("moving", odd, SPRING_PANEL, window, cx),
+                ];
+                elapsed("elapsed", odd, Some(0.5), window, cx);
+                gpui::div().when(
+                    shown.iter().all(|shown| shown.total_cmp(&odd).is_eq()),
+                    |this| this.debug_selector(|| "there".into()),
+                )
+            },
+            cx,
+        );
+        for (state, odd) in ODD.iter().enumerate() {
+            set(cx, state);
+            frames(cx, 200);
+            assert_eq!(frames(cx, 5), 0, "{odd}");
+            assert!(cx.debug_bounds("there").is_some(), "{odd}");
+        }
+
+        let mut value = MotionValue::new(0., 0.);
+        for (step, to) in ODD.into_iter().enumerate() {
+            let now = step as f64 * 9.;
+            value.follow(to, SPRING_PANEL, now);
+            value.follow(to, SPRING_PANEL, now + 8.);
+            assert_eq!(
+                (value.get().total_cmp(&to).is_eq(), value.is_moving()),
+                (true, false)
+            );
+            value.animate(to, SPRING_PANEL, now + 8.).step(now + 16.);
+            assert!(!value.is_moving(), "{to}");
         }
     }
 
