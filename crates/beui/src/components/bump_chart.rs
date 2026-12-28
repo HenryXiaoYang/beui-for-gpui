@@ -238,13 +238,29 @@ impl Model {
         self.pinned.set_active(next, window, cx);
     }
 
+    /// Sets what `field` is of the state. GPUI may tell of what the pointer or the focus came to
+    /// before what it left, and what it came to counts.
+    fn set<T: PartialEq + 'static>(
+        &self,
+        field: fn(&mut State) -> &mut Option<T>,
+        to: Option<T>,
+        cx: &mut App,
+    ) {
+        let (state, came) = (self.state.clone(), to.is_some());
+        let set = move |cx: &mut App| {
+            state.update(cx, |state, cx| {
+                let field = field(state);
+                if *field != to {
+                    *field = to;
+                    cx.notify();
+                }
+            });
+        };
+        if came { cx.defer(set) } else { set(cx) }
+    }
+
     fn hover(&self, id: Option<SharedString>, cx: &mut App) {
-        self.state.update(cx, |state, cx| {
-            if state.hovered != id {
-                state.hovered = id;
-                cx.notify();
-            }
-        });
+        self.set(|state| &mut state.hovered, id, cx);
     }
 
     /// Whether the pointer is on the tooltip of a dot of this series, which still counts as on it.
@@ -260,10 +276,7 @@ impl Model {
     }
 
     fn focus(&self, id: Option<SharedString>, cx: &mut App) {
-        self.state.update(cx, |state, cx| {
-            state.focused = id;
-            cx.notify();
-        });
+        self.set(|state| &mut state.focused, id, cx);
     }
 
     fn on_key(&self, event: &KeyDownEvent, window: &mut Window, cx: &mut App) {

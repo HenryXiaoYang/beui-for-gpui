@@ -1,6 +1,9 @@
 use super::*;
 use crate::testing::frames;
-use gpui::{Context, KeyUpEvent, Keystroke, Modifiers, Render, TestAppContext, point, px, size};
+use gpui::{
+    Context, KeyUpEvent, Keystroke, Modifiers, Render, TestAppContext, VisualTestContext, point,
+    px, size,
+};
 use std::cell::RefCell;
 
 struct Stage {
@@ -98,4 +101,55 @@ fn the_keyboard_scrolls_to_hidden_dots(cx: &mut TestAppContext) {
     cx.simulate_click(point(px(280.), px(128.)), Modifiers::none());
     frames(cx, 2);
     assert_eq!(*reported.borrow(), ["a"]);
+}
+
+/// Notes which series the others step back for.
+#[derive(IntoElement)]
+struct Highlight(Highlighted);
+
+impl RenderOnce for Highlight {
+    fn render(self, _: &mut Window, _: &mut App) -> impl IntoElement {
+        *self.0.borrow_mut() = Model::of_part().highlighted.clone();
+        gpui::Empty
+    }
+}
+
+type Highlighted = Rc<RefCell<Option<SharedString>>>;
+
+/// "a", ranked first, and "b" in as many periods.
+fn two_series(periods: usize, cx: &mut TestAppContext) -> (Highlighted, &mut VisualTestContext) {
+    let highlight = Highlighted::default();
+    let now = highlight.clone();
+    let draw = move |_: &App| {
+        let series = ["a", "b"].into_iter().zip(1u32..);
+        let series = series.map(|(id, rank)| BumpChartSeries::new(id, id, vec![rank; periods]));
+        let names = (0..periods).map(|period| period.to_string());
+        let chart = BumpChart::new("chart", series, names)
+            .child(BumpChartPlot::new())
+            .child(BumpChartLegend::new())
+            .child(Highlight(now.clone()));
+        div().w(px(560.)).child(chart).into_any_element()
+    };
+    (highlight, crate::testing::stage(draw, cx))
+}
+
+#[gpui::test]
+fn the_highlight_goes_along_with_the_pointer_and_the_focus(cx: &mut TestAppContext) {
+    let (highlight, cx) = two_series(3, cx);
+    // The plot, the dots of "a", those of "b", and the legend.
+    for (key, series) in [
+        ("tab", None),
+        ("tab", Some("a")),
+        ("tab", Some("a")),
+        ("shift-tab", Some("a")),
+        ("tab tab tab", Some("b")),
+        ("shift-tab", Some("a")),
+        ("tab tab tab tab", Some("a")),
+        ("tab", Some("b")),
+        ("shift-tab", Some("a")),
+    ] {
+        cx.simulate_keystrokes(key);
+        frames(cx, 2);
+        assert_eq!(highlight.borrow().as_deref(), series, "{key}");
+    }
 }
