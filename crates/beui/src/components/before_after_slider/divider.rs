@@ -12,6 +12,8 @@ const HINT_DELAY: f64 = 0.25;
 const SMOOTH: f64 = 0.02;
 /// How much of an uneven movement its speed is taken from. After that long it has stopped.
 const RECENT: f64 = 0.12;
+/// How many frames without a movement are a pause rather than a slow mouse.
+const PAUSE: u32 = 3;
 
 /// Where the divider is and how much its line bends.
 ///
@@ -33,6 +35,8 @@ pub(super) struct Divider {
     trail: VecDeque<(f64, f32)>,
     /// Until when its movement counts as uneven.
     uneven: f64,
+    /// Frames since the last movement.
+    still: u32,
 }
 
 impl Divider {
@@ -46,6 +50,7 @@ impl Divider {
             moved: false,
             trail: [(now, at)].into(),
             uneven: now,
+            still: 0,
         }
     }
 
@@ -100,9 +105,10 @@ impl Divider {
         let Some(&(before, _)) = self.trail.back().filter(|last| last.1 != at) else {
             return;
         };
-        if (SMOOTH..RECENT).contains(&(now - before)) {
+        if (SMOOTH..RECENT).contains(&(now - before)) && self.still <= PAUSE {
             self.uneven = now + RECENT;
         }
+        self.still = 0;
         self.trail.push_back((now, at));
         while self.trail.get(1).is_some_and(|it| it.0 <= now - RECENT) {
             self.trail.pop_front();
@@ -135,6 +141,7 @@ impl Divider {
         } else {
             now
         };
+        self.still += 1;
         self.at.step(now);
         self.record(now);
         if let Some((from, since)) = self.hint {
