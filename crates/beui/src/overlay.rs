@@ -102,6 +102,7 @@ struct Layer {
     window: WindowId,
     panel: Option<BoundsTracker>,
     notice: bool,
+    modal: bool,
     on_dismiss: Option<OnDismiss>,
     restore: Option<FocusHandle>,
     _released: Subscription,
@@ -169,6 +170,7 @@ impl RenderOnce for Overlay {
                 window: window_id,
                 panel: None,
                 notice: self.notice,
+                modal: self.modal,
                 on_dismiss: None,
                 restore: None,
                 _released: cx.on_release(move |layer, cx| {
@@ -181,6 +183,7 @@ impl RenderOnce for Overlay {
         layer.update(cx, |layer, _| {
             layer.panel = self.panel.clone();
             layer.on_dismiss = self.on_dismiss.clone();
+            layer.modal = self.modal;
         });
 
         let viewport = window.viewport_size();
@@ -215,11 +218,12 @@ impl RenderOnce for Overlay {
                                 let at = layers.iter().position(|layer| layer.entity_id() == this);
                                 let above = layers.iter().enumerate().any(|(i, layer)| {
                                     let layer = layer.read(cx);
+                                    // One that is modal and names no panel takes every press.
                                     (layer.notice || at.is_some_and(|at| i > at))
                                         && layer
                                             .panel
                                             .as_ref()
-                                            .is_some_and(|panel| inside(panel, cx))
+                                            .map_or(layer.modal, |panel| inside(panel, cx))
                                 });
                                 if above
                                     || inside(&panel, cx)
