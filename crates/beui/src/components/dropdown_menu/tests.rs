@@ -291,3 +291,35 @@ fn a_screen_reader_knows_what_an_item_does(cx: &mut TestAppContext) {
         "{tree}"
     );
 }
+
+#[gpui::test]
+fn the_menu_takes_the_keys_back_from_a_submenu_that_closes(cx: &mut TestAppContext) {
+    // Over the disabled row, which is above the submenu's.
+    let cx = stage(rows, cx);
+    keys(cx, "tab enter");
+    move_to(cx, 60., 135.);
+    frames(cx, 20);
+    move_to(cx, 240., 135.);
+    move_to(cx, 60., 103.);
+    frames(cx, 20);
+    lines(cx);
+    keys(cx, "down enter");
+    assert_eq!(lines(cx), "apple close");
+
+    // Its row is gone.
+    let draw: Draw = |cx| {
+        let sub = MenuSub::new("cherry").label("cherry").entry(item("red"));
+        let sub = (!cx.global::<Log>().checked).then_some(sub);
+        menu().entry(item("apple")).entries(sub)
+    };
+    let cx = stage(draw, cx);
+    keys(cx, "tab enter down right");
+    cx.update(|window, cx| {
+        cx.global_mut::<Log>().checked = true;
+        window.refresh();
+    });
+    frames(cx, 2);
+    lines(cx);
+    keys(cx, "down enter");
+    assert_eq!(lines(cx), "apple close");
+}
