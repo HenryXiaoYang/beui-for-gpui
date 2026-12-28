@@ -226,7 +226,8 @@ impl RenderOnce for Switch {
             });
 
             let toggle = Rc::new(move |window: &mut Window, cx: &mut App| {
-                let next = !checked;
+                // A press can come before the last one has been drawn.
+                let next = !self.checked.unwrap_or(*own.read(cx));
                 if self.sound {
                     if next {
                         crate::sounds::TOGGLE_ON.play(cx);

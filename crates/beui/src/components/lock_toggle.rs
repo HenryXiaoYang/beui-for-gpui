@@ -159,6 +159,12 @@ impl RenderOnce for LockToggle {
             let (sound, controlled) = (self.pill.sound, self.locked.is_some());
             let on_locked_change = self.on_locked_change;
             let press: Action = Rc::new(move |window, cx| {
+                // A press can come before the last one has been drawn.
+                let locked = if controlled {
+                    locked
+                } else {
+                    state.read(cx).own
+                };
                 let next = !locked;
                 if sound && next {
                     crate::sounds::PRESS.play(cx);

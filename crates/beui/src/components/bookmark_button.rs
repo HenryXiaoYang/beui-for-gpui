@@ -135,6 +135,8 @@ impl RenderOnce for BookmarkButton {
             let (sound, controlled) = (self.pill.sound, self.saved.is_some());
             let on_saved_change = self.on_saved_change;
             let press: Action = Rc::new(move |window, cx| {
+                // A press can come before the last one has been drawn.
+                let saved = if controlled { saved } else { *own.read(cx) };
                 let next = !saved;
                 if sound && next {
                     crate::sounds::DROP.play(cx);

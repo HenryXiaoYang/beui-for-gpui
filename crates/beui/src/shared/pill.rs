@@ -334,3 +334,71 @@ pub fn done<K>(
         .transform(Transform::new().scale(scale))
         .opacity(opacity)
 }
+
+#[cfg(all(test, feature = "all"))]
+mod tests {
+    use crate::testing::{frames, lines, log, stage};
+    use crate::{
+        bookmark_button::BookmarkButton, checkbox::Checkbox, follow_button::FollowButton,
+        lock_toggle::LockToggle, mute_toggle::MuteToggle, pin_button::PinButton, prelude::*,
+        switch::Switch, task_check::TaskCheck,
+    };
+    use gpui::{MouseButton, MouseDownEvent, MouseUpEvent, PlatformInput, TestAppContext};
+
+    /// A name and what draws it.
+    type Toggle = (&'static str, fn() -> AnyElement);
+
+    fn said(on: bool, _: &mut Window, cx: &mut App) {
+        log(cx, on);
+    }
+
+    /// Two that the app needs a slow frame to get at once.
+    #[gpui::test]
+    fn toggles_count_presses_before_they_are_drawn(cx: &mut TestAppContext) {
+        let toggles: [Toggle; 8] = [
+            ("switch", || any(Switch::new("it").on_change(said))),
+            ("checkbox", || any(Checkbox::new("it").on_change(said))),
+            ("task", || any(TaskCheck::new("it").on_change(said))),
+            ("bookmark", || {
+                any(BookmarkButton::new("it").on_saved_change(said))
+            }),
+            ("follow", || {
+                any(FollowButton::new("it").on_following_change(said))
+            }),
+            ("lock", || {
+                let lock = LockToggle::new("it").default_locked(false);
+                any(lock.on_locked_change(said))
+            }),
+            ("mute", || any(MuteToggle::new("it").on_muted_change(said))),
+            ("pin", || any(PinButton::new("it").on_pinned_change(said))),
+        ];
+        for (name, draw) in toggles {
+            let cx = stage(move |_| draw(), cx);
+            let (position, button) = (point(px(10.), px(10.)), MouseButton::Left);
+            let down = MouseDownEvent {
+                button,
+                position,
+                click_count: 1,
+                ..Default::default()
+            };
+            let up = MouseUpEvent {
+                button,
+                position,
+                click_count: 1,
+                ..Default::default()
+            };
+            cx.update(|window, cx| {
+                for _ in 0..2 {
+                    window.dispatch_event(PlatformInput::MouseDown(down.clone()), cx);
+                    window.dispatch_event(PlatformInput::MouseUp(up.clone()), cx);
+                }
+            });
+            frames(cx, 1);
+            assert_eq!(lines(cx), "true false", "{name}");
+        }
+    }
+
+    fn any(element: impl IntoElement) -> AnyElement {
+        element.into_any_element()
+    }
+}

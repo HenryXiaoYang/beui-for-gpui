@@ -264,7 +264,8 @@ impl RenderOnce for Checkbox {
             }
             root.cursor(CursorStyle::PointingHand)
                 .on_click(move |_, window, cx| {
-                    let next = !checked;
+                    // A press can come before the last one has been drawn.
+                    let next = !self.checked.unwrap_or(*own.read(cx));
                     if self.checked.is_none() {
                         own.write(cx, next);
                     }
