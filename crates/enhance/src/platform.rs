@@ -457,7 +457,7 @@ pub fn headless_app(assets: Arc<dyn gpui::AssetSource>) -> gpui::HeadlessAppCont
     gpui::HeadlessAppContext::with_platform(headless_text(), assets, headless_renderer)
 }
 
-/// How many bytes of graphics memory this process uses, on macOS and Windows.
+/// How many bytes of graphics memory this process uses.
 #[cfg(feature = "test-support")]
 pub fn graphics_memory() -> Option<u64> {
     #[cfg(any(target_os = "macos", target_os = "windows", target_os = "linux"))]

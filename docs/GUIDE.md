@@ -639,8 +639,9 @@ fn a_press_turns_it_on(cx: &mut TestAppContext) {
 - `cx.simulate_accessibility_activation()` connects a screen reader. A debug build then stops at ids that
   are used twice, and `window.debug_a11y_tree_json()` has what the reader finds.
 
-On macOS a test can also take a picture, effects included, without opening a window. It needs one more line
-under `[dev-dependencies]`:
+A test can also take a picture, effects included, without opening a window. On Linux that needs a Vulkan driver,
+such as Ubuntu's `mesa-vulkan-drivers` where there is no graphics card. It takes one more line under
+`[dev-dependencies]`:
 
 ```toml
 beui-enhance = { git = "https://github.com/HenryXiaoYang/beui-for-gpui", features = ["test-support"] }
