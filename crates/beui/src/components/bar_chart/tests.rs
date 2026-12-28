@@ -83,3 +83,18 @@ fn sorted_rows_are_inspected_as_they_are_shown(cx: &mut TestAppContext) {
         }
     }
 }
+
+#[gpui::test]
+fn it_rests_after_a_value_far_above_its_maximum(cx: &mut TestAppContext) {
+    let draw = |cx: &App| {
+        let peak = [1e50, 3.][cx.global::<crate::testing::Test>().state];
+        let series = BarChartSeries::new("a", "A", gpui::black(), [1., peak, 2.]);
+        let chart = BarChart::new("chart", [series], ["Jan", "Feb", "Mar"]).max(5.);
+        div().w(px(460.)).child(chart).into_any_element()
+    };
+    let cx = crate::testing::stage(draw, cx);
+    frames(cx, 100);
+    crate::testing::set(cx, 1);
+    frames(cx, 100);
+    assert_eq!(frames(cx, 10), 0);
+}

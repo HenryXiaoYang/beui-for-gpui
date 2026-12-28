@@ -301,7 +301,8 @@ impl Model {
         } else {
             self.domain.max
         };
-        (value / max) as f32
+        // Far above a fixed maximum a length is no number any more.
+        (value / max).min(1e6) as f32
     }
 }
 
