@@ -94,7 +94,10 @@ impl std::fmt::Display for Shade {
 
 pub(super) fn fabric(kind: SeatType, taken: Taken, theme: &Theme) -> Shade {
     let vivid = |color: Hsla, l, c, h| {
-        if color == oklch(l, c, h).into() {
+        // The last digits depend on whether the compiler or the computer worked them out.
+        let (seen, ours) = (Rgba::from(color), oklch(l, c, h));
+        let apart = [seen.r - ours.r, seen.g - ours.g, seen.b - ours.b];
+        if apart.iter().all(|apart| apart.abs() < 1e-3) {
             Shade::oklch(l, c, h)
         } else {
             Shade::of(color)
@@ -365,6 +368,17 @@ mod tests {
         assert!(near(primary.color(), theme.primary));
         assert_eq!(BLACK.to_string(), "#000000");
         assert_eq!(WHITE.to_string(), "#ffffff");
+    }
+
+    #[test]
+    fn a_color_of_the_theme_is_known_by_all_but_its_last_digits() {
+        let shade = |theme: &Theme| fabric(SeatType::ExtraLegroom, Taken::Free, theme);
+        let mut theme = Theme::dark();
+        let vivid = shade(&theme);
+        theme.success.l = theme.success.l.next_up();
+        assert_eq!(shade(&theme), vivid);
+        theme.success.l += 0.05;
+        assert_ne!(shade(&theme), vivid);
     }
 
     #[test]
