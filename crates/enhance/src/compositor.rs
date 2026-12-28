@@ -484,8 +484,8 @@ impl Compositor {
         let found = free
             .textures
             .iter()
-            .position(|(_, t)| texture_size(t) == size);
-        let texture = found.map(|index| free.textures.swap_remove(index).1);
+            .rposition(|(_, t)| texture_size(t) == size);
+        let texture = found.map(|index| free.textures.remove(index).1);
         drop(free);
         Ok(Tile {
             texture: texture.map_or_else(|| canvas.allocate(size), Ok)?,
