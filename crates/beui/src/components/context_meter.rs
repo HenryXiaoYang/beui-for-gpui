@@ -7,6 +7,7 @@ pub use crate::overlay::{Align, Side};
 
 use crate::{
     format::NumberFormat,
+    in_sight::in_sight,
     interaction::focus_visible,
     number::AnimatedNumber,
     overlay::{Dismiss, overlay},
@@ -741,10 +742,10 @@ impl ContextMeter {
         } else {
             self.labels.compact.clone()
         };
+        let turning = busy && !motion::reduced_motion(cx);
         let icon = if busy {
-            let turning = !motion::reduced_motion(cx);
             let turns = match turning {
-                true => motion::elapsed_exact("spin", (), None, window, cx).fract() as f32,
+                true => motion::elapsed_exact("spin", (), Some(0.), window, cx).fract() as f32,
                 false => 0.,
             };
             lucide::LOADER_CIRCLE.size_4().rotate(360. * turns)
@@ -778,7 +779,7 @@ impl ContextMeter {
                 this.cursor(CursorStyle::PointingHand)
                     .on_click(move |_, window, cx| on_compact(window, cx))
             })
-            .child(icon);
+            .child(in_sight(turning, icon));
         Tooltip::new("compact-tip").label(label).child(button)
     }
 }
