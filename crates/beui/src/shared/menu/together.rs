@@ -713,3 +713,26 @@ fn a_tooltip_belongs_to_the_popover_it_is_in(cx: &mut TestAppContext) {
     keys(cx, "escape");
     assert_eq!(lines(cx), "popover:close");
 }
+
+#[cfg(feature = "image-viewer")]
+#[gpui::test]
+fn a_press_in_an_image_viewer_is_not_outside_of_its_popover(cx: &mut TestAppContext) {
+    use crate::image_viewer::{ImageViewer, LightboxImage};
+    let draw: Draw = |_| {
+        let popover = Popover::new("popover")
+            .default_open(true)
+            .on_open_change(said("popover"))
+            .trigger(|popover, _, _| popover.attach(div().id("open").size(px(40.))))
+            .content(|_, _, _| {
+                let images = ["coast", "forest"];
+                let images = images.map(|it| LightboxImage::new(it, "it.jpg", it, 160., 120.));
+                ImageViewer::new("viewer", images).default_value("coast")
+            });
+        at(20., 20., popover).into_any_element()
+    };
+    let cx = stage(draw, [800., 600.], cx);
+    frames(cx, 60);
+    // The picture in the middle of the viewer.
+    click(cx, [400., 300.]);
+    assert_eq!(lines(cx), "");
+}
