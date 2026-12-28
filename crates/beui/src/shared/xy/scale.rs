@@ -73,7 +73,8 @@ pub(crate) fn nice_domain(values: &[f64], options: DomainOptions) -> XYDomain {
             max += pad;
         }
     }
-    let step = nice_step((max - min) / count as f64);
+    // Less than this has no power of ten, and the step would be 0.
+    let step = nice_step(((max - min) / count as f64).max(f64::MIN_POSITIVE));
     let (min, max) = match fixed {
         Some(_) => (min, max),
         None => (
@@ -155,6 +156,8 @@ mod tests {
         assert_eq!(of(&[100.], DomainOptions::default()), (90., 110.));
         assert_eq!(of(&[3., 9.], zero()), (0., 10.));
         assert_eq!(of(&[-9., -3.], zero()), (-10., 0.));
+        let (min, max) = of(&[0., 5e-324], DomainOptions::default());
+        assert!(min <= 0. && max > min && max < 1e-300);
     }
 
     #[test]

@@ -1,5 +1,6 @@
 //! What flows where, and the columns and bands that show it.
 
+use crate::shared::xy::drawable;
 use gpui::{Hsla, SharedString, rgb};
 use std::collections::{HashMap, HashSet, VecDeque};
 
@@ -179,7 +180,7 @@ fn edges(links: Vec<SankeyLink>, nodes: &HashMap<SharedString, usize>) -> Vec<Ed
         let Some((&source, &target)) = ends.filter(|(source, target)| source != target) else {
             continue;
         };
-        if !(link.value.is_finite() && link.value > 0.) {
+        if !(drawable(&link.value) && link.value > 0.) {
             continue;
         }
         let named = link.id.is_some();
@@ -382,7 +383,7 @@ impl Graph {
                     .sum();
                 (height - (column.len() - 1) as f64 * padding) / total
             })
-            .fold(f64::INFINITY, f64::min);
+            .fold(f64::MAX, f64::min);
 
         let mut bars = vec![Bar::default(); self.nodes.len()];
         for column in &columns {
@@ -547,6 +548,7 @@ mod tests {
                 ("a", "nowhere", 1.),
                 ("b", "c", f64::NAN),
                 ("a", "c", 0.),
+                ("a", "c", f64::MAX),
             ],
         );
         assert_eq!(ids(&graph), ["a", "b", "c"]);
@@ -601,6 +603,9 @@ mod tests {
             lower.to[1] - lower.width / 2.
         ));
         assert!(graph.lay_out([0., 100.], 12., 16.).bars.is_empty());
+        let least = self::graph(&["a", "b"], &[("a", "b", 5e-324)]);
+        let least = least.lay_out([212., 116.], 12., 16.);
+        assert!(least.bars.iter().all(|bar| bar.middle().is_finite()));
         assert!(Graph::default().lay_out([9., 9.], 12., 16.).bars.is_empty());
     }
 

@@ -27,9 +27,10 @@ fn the_scale_pads_and_never_collapses() {
         (&[][..], None),
         (&[][..], Some(0.)),
         (&[candle(0, 0., 0.)][..], None),
+        (&[candle(0, f64::MIN, f64::MAX)][..], None),
     ] {
         let scale = Scale::new(&data(candles), last);
-        assert!(scale.max > scale.min);
+        assert!(scale.max > scale.min && (scale.max - scale.min).is_finite());
     }
 }
 

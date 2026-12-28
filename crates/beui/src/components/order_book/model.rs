@@ -1,4 +1,5 @@
 use super::{BookSide, OrderBookLevel};
+use crate::shared::xy::drawable;
 
 /// A level of the book together with everything before it.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -86,7 +87,7 @@ impl Book {
 }
 
 fn prepare(mut levels: Vec<OrderBookLevel>, side: BookSide, limit: usize) -> Vec<DepthLevel> {
-    let valid = |value: f64| value.is_finite() && value > 0.;
+    let valid = |value: f64| drawable(&value) && value > 0.;
     levels.retain(|level| valid(level.price) && valid(level.size));
     levels.sort_by(|a, b| match side {
         BookSide::Bid => b.price.total_cmp(&a.price),

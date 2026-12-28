@@ -1,7 +1,7 @@
 //! Bins and dot positions, from beUI's `model.ts`.
 
 use super::DotHistogramPoint;
-use crate::shared::xy::{DomainOptions, nice_domain};
+use crate::shared::xy::{DomainOptions, drawable, nice_domain};
 use jiff::civil::DateTime;
 
 pub(super) struct Bin {
@@ -51,7 +51,7 @@ const MAX_BINS: f64 = 2000.;
 impl Model {
     /// Bins points by value. Points outside the domain fall into the edge bins.
     pub fn new(data: &[DotHistogramPoint], bin_count: usize, domain: Option<(f64, f64)>) -> Self {
-        let mut points: Vec<_> = data.iter().filter(|p| p.value.is_finite()).collect();
+        let mut points: Vec<_> = data.iter().filter(|p| drawable(&p.value)).collect();
         let mut sorted: Vec<f64> = points.iter().map(|point| point.value).collect();
         sorted.sort_by(f64::total_cmp);
         // Clips the far tails by default, so one crash day doesn't flatten the pile.
@@ -243,11 +243,13 @@ mod tests {
             (points(&[(1., 2000)]), Some((5., -5.))),
             (points(&[(1., 2000)]), Some((0., 1e-300))),
             (points(&[(1e300, 2000), (-1e300, 2001)]), None),
+            (points(&[(f64::MAX, 2000)]), None),
         ] {
             let model = Model::new(&data, 48, domain);
             assert!(!model.bins.is_empty());
             let total: usize = model.bins.iter().map(|bin| bin.count).sum();
-            assert_eq!(total, data.len());
+            let known = data.iter().filter(|point| drawable(&point.value));
+            assert_eq!(total, known.count());
         }
     }
 

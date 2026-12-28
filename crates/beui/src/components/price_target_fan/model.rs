@@ -1,5 +1,6 @@
 //! Prices, dates and where they are drawn.
 
+use crate::shared::xy::drawable;
 use gpui::{Hsla, SharedString};
 use jiff::civil::Date;
 
@@ -84,7 +85,7 @@ pub(super) fn clean(history: Vec<(Date, f64)>) -> Vec<(Date, f64)> {
 }
 
 pub(super) fn positive(price: f64) -> bool {
-    price.is_finite() && price > 0.
+    drawable(&price) && price > 0.
 }
 
 impl Geometry {
@@ -96,6 +97,8 @@ impl Geometry {
         // beUI adds at least 0.5, which would flatten what costs less than a few dollars.
         let least = if high > low { high - low } else { high } / 4.;
         let pad = ((high - low) * 0.06).max(least.min(0.5));
+        // Next to a huge price half a dollar is nothing.
+        let pad = pad.max(high * 1e-9);
         let (low, high) = (low - pad, high + pad);
         let y = |price: f64| {
             let above = 1. - (price - low) / (high - low);
@@ -228,6 +231,9 @@ mod tests {
         let single = Geometry::new(&[(date(2026, 1, 1), 5.)], 5., [5.; 3]);
         assert!((single.days[0] - single.now[0] + 12.).abs() < 1e-3);
         assert!(single.targets.iter().all(|y| y.is_finite()));
+        // Half a dollar more would be the same number.
+        let huge = Geometry::new(&[(date(2026, 1, 1), 1e18)], 1e18, [1e18; 3]);
+        assert!(huge.targets.iter().all(|y| y.is_finite()));
     }
 
     #[test]
@@ -270,6 +276,7 @@ mod tests {
             (day(1), 7.),
             (day(3), f64::NAN),
             (day(4), -1.),
+            (day(4), f64::MAX),
             (day(5), 8.),
         ];
         assert_eq!(clean(history), [(day(2), 5.), (day(5), 8.)]);
