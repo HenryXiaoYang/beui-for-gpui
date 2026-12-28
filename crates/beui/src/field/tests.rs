@@ -446,3 +446,31 @@ fn a_scrolling_element_follows_the_caret(cx: &mut TestAppContext) {
     };
     assert_eq!(after(to_start), 0.);
 }
+
+#[gpui::test]
+fn a_disabled_field_does_nothing_for_a_key(cx: &mut TestAppContext) {
+    let (field, cx) = page(400., |field| field.with_text("ab"), cx);
+    let submitted = std::rc::Rc::new(Cell::new(0));
+    let count = submitted.clone();
+    let _subscription = cx.update(|_, cx| {
+        cx.subscribe(&field, move |_, event, _| {
+            count.set(count.get() + usize::from(*event == FieldEvent::Submit));
+        })
+    });
+    cx.simulate_input("c");
+    cx.simulate_keystrokes("enter");
+    assert_eq!(submitted.get(), 1);
+    // As an app does while it sends what was submitted.
+    field.update(cx, |field, cx| field.set_disabled(true, cx));
+    cx.simulate_keystrokes("enter backspace");
+    let undo = if cfg!(target_os = "macos") {
+        "cmd-z"
+    } else {
+        "ctrl-z"
+    };
+    cx.simulate_keystrokes(undo);
+    assert_eq!((shown(&field, cx).as_str(), submitted.get()), ("abc|", 1));
+    field.update(cx, |field, cx| field.set_disabled(false, cx));
+    cx.simulate_keystrokes(undo);
+    assert_eq!(shown(&field, cx), "ab|");
+}

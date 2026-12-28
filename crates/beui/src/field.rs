@@ -649,6 +649,10 @@ impl Field {
 
     /// Whether the key meant something here.
     fn key_down(&mut self, event: &KeyDownEvent, cx: &mut Context<Self>) -> bool {
+        // It keeps the focus if it had it, unlike in a browser.
+        if self.disabled {
+            return false;
+        }
         let keys = event.keystroke.modifiers;
         let mac = cfg!(target_os = "macos");
         let (word, jump) = if mac {
