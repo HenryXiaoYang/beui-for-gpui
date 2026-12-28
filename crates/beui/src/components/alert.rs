@@ -394,7 +394,7 @@ impl Alert {
     }
 }
 
-/// The icon, and the one it takes over from while that leaves upwards.
+/// The variant's icon, and that of the one it takes over from while that leaves upwards.
 fn icon_slot(
     variant: AlertVariant,
     custom: Option<Icon>,
@@ -402,12 +402,11 @@ fn icon_slot(
     window: &mut Window,
     cx: &mut App,
 ) -> impl IntoElement + use<> {
-    let key = (variant, custom.unwrap_or(variant.icon()));
+    let now = custom.unwrap_or(variant.icon());
     let enter = Transition::tween(0.18, Ease::OUT);
     let exit = Transition::tween(0.1, Ease::OUT);
-    let icons = presence_list("icons", &[key], enter, exit, window, cx);
+    let icons = presence_list("icons", &[variant], enter, exit, window, cx);
     let icons = icons.into_iter().map(|item| {
-        let (variant, icon) = item.key;
         // Opacity, height and scale.
         let hidden = |y: f32| if reduce { [0., 0., 1.] } else { [0., y, 0.9] };
         let shown = [1., 0., 1.];
@@ -417,9 +416,14 @@ fn icon_slot(
         } else {
             (hidden(-4.), exit)
         };
-        let id = ("icon", variant as usize);
+        let variant = item.key as usize;
+        let last = window.use_keyed_state(("last", variant), cx, |_, _| now);
+        if item.presence.open {
+            last.update(cx, |last, _| *last = now);
+        }
+        let id = ("icon", variant);
         let [opacity, y, scale] = animated_from(id, initial, target, transition, window, cx);
-        effect(icon.size_4())
+        effect(last.read(cx).size_4())
             .opacity(opacity)
             .transform(Transform::new().translate(0., y).scale(scale))
     });
