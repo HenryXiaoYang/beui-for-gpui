@@ -14,7 +14,7 @@
 use crate::{effect::LayerParams, shader::ShaderParams, snapshot::Picture};
 use gpui::{
     AtlasTextureId, AtlasTextureKind, AtlasTile, Bounds, Corners, DevicePixels, ImageId,
-    RenderImage, TileId, Window, WindowId, point, size,
+    RenderImage, TileId, Window, WindowId, point, px, size,
 };
 use std::{
     cell::{Cell, RefCell},
@@ -85,7 +85,9 @@ pub(crate) fn paint(window: &mut Window, marker: Marker) -> bool {
         slot.live = Some((window_id, marker));
         slot.image.clone()
     });
-    if let Err(error) = window.paint_image(mask, mask, Corners::default(), image, 0, false) {
+    // GPUI rounds the edges of a picture, but shows every pixel that a mask touches.
+    let area = mask.dilate(px(1.));
+    if let Err(error) = window.paint_image(area, area, Corners::default(), image, 0, false) {
         log::error!("painting an effect marker: {error:#}");
         return false;
     }
