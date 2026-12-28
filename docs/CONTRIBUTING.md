@@ -58,7 +58,8 @@ it.
 
 Read the documentation of the modules you need in `crates/beui/src` first:
 
-- `motion.rs`: `animated`, `animated_from`, `presence`, `presence_list`, `keyframes`, `elapsed`, `follow`,
+- `motion.rs`: `animated`, `animated_from`, `presence`, `presence_list`, `keyframes`, `elapsed`,
+  `elapsed_exact` for loops without an end, `follow`,
   `follow_moving`, `Transition`, `Ease`, beUI's springs.
 - `text.rs`: every string goes through `text(..)` or `rich_text(..)`. Glyphs that the font lacks, such as ⌘
   or ✕, and emoji come out as in Chrome, so don't set fonts for them. beUI's stylesheet gives every `h1`,
