@@ -152,7 +152,6 @@ fn of_a_long_run_only_rows_near_the_view_are_drawn(cx: &mut gpui::TestAppContext
     };
     let drawn = start.drawn.clone();
     let cx = stage(start, run, cx);
-    frames(cx, 200);
     let seen = |cx: &mut gpui::VisualTestContext| {
         drawn.borrow_mut().clear();
         frames(cx, 1);
@@ -163,6 +162,11 @@ fn of_a_long_run_only_rows_near_the_view_are_drawn(cx: &mut gpui::TestAppContext
             drawn.iter().max().copied(),
         )
     };
+    // Also while they come in, once their sizes are known.
+    frames(cx, 3);
+    let (count, ..) = seen(cx);
+    assert!(count < 40, "{count} rows");
+    frames(cx, 200);
     let (count, _, last) = seen(cx);
     assert!(count < 30, "{count} rows");
     assert_eq!(last, Some(499));
