@@ -494,3 +494,13 @@ fn a_word_that_is_composed_and_does_not_fit_keeps_the_caret(cx: &mut TestAppCont
     assert_eq!(shown(&field, cx), "|abcd");
     assert!(field.read_with(cx, |field, _| field.undo.is_empty()));
 }
+
+#[gpui::test]
+fn line_breaks_from_the_app_stay_on_the_one_line(cx: &mut TestAppContext) {
+    let (field, cx) = page(400., |field| field.with_text("one\ntwo"), cx);
+    let rows = |cx: &mut VisualTestContext| field.read_with(cx, |field, _| rows(field).len());
+    assert_eq!(rows(cx), 1);
+    field.update(cx, |field, cx| field.set_text("a\r\nb\nc", cx));
+    cx.run_until_parked();
+    assert_eq!(rows(cx), 1);
+}

@@ -1179,12 +1179,16 @@ impl gpui::Element for FieldText {
         cx: &mut App,
     ) -> (LayoutId, FieldMeasure) {
         let field = self.state.read(cx);
-        let bullets;
+        let (bullets, one_line);
         let shown = match (field.text.is_empty(), field.masked) {
             (true, _) => field.placeholder.as_ref(),
             (_, true) => {
                 bullets = BULLET.repeat(field.text.graphemes(true).count());
                 &bullets
+            }
+            _ if !field.multiline && field.text.contains('\n') => {
+                one_line = field.text.replace('\n', " ");
+                &one_line
             }
             _ => &field.text,
         };
