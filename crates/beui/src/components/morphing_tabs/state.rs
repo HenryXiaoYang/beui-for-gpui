@@ -47,9 +47,12 @@ impl State {
         }
         self.drops
             .retain(|id, _| tabs.iter().any(|tab| tab.id == *id));
-        // A tab that goes, or comes, while another is held would shift the slots under it.
+        // A tab that goes, or comes, while another is held would shift the slots under it. One that
+        // is disabled doesn't hear any more when the pointer lets go.
+        let held = |tab: &MorphingTab, drag: &Drag| tab.id == drag.id && !tab.disabled;
         if let Some(drag) = &self.drag
-            && self.order.get(drag.from) != Some(&drag.id)
+            && (self.order.get(drag.from) != Some(&drag.id)
+                || drag.released.is_none() && !tabs.iter().any(|tab| held(tab, drag)))
         {
             self.drag = None;
         }

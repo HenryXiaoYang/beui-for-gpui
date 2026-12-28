@@ -176,6 +176,26 @@ fn a_tab_that_goes_while_it_is_held_ends_the_drag(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
+fn a_tab_that_is_disabled_while_it_is_held_ends_the_drag(cx: &mut TestAppContext) {
+    let cx = stage("", cx);
+    press(cx, middle(0));
+    carry(cx, middle(1));
+    cx.update(|window, cx| {
+        cx.global_mut::<Log>().disabled = "a";
+        window.refresh();
+    });
+    frames(cx, 2);
+    release(cx, middle(1));
+    frames(cx, 60);
+    // Another can be moved.
+    press(cx, middle(1));
+    carry(cx, middle(2) + 10.);
+    release(cx, middle(2) + 10.);
+    frames(cx, 60);
+    assert_eq!(heard(cx).1, ["acb"]);
+}
+
+#[gpui::test]
 fn a_disabled_tab_never_takes_over(cx: &mut TestAppContext) {
     let cx = stage("c", cx);
     // Closes the first two.
