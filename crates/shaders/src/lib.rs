@@ -1,30 +1,37 @@
-//! Translates the effect shaders, which are WGSL so that every backend can share them. The build
-//! script uses this too, for the passes.
+//! Translates the effect shaders, which are WGSL so that every backend can share them. Build scripts use
+//! this too, for what doesn't have to wait until an app runs.
+#![cfg(any(target_os = "macos", target_os = "windows", target_os = "linux"))]
+
+#[cfg(target_os = "windows")]
+mod compile;
 
 #[cfg(not(target_os = "linux"))]
 use anyhow::Context as _;
 use anyhow::{Result, anyhow};
+#[cfg(target_os = "windows")]
+pub use compile::{Compiled, Stage, compile, compile_custom};
 use naga::{Module, valid::ModuleInfo};
+use std::hash::{Hash as _, Hasher as _};
 
-const PRELUDE: &str = include_str!("shaders/prelude.wgsl");
-const PASSES: &str = include_str!("shaders/passes.wgsl");
-const CUSTOM: &str = include_str!("shaders/custom.wgsl");
-const SAMPLE: &str = include_str!("shaders/sample.wgsl");
+const PRELUDE: &str = include_str!("prelude.wgsl");
+const PASSES: &str = include_str!("passes.wgsl");
+const CUSTOM: &str = include_str!("custom.wgsl");
+const SAMPLE: &str = include_str!("sample.wgsl");
 
 // The slots of the bindings in the shaders: buffers, textures and samplers count separately.
-pub(crate) const QUAD_BUFFER: usize = 0;
-pub(crate) const PASS_BUFFER: usize = 1;
-pub(crate) const UNIFORMS_BUFFER: usize = 2;
-pub(crate) const SOURCE_TEXTURE: usize = 0;
-pub(crate) const MASK_TEXTURE: usize = 1;
-pub(crate) const BACKDROP_TEXTURE: usize = 2;
-pub(crate) const LINEAR_SAMPLER: usize = 0;
+pub const QUAD_BUFFER: usize = 0;
+pub const PASS_BUFFER: usize = 1;
+pub const UNIFORMS_BUFFER: usize = 2;
+pub const SOURCE_TEXTURE: usize = 0;
+pub const MASK_TEXTURE: usize = 1;
+pub const BACKDROP_TEXTURE: usize = 2;
+pub const LINEAR_SAMPLER: usize = 0;
 /// Of the numbers that [`take_table`] takes out of a shader.
 #[cfg(target_os = "windows")]
-pub(crate) const TABLE_BUFFER: usize = 3;
+pub const TABLE_BUFFER: usize = 3;
 /// The same in WGSL, where all bindings are counted together.
 #[cfg(target_os = "linux")]
-pub(crate) const TABLE_BUFFER: usize = 5;
+pub const TABLE_BUFFER: usize = 5;
 
 #[derive(Clone, Copy)]
 #[cfg_attr(target_os = "linux", allow(dead_code))]
@@ -34,10 +41,8 @@ enum Slot {
     Sampler(usize),
 }
 
-/// The passes in the language of the system's graphics API. Only for the build script, which
-/// compiles them into the program.
-#[allow(dead_code)]
-pub(crate) fn passes() -> Result<String> {
+/// The passes in the language of the system's graphics API.
+pub fn passes() -> Result<String> {
     translate(
         &format!("{PRELUDE}\n{PASSES}"),
         &[
@@ -52,7 +57,7 @@ pub(crate) fn passes() -> Result<String> {
 }
 
 /// `reads_layer` adds the function that reads the layer the shader is applied to.
-pub(crate) fn custom(source: &str, reads_layer: bool) -> Result<String> {
+pub fn custom(source: &str, reads_layer: bool) -> Result<String> {
     let sample = if reads_layer { SAMPLE } else { "" };
     translate(
         &format!("{PRELUDE}\n{CUSTOM}\n{sample}\n{source}"),
@@ -64,6 +69,13 @@ pub(crate) fn custom(source: &str, reads_layer: bool) -> Result<String> {
             (4, Slot::Texture(SOURCE_TEXTURE)),
         ],
     )
+}
+
+/// Tells custom shaders apart, in one build of an app.
+pub fn key(source: &str, reads_layer: bool) -> u64 {
+    let mut hasher = std::hash::DefaultHasher::new();
+    (source, reads_layer).hash(&mut hasher);
+    hasher.finish()
 }
 
 fn translate(source: &str, bindings: &[(u32, Slot)]) -> Result<String> {
@@ -222,7 +234,7 @@ mod backend {
 ///
 /// shortcut: only the first table, of rows of `u32`. Extend it once a shader has another kind.
 #[cfg(target_os = "windows")]
-pub(crate) fn take_table(code: &str) -> Option<(String, Vec<u32>)> {
+pub fn take_table(code: &str) -> Option<(String, Vec<u32>)> {
     const FEW: usize = 1024;
     let line = code.lines().find(|line| {
         line.starts_with("static const uint ") && line.contains("] = ") && line.len() > FEW
@@ -267,7 +279,7 @@ pub(crate) fn take_table(code: &str) -> Option<(String, Vec<u32>)> {
 ///
 /// shortcut: only the first table, of rows of `u32`. Extend it once a shader has another kind.
 #[cfg(target_os = "linux")]
-pub(crate) fn take_table(source: &str) -> Option<(String, Vec<u32>)> {
+pub fn take_table(source: &str) -> Option<(String, Vec<u32>)> {
     use naga::{Expression, Literal};
     const FEW: usize = 1024;
     let module = naga::front::wgsl::parse_str(source).ok()?;

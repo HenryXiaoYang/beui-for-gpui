@@ -338,10 +338,10 @@ pub(super) fn vertex_shader(device: &ID3D11Device, code: &[u8]) -> Result<ID3D11
     shader.context("creating a vertex shader")
 }
 
-/// Numbers that a shader reads by index and that never change.
-pub(super) fn table(device: &ID3D11Device, numbers: &[u32]) -> Result<ID3D11ShaderResourceView> {
+/// `u32`s that a shader reads by index and that never change.
+pub(super) fn table(device: &ID3D11Device, numbers: &[u8]) -> Result<ID3D11ShaderResourceView> {
     let description = D3D11_BUFFER_DESC {
-        ByteWidth: u32::try_from(size_of_val(numbers))?,
+        ByteWidth: u32::try_from(numbers.len())?,
         Usage: D3D11_USAGE_IMMUTABLE,
         BindFlags: D3D11_BIND_SHADER_RESOURCE.0 as u32,
         ..Default::default()
@@ -357,7 +357,7 @@ pub(super) fn table(device: &ID3D11Device, numbers: &[u32]) -> Result<ID3D11Shad
             Buffer: D3D11_BUFFER_SRV {
                 Anonymous1: D3D11_BUFFER_SRV_0 { FirstElement: 0 },
                 Anonymous2: D3D11_BUFFER_SRV_1 {
-                    NumElements: u32::try_from(numbers.len())?,
+                    NumElements: u32::try_from(numbers.len() / size_of::<u32>())?,
                 },
             },
         },

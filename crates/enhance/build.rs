@@ -12,11 +12,6 @@ fn main() {
     linux_build();
 }
 
-#[cfg(any(target_os = "macos", target_os = "windows"))]
-#[allow(dead_code)] // The rest of it translates custom shaders, while an app runs.
-#[path = "src/shaders.rs"]
-mod shaders;
-
 /// Where the source of a dependency is.
 #[cfg(any(target_os = "macos", target_os = "windows", target_os = "linux"))]
 fn crate_dir(name: &str) -> std::path::PathBuf {
@@ -61,12 +56,8 @@ fn linux_build() {
 }
 
 #[cfg(target_os = "windows")]
-#[path = "src/d3d11/compile.rs"]
-mod compile;
-
-#[cfg(target_os = "windows")]
 mod windows_build {
-    use super::compile::{Stage, compile};
+    use beui_shaders::{Stage, compile};
     use std::{env, fs, path::PathBuf};
 
     /// The primitives of GPUI's scene, whose shaders are used as they are.
@@ -88,10 +79,7 @@ mod windows_build {
     ];
 
     pub fn run() {
-        for file in ["build.rs", "src/shaders.rs", "src/d3d11/compile.rs"] {
-            println!("cargo:rerun-if-changed={file}");
-        }
-        println!("cargo:rerun-if-changed=src/shaders");
+        println!("cargo:rerun-if-changed=build.rs");
         let out = PathBuf::from(env::var_os("OUT_DIR").unwrap());
         let write = |name: String, source: &str, entry: &str, stage| {
             let code = compile(source, entry, stage).unwrap_or_else(|error| panic!("{error:#}"));
@@ -116,7 +104,7 @@ mod windows_build {
             );
         }
 
-        let passes = super::shaders::passes().expect("the effect passes do not translate");
+        let passes = beui_shaders::passes().expect("the effect passes do not translate");
         write("effect.vs".into(), &passes, "quad_vertex", Stage::Vertex);
         for name in PASSES {
             write(format!("effect_{name}.ps"), &passes, name, Stage::Pixel);
@@ -139,10 +127,7 @@ mod apple_build {
         let include = ["-include".as_ref(), header_path.as_os_str()];
         compile_metal_shaders("shaders", &shaders, &include);
 
-        println!("cargo:rerun-if-changed=src/shaders.rs");
-        println!("cargo:rerun-if-changed=src/shaders/prelude.wgsl");
-        println!("cargo:rerun-if-changed=src/shaders/passes.wgsl");
-        let passes = super::shaders::passes().expect("the effect passes do not translate");
+        let passes = beui_shaders::passes().expect("the effect passes do not translate");
         compile_metal_shaders("passes", &passes, &[]);
     }
 

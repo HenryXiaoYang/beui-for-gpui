@@ -5,11 +5,9 @@ use super::{
     pipelines::{Shader, bind, buffer, layout, linear_sampler, pipeline, sampler, texture},
     renderer::Renderer,
 };
-use crate::{
-    compositor::{Canvas, Compile, Draw},
-    shaders,
-};
+use crate::compositor::{Canvas, Compile, Draw};
 use anyhow::Result;
+use beui_shaders as shaders;
 use gpui::Scene;
 use gpui_renderer_wgpu::wgpu::{self, util::DeviceExt as _};
 use std::sync::Arc;

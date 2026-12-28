@@ -6,12 +6,12 @@
 )]
 mod atlas;
 mod canvas;
-mod compile;
 mod device;
 mod pipelines;
 mod renderer;
 mod window;
 
+pub use canvas::{CompiledShader, add_compiled_shaders};
 pub(crate) use canvas::{Compiler, Pipeline, texture_size};
 #[cfg(feature = "test-support")]
 pub(crate) use device::memory;

@@ -717,6 +717,16 @@ mod tests {
         }
     }
 
+    #[cfg(target_os = "windows")]
+    #[test]
+    fn every_variant_was_compiled_with_the_library() {
+        for (name, shader) in all() {
+            let key = beui_shaders::key(&shader.kind.source(), false);
+            let mut compiled = crate::COMPILED_SHADERS.iter();
+            assert!(compiled.any(|shader| shader.key == key), "{name}");
+        }
+    }
+
     /// Nothing shows of one that doesn't compile, which depends on the system.
     #[cfg(any(target_os = "macos", target_os = "windows", target_os = "linux"))]
     #[test]
