@@ -2,7 +2,7 @@
 
 use gpui::{
     App, Axis, Bounds, Div, ElementId, Entity, FocusHandle, InteractiveElement as _, KeyDownEvent,
-    MouseButton, Pixels, Point, Stateful, StatefulInteractiveElement as _, Window, px,
+    Keystroke, MouseButton, Pixels, Point, Stateful, StatefulInteractiveElement as _, Window, px,
 };
 use std::rc::Rc;
 
@@ -555,23 +555,43 @@ pub fn move_focus(back: bool, window: &mut Window, cx: &mut App) {
     }
 }
 
+/// Whether nothing in the window has the focus. An app may keep the handle of an element that is
+/// gone, which GPUI goes on taking for the focus.
+pub(crate) fn no_focus(window: &Window, cx: &App) -> bool {
+    let now = window.focused(cx);
+    now.is_none_or(|now| !now.is_rendered(window))
+}
+
+fn is_tab(keystroke: &Keystroke) -> bool {
+    let modifiers = keystroke.modifiers;
+    keystroke.key == "tab" && !modifiers.control && !modifiers.platform
+}
+
 /// Makes focus behave as in a browser, for the root of a window: Tab and Shift+Tab move it, and a
 /// press on something that can't take it drops it. Leave this out if the app handles those itself,
 /// as gpui-kit does, and have Tab call [`move_focus`] there.
 pub fn browser_focus(root: Div, window: &mut Window, cx: &mut App) -> Div {
     // Keys only reach elements on the way to the focused one, so when nothing has focus the root
     // holds it.
-    let resting = window
-        .use_keyed_state("browser-focus", cx, |_, cx| cx.focus_handle())
-        .read(cx)
-        .clone();
+    let state = window.use_keyed_state("browser-focus", cx, |window, cx| {
+        let this = window.window_handle();
+        // The key would find no element to go to.
+        let lost = cx.intercept_keystrokes(move |event, window, cx| {
+            let keystroke = &event.keystroke;
+            if is_tab(keystroke) && window.window_handle() == this && no_focus(window, cx) {
+                move_focus(keystroke.modifiers.shift, window, cx);
+                cx.stop_propagation();
+            }
+        });
+        (cx.focus_handle(), lost)
+    });
+    let resting = state.read(cx).0.clone();
     if window.focused(cx).is_none() {
         window.focus(&resting, cx);
     }
     root.track_focus(&resting).on_key_down(|event, window, cx| {
-        let modifiers = event.keystroke.modifiers;
-        if event.keystroke.key == "tab" && !modifiers.control && !modifiers.platform {
-            move_focus(modifiers.shift, window, cx);
+        if is_tab(&event.keystroke) {
+            move_focus(event.keystroke.modifiers.shift, window, cx);
             cx.stop_propagation();
         }
     })

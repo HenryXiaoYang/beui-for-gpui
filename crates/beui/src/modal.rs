@@ -327,6 +327,7 @@ mod tests {
     struct Page {
         buttons: [FocusHandle; 4],
         inert: Vec<usize>,
+        gone: Vec<usize>,
         /// Whether the panel is open. `None` to leave it out.
         panel: Option<bool>,
         first: Option<usize>,
@@ -336,19 +337,22 @@ mod tests {
         fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
             let button = |at: usize| {
                 let button = div().id(at).size_4().track_focus(&self.buttons[at]);
-                inert(button, self.inert.contains(&at))
+                (!self.gone.contains(&at)).then(|| inert(button, self.inert.contains(&at)))
             };
             let panel = self.panel.map(|open| {
                 let first = self.first.map(|at| &self.buttons[at]);
                 let trap = |window: &mut Window| trap_focus_on(first, open, window, cx);
                 let focus = window.with_id("panel", trap);
-                div().track_focus(&focus).child(button(1)).child(button(2))
+                div()
+                    .track_focus(&focus)
+                    .children(button(1))
+                    .children(button(2))
             });
             let page = div()
                 .size_full()
-                .child(button(0))
+                .children(button(0))
                 .children(panel)
-                .child(button(3));
+                .children(button(3));
             browser_focus(page, window, cx)
         }
     }
@@ -358,6 +362,7 @@ mod tests {
         cx.add_window_view(|_, cx| Page {
             buttons: std::array::from_fn(|_| cx.focus_handle().tab_stop(true)),
             inert: Vec::new(),
+            gone: Vec::new(),
             panel: Some(false),
             first: None,
         })
@@ -403,6 +408,15 @@ mod tests {
         assert_eq!(press(&page, "tab", cx), Some(2));
         change(&page, cx, |page| page.inert = vec![0, 1, 2, 3]);
         assert_eq!(press(&page, "tab", cx), Some(2), "there is nowhere to go");
+    }
+
+    /// The handles are the app's, so they outlive their buttons.
+    #[gpui::test]
+    fn tab_goes_on_when_what_had_the_focus_is_gone(cx: &mut TestAppContext) {
+        let (page, cx) = page(cx);
+        assert_eq!(press(&page, "tab", cx), Some(0));
+        change(&page, cx, |page| page.gone = vec![0]);
+        assert_eq!(press(&page, "tab", cx), Some(1));
     }
 
     #[gpui::test]
