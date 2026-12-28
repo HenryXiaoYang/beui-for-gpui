@@ -125,6 +125,17 @@ fn an_effect_around_a_long_scrolled_list_shows_what_is_in_sight() {
     assert_pixel(&image, 50, 50, 0xff0000);
 }
 
+#[test]
+fn a_backdrop_in_a_huge_blur_reads_only_what_is_there() {
+    let image = render(|| {
+        let glass = effect(square(10., 10., 20., 0xff0000)).backdrop(Filter::Invert(1.));
+        effect(div().size_full().child(glass))
+            .blur(6000.)
+            .into_any_element()
+    });
+    assert_pixel(&image, 50, 50, 0xffffff);
+}
+
 /// GPUI shows every pixel that a clip touches.
 #[test]
 fn an_effect_fills_a_clip_that_ends_between_pixels() {

@@ -687,7 +687,9 @@ impl Compositor {
         target: &Tile,
     ) -> Result<Option<Tile>> {
         let [x, y, w, h] = target.rect;
-        let area = intersect(area, &[x, y, x + w, y + h]);
+        // The texture is smaller than that around a huge blur.
+        let [width, height] = target.size.map(|side| side as f32);
+        let area = intersect(area, &[x, y, x + w.min(width), y + h.min(height)]);
         if is_empty(&area) {
             return Ok(None);
         }
