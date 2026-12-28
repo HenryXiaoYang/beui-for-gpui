@@ -722,7 +722,7 @@ mod tests {
     fn every_variant_was_compiled_with_the_library() {
         for (name, shader) in all() {
             let key = beui_shaders::key(&shader.kind.source(), false);
-            let mut compiled = crate::COMPILED_SHADERS.iter();
+            let mut compiled = crate::SHADERS.iter();
             assert!(compiled.any(|shader| shader.key == key), "{name}");
         }
     }

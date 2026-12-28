@@ -9,6 +9,7 @@ use super::{atlas::MetalAtlas, last_frame::LastFrame, layout::*};
 use crate::{compositor::Compositor, shift};
 use anyhow::{Context as _, Result};
 use block2::RcBlock;
+pub use canvas::prepare_shaders;
 pub(crate) use canvas::{Compiler, Pipeline, texture_size};
 use gpui::{
     AtlasTextureId, DevicePixels, PaintSurface, PaintedPath, PrimitiveBatch, Scene, Size,
@@ -318,7 +319,11 @@ impl MetalRenderer {
         // SAFETY: The successful create call transfers ownership of this non-null cache.
         let core_video_texture_cache = unsafe { CFRetained::from_raw(cache) };
 
-        let compositor = Some(Compositor::new(Compiler::new(&device)?));
+        let compiler = Compiler::new(&device)?;
+        if layer.is_some() {
+            canvas::start_preparing(&compiler);
+        }
+        let compositor = Some(Compositor::new(compiler));
         let effect_sampler = canvas::linear_sampler(&device)?;
         let last_frame = LastFrame::new(layer.clone(), command_queue.clone());
         Ok(Self {

@@ -1,18 +1,18 @@
-//! Compiles the shaders of the components for Windows, whose compiler needs up to a second for one of
-//! them. In an app the first frame with the component would have to wait for that.
+//! Collects the shaders of the components, so that the first frame with one doesn't have to wait until its
+//! shader is compiled. For Windows, whose compiler needs up to a second for one, this compiles them.
 
 fn main() {
     println!("cargo:rerun-if-changed=build.rs");
-    #[cfg(target_os = "windows")]
-    windows::run();
+    #[cfg(any(target_os = "macos", target_os = "windows"))]
+    shaders::run();
 }
 
 #[cfg(target_os = "windows")]
 #[path = "src/components/shader_background/source.rs"]
 mod background;
 
-#[cfg(target_os = "windows")]
-mod windows {
+#[cfg(any(target_os = "macos", target_os = "windows"))]
+mod shaders {
     use std::{
         env, fs,
         path::{Path, PathBuf},
@@ -26,12 +26,12 @@ mod windows {
         let entries = thread::scope(|scope| {
             let threads: Vec<_> = sources
                 .iter()
-                .map(|source| scope.spawn(move || compile(source, out)))
+                .map(|source| scope.spawn(move || entry(source, out)))
                 .collect();
             let entries = threads.into_iter().map(|thread| thread.join().unwrap());
             entries.collect::<String>()
         });
-        fs::write(out.join("compiled_shaders.rs"), format!("&[{entries}]")).unwrap();
+        fs::write(out.join("shaders.rs"), format!("&[{entries}]")).unwrap();
     }
 
     /// Collects the shaders in files and strings of the components that are turned on. One that this
@@ -46,6 +46,7 @@ mod windows {
                 continue;
             }
             if is_component && name == "shader_background" {
+                #[cfg(target_os = "windows")]
                 if path.is_dir() {
                     backgrounds(&path, sources);
                 }
@@ -64,6 +65,7 @@ mod windows {
     }
 
     /// The same as `Kind::source`, from the settings in `variants.rs`.
+    #[cfg(target_os = "windows")]
     fn backgrounds(folder: &Path, sources: &mut Vec<String>) {
         println!("cargo:rerun-if-changed={}", folder.display());
         let settings = fs::read_to_string(folder.join("variants.rs")).unwrap();
@@ -103,15 +105,33 @@ mod windows {
         text
     }
 
-    /// The entry of a shader in `COMPILED_SHADERS`.
-    fn compile(source: &str, out: &Path) -> String {
+    /// The shader and whether it reads a layer.
+    #[cfg(target_os = "macos")]
+    fn entry(source: &str, _: &Path) -> String {
+        // Only one that reads a layer translates with what does that.
+        let translates = |reads_layer| beui_shaders::custom(source, reads_layer).is_ok();
+        let Some(reads_layer) = [false, true].into_iter().find(|it| translates(*it)) else {
+            println!(
+                "cargo:warning=a shader does not translate: {:.60}",
+                source.trim()
+            );
+            return String::new();
+        };
+        format!("({source:?}, {reads_layer}),")
+    }
+
+    #[cfg(target_os = "windows")]
+    fn entry(source: &str, out: &Path) -> String {
         // Only one that reads a layer translates with what does that.
         let compiled = [false, true].into_iter().find_map(|reads_layer| {
             let compiled = beui_shaders::compile_custom(source, reads_layer).ok()?;
             Some((beui_shaders::key(source, reads_layer), compiled))
         });
         let Some((key, compiled)) = compiled else {
-            println!("cargo:warning=a shader does not compile: {source:.60}");
+            println!(
+                "cargo:warning=a shader does not compile: {:.60}",
+                source.trim()
+            );
             return String::new();
         };
         fs::write(out.join(format!("{key:016x}.code")), compiled.code).unwrap();
