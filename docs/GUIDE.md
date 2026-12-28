@@ -574,7 +574,7 @@ impl RenderOnce for Chip {
   each row. Without `beui::application()` it draws the child as it is.
 - `window.with_id` keeps state apart, not the ids of elements. Give the component's root its id too, as above.
 
-On Windows the effects are drawn in front of everything that GPUI's window contains, so a native child window
+On Windows and Linux the effects are drawn in front of everything that GPUI's window contains, so a native child window
 in it, such as a WebView2, stays hidden behind them.
 
 ## Several windows
@@ -675,7 +675,7 @@ picture.save("page.png")?;
 | What you see | Why |
 | --- | --- |
 | Panic "call beui::init(cx) before showing beUI components" | `beui::init(cx)` has to run before a window opens, in tests too. |
-| No blur, shadows, focus rings or slider tracks, and nothing scales when pressed | The app was started with GPUI's own `application()`. Use `beui::application()`. On Linux it can also be that there is no Vulkan driver, which the log tells. |
+| No blur, shadows, focus rings or slider tracks, and nothing scales when pressed | The app was started with GPUI's own `application()`. Use `beui::application()`. On Linux it can also be that the graphics driver can't draw them, which the log tells. |
 | Tab does nothing | The root view isn't wrapped in `interaction::browser_focus`. |
 | A toast never shows | No `Toaster` in the root view, or one with another `name`. The toast waits for one. |
 | "confetti needs a confetti_layer()" in the terminal | Put a `confetti_layer()` in the root view. |
