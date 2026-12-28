@@ -166,7 +166,7 @@ fn plot(
             let targets = ranks.map(|(i, rank)| rank.map(|rank| [data.x(i), data.y(rank)]));
             let targets: Points = targets.collect();
             let id = row.id.clone();
-            animated_points(id, &data.periods, &targets, Plan::from(way), window, cx)
+            animated_points(id, &data.keys, &targets, Plan::from(way), window, cx)
         })
         .collect();
 
@@ -206,18 +206,32 @@ fn plot(
         .collect();
     let mut dots = Vec::new();
     for (series, (row, points)) in data.rows.iter().zip(&points).enumerate() {
+        let ranked = row.ranks.iter().zip(points).enumerate();
+        let ranked: Vec<_> = ranked
+            .filter_map(|(period, (rank, at))| {
+                let at = (*at)?.map(|at| at * scale - point::SIZE / 2.);
+                Some((period, (*rank)?, point(px(at[0]), px(at[1]))))
+            })
+            .collect();
+        let focused = model.state.read(cx).focused.clone();
+        let focused = focused.filter(|(id, _)| *id == row.id);
+        let focused = focused.and_then(|(_, period)| period);
+        let used = |(period, _, at): &(usize, u32, gpui::Point<Pixels>)| {
+            point::shows(bounds.origin + *at, scroll)
+                || focused.as_ref() == Some(&data.keys[*period])
+        };
         let mut of_row = Vec::new();
-        for (period, (rank, at)) in row.ranks.iter().zip(points).enumerate() {
-            let (Some(rank), Some([x, y])) = (rank, at) else {
-                continue;
-            };
-            let id = SharedString::from(format!("{}/{}", row.id, data.periods[period]));
-            let at = point(x * scale - point::SIZE / 2., y * scale - point::SIZE / 2.).map(px);
+        for (place, (period, rank, at)) in ranked.iter().copied().enumerate() {
+            // Tab goes to the neighbours of these, and from one series to the ends of another.
+            let around = &ranked[place.saturating_sub(1)..ranked.len().min(place + 2)];
+            let near = around.len() < 3 || around.iter().any(used);
+            let (name, before) = &data.keys[period];
+            let id = ElementId::named_usize(format!("{}/{name}", row.id), *before);
             let dot = window.with_id(id.clone(), |window| {
-                let origin = bounds.origin + at;
-                dot(model, (series, period), *rank, origin, scroll, window, cx)
+                let (which, origin) = ((series, period), bounds.origin + at);
+                dot(model, which, rank, origin, near, scroll, window, cx)
             });
-            of_row.push(placed(div().id(id).child(dot), move |_, _, _, _| at));
+            of_row.extend(dot.map(|dot| placed(div().id(id).child(dot), move |_, _, _, _| at)));
         }
         let opacity = animated(row.id.clone(), dimming(model, &row.id), FADE, window, cx);
         dots.push(effect(div().cover().children(of_row)).opacity(opacity));

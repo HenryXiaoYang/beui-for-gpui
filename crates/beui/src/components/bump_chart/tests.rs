@@ -1,8 +1,8 @@
 use super::*;
 use crate::testing::frames;
 use gpui::{
-    Context, KeyUpEvent, Keystroke, Modifiers, Render, TestAppContext, VisualTestContext, point,
-    px, size,
+    Context, KeyUpEvent, Keystroke, Modifiers, Render, ScrollDelta, ScrollEvent, TestAppContext,
+    VisualTestContext, point, px, size,
 };
 use std::cell::RefCell;
 
@@ -116,14 +116,16 @@ impl RenderOnce for Highlight {
 
 type Highlighted = Rc<RefCell<Option<SharedString>>>;
 
-/// "a", ranked first, and "b" in as many periods.
+/// "a", ranked first, and "b" in as many periods, less what the test sets. All but the first period
+/// have the same name.
 fn two_series(periods: usize, cx: &mut TestAppContext) -> (Highlighted, &mut VisualTestContext) {
     let highlight = Highlighted::default();
     let now = highlight.clone();
-    let draw = move |_: &App| {
+    let draw = move |cx: &App| {
+        let periods = periods - cx.global::<crate::testing::Test>().state;
         let series = ["a", "b"].into_iter().zip(1u32..);
         let series = series.map(|(id, rank)| BumpChartSeries::new(id, id, vec![rank; periods]));
-        let names = (0..periods).map(|period| period.to_string());
+        let names = (0..periods).map(|period| if period == 0 { "Jan" } else { "Feb" });
         let chart = BumpChart::new("chart", series, names)
             .child(BumpChartPlot::new())
             .child(BumpChartLegend::new())
@@ -151,5 +153,51 @@ fn the_highlight_goes_along_with_the_pointer_and_the_focus(cx: &mut TestAppConte
         cx.simulate_keystrokes(key);
         frames(cx, 2);
         assert_eq!(highlight.borrow().as_deref(), series, "{key}");
+    }
+}
+
+#[gpui::test]
+fn tab_reaches_every_dot_of_a_long_chart(cx: &mut TestAppContext) {
+    let (highlight, cx) = two_series(40, cx);
+    let mut go = |key: &'static str, count: usize| {
+        for _ in 0..count {
+            cx.simulate_keystrokes(key);
+            frames(cx, 2);
+        }
+        highlight.borrow().clone().unwrap_or_default()
+    };
+    assert_eq!((go("tab", 41), go("tab", 1)), ("a".into(), "b".into()));
+    // After the dots comes the legend.
+    assert_eq!((go("tab", 39), go("tab", 1)), ("b".into(), "a".into()));
+    assert_eq!(
+        (go("shift-tab", 40), go("shift-tab", 1)),
+        ("b".into(), "a".into())
+    );
+}
+
+#[gpui::test]
+fn the_highlight_leaves_with_its_dot(cx: &mut TestAppContext) {
+    let (highlight, cx) = two_series(4, cx);
+    cx.simulate_keystrokes("tab tab tab tab tab");
+    frames(cx, 2);
+    assert_eq!(highlight.borrow().as_deref(), Some("a"));
+    crate::testing::set(cx, 1);
+    assert_eq!(highlight.borrow().as_deref(), None);
+}
+
+#[gpui::test]
+fn dots_are_there_when_they_are_scrolled_to(cx: &mut TestAppContext) {
+    let (_, cx) = two_series(40, cx);
+    crate::testing::move_to(cx, 300., 50.);
+    frames(cx, 60);
+    for by in [-900., 900.] {
+        cx.simulate_event(ScrollEvent {
+            position: point(px(300.), px(50.)),
+            delta: ScrollDelta::Pixels(point(px(by), px(0.))),
+            ..Default::default()
+        });
+        // The pointer may be on another one now.
+        crate::testing::move_to(cx, 300., 210.);
+        assert_eq!(frames(cx, 10), 0, "{by}");
     }
 }
