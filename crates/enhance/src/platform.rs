@@ -361,7 +361,9 @@ impl EffectsWindow {
 #[cfg(target_os = "linux")]
 impl EffectsWindow {
     fn is_opaque(&self) -> bool {
+        // A frame that the app draws itself has a shadow and round corners.
         self.inner.background_appearance() == gpui::WindowBackgroundAppearance::Opaque
+            && self.inner.window_decorations() == gpui::Decorations::Server
     }
 
     fn draw_with_effects(&self, scene: &Scene) {

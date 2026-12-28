@@ -335,8 +335,10 @@ impl Surface {
             known.next().unwrap_or(can.alpha_modes[0])
         };
         let opaque = alpha(wgpu::CompositeAlphaMode::Opaque);
-        // GPUI waits for the screen already, and a second wait would halve its pace.
-        let mailbox = can.present_modes.contains(&wgpu::PresentMode::Mailbox);
+        // GPUI waits for the screen already. A second wait would halve its pace, and in a hidden
+        // window it might not end.
+        let modes = [wgpu::PresentMode::Mailbox, wgpu::PresentMode::Immediate];
+        let present_mode = modes.into_iter().find(|it| can.present_modes.contains(it));
         Ok(Self {
             opaque,
             transparent: alpha(wgpu::CompositeAlphaMode::PreMultiplied),
@@ -347,11 +349,7 @@ impl Surface {
                 // Configured with the first frame.
                 width: 0,
                 height: 0,
-                present_mode: if mailbox {
-                    wgpu::PresentMode::Mailbox
-                } else {
-                    wgpu::PresentMode::Fifo
-                },
+                present_mode: present_mode.unwrap_or(wgpu::PresentMode::Fifo),
                 desired_maximum_frame_latency: 2,
                 alpha_mode: opaque,
                 view_formats: Vec::new(),
@@ -391,9 +389,11 @@ impl Surface {
     /// Where to draw the next frame, or `None` if it can't be shown.
     pub fn next(&self, device: &wgpu::Device) -> Result<Option<wgpu::SurfaceTexture>> {
         use wgpu::CurrentSurfaceTexture as Next;
-        for _ in 0..2 {
+        for is_last in [false, true] {
             match self.surface.get_current_texture() {
                 Next::Success(texture) => return Ok(Some(texture)),
+                // Some drivers never find it right.
+                Next::Suboptimal(texture) if is_last => return Ok(Some(texture)),
                 // It has to be let go before the surface can change.
                 Next::Suboptimal(texture) => drop(texture),
                 Next::Lost | Next::Outdated => {}
