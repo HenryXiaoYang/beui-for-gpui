@@ -5,6 +5,7 @@ pub use crate::shared::pill::ButtonHandle;
 use crate::work::{Work, at_once, work};
 use crate::{
     Transform,
+    in_sight::in_sight,
     interaction::focus_visible,
     number::{DigitSwap, DigitSwapDirection},
     prelude::*,
@@ -624,16 +625,16 @@ fn icon(phase: Phase, reduce: bool, window: &mut Window, cx: &mut App) -> impl I
                     animated("turn", turn, wake, window, cx)
                 }
                 Glyph::Spinner => {
-                    let seconds = motion::elapsed("spin", (), None, window, cx);
+                    let seconds = motion::elapsed("spin", (), Some(0.), window, cx);
                     seconds / SPIN_SECONDS * 360. % 360.
                 }
                 Glyph::Check => animated_from("turn", -45., 0., POP_SPRING, window, cx),
             };
-            div().cover().child(
-                effect(icon.size_4().stroke_width(stroke).rotate(degrees))
-                    .transform(Transform::new().scale(scale))
-                    .opacity(opacity.clamp(0., 1.)),
-            )
+            let spins = item.key == Glyph::Spinner && !reduce;
+            let icon = effect(icon.size_4().stroke_width(stroke).rotate(degrees))
+                .transform(Transform::new().scale(scale))
+                .opacity(opacity.clamp(0., 1.));
+            div().cover().child(in_sight(spins, icon))
         })
     });
     let glyphs: Vec<_> = glyphs.collect();

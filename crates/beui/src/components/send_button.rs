@@ -5,6 +5,7 @@ pub use crate::shared::pill::ButtonHandle;
 use crate::work::{Work, work};
 use crate::{
     Transform,
+    in_sight::in_sight,
     motion::{SPRING_SWAP, keyframes},
     prelude::*,
     shared::pill::{self, Action, EXIT, FADE, Face, Look, Pill, Shape, pill_button},
@@ -324,7 +325,7 @@ fn dots(
     let seconds = if still {
         0.
     } else {
-        motion::elapsed("bounce", (), None, window, cx)
+        motion::elapsed("bounce", (), Some(0.), window, cx)
     };
     let dots = drawing(move |bounds, window, _| {
         let color = window.text_style().color;
@@ -340,7 +341,7 @@ fn dots(
             );
         }
     });
-    effect(dots.size_full()).opacity(opacity)
+    effect(in_sight(!still, dots.size_full())).opacity(opacity)
 }
 
 /// The line behind the plane, which draws itself and is then taken back from its tail. `None` once

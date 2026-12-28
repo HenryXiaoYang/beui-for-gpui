@@ -5,6 +5,7 @@ pub use crate::shared::pill::ButtonHandle;
 use crate::work::{Work, work};
 use crate::{
     Transform,
+    in_sight::in_sight,
     motion::{SPRING_GLIDE, SPRING_PRESS, SPRING_SWAP, keyframes},
     prelude::*,
     shader,
@@ -320,6 +321,7 @@ impl RenderOnce for DownloadButton {
                 .child(content.element("content"))
                 .children(layer)
                 .children(check.map(|check| check.text_color(theme.primary_foreground)));
+            let working = phase == Phase::Downloading && !still;
             let inside = effect(inside).rounded(px(19.));
             let inside = if run > 0 { inside.clip() } else { inside };
             let said = if phase == Phase::Done {
@@ -364,7 +366,7 @@ impl RenderOnce for DownloadButton {
                     button
                         .w(px(width))
                         .aria_label(name)
-                        .child(div().cover().child(inside))
+                        .child(in_sight(working, div().cover().child(inside)))
                         .children(bar)
                         .child(pill::announcement(said))
                 },
@@ -414,8 +416,7 @@ impl Fill {
         let shown = f32::from(u8::from(self.working));
         let shown = animated("light", shown, FADE, window, cx);
         let drifting = self.working && !motion::reduced_motion(cx);
-        let run_for = if drifting { None } else { Some(0.) };
-        let seconds = motion::elapsed("drift", self.working, run_for, window, cx);
+        let seconds = motion::elapsed("drift", self.working, Some(0.), window, cx);
         let (drift, back) = if drifting {
             ((seconds * DRIFT) % PERIOD, Transition::NONE)
         } else {
@@ -513,8 +514,7 @@ impl RenderOnce for Content {
 /// The arrow over its tray. While it works the arrow keeps dropping in.
 fn tray(phase: Phase, window: &mut Window, cx: &mut App) -> impl IntoElement + use<> {
     let dropping = phase == Phase::Downloading && !motion::reduced_motion(cx);
-    let run_for = if dropping { None } else { Some(0.) };
-    let seconds = motion::elapsed("dropping", dropping, run_for, window, cx);
+    let seconds = motion::elapsed("dropping", dropping, Some(0.), window, cx);
     let t = (seconds / DROP_SECONDS).fract();
     let (y, opacity, transition) = if dropping {
         (

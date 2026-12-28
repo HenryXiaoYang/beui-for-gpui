@@ -337,13 +337,15 @@ pub fn done<K>(
 
 #[cfg(all(test, feature = "all"))]
 mod tests {
-    use crate::testing::{frames, lines, log, stage};
+    use crate::testing::{Test, frames, keys, lines, log, set, stage};
     use crate::{
-        bookmark_button::BookmarkButton, checkbox::Checkbox, follow_button::FollowButton,
-        lock_toggle::LockToggle, mute_toggle::MuteToggle, pin_button::PinButton, prelude::*,
-        switch::Switch, task_check::TaskCheck,
+        bookmark_button::BookmarkButton, checkbox::Checkbox, delete_button::DeleteButton,
+        download_button::DownloadButton, follow_button::FollowButton, lock_toggle::LockToggle,
+        mute_toggle::MuteToggle, pin_button::PinButton, prelude::*, refresh_button::RefreshButton,
+        resend_button::ResendButton, send_button::SendButton, switch::Switch,
+        task_check::TaskCheck,
     };
-    use gpui::{MouseButton, MouseDownEvent, MouseUpEvent, PlatformInput, TestAppContext};
+    use gpui::{MouseButton, MouseDownEvent, MouseUpEvent, PlatformInput, Task, TestAppContext};
 
     /// A name and what draws it.
     type Toggle = (&'static str, fn() -> AnyElement);
@@ -396,6 +398,49 @@ mod tests {
             frames(cx, 1);
             assert_eq!(lines(cx), "true false", "{name}");
         }
+    }
+
+    #[gpui::test]
+    fn work_nobody_sees_asks_for_no_frames(cx: &mut TestAppContext) {
+        let buttons: [Toggle; 5] = [
+            ("send", || any(SendButton::new("it").on_send(endless))),
+            ("refresh", || {
+                any(RefreshButton::new("it").on_refresh(endless))
+            }),
+            ("delete", || any(DeleteButton::new("it").on_delete(endless))),
+            ("download", || {
+                let download = DownloadButton::new("it");
+                any(download.on_download(|_, window, cx| endless(window, cx)))
+            }),
+            ("resend", || {
+                let resend = ResendButton::new("it").start_on_mount(false);
+                any(resend.on_resend(endless))
+            }),
+        ];
+        for (name, draw) in buttons {
+            let page = move |cx: &App| {
+                let away = cx.global::<Test>().state as f32;
+                let scrolled = div().absolute().top(px(-away)).child(draw());
+                let list = div().relative().size(px(200.)).overflow_hidden();
+                any(list.child(scrolled))
+            };
+            let cx = stage(page, cx);
+            keys(cx, "tab enter");
+            if name == "delete" {
+                // It asks first, and has the focus on "Cancel".
+                keys(cx, "tab enter");
+            }
+            frames(cx, 100);
+            assert_eq!(frames(cx, 10), 10, "{name} in sight");
+            set(cx, 400);
+            // The pointer has left it, which fades.
+            frames(cx, 20);
+            assert_eq!(frames(cx, 10), 0, "{name} out of sight");
+        }
+    }
+
+    fn endless(_: &mut Window, cx: &mut App) -> Task<Result<(), ()>> {
+        cx.background_executor().spawn(std::future::pending())
     }
 
     fn any(element: impl IntoElement) -> AnyElement {
