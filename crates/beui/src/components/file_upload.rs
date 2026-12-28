@@ -5,6 +5,7 @@
 
 mod attachments;
 mod files;
+mod near;
 mod parts;
 mod preview;
 mod queue;

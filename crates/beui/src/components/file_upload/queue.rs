@@ -3,6 +3,7 @@ use super::{
         Batch, FileRejection, Intake, OnRejected, Picked, extension, fill, format_bytes,
         opens_dialog, takes_drops,
     },
+    near::{LONG, Sights, near},
     parts::{RoundButton, Stops, offset_ring},
     rows::{Rows, Shift, gliding},
     turn::turn,
@@ -12,7 +13,7 @@ use crate::{
     tooltip::Tooltip, vector::dashed_border,
 };
 use gpui::{CursorStyle, Entity, Role};
-use std::{path::PathBuf, rc::Rc};
+use std::{collections::HashMap, path::PathBuf, rc::Rc};
 
 /// How far along a file is.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -97,6 +98,14 @@ impl FileUploadItem {
 
     fn mime_type(&self) -> &str {
         self.mime.as_deref().unwrap_or_default()
+    }
+
+    /// How high its row is, unless what it says takes a second line.
+    fn height(&self) -> Pixels {
+        match self.status {
+            FileUploadStatus::Uploading | FileUploadStatus::Success => px(82.),
+            FileUploadStatus::Queued | FileUploadStatus::Error => px(70.),
+        }
     }
 
     /// The progress to show, from 0 to 1.
@@ -559,46 +568,73 @@ impl RenderOnce for FileUpload {
             let keys: Vec<_> = items.iter().map(|item| item.id.clone()).collect();
             let present =
                 motion::presence_list("present", &keys, Transition::NONE, ROW, window, cx);
-            let shown: Vec<_> = present
-                .iter()
-                .filter_map(|row| {
-                    let known = |item: &&FileUploadItem| item.id == row.key;
-                    let item = items.iter().find(known);
-                    let item = item.or_else(|| last.read(cx).iter().find(known))?;
-                    Some((item.clone(), row.presence.open, row.initial))
-                })
-                .collect();
-            last.update(cx, |last, _| {
+            let shown: Vec<_> = last.update(cx, |last, _| {
+                let known: HashMap<_, _> = last
+                    .iter()
+                    .chain(&items)
+                    .map(|item| (&item.id, item))
+                    .collect();
+                let shown = present.iter().filter_map(|row| {
+                    let item = FileUploadItem::clone(known.get(&row.key)?);
+                    Some((item, row.presence.open, row.initial))
+                });
+                let shown: Vec<_> = shown.collect();
                 *last = shown.iter().map(|(item, ..)| item.clone()).collect();
+                shown
             });
 
             let ids = shown.iter().map(|(item, ..)| &item.id);
-            queue.update(cx, |queue, cx| queue.stops.follow(ids, window, cx));
-
-            let list = shown.into_iter().map(|(item, open, initial)| {
-                let (key, id) = (item.id.clone(), ElementId::from(item.id.clone()));
-                window.with_id(id, |window| {
-                    let from = if initial { 1. } else { 0. };
-                    let to = if open { 1. } else { 0. };
-                    let opacity = animated_from("opacity", from, to, ROW, window, cx);
-                    let y = match (initial, open) {
-                        (_, false) => (0., -6.),
-                        (false, true) => (8., 0.),
-                        (true, true) => (0., 0.),
-                    };
-                    let y = animated_from("y", y.0, y.1, ROW, window, cx);
-                    let y = if reduce { 0. } else { y };
-                    let row = row(item, open, &queue, &labels, window, cx);
-                    gliding(
-                        effect(row).opacity(opacity),
-                        (!reduce).then(|| rows.clone()),
-                        &key,
-                        ROW,
-                        Shift::new(y, 1.),
-                    )
-                    .or_own()
-                })
+            let focused = queue.update(cx, |queue, cx| {
+                queue.stops.follow(ids, window, cx);
+                queue.stops.focused(window)
             });
+            let sights = window.use_keyed_state("sights", cx, |_, _| Sights::default());
+            sights.update(cx, |sights, _| sights.keep(&keys));
+
+            let long = shown.len() > LONG;
+            let list = shown
+                .into_iter()
+                .enumerate()
+                .map(|(at, (item, open, initial))| {
+                    let key = item.id.clone();
+                    // Tab goes on to the rows beside the one that has the focus.
+                    let wanted = !long
+                        || sights.read(cx).was_near(&key)
+                        || focused.is_some_and(|focused| focused.abs_diff(at) <= 1);
+                    let guess = item.height();
+                    let (queue, rows, labels) = (queue.clone(), rows.clone(), labels.clone());
+                    near(
+                        key.clone(),
+                        &sights,
+                        wanted,
+                        guess,
+                        move |known, window, cx| {
+                            let initial = initial || known;
+                            window.with_id(ElementId::from(key.clone()), |window| {
+                                let from = if initial { 1. } else { 0. };
+                                let to = if open { 1. } else { 0. };
+                                let opacity = animated_from("opacity", from, to, ROW, window, cx);
+                                let y = match (initial, open) {
+                                    (_, false) => (0., -6.),
+                                    (false, true) => (8., 0.),
+                                    (true, true) => (0., 0.),
+                                };
+                                let y = animated_from("y", y.0, y.1, ROW, window, cx);
+                                let y = if reduce { 0. } else { y };
+                                let row = row(item, open, &queue, &labels, window, cx);
+                                gliding(
+                                    effect(row).opacity(opacity),
+                                    (!reduce).then_some(rows),
+                                    &key,
+                                    ROW,
+                                    Shift::new(y, 1.),
+                                )
+                                .or_own()
+                                .into_any_element()
+                            })
+                        },
+                    )
+                });
             let list: Vec<_> = list.collect();
 
             let mut root = div().id(id).relative().flex().flex_col().gap_3().w_full();
@@ -814,14 +850,17 @@ fn row(
     {
         meta = format!("{meta} · {error}");
     }
+    let failed = status == FileUploadStatus::Error;
+    let retry_focus = failed.then(|| queue.update(cx, |queue, cx| queue.stops.first(&item.id, cx)));
     let (retry, remove) = (item.clone(), item.clone());
     let (retried, removed) = (queue.clone(), queue.clone());
     let button = |id: &'static str, label: SharedString, icon: IconElement| {
         RoundButton::new(id, label, icon, 28., cx)
     };
-    let retry = (status == FileUploadStatus::Error).then(|| {
+    let retry = failed.then(|| {
         let label = name(&labels.retry);
         let button = button("retry", label.clone(), lucide::ROTATE_CCW.size_3p5());
+        let button = button.focus(retry_focus);
         Tooltip::new("retry-tip")
             .label(label)
             .child(button.on_click(move |window, cx| {
