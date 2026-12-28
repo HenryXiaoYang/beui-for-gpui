@@ -108,7 +108,7 @@ mod shaders {
     /// The shader and whether it reads a layer.
     #[cfg(target_os = "macos")]
     fn entry(source: &str, _: &Path) -> String {
-        // Only one that reads a layer translates with what does that.
+        // Nothing says whether it does. One that reads a layer fails without the functions for that.
         let translates = |reads_layer| beui_shaders::custom(source, reads_layer).is_ok();
         let Some(reads_layer) = [false, true].into_iter().find(|it| translates(*it)) else {
             println!(
@@ -122,7 +122,7 @@ mod shaders {
 
     #[cfg(target_os = "windows")]
     fn entry(source: &str, out: &Path) -> String {
-        // Only one that reads a layer translates with what does that.
+        // Nothing says whether it does. One that reads a layer fails without the functions for that.
         let compiled = [false, true].into_iter().find_map(|reads_layer| {
             let compiled = beui_shaders::compile_custom(source, reads_layer).ok()?;
             Some((beui_shaders::key(source, reads_layer), compiled))
