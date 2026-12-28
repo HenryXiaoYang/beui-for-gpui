@@ -478,3 +478,69 @@ fn a_picture_that_cannot_be_shown_can_be_closed(cx: &mut TestAppContext) {
     frames(cx, 40);
     assert_eq!(events(cx), ["added [Image]", "remove broken.png"]);
 }
+
+/// A queue as long as `names`, in a page that scrolls.
+struct Long(Vec<FileUploadItem>, gpui::ScrollHandle);
+
+impl Render for Long {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let this = cx.weak_entity();
+        let upload =
+            FileUpload::new("queue")
+                .value(self.0.clone())
+                .on_change(move |items, _, cx| {
+                    let items = items.to_vec();
+                    this.update(cx, |this, _| this.0 = items).unwrap();
+                });
+        let page = div().id("page").size_full().overflow_y_scroll();
+        let page = page.track_scroll(&self.1).child(upload);
+        crate::interaction::browser_focus(div().size_full().child(page), window, cx)
+    }
+}
+
+#[gpui::test]
+fn of_a_thousand_files_only_those_near_the_view_are_built(cx: &mut TestAppContext) {
+    cx.update(crate::init);
+    let file = |n: usize| {
+        FileUploadItem::new(n.to_string(), format!("{n}."), 1).status(match n % 2 {
+            0 => FileUploadStatus::Uploading,
+            _ => FileUploadStatus::Error,
+        })
+    };
+    let (page, cx) = cx.add_window_view(|_, _| {
+        let scroll = gpui::ScrollHandle::new();
+        Long((0..1000).map(file).collect(), scroll)
+    });
+    cx.simulate_resize(size(px(600.), px(600.)));
+    frames(cx, 30);
+    let built = |cx: &mut VisualTestContext| {
+        let tree = crate::aria::testing::tree(cx);
+        let rows = tree.lines().filter(|line| line.contains("Remove "));
+        let row = |line: &str| {
+            let name = line.split("Remove ").nth(1)?.split('.').next()?;
+            name.parse::<usize>().ok()
+        };
+        rows.filter_map(row).collect::<Vec<_>>()
+    };
+    let rows = built(cx);
+    assert!(rows.starts_with(&[0, 1, 2]) && rows.len() < 20, "{rows:?}");
+    // The page is as long as with all of them, and they are there as it gets to them.
+    let scroll = page.read_with(cx, |page, _| page.1.clone());
+    let all = 98. + 12. + 500. * (82. + 70.) + 999. * 8.;
+    assert_eq!(scroll.max_offset().y, px(all - 600.));
+    scroll.scroll_to_bottom();
+    cx.update(|window, _| window.refresh());
+    frames(cx, 1);
+    let rows = built(cx);
+    assert!(rows.ends_with(&[998, 999]) && rows.len() < 20, "{rows:?}");
+    // The keyboard reaches each: from the dropzone past one button in half of them and two in the
+    // others, to the hundredth.
+    scroll.set_offset(point(px(0.), px(0.)));
+    for _ in 0..152 {
+        cx.simulate_keystrokes("tab");
+        frames(cx, 1);
+    }
+    keys("enter", cx);
+    let gone = |page: &Long| !page.0.iter().any(|file| file.id == "100");
+    assert!(page.read_with(cx, |page, _| page.0.len() == 999 && gone(page)));
+}

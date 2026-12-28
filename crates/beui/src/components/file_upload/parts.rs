@@ -19,6 +19,8 @@ pub(super) struct Stops {
     dropzone: FocusHandle,
     /// With the places of the rows.
     rows: HashMap<SharedString, (usize, FocusHandle)>,
+    /// The focus of a button before the last, in the rows that have one.
+    first: HashMap<SharedString, FocusHandle>,
 }
 
 impl Stops {
@@ -26,6 +28,7 @@ impl Stops {
         Self {
             dropzone: cx.focus_handle(),
             rows: HashMap::new(),
+            first: HashMap::new(),
         }
     }
 
@@ -36,6 +39,23 @@ impl Stops {
     pub fn row(&self, id: &SharedString) -> Option<FocusHandle> {
         let (_, focus) = self.rows.get(id)?;
         Some(focus.clone().tab_index(0).tab_stop(true))
+    }
+
+    /// The focus of a button in the row of `id` before the last.
+    pub fn first(&mut self, id: &SharedString, cx: &mut App) -> FocusHandle {
+        let focus = self.first.entry(id.clone());
+        let focus = focus.or_insert_with(|| cx.focus_handle()).clone();
+        focus.tab_index(0).tab_stop(true)
+    }
+
+    /// Where the row is that has the focus.
+    pub fn focused(&self, window: &Window) -> Option<usize> {
+        let mut rows = self.rows.iter();
+        let row = rows.find(|(id, (_, last))| {
+            let first = self.first.get(*id);
+            last.is_focused(window) || first.is_some_and(|first| first.is_focused(window))
+        });
+        row.map(|(_, (place, _))| *place)
     }
 
     /// Keeps up with the rows that show. When the one with the focus is gone, the one that took its
@@ -72,6 +92,7 @@ impl Stops {
             window.defer(cx, move |window, cx| next.focus(window, cx));
         }
         self.rows = rows.into_iter().map(|(id, _, row)| (id, row)).collect();
+        self.first.retain(|id, _| self.rows.contains_key(id));
     }
 }
 
