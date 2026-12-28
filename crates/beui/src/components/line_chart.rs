@@ -290,7 +290,8 @@ impl Model {
     fn depth(&self, value: f64) -> f32 {
         let (min, max) = (self.domain.min, self.domain.max);
         let range = if max == min { 1. } else { max - min };
-        ((max - value) / range) as f32
+        // Far outside a fixed domain a place is no number any more.
+        ((max - value) / range).clamp(-1e6, 1e6) as f32
     }
 
     /// How far to the right a category is, from 0 to 1.

@@ -215,3 +215,18 @@ fn the_legend_highlights_the_line_that_was_reached_last(cx: &mut TestAppContext)
         assert_eq!(highlight.borrow().as_deref(), Some(line), "{x}");
     }
 }
+
+#[gpui::test]
+fn it_rests_after_a_value_far_outside_its_domain(cx: &mut TestAppContext) {
+    let draw = |cx: &App| {
+        let peak = [1e50, 3.][cx.global::<crate::testing::Test>().state];
+        let series = LineChartSeries::new("a", "A", gpui::black(), [1., peak, 2.]);
+        let chart = LineChart::new("chart", [series], ["Jan", "Feb", "Mar"]).domain(0., 5.);
+        div().w(px(460.)).child(chart).into_any_element()
+    };
+    let cx = crate::testing::stage(draw, cx);
+    frames(cx, 100);
+    crate::testing::set(cx, 1);
+    frames(cx, 100);
+    assert_eq!(frames(cx, 10), 0);
+}
