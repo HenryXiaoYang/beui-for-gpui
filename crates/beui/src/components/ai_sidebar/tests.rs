@@ -346,6 +346,8 @@ fn of_a_hundred_resources_only_those_in_view_are_drawn(cx: &mut TestAppContext) 
         cx.global::<Log>().drawn
     });
     assert!((8..=30).contains(&drawn), "{drawn} rows were built");
+    let tree = crate::aria::testing::tree(cx);
+    assert_eq!(tree.matches("TreeItem").count(), 100);
 }
 
 #[gpui::test]

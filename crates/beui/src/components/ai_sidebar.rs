@@ -414,7 +414,8 @@ impl Rows {
             .flex_col()
             .gap_0p5()
             .child(self.tree.0.bounds.probe());
-        if count <= LONG {
+        // A screen reader only finds what is drawn.
+        if count <= LONG || window.is_a11y_active() {
             let rows: Vec<_> = (0..count).map(|at| self.row(at, window, cx)).collect();
             let probe = Places::probe(&self.places);
             return list.child(probe).children(rows).into_any_element();

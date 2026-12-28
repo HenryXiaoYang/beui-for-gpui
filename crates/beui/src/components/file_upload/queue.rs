@@ -591,7 +591,8 @@ impl RenderOnce for FileUpload {
             let sights = window.use_keyed_state("sights", cx, |_, _| Sights::default());
             sights.update(cx, |sights, _| sights.keep(&keys));
 
-            let long = shown.len() > LONG;
+            // A screen reader only finds what is built.
+            let long = shown.len() > LONG && !window.is_a11y_active();
             let list = shown
                 .into_iter()
                 .enumerate()

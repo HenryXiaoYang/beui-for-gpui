@@ -224,7 +224,8 @@ fn plot(
         for (place, (period, rank, at)) in ranked.iter().copied().enumerate() {
             // Tab goes to the neighbours of these, and from one series to the ends of another.
             let around = &ranked[place.saturating_sub(1)..ranked.len().min(place + 2)];
-            let near = around.len() < 3 || around.iter().any(used);
+            // A screen reader only finds what is there.
+            let near = around.len() < 3 || around.iter().any(used) || window.is_a11y_active();
             let (name, before) = &data.keys[period];
             let id = ElementId::named_usize(format!("{}/{name}", row.id), *before);
             let dot = window.with_id(id.clone(), |window| {

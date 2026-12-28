@@ -514,13 +514,11 @@ fn of_a_thousand_files_only_those_near_the_view_are_built(cx: &mut TestAppContex
     cx.simulate_resize(size(px(600.), px(600.)));
     frames(cx, 30);
     let built = |cx: &mut VisualTestContext| {
-        let tree = crate::aria::testing::tree(cx);
-        let rows = tree.lines().filter(|line| line.contains("Remove "));
-        let row = |line: &str| {
-            let name = line.split("Remove ").nth(1)?.split('.').next()?;
-            name.parse::<usize>().ok()
-        };
-        rows.filter_map(row).collect::<Vec<_>>()
+        BUILT.take();
+        cx.update(|window, _| window.refresh());
+        frames(cx, 1);
+        let rows: std::collections::BTreeSet<usize> = BUILT.take().into_iter().collect();
+        rows.into_iter().collect::<Vec<_>>()
     };
     let rows = built(cx);
     assert!(rows.starts_with(&[0, 1, 2]) && rows.len() < 20, "{rows:?}");
@@ -543,4 +541,21 @@ fn of_a_thousand_files_only_those_near_the_view_are_built(cx: &mut TestAppContex
     keys("enter", cx);
     let gone = |page: &Long| !page.0.iter().any(|file| file.id == "100");
     assert!(page.read_with(cx, |page, _| page.0.len() == 999 && gone(page)));
+}
+
+#[gpui::test]
+fn a_screen_reader_finds_every_file(cx: &mut TestAppContext) {
+    cx.update(crate::init);
+    let files = (0..100).map(|n| FileUploadItem::new(n.to_string(), format!("{n}."), 1));
+    let files: Vec<_> = files.collect();
+    let (_, cx) = cx.add_window_view(|_, _| Long(files, gpui::ScrollHandle::new()));
+    cx.simulate_resize(size(px(600.), px(600.)));
+    frames(cx, 30);
+    let tree = crate::aria::testing::tree(cx);
+    assert_eq!(tree.matches("Remove ").count(), 100);
+}
+
+thread_local! {
+    /// The rows that were built, by their id.
+    pub(super) static BUILT: std::cell::RefCell<Vec<usize>> = const { std::cell::RefCell::new(Vec::new()) };
 }
